@@ -319,7 +319,20 @@ pub(crate) fn parse_vector_field_value(
         numbers
             .into_iter()
             .map(|number| {
-                if number.fract() == 0.0 {
+                // Vector components travel through f64 in both payloads and generated readers.
+                // Reject the first unsafe integer too: 2^53 + 1 rounds down to 2^53.
+                if number.abs() >= (1_u64 << 53) as f64 {
+                    Err(scalar_value_type_error(
+                        table_name,
+                        row_number,
+                        field_path,
+                        value,
+                        "integer vector components in [-9007199254740991, 9007199254740991]",
+                        format!(
+                            "table `{table_name}` row {row_number} field `{field_path}` exceeds safe integer vector range"
+                        ),
+                    ))
+                } else if number.fract() == 0.0 {
                     Ok(number as i64)
                 } else {
                     Err(scalar_value_type_error(

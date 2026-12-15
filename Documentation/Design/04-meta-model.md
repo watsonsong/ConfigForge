@@ -635,6 +635,7 @@ source cell 推荐写法：
 
 - 维度数量必须与类型匹配；`vector3` 不接受 2 或 4 个组件。
 - 浮点向量要求 finite float；整数向量要求整数并拒绝小数。
+- `vector*_int` 的每个分量必须在 `[-9007199254740991, 9007199254740991]` 内。运行时向量和部分 reader 使用双精度数值传递分量，超出安全整数范围会触发 `CF_DATA_INVALID_TYPE`。此限制适用于 tuple、array、object 和 expanded 写法，不改变标量 `int` 的契约。
 - 空值语义遵守普通 optional/default 规则；部分组件缺失视为该字段值不完整，除非未来显式支持 component-level default。
 - `expanded` 与 parent cell 不能混用，混用错误沿用 struct expanded value 的诊断口径。
 

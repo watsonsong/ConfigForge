@@ -33,3 +33,6 @@ mod validation;
 mod diagnostics;
 #[path = "cli_integration/xlsx.rs"]
 mod xlsx;
+
+#[path = "cli_integration/integrity.rs"]
+mod integrity;

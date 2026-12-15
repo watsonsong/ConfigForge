@@ -2636,6 +2636,7 @@ desc = &quot;场景出生点，单位米。&quot;
 <ul>
 <li>维度数量必须与类型匹配；<code>vector3</code> 不接受 2 或 4 个组件。</li>
 <li>浮点向量要求 finite float；整数向量要求整数并拒绝小数。</li>
+<li><code>vector*_int</code> 的每个分量必须在 <code>[-9007199254740991, 9007199254740991]</code> 内。运行时向量和部分 reader 使用双精度数值传递分量，超出安全整数范围会触发 <code>CF_DATA_INVALID_TYPE</code>。此限制适用于 tuple、array、object 和 expanded 写法，不改变标量 <code>int</code> 的契约。</li>
 <li>空值语义遵守普通 optional/default 规则；部分组件缺失视为该字段值不完整，除非未来显式支持 component-level default。</li>
 <li><code>expanded</code> 与 parent cell 不能混用，混用错误沿用 struct expanded value 的诊断口径。</li>
 </ul>
