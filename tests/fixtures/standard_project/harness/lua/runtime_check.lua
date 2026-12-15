@@ -5,7 +5,7 @@ function globalTranslate(context, msgid)
   local catalog = {
     ["items.name\004Iron Ore"] = "铁矿石",
     ["classes.name\004Warrior"] = "战士",
-    ["classes.description\004Durable melee fighter."] = "耐久的近战战士。",
+    ["classes.description\004A durable melee fighter."] = "耐久的近战战士。",
   }
   return catalog[context .. "\004" .. msgid]
 end

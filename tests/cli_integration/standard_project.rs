@@ -531,6 +531,10 @@ fn standard_project_generated_code_loads_exported_runtime_data() {
             .join("client_lua/reference_game_config/init.lua")
             .exists()
     );
+    let class_levels =
+        fs::read_to_string(output_root.join("client_lua/reference_game_config/class_levels.lua"))
+            .unwrap();
+    assert!(class_levels.contains("function ROW_METHODS.class(row, data)"));
     assert!(
         output_root
             .join("client_lua/reference_game_config/items.lua")

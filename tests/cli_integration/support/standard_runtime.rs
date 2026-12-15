@@ -65,7 +65,7 @@ pub(crate) fn standard_generated_runtime_harnesses() -> &'static [GeneratedRunti
         GeneratedRuntimeHarness {
             language: "lua",
             test_name: "standard generated Lua runtime test",
-            required_tools: &["lua5.4|lua5.3|lua|luajit"],
+            required_tools: &["lua5.4|lua5.3|lua|lua5.5|luajit"],
             network_policy: "offline",
             runner: verify_standard_generated_lua_runtime,
         },
@@ -752,7 +752,7 @@ pub(crate) fn verify_standard_generated_lua_runtime(
     }
     let Some(lua_probe) = require_any_tool_or_skip(
         "standard generated Lua runtime test",
-        &["lua5.4", "lua5.3", "lua", "luajit"],
+        &["lua5.4", "lua5.3", "lua", "lua5.5", "luajit"],
     ) else {
         return;
     };

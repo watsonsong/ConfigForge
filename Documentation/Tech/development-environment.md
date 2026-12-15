@@ -88,7 +88,7 @@ cargo coverage-lcov
 | TypeScript backend / runtime | Node.js、npm、TypeScript compiler (`tsc`) | TypeScript generated-code typecheck、Node runtime harness、runtime package build | 显式 skip TypeScript harness；full / nightly 或显式 require 时 fail-fast。 |
 | C# backend | .NET 8 SDK / runtime（generated-code 与 compliance harness 使用 `net8.0`） | C# generated-code compile/run | 显式 skip C# harness。 |
 | Java backend | JDK，包含 `javac` 和 `java` | Java generated-code compile/run | 显式 skip Java harness。 |
-| Lua data+code export | `lua5.4` / `lua5.3` / `lua` / `luajit` 之一 | Lua runtime smoke | 显式 skip Lua harness。 |
+| Lua data+code export | `lua5.4` / `lua5.3` / `lua` / `lua5.5` / `luajit` 之一 | Lua runtime smoke | 显式 skip Lua harness。 |
 
 当前本地集成测试使用统一 ToolProbe 和 profile-aware policy 决定是否运行可选 harness。`CONFIG_FORGE_TEST_PROFILE`、`CONFIG_FORGE_REQUIRE_TOOLS`、`CONFIG_FORGE_SKIP_LANGUAGES` 和 `CONFIG_FORGE_ALLOW_NETWORK` 的语义见 [`test-ci-matrix.md`](test-ci-matrix.md)。
 

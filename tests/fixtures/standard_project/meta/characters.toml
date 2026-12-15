@@ -96,6 +96,7 @@ primary = true
 
 [[tables.foreign_keys]]
 name = "class"
+linked_field = "class"
 fields = ["class_id"]
 target_table = "classes"
 target_index = "by_id"

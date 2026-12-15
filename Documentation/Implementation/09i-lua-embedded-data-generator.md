@@ -314,7 +314,7 @@ local item = config.items().get_by_id(2001)
 local skill = item:skill(config)
 ```
 
-首版也可以暂不生成 relation helper，只生成 index；但如果生成，必须与 Rust/C++/TypeScript 的 `linked_field` target-aware 语义一致。
+只为当前目标可见且声明了 `linked_field` 的外键生成关系方法。标准工程的 `class_levels` 声明了 `linked_field = "class"`，因此可以调用 `class_level:class(config)`。仅声明外键的 `name` 不会生成访问方法。
 
 ## 9i.10 Text i18n helper
 
@@ -370,7 +370,7 @@ Lua 关键字冲突策略应复用 Project Config 的 `keyword_conflict` 概念�
    - 产物走 Artifact Writer，参与路径冲突检查。
 7. **测试**
    - 单元测试覆盖 options parse、literal writer、symbol conflict、index renderer。
-   - 集成测试使用标准 fixture 生成 Lua，并在系统 `lua` / `lua5.4` / `luajit` 存在时执行 require、index lookup、field access。
+   - 集成测试使用标准 fixture 生成 Lua，并在找到可用 Lua 解释器时执行 require、index lookup、field access。
 
 ## 9i.13 测试策略
 
@@ -387,7 +387,7 @@ local rules = config.game_rules()
 assert(rules.max_player_level == 60)
 ```
 
-测试查找 Lua 解释器顺序：`lua5.4`、`lua5.3`、`lua`、`luajit`。若本机不存在解释器，集成测试应跳过 runtime 执行，但仍检查生成文件内容。
+测试按顺序查找 `lua5.4`、`lua5.3`、`lua`、`lua5.5`、`luajit`。版本探测使用 `-v`。找不到解释器时，本地默认模式跳过运行测试，full 和 nightly 默认报错。生成文件内容仍由独立断言覆盖。
 
 必须覆盖的 fixture：
 

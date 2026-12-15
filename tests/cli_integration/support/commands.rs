@@ -101,7 +101,11 @@ pub(crate) fn command_exists(command: &str) -> bool {
 }
 
 pub(crate) fn probe_tool(command: &str) -> ToolProbe {
-    probe_tool_with_args(command, &["--version"])
+    let flag = match command {
+        "lua" | "lua5.3" | "lua5.4" | "lua5.5" | "luajit" => "-v",
+        _ => "--version",
+    };
+    probe_tool_with_args(command, &[flag])
 }
 
 pub(crate) fn probe_tool_with_args(command: &str, version_args: &[&str]) -> ToolProbe {
@@ -309,6 +313,11 @@ mod tests {
         TestProfile, optional_skip_limit_with, probe_tool, require_any_tool_or_skip,
         tool_is_required_with,
     };
+
+    #[test]
+    fn lua_version_uses_short_flag_even_when_lua_is_missing() {
+        assert_eq!(probe_tool("lua").version_args, ["-v"]);
+    }
 
     #[test]
     fn probe_tool_reports_missing_command() {
