@@ -197,3 +197,14 @@ ConfigForge 仓库内的 Unreal C++ 测试只验证 generated code 可以在 lig
 不能。JSON 只是 canonical fixture 和本地 MVP 起点。长期 compliance runner 应按“共享 logical case + 格式 materializer + reader factory”接入新格式：case driver 负责执行同一批 path/operation/assertion，格式 adapter 负责把 canonical Runtime Value materialize 成自己的 payload，并返回对应 reader。
 
 例如新增 BSON reader 时，不应复制一套 BSON 专用 expected 文件；应复用现有 scalar、container、missing/null logical cases，把它们 materialize 为 BSON document 后跑同一批 assertion。只有 BSON 特有的非法值或不可表达语义（如 BSON Binary、ObjectId、DateTime 是否 unsupported，document key 限制等）才新增 BSON-only negative cases，并在 capability / skip policy 中显式声明。
+
+## 按项目检查环境
+
+在仓库根目录运行以下示例。发行版将 `cargo doctor` 换成 `config-forge doctor`。
+
+```bash
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --all-targets --scope export
+```
+
+默认检查所选目标的导出条件和语言工具。第二条只检查导出条件，不要求安装其他语言的编译器。工程有多个目标时必须明确选择。检查范围、引擎限制和退出码见 [Doctor](../Design/06-export-cli.md#68-项目环境检查)。完整跨语言测试仍按[测试矩阵](test-ci-matrix.md)执行。

@@ -82,13 +82,7 @@ impl ProjectConfig {
     }
 
     pub(crate) fn load_with_inputs(path: &Path) -> Result<(Self, BTreeSet<PathBuf>)> {
-        let mut visited = BTreeSet::new();
-        let mut fragments = Vec::new();
-        load_project_config_recursive(path, &mut visited, &mut fragments)?;
-        let merged = merge_project_configs(fragments);
-        validate_unique_target_names(&merged.targets)?;
-        validate_asset_search_paths(&merged.assets.search_paths)?;
-        validate_asset_kind_search_path_refs(&merged)?;
+        let (merged, mut visited) = Self::load_fragments(path, None)?;
         if let Some(root) = &merged.project.input {
             for table in &merged.tables {
                 // Also protect inactive overrides and sources of other targets.
@@ -100,6 +94,26 @@ impl ProjectConfig {
                 }
             }
         }
+        Ok((merged, visited))
+    }
+
+    pub(crate) fn inspect_imports(path: &Path) -> Result<(Self, ImportAudit)> {
+        let mut audit = ImportAudit::default();
+        let (project, _) = Self::load_fragments(path, Some(&mut audit))?;
+        Ok((project, audit))
+    }
+
+    fn load_fragments(
+        path: &Path,
+        mut audit: Option<&mut ImportAudit>,
+    ) -> Result<(Self, BTreeSet<PathBuf>)> {
+        let mut visited = BTreeSet::new();
+        let mut fragments = Vec::new();
+        load_project_config_recursive(path, &mut visited, &mut fragments, &mut audit)?;
+        let merged = merge_project_configs(fragments);
+        validate_unique_target_names(&merged.targets)?;
+        validate_asset_search_paths(&merged.assets.search_paths)?;
+        validate_asset_kind_search_path_refs(&merged)?;
         Ok((merged, visited))
     }
 
@@ -126,15 +140,41 @@ impl ProjectConfig {
     }
 }
 
+// Normal builds deduplicate imports. Doctor also reports back edges and target origins.
+#[derive(Default)]
+pub(crate) struct ImportAudit {
+    stack: Vec<PathBuf>,
+    pub(crate) origins: std::collections::BTreeMap<String, PathBuf>,
+    pub(crate) files: Vec<PathBuf>,
+}
+
 fn load_project_config_recursive(
     path: &Path,
     visited: &mut BTreeSet<PathBuf>,
     fragments: &mut Vec<ProjectConfig>,
+    audit: &mut Option<&mut ImportAudit>,
 ) -> Result<()> {
     let canonical_path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
         path: path.to_path_buf(),
         source,
     })?;
+    if let Some(info) = audit.as_deref_mut()
+        && info.stack.contains(&canonical_path)
+    {
+        let chain = info
+            .stack
+            .iter()
+            .chain([&canonical_path])
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(" -> ");
+        return Err(project_config_error(
+            format!("Circular import: {chain}"),
+            "project.imports",
+            chain,
+            "acyclic imports",
+        ));
+    }
     if !visited.insert(canonical_path.clone()) {
         return Ok(());
     }
@@ -152,8 +192,42 @@ fn load_project_config_recursive(
     let base_dir = canonical_path.parent().unwrap_or_else(|| Path::new("."));
     fragment.declaration_sources =
         crate::meta::declaration_sources(&content, Some(&canonical_path));
+    if let Some(info) = audit.as_deref_mut() {
+        info.stack.push(canonical_path.clone());
+        info.files.push(canonical_path.clone());
+        for target in &fragment.targets {
+            info.origins
+                .insert(target.name.clone(), canonical_path.clone());
+        }
+    }
     for import in &fragment.imports {
-        load_project_config_recursive(&base_dir.join(import), visited, fragments)?;
+        if let Err(error) =
+            load_project_config_recursive(&base_dir.join(import), visited, fragments, audit)
+        {
+            if let Some(info) = audit.as_deref()
+                && matches!(
+                    error,
+                    ConfigForgeError::ReadFile { .. } | ConfigForgeError::ParseProject { .. }
+                )
+            {
+                let chain = info
+                    .stack
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" -> ");
+                return Err(project_config_error(
+                    format!("Import chain {chain}: {error}"),
+                    "project.imports",
+                    chain,
+                    "readable project fragments",
+                ));
+            }
+            return Err(error);
+        }
+    }
+    if let Some(info) = audit.as_deref_mut() {
+        info.stack.pop();
     }
     normalize_project_config_paths(&mut fragment, base_dir);
     fragments.push(fragment);

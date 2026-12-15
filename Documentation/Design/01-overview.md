@@ -74,7 +74,7 @@ ConfigForge 支持 required/default、类型解析、枚举、索引唯一性、
 - 多态 fragment 的 variant source mode。
 - 导出上下文 tag、记录/字段/fragment 过滤。
 - 常规 runtime data export，以及 POT / asset manifest 等聚合 data export。
-- 单 target CLI 构建、dry-run、附加验证报告和 trace；不提供子命令。
+- 单 target CLI 构建、dry-run、附加验证报告和 trace。构建前可用 [doctor](06-export-cli.md#68-项目环境检查) 按目标检查工程和工具链。
 - 结构化诊断、确定性输出、可用于 CI 的报告格式。
 
 ## 1.6 暂不纳入当前范围

@@ -60,6 +60,7 @@ pub const CF_META_INVALID_ASSET_KIND_DECLARATION: &str = "CF_META_INVALID_ASSET_
 pub const CF_META_UNSUPPORTED_FEATURE: &str = "CF_META_UNSUPPORTED_FEATURE";
 
 pub const CF_BUILD_TARGET_NOT_FOUND: &str = "CF_BUILD_TARGET_NOT_FOUND";
+pub const CF_DOCTOR_CHECK_FAILED: &str = "CF_DOCTOR_CHECK_FAILED";
 pub const CF_BUILD_INVALID_CONFIG: &str = "CF_BUILD_INVALID_CONFIG";
 pub const CF_BUILD_INVALID_OPTION: &str = "CF_BUILD_INVALID_OPTION";
 pub const CF_BUILD_INPUT_REQUIRED: &str = "CF_BUILD_INPUT_REQUIRED";
@@ -356,6 +357,14 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "构建目标不存在",
         "请求的 target 没有在 Project Config 中声明。",
         Some("检查 CLI --target 或 targets.name 配置。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_DOCTOR_CHECK_FAILED,
+        "build",
+        "项目环境检查失败",
+        "所选目标需要的路径、工具或运行环境无法确认。",
+        Some("根据检查结果核对路径、版本和当前平台的工具配置。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

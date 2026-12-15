@@ -114,6 +114,12 @@ output = "Generated/Client"
 
 ### 4. 校验与产物预览
 
+先用 [doctor](06-export-cli.md#68-项目环境检查) 核对导入的 Meta、目标可见的数据源和输出目录。若还要检查生成代码的工具链，省略 `--scope export`。预检不读取数据行，仍需执行下一步验证。
+
+```bash
+config-forge doctor --project ConfigForge.toml --target client_json_shipping --scope export
+```
+
 `--dry-run` 仍执行生成和序列化，但不写产物，也不写报告文件：
 
 ```bash

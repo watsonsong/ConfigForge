@@ -45,6 +45,15 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 
 Build a standalone executable with `cargo build --release` or check [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases). Run `config-forge --help` for the current CLI; builds use `--project` and `--target` without a subcommand.
 
+## Check a project
+
+Use `--scope export` to check imports, Meta, selected sources and output directories without running language tools. Omit the scope to probe toolchains for the selected target. Installed binaries use `config-forge doctor`. See the [check scope and limitations](Documentation/Design/06-export-cli.md#68-项目环境检查).
+
+```bash
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+```
+
 ## Documentation and development
 
 - [User workflows and QA](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).

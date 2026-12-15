@@ -85,3 +85,9 @@ commit `1ec57de` 的 quality job 在 Node `24.22.1` 下完成 typecheck / build 
 其他规则的修复依据可查提交 `0f44eab`（runner / Release）、`e0f4f33`（平台 import）、
 `f0e0817`（跨平台 fixture）、`81fa682`（.NET runtime）、`234d210`（TypeScript helper）、
 `ddce24d`（并发测试）和 `e1a1234`（独立 Rust runtime 检查）。
+
+## 工具已安装但生成代码测试失败
+
+- Lua 使用 `lua -v` 查看版本。部分解释器会拒绝 `--version`。若运行时提示关系方法不存在，检查当前目标能否看到外键及 Meta 是否声明 `linked_field`。
+- 出现 `NETSDK1045` 时，在工程目录运行 `dotnet --version`、`dotnet --list-sdks` 和 `dotnet --list-runtimes`，核对 PATH 与 `global.json`。仓库的 net8.0 验证需能使用 SDK 8 或更高版本，并有 .NET 8 运行时。
+- 使用 [项目环境检查](../Design/06-export-cli.md#68-项目环境检查) 查看选中目标实际命中的工具路径。工具版本探测通过后，仍须检查对应运行时依赖和生成代码测试结果。

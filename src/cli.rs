@@ -16,7 +16,10 @@ use crate::{
 };
 
 #[derive(Debug, Parser)]
-#[command(name = "config-forge")]
+#[command(
+    name = "config-forge",
+    after_help = "Check project prerequisites with config-forge doctor --help."
+)]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
     /// Path to ConfigForge project config.
@@ -98,13 +101,142 @@ impl From<CliWriteMode> for ArtifactWriteMode {
     }
 }
 
+#[derive(Debug, Parser)]
+#[command(
+    name = "config-forge doctor",
+    bin_name = "config-forge doctor",
+    about = "Check selected project inputs and toolchains without publishing artifacts"
+)]
+struct Doctor {
+    #[arg(long, default_value = "ConfigForge.toml")]
+    project: PathBuf,
+    #[arg(long, conflicts_with = "all_targets")]
+    target: Option<String>,
+    #[arg(long)]
+    all_targets: bool,
+    #[arg(long = "tag")]
+    tags: Vec<String>,
+    /// Export checks project inputs only. Runtime also probes generated-code toolchains.
+    #[arg(long, value_enum, default_value = "runtime")]
+    scope: Scope,
+    #[arg(long, value_enum, default_value = "human")]
+    diagnostic_format: CliDiagnosticFormat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, ValueEnum, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Scope {
+    Export,
+    Runtime,
+}
+
+enum Request {
+    Build(Cli),
+    Doctor(Doctor),
+}
+impl Request {
+    fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
+        if args.get(1).is_some_and(|s| s == "doctor") {
+            Doctor::try_parse_from(&args[1..]).map(Self::Doctor)
+        } else {
+            Cli::try_parse_from(args).map(Self::Build)
+        }
+    }
+    fn execute(self) -> anyhow::Result<bool> {
+        match self {
+            Self::Build(cli) => run_with_args(cli).map(|_| true),
+            Self::Doctor(cli) => cli.execute(),
+        }
+    }
+}
+impl Doctor {
+    fn execute(self) -> anyhow::Result<bool> {
+        let checks = crate::build::doctor::inspect(
+            &self.project,
+            self.target.as_deref(),
+            self.all_targets,
+            &self.tags,
+            self.scope == Scope::Runtime,
+        )?;
+        let failed = checks.iter().filter(|c| c.status == "fail").count();
+        let os = std::env::consts::OS;
+        let arch = std::env::consts::ARCH;
+        let message = format!("{} passed, {failed} failed", checks.len() - failed);
+        match self.diagnostic_format {
+            CliDiagnosticFormat::Json => {
+                let diagnostics = checks
+                    .iter()
+                    .filter(|c| c.status == "fail")
+                    .map(|c| {
+                        let mut diagnostic = Diagnostic::new(
+                            crate::diagnostic::code::CF_DOCTOR_CHECK_FAILED,
+                            DiagnosticSeverity::Error,
+                            &c.detail,
+                            DiagnosticLocation::default(),
+                        )
+                        .with_target(&c.target)
+                        .with_source(&c.name)
+                        .with_domain("build")
+                        .with_hint(&c.hint);
+                        diagnostic.context.insert("task".into(), c.task.clone());
+                        diagnostic
+                    })
+                    .collect::<Vec<_>>();
+                let json = serde_json::json!({
+                    "schema_version": 1,
+                    "status": if failed == 0 {"ok"} else {"error"},
+                    "message": message,
+                    "project": self.project,
+                    "platform": os,
+                    "arch": arch,
+                    "scope": self.scope,
+                    "checks": checks,
+                    "diagnostics": diagnostics,
+                });
+                if failed == 0 {
+                    println!("{json}")
+                } else {
+                    eprintln!("{json}")
+                }
+            }
+            CliDiagnosticFormat::Human => {
+                println!(
+                    "ConfigForge Doctor | {os} {arch} | {} | {:?}",
+                    self.project.display(),
+                    self.scope
+                );
+                for c in checks {
+                    let owner = if c.task.is_empty() {
+                        c.target
+                    } else {
+                        format!("{}/{}", c.target, c.task)
+                    };
+                    println!(
+                        "[{}] {owner} {}  {}",
+                        c.status.to_uppercase(),
+                        c.name,
+                        c.detail
+                    );
+                    if !c.hint.is_empty() {
+                        println!("  {}", c.hint)
+                    }
+                }
+                println!("{message}");
+            }
+        }
+        Ok(failed == 0)
+    }
+}
 pub fn run() -> anyhow::Result<()> {
-    run_with_args(Cli::parse())
+    let args = std::env::args_os().collect::<Vec<_>>();
+    let request = Request::parse(&args).unwrap_or_else(|e| e.exit());
+    anyhow::ensure!(request.execute()?, "project environment checks failed");
+    Ok(())
 }
 
 pub fn run_main() -> ExitCode {
     let args = std::env::args_os().collect::<Vec<_>>();
-    let cli = match Cli::try_parse_from(&args) {
+    let cli = match Request::parse(&args) {
         Ok(cli) => cli,
         Err(error) => {
             let json = args
@@ -124,9 +256,13 @@ pub fn run_main() -> ExitCode {
             return ExitCode::from(error.exit_code() as u8);
         }
     };
-    let diagnostic_format = cli.diagnostic_format;
-    match run_with_args(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+    let diagnostic_format = match &cli {
+        Request::Build(c) => c.diagnostic_format,
+        Request::Doctor(c) => c.diagnostic_format,
+    };
+    match cli.execute() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
         Err(error) => {
             render_cli_error(&error, diagnostic_format);
             ExitCode::FAILURE

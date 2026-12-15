@@ -9,6 +9,7 @@
 - [6.5 Artifact Model](#65-artifact-model)
 - [6.6 CLI 总体形式](#66-cli-总体形式)
 - [6.7 退出码](#67-退出码)
+- [6.8 项目环境检查](#68-项目环境检查)
 
 ## 6.1 Export Target
 
@@ -25,7 +26,7 @@ Project-level `name` / `desc` / `copyright` 可被 target 的 code-like、schema
 
 路径解析语义：
 
-- CLI `build --project path/to/ConfigForge.toml` 指定的 Project Config 文件所在目录是 project root。
+- CLI `config-forge --project path/to/ConfigForge.toml` 指定的 Project Config 文件所在目录是 project root。
 - `project.input` 与 `targets.exports.output` 的相对路径均相对声明它们的 Project Config 文件所在目录解析；入口文件中的相对路径因此等价于相对 project root。
 - `imports` 引入的配置片段先按片段文件目录解析自身相对路径，再合并到总配置，避免片段移动到子目录后路径语义丢失。
 - Meta 中 table `source`、`sources[].path`、`override_sources[].path` 不直接相对 `ConfigForge.toml`，而是相对 project-level `project.input` 目录查找。
@@ -637,7 +638,7 @@ Artifact 内容类型：
 
 ## 6.6 CLI 总体形式
 
-当前 CLI 构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 `--report-output` 专指额外验证报告的文件路径，不覆盖工程产物目录。
+默认构建入口一次构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 `--report-output` 专指额外验证报告的文件路径，不覆盖工程产物目录。
 
 ```bash
 config-forge --project ConfigForge.toml --target client
@@ -699,3 +700,61 @@ config-forge --project ConfigForge.toml --target client \
 | `2` | clap 参数解析失败，例如缺少必需参数、未知参数或枚举值非法。 |
 
 `--help` 正常显示帮助并退出 `0`。报告参数的组合约束在解析后检查，因此组合无效返回 `1`。具体错误类型通过诊断 code 和 `--diagnostic-format json` 区分，不分配额外的配置/source 专用退出码。
+
+## 6.8 项目环境检查
+
+**Implemented MVP**。在执行导出或验证生成代码前，列出本次任务依赖的环境、检测结果和修复方法。推荐先检查导出条件，再根据需要检查工具链。
+
+```bash
+cargo doctor --project "项目.toml" --target client
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+config-forge doctor --project ConfigForge.toml --target schema_docs --scope export
+config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format json
+```
+
+仓库内的 Cargo alias 将参数转交给同一 CLI 子命令。已安装发行版的用户直接运行 `config-forge doctor`，无需 Cargo。原有无子命令的构建入口保持兼容。Cargo 自身无法启动或编译时，仓库入口无法自检。
+
+### 选择项目与检查范围
+
+- `--project` 接受任意工程文件名，省略时只查当前目录的 `ConfigForge.toml`。缺失时提示传入路径，不扫描无关 TOML。
+- `--target` 选择一个目标，`--tag` 可重复，沿用构建的标签合并规则。只有一个目标时可自动选择。存在多个目标且未选择时列出候选，要求明确选择或使用互斥的 `--all-targets`。后者逐目标独立规划，再合并检查结果。
+- 默认 `--scope runtime` 包含导出前检查和所选任务生成代码的本地编译、运行条件检查。`--scope export` 只检查导出前提。生成源码本身不要求安装对应语言的编译器。仓库全语言 CI 仍使用[测试矩阵](../Tech/test-ci-matrix.md)，不扩大项目检查范围。
+
+### 如何确定依赖
+
+1. 复用[工程加载规则](03-configuration.md)，从根文件按声明位置递归解析全部 `imports`，包括嵌套片段内的 Meta 和 target。按构建规则对重复导入去重，额外报告循环引用。列出读取的配置文件、目标声明来源，并在导入文件缺失时报告引用链。完整合并并链接 Meta，检查类型、索引、外键、Fragment 和资源类型引用。配置不完整时报告阻塞点，禁止推测语言或返回环境正常。
+2. 按所选 target 归一化 exports，使用注册生成器的输入要求、实际选项和生效标签规划。只对需要数据的任务检查 input 和可见 source 的存在性、可读性及 provider 前提。CSV/XLSX 使用内置读取器，无需 Excel。仅检查输出路径最近已有父目录的可访问性，不能据此保证写入成功。
+3. 根据任务声明的验证方式选择工具。Meta 中出现语言名、存在其他 target 或同时导出某种数据格式，均不能单独触发对应语言或适配器检查。相同工具按工作目录、版本约束和用途复用探测，保留所有依赖它的 target、任务和声明来源。无关工具不探测、不显示、不计入跳过数。
+4. 不运行构建任务、不主动下载依赖、不创建输出目录或发布产物。版本检查只调用绝对 PATH 目录中的固定工具，工作目录为工程根。应使用可信的 PATH 和工具链，外部工具自身可能更新缓存。探测固定工具的版本和本地依赖状态，限制执行时间，区分未找到、无法启动、版本不兼容和无法确认。检查通过不代表实际编译、数据校验或运行测试通过。
+
+| 触发条件（runtime 范围） | 检查与边界 |
+| --- | --- |
+| 仅数据、报告、文档、POT 或清单 | 无附加语言工具。 |
+| `lua_table` | 按测试顺序尝试 lua5.4、lua5.3、lua、lua5.5、luajit，使用 `-v` 探测版本，有一个可用即可。不能用通用的 `--version` 判断 Lua 缺失。 |
+| TypeScript | 检查 PATH 中的 Node 和 tsc。 |
+| C# .NET | 在实际工作目录核对 dotnet 选中的 SDK、目标框架和运行时。仓库 net8.0 验证需支持该框架的 SDK 和可用运行时，单装 Runtime 不足。Unity 和 Godot 项目不直接套用此约束。 |
+| Java、Rust | Java 检查 javac 和 java。Rust 检查 rustc 和 cargo。 |
+| C++ | 标准 C++ 检查编译器版本命令及 CMake。cpp_unreal 检查编译器并单独报告引擎状态。 |
+
+当前边界：检查 source 文件可读性和输出目录基本属性，不读取表格内容或验证每条资源引用。除 .NET 外仅验证工具能响应版本命令。暂未验证 C++17 编译能力、单独安装的 reader 依赖和工程内 npm 包。Unity、Godot、Unreal 在 runtime 范围会报告引擎未验证并返回 1。只生成文件时使用 `--scope export`。
+
+### 三平台提示与退出行为
+
+按运行主机的平台和架构给出提示。探测成功时展示版本和实际路径，失败时附带对应平台的检查建议。下表补充各平台的人工排查步骤。
+
+| 主机 | 修复提示示例 |
+| --- | --- |
+| Windows | 在 PowerShell 用 `Get-Command lua` 检查解析路径。安装匹配架构的 Lua 后将 lua.exe 所在目录加入 PATH，重开终端运行 `lua -v`。识别 Windows 可执行文件扩展名和 npm 的 tsc.cmd。 |
+| macOS | 用 `command -v lua` 检查路径。已检测到 Homebrew 时可提示 `brew install lua`，并检查当前架构对应的 Homebrew bin 目录。 |
+| Linux | 通过 Debian 标记文件和 apt 判断是否提供安装示例。Debian/Ubuntu 可提示 `sudo apt install lua5.4` 并用 `lua5.4 -v` 复查。未知发行版提示安装提供相应可执行文件的软件包。 |
+
+文本按目标和任务分组。JSON 沿用版本 1 诊断格式，成功输出到 stdout，失败输出到 stderr。已完成的检查在 `checks` 中列出 target、task、name、status、detail 和 hint，顶层携带 scope、platform、arch。规划失败沿用原有诊断，环境失败使用 `CF_DOCTOR_CHECK_FAILED`。按目标、任务、工具稳定排序。必要项缺失、不兼容或无法验证，以及工程解析失败均返回 1。仅有建议或全部通过返回 0。命令行解析错误返回 2。
+
+### 验收场景
+
+以标准工程为基准，分别在 Windows、macOS、Linux 覆盖含空格和中文的路径、缺失工具、错误版本、命令超时和 JSON 结果。
+
+- `schema_docs` 无 input 仍可检查，不访问语言工具。`server_dotnet` 只检查 .NET，即使 client 配置了 Lua。
+- `client` 缺 Lua 时只在 runtime 范围提示。移除 Lua 导出后，断言探测调用和输出中均无 Lua。
+- 二级导入新增任务会改变检查集合。深层 Meta 缺失或循环时定位引用链。标签排除的数据源不触发缺失告警。
+- 多目标共用工具时保留全部原因。SDK 7 与 8 并存但实际选中 7 时指出版本选择问题。所有场景均验证无导出写入和自动安装。

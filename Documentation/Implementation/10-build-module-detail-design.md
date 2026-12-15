@@ -299,3 +299,9 @@ Build 模块测试应覆盖：
 - `--jobs 1` / `--serial` 与 `--jobs N` 的 artifact manifest 和文件内容一致；并行调度不能改变产物。
 - `dry-run` / `direct` / `temp-commit` 的 artifact plan 一致；direct 与 temp-commit 写出内容一致，dry-run 不写文件。
 - CLI integration 覆盖完整 build target 流程。
+
+## Doctor 环境检查
+
+[命令契约](../Design/06-export-cli.md#68-项目环境检查)由 CLI 的 Doctor 请求转交给 `src/build/doctor/`。Project 的 `inspect_imports` 复用构建加载器，额外记录递归栈、文件和目标来源。普通构建保留原有导入去重行为。Doctor 依次执行 Meta link、target normalize、按标签创建 SourceReadPlan 和生成器 plan_artifacts。检查期间不开 Publication、不创建 ArtifactSink、不执行 generate。
+
+所有选中目标规划完成后，按注册生成器的规范 type ID 和 C# profile 汇总需要调用的工具。一次检查共用一个 project root，缓存按工具复用结果，每个使用者单独输出记录。工具探测使用固定参数、5 秒超时和临时文件捕获 stdout/stderr，最多读取 64 KiB。Lua 使用 `-v`，.NET 在工程目录检查选中的 SDK 和运行时列表。

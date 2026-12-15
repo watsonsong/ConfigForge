@@ -45,6 +45,15 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 
 需要独立可执行文件时，使用 `cargo build --release` 或查看 [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases)。`config-forge --help` 提供当前 CLI 帮助；构建通过 `--project` 和 `--target` 执行，无子命令。
 
+## 项目环境检查
+
+使用 `--scope export` 检查导入、Meta、选中的数据源和输出目录。省略该参数时还会探测所选目标的语言工具。发行版使用 `config-forge doctor`。详见[检查范围和限制](Documentation/Design/06-export-cli.md#68-项目环境检查)。
+
+```bash
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+```
+
 ## 文档与开发
 
 - [用户工作流与 QA](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。

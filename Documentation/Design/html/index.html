@@ -187,6 +187,11 @@
 <td>顶层 <code>runtime/</code> 已有 Rust <code>reader_core</code> / JSON / MessagePack / binary Cargo packages、TypeScript core/JSON/MessagePack/binary/node-fs CommonJS workspace packages、C++ core header + RapidJSON / msgpack-cxx / binary CMake targets、C# JSON/MessagePack/binary copyable templates、Java JDK-only JSON/MessagePack/binary copyable templates。标准 helpers 已声明 reader contract version、required/supported contract range、package/template version 与 distribution mode；runtime reader 错误已升级为跨语言 structured kind/code exception/error，并由 shared negative corpus 覆盖。Rust、TypeScript、C++、C# 与 Java 标准 reader 已接入 runtime compliance runner；standard_project 已覆盖 Rust/C++ <code>runtime_interface_emit = &quot;reference&quot;</code> manifest、C++ install + <code>find_package</code> smoke，以及 C# / Java template metadata。adapter 支持级别单独维护，C# MessagePack、Java JSON/MessagePack 为 legacy-bootstrap，见 <a href="../../Implementation/09e-codegen-runtime-adapters.md#当前目录与支持矩阵">adapter 矩阵</a>。新增 release metadata drift test 防止 generated constants、runtime package/template metadata 与文档约定漂移；Rust package list、TypeScript <code>npm pack --dry-run</code> 与 C++ install / <code>find_package</code> smoke 已作为发布门禁。正式 registry 发布门禁与 core → adapters 顺序见 Runtime Adapter 专题，核心 generated code 仍不强依赖这些三方库。</td>
 </tr>
 <tr>
+<td>项目环境检查</td>
+<td>Implemented MVP</td>
+<td><a href="#design-6-68-项目环境检查">cargo doctor</a> 根据工程导入、所选 target 和导出任务检查环境，提供 Windows、macOS、Linux 修复提示。</td>
+</tr>
+<tr>
 <td>diagnostics</td>
 <td>Stable</td>
 <td><code>src/diagnostic/</code> 已提供 severity、location（含 source column）、entry formatting、report aggregation、code catalog、crate error facade、CLI 成功 / 失败 / 参数错误的 version 1 JSON 输出和 legacy fallback 债务护栏；保留 warning、主错误与附加写入失败，支持声明来源、record key、related locations 与 context。Project / Build / CLI、Data loading / resolver / validation、Asset resolver、Artifact writer、Generator registry / option / code artifact / data artifact 等用户可触发高价值错误已迁移为结构化 code/source/location/current/expected/hint；剩余 <code>ConfigForgeError::Validation</code> 匹配仅用于兼容旧错误解包或转译，不再作为 ConfigForge-produced 业务错误生成入口。</td>
@@ -326,7 +331,7 @@
 <li>多态 fragment 的 variant source mode。</li>
 <li>导出上下文 tag、记录/字段/fragment 过滤。</li>
 <li>常规 runtime data export，以及 POT / asset manifest 等聚合 data export。</li>
-<li>单 target CLI 构建、dry-run、附加验证报告和 trace；不提供子命令。</li>
+<li>单 target CLI 构建、dry-run、附加验证报告和 trace。构建前可用 <a href="#design-6-68-项目环境检查">doctor</a> 按目标检查工程和工具链。</li>
 <li>结构化诊断、确定性输出、可用于 CI 的报告格式。</li>
 </ul>
 <h2 id="design-1-16-暂不纳入当前范围">1.6 暂不纳入当前范围</h2>
@@ -3453,6 +3458,7 @@ default = 1
 <li><a href="#design-6-65-artifact-model">6.5 Artifact Model</a></li>
 <li><a href="#design-6-66-cli-总体形式">6.6 CLI 总体形式</a></li>
 <li><a href="#design-6-67-退出码">6.7 退出码</a></li>
+<li><a href="#design-6-68-项目环境检查">6.8 项目环境检查</a></li>
 </ul>
 <h2 id="design-6-61-export-target">6.1 Export Target</h2>
 <p>一个 target 描述一次逻辑导出。</p>
@@ -3476,7 +3482,7 @@ default = 1
 <p>Project-level <code>name</code> / <code>desc</code> / <code>copyright</code> 可被 target 的 code-like、schema doc、manifest 等 generator 用于生成文件头。Code-like export task 可以通过 <code>file_header</code> 模板覆盖默认文件头。</p>
 <p>路径解析语义：</p>
 <ul>
-<li>CLI <code>build --project path/to/ConfigForge.toml</code> 指定的 Project Config 文件所在目录是 project root。</li>
+<li>CLI <code>config-forge --project path/to/ConfigForge.toml</code> 指定的 Project Config 文件所在目录是 project root。</li>
 <li><code>project.input</code> 与 <code>targets.exports.output</code> 的相对路径均相对声明它们的 Project Config 文件所在目录解析；入口文件中的相对路径因此等价于相对 project root。</li>
 <li><code>imports</code> 引入的配置片段先按片段文件目录解析自身相对路径，再合并到总配置，避免片段移动到子目录后路径语义丢失。</li>
 <li>Meta 中 table <code>source</code>、<code>sources[].path</code>、<code>override_sources[].path</code> 不直接相对 <code>ConfigForge.toml</code>，而是相对 project-level <code>project.input</code> 目录查找。</li>
@@ -4313,7 +4319,7 @@ msgstr &quot;&quot;
 <p>迁移旧工程时请保留 <code>.configforge/</code>，不要把它用作输入或导出目录。已有文件若与新产物不符，先确认归属并移走或备份。只有确认整份计划可覆盖时才显式使用 <code>--write-mode direct</code> 登记现有输出。未登记过的历史文件需要自行核对。</p>
 <p>上述方案保证正常回滚完成后的文件集一致。逐文件提交期间，并发读取者仍可能看到新旧版本混合。要求读取者始终看到同一版本时，应通过版本目录和一次切换的版本入口发布，由读取者固定一次加载使用的版本。</p>
 <h2 id="design-6-66-cli-总体形式">6.6 CLI 总体形式</h2>
-<p>当前 CLI 构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 <code>--report-output</code> 专指额外验证报告的文件路径，不覆盖工程产物目录。</p>
+<p>默认构建入口一次构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 <code>--report-output</code> 专指额外验证报告的文件路径，不覆盖工程产物目录。</p>
 <pre><code class="language-bash">config-forge --project ConfigForge.toml --target client
 </code></pre>
 <p>参数：</p>
@@ -4421,6 +4427,91 @@ msgstr &quot;&quot;
 </tr>
 </tbody></table>
 <p><code>--help</code> 正常显示帮助并退出 <code>0</code>。报告参数的组合约束在解析后检查，因此组合无效返回 <code>1</code>。具体错误类型通过诊断 code 和 <code>--diagnostic-format json</code> 区分，不分配额外的配置/source 专用退出码。</p>
+<h2 id="design-6-68-项目环境检查">6.8 项目环境检查</h2>
+<p><strong>Implemented MVP</strong>。在执行导出或验证生成代码前，列出本次任务依赖的环境、检测结果和修复方法。推荐先检查导出条件，再根据需要检查工具链。</p>
+<pre><code class="language-bash">cargo doctor --project &quot;项目.toml&quot; --target client
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+config-forge doctor --project ConfigForge.toml --target schema_docs --scope export
+config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format json
+</code></pre>
+<p>仓库内的 Cargo alias 将参数转交给同一 CLI 子命令。已安装发行版的用户直接运行 <code>config-forge doctor</code>，无需 Cargo。原有无子命令的构建入口保持兼容。Cargo 自身无法启动或编译时，仓库入口无法自检。</p>
+<h3 id="design-6-选择项目与检查范围">选择项目与检查范围</h3>
+<ul>
+<li><code>--project</code> 接受任意工程文件名，省略时只查当前目录的 <code>ConfigForge.toml</code>。缺失时提示传入路径，不扫描无关 TOML。</li>
+<li><code>--target</code> 选择一个目标，<code>--tag</code> 可重复，沿用构建的标签合并规则。只有一个目标时可自动选择。存在多个目标且未选择时列出候选，要求明确选择或使用互斥的 <code>--all-targets</code>。后者逐目标独立规划，再合并检查结果。</li>
+<li>默认 <code>--scope runtime</code> 包含导出前检查和所选任务生成代码的本地编译、运行条件检查。<code>--scope export</code> 只检查导出前提。生成源码本身不要求安装对应语言的编译器。仓库全语言 CI 仍使用<a href="../../Tech/test-ci-matrix.md">测试矩阵</a>，不扩大项目检查范围。</li>
+</ul>
+<h3 id="design-6-如何确定依赖">如何确定依赖</h3>
+<ol>
+<li>复用<a href="#design-3">工程加载规则</a>，从根文件按声明位置递归解析全部 <code>imports</code>，包括嵌套片段内的 Meta 和 target。按构建规则对重复导入去重，额外报告循环引用。列出读取的配置文件、目标声明来源，并在导入文件缺失时报告引用链。完整合并并链接 Meta，检查类型、索引、外键、Fragment 和资源类型引用。配置不完整时报告阻塞点，禁止推测语言或返回环境正常。</li>
+<li>按所选 target 归一化 exports，使用注册生成器的输入要求、实际选项和生效标签规划。只对需要数据的任务检查 input 和可见 source 的存在性、可读性及 provider 前提。CSV/XLSX 使用内置读取器，无需 Excel。仅检查输出路径最近已有父目录的可访问性，不能据此保证写入成功。</li>
+<li>根据任务声明的验证方式选择工具。Meta 中出现语言名、存在其他 target 或同时导出某种数据格式，均不能单独触发对应语言或适配器检查。相同工具按工作目录、版本约束和用途复用探测，保留所有依赖它的 target、任务和声明来源。无关工具不探测、不显示、不计入跳过数。</li>
+<li>不运行构建任务、不主动下载依赖、不创建输出目录或发布产物。版本检查只调用绝对 PATH 目录中的固定工具，工作目录为工程根。应使用可信的 PATH 和工具链，外部工具自身可能更新缓存。探测固定工具的版本和本地依赖状态，限制执行时间，区分未找到、无法启动、版本不兼容和无法确认。检查通过不代表实际编译、数据校验或运行测试通过。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>触发条件（runtime 范围）</th>
+<th>检查与边界</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>仅数据、报告、文档、POT 或清单</td>
+<td>无附加语言工具。</td>
+</tr>
+<tr>
+<td><code>lua_table</code></td>
+<td>按测试顺序尝试 lua5.4、lua5.3、lua、lua5.5、luajit，使用 <code>-v</code> 探测版本，有一个可用即可。不能用通用的 <code>--version</code> 判断 Lua 缺失。</td>
+</tr>
+<tr>
+<td>TypeScript</td>
+<td>检查 PATH 中的 Node 和 tsc。</td>
+</tr>
+<tr>
+<td>C# .NET</td>
+<td>在实际工作目录核对 dotnet 选中的 SDK、目标框架和运行时。仓库 net8.0 验证需支持该框架的 SDK 和可用运行时，单装 Runtime 不足。Unity 和 Godot 项目不直接套用此约束。</td>
+</tr>
+<tr>
+<td>Java、Rust</td>
+<td>Java 检查 javac 和 java。Rust 检查 rustc 和 cargo。</td>
+</tr>
+<tr>
+<td>C++</td>
+<td>标准 C++ 检查编译器版本命令及 CMake。cpp_unreal 检查编译器并单独报告引擎状态。</td>
+</tr>
+</tbody></table>
+<p>当前边界：检查 source 文件可读性和输出目录基本属性，不读取表格内容或验证每条资源引用。除 .NET 外仅验证工具能响应版本命令。暂未验证 C++17 编译能力、单独安装的 reader 依赖和工程内 npm 包。Unity、Godot、Unreal 在 runtime 范围会报告引擎未验证并返回 1。只生成文件时使用 <code>--scope export</code>。</p>
+<h3 id="design-6-三平台提示与退出行为">三平台提示与退出行为</h3>
+<p>按运行主机的平台和架构给出提示。探测成功时展示版本和实际路径，失败时附带对应平台的检查建议。下表补充各平台的人工排查步骤。</p>
+<table>
+<thead>
+<tr>
+<th>主机</th>
+<th>修复提示示例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Windows</td>
+<td>在 PowerShell 用 <code>Get-Command lua</code> 检查解析路径。安装匹配架构的 Lua 后将 lua.exe 所在目录加入 PATH，重开终端运行 <code>lua -v</code>。识别 Windows 可执行文件扩展名和 npm 的 tsc.cmd。</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>用 <code>command -v lua</code> 检查路径。已检测到 Homebrew 时可提示 <code>brew install lua</code>，并检查当前架构对应的 Homebrew bin 目录。</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>通过 Debian 标记文件和 apt 判断是否提供安装示例。Debian/Ubuntu 可提示 <code>sudo apt install lua5.4</code> 并用 <code>lua5.4 -v</code> 复查。未知发行版提示安装提供相应可执行文件的软件包。</td>
+</tr>
+</tbody></table>
+<p>文本按目标和任务分组。JSON 沿用版本 1 诊断格式，成功输出到 stdout，失败输出到 stderr。已完成的检查在 <code>checks</code> 中列出 target、task、name、status、detail 和 hint，顶层携带 scope、platform、arch。规划失败沿用原有诊断，环境失败使用 <code>CF_DOCTOR_CHECK_FAILED</code>。按目标、任务、工具稳定排序。必要项缺失、不兼容或无法验证，以及工程解析失败均返回 1。仅有建议或全部通过返回 0。命令行解析错误返回 2。</p>
+<h3 id="design-6-验收场景">验收场景</h3>
+<p>以标准工程为基准，分别在 Windows、macOS、Linux 覆盖含空格和中文的路径、缺失工具、错误版本、命令超时和 JSON 结果。</p>
+<ul>
+<li><code>schema_docs</code> 无 input 仍可检查，不访问语言工具。<code>server_dotnet</code> 只检查 .NET，即使 client 配置了 Lua。</li>
+<li><code>client</code> 缺 Lua 时只在 runtime 范围提示。移除 Lua 导出后，断言探测调用和输出中均无 Lua。</li>
+<li>二级导入新增任务会改变检查集合。深层 Meta 缺失或循环时定位引用链。标签排除的数据源不触发缺失告警。</li>
+<li>多目标共用工具时保留全部原因。SDK 7 与 8 并存但实际选中 7 时指出版本选择问题。所有场景均验证无导出写入和自动安装。</li>
+</ul>
 </article>
 <article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册与-qa-输入">07. 用户手册与 QA 输入</h1>
 <h2 id="design-7-71-最小用户工作流">7.1 最小用户工作流</h2>
@@ -4519,6 +4610,9 @@ output = &quot;Generated/Client&quot;
 </code></pre>
 <p>在工程根目录放置示例引用的 assets/icons/iron_sword.png。该文件用于存在性校验；shipping 过滤的 Debug Sword 无需提供对应资源。</p>
 <h3 id="design-7-4-校验与产物预览">4. 校验与产物预览</h3>
+<p>先用 <a href="#design-6-68-项目环境检查">doctor</a> 核对导入的 Meta、目标可见的数据源和输出目录。若还要检查生成代码的工具链，省略 <code>--scope export</code>。预检不读取数据行，仍需执行下一步验证。</p>
+<pre><code class="language-bash">config-forge doctor --project ConfigForge.toml --target client_json_shipping --scope export
+</code></pre>
 <p><code>--dry-run</code> 仍执行生成和序列化，但不写产物，也不写报告文件：</p>
 <pre><code class="language-bash">config-forge --project ConfigForge.toml --target client_json_shipping --dry-run
 </code></pre>
