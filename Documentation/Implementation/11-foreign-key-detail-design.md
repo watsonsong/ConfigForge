@@ -58,7 +58,7 @@ allow_empty = true
 - target-aware validation；
 - source table 为 CollectionTable 或 ObjectTable 的常规关系校验；
 - target table 为 CollectionTable unique / primary index。
-- 标量数组字段作为 FK source，逐元素引用单字段 target key。
+- 标量数组字段作为 FK source，通过共享视图的数组值逐元素引用单字段 target key。未能取得数组时保留单元格解析以收集诊断。
 
 当前不支持：
 
@@ -455,7 +455,7 @@ let mut target_keys = HashSet<Vec<String>>;
 
 target index 已保证 unique，因此如果目标数据本身重复，会由现有 unique index validation 先报错；FK 校验不需要重复诊断 target duplicate。
 
-当前不做 primitive typed canonicalization，FK resolution 使用与 unique index 相同的 raw cell key 语义。例如 int 字段中 raw cell `"01"` 与 `"1"` 是两个不同 key，即使两者都能通过 int 类型校验。若未来引入 typed key canonicalization，必须同步升级 unique index、codegen index 与 FK，否则同一 key 在不同模块会出现不一致语义。
+外键匹配保留 raw cell key 语义，例如 int 源值 `01` 不匹配目标值 `1`。唯一性检查额外保证类型化标量键不冲突，因此二者不能同时出现在同一可见唯一索引中。详见[校验设计](../Design/05-data-validation.md)。
 
 ### 11.7.4 诊断信息
 
@@ -607,4 +607,4 @@ Meta raw/link/validate、validation::foreign_key、CodeModel 与 backend helpers
 - ObjectTable 只作 FK source；singleton target 需要另行设计索引/引用语义。
 - Fragment/nested path FK 尚未支持；未来需要同步定义 presence、visibility、key 与 optional relation helper。
 - FK 错误已走结构化 CF_DATA_* producer 和来源 enrichment；更完整的关联位置仍可逐步补齐。
-- typed key canonicalization 若引入，必须同步升级 unique/FK/codegen index，不能局部改变 raw key 语义。
+- 若未来修改 FK 匹配规则，应同时评估 override、唯一性、生成代码与既有项目的兼容性。

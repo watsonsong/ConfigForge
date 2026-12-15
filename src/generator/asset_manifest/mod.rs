@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactSink,
-    data::DataSet,
+    data::TypedExportView,
     data_artifact::TargetDataConfig,
     diagnostic::code::{
         CF_GENERATOR_RUNTIME_CONTRACT_MISMATCH, CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
@@ -67,10 +67,10 @@ impl AssetManifestExporter {
         task: &TargetDataConfig,
         linked_meta: &LinkedMetaModel<'_>,
         target_tags: &TargetTags,
-        data_set: &DataSet,
+        view: &TypedExportView<'_, '_>,
         sink: &ArtifactSink,
     ) -> Result<()> {
-        let (file_name, content) = render_asset_manifest(task, linked_meta, target_tags, data_set)?;
+        let (file_name, content) = render_asset_manifest(task, linked_meta, target_tags, view)?;
         sink.write_text(out_dir.join(file_name), content)
     }
 }
@@ -105,7 +105,7 @@ impl ArtifactGenerator for AssetManifestExporter {
             &task,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             sink,
         )
     }
@@ -115,7 +115,7 @@ fn render_asset_manifest(
     task: &TargetDataConfig,
     linked_meta: &LinkedMetaModel<'_>,
     target_tags: &TargetTags,
-    data_set: &DataSet,
+    view: &TypedExportView<'_, '_>,
 ) -> Result<(String, String)> {
     let options = options_from_task(task)?;
     let mut references = Vec::new();
@@ -123,7 +123,7 @@ fn render_asset_manifest(
         if !table_meta.meta.is_exported_for(target_tags) {
             continue;
         }
-        let table = data_set.table(&table_meta.meta.name).ok_or_else(|| {
+        let table = view.table(&table_meta.meta.name).ok_or_else(|| {
             asset_manifest_input_error(
                 format!("data set is missing table `{}`", table_meta.meta.name),
                 table_meta.meta.name.clone(),
@@ -131,7 +131,7 @@ fn render_asset_manifest(
                 "Ensure data loading completed for all target-visible asset manifest tables.",
             )
         })?;
-        extract_table_asset_references(&mut references, table_meta, table, target_tags, &options);
+        extract_table_asset_references(&mut references, table, target_tags, &options)?;
     }
 
     let entries = build_manifest_entries(references, &options);

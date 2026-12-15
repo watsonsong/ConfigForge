@@ -37,9 +37,9 @@
 
 ## 8.2 当前状态
 
-当前实现已支持 asset validation/completion 与 Asset Manifest：`asset` 字段必须声明 `asset_kind`，Meta 支持顶层 `[[asset_kinds]]` 和 `extends` 继承；Project Config 支持 `[assets]` / `[[assets.search_paths]]`；runtime build 会对当前 target ExportView 中可见的 asset 字段执行 resolver 校验，并在导出 JSON / MessagePack / bin 等 runtime data 前把可补齐引用写成 canonical export ref。已实现的 resolver 覆盖 local filesystem search path、relative / mounted / mounted_object、extension policy、wrapper stripping、object name 模板、存在性、sidecar、命名前后缀、prefix / pattern / regex、target-gated deny 和基础大小写检查。`type = "asset_manifest"` 已作为聚合 data exporter 接入，读取同一 canonicalized DataSet，输出 deterministic JSON 或 Unreal DataTable 兼容 CSV。当前 validation 诊断使用 `CF_DATA_INVALID_ASSET_REF` code 并携带 table / field / row / target 定位；resolution cache 和 provider 扩展仍为后续方向。
+当前实现已支持 asset validation/completion 与 Asset Manifest：`asset` 字段必须声明 `asset_kind`，Meta 支持顶层 `[[asset_kinds]]` 和 `extends` 继承；Project Config 支持 `[assets]` / `[[assets.search_paths]]`；runtime build 会对当前 target ExportView 中可见的 asset 字段执行 resolver 校验，并在导出 JSON / MessagePack / bin 等 runtime data 前把可补齐引用写成 canonical export ref。已实现的 resolver 覆盖 local filesystem search path、relative / mounted / mounted_object、extension policy、wrapper stripping、object name 模板、存在性、sidecar、命名前后缀、prefix / pattern / regex、target-gated deny 和基础大小写检查。`type = "asset_manifest"` 已作为聚合 data exporter 接入，读取同一 Validated ExportView，输出 deterministic JSON 或 Unreal DataTable 兼容 CSV。当前 validation 诊断使用 `CF_DATA_INVALID_ASSET_REF` code 并携带 table / field / row / target 定位；已支持单次校验范围内的解析缓存，provider 扩展仍为后续方向。
 
-普通 table struct、typed fragment 和 inline fragment 内的嵌套 Asset 与 top-level Asset 共用字段路径遍历。校验、canonical ref 补齐和 Manifest 均遵守祖先 / child 的 target 可见性；expanded cells、JSON cell 和 default 使用 resolved scalar value。补齐只改写导出副本，在原有 expanded path 或 JSON occurrence 内更新，保留 raw key 与 source trace；不会向 JSON occurrence 旁添加 dotted child cell。资源存在性仍由 `require_existing` 显式控制。
+普通 table struct、typed fragment 和 inline fragment 内的嵌套 Asset 与 top-level Asset 共用字段路径遍历。校验、canonical ref 补齐和 Manifest 均遵守祖先 / child 的 target 可见性；expanded cells、JSON cell 和 default 使用 resolved scalar value。补齐只更新解析后的字符串值。归一化表、JSON cell、raw key 和 source trace 保持原样。资源存在性仍由 `require_existing` 显式控制。
 
 当前语义：
 
@@ -391,7 +391,7 @@ extension_policy = "forbidden"
 
 ## 8.5 Target 校验与补齐策略
 
-基础策略由 effective target tags 驱动。Resource validation 和 canonical ref 补齐绑定到 target 的 MetaAndData validation / export 阶段：只要当前 target 可见 asset 字段、Meta 声明了 matching kind，且 Project Config 提供了 kind 需要的 search path，就执行校验并在需要时补齐导出值。`asset_manifest` 是同级 data export task，消费 validation 通过后的 canonicalized DataSet，因此不会与 JSON / MessagePack / bin 看到不同的 asset string。
+基础策略由 effective target tags 驱动。Resource validation 和 canonical ref 补齐绑定到 target 的 MetaAndData validation / export 阶段：只要当前 target 可见 asset 字段、Meta 声明了 matching kind，且 Project Config 提供了 kind 需要的 search path，就执行校验并在需要时补齐导出值。`asset_manifest` 是同级 data export task，消费 validation 通过后的 Validated ExportView，因此不会与 JSON / MessagePack / bin 看到不同的 asset string。
 
 示例：
 
@@ -614,7 +614,7 @@ Simple 模式不输出 `AssetKind`、`ReferencedBy`、`Tables`、`Fields`、`Rec
 - codegen 仍把 `asset` 映射为 string-like 类型，不默认生成引擎资源加载 API。
 - 业务运行时如何把 string asset path 转成 Unity Addressable、Unreal SoftObjectPath、AssetId、GUID 或句柄，由项目侧 adapter 或手写扩展决定。
 
-实现上已通过共享 `AssetResolver` 避免 validation 和 exporter 使用不同语义：validation 阶段用 resolver 产生 diagnostics，export 阶段复用同一解析逻辑把 raw asset value materialize 成 canonical string；Asset Manifest exporter 读取这份 canonicalized DataSet。后续可引入 target-level asset resolution cache，减少 validation 与 export 的重复解析成本。
+每次校验在固定的资产配置和 target tags 下，以 `(asset_kind, 输入字符串)` 缓存 canonical ref、警告和错误。每个引用位置独立附加行、列和字段路径。普通校验规则读取补齐前的值，随后资源校验将成功的补齐结果写入类型化视图。导出阶段不再访问资源文件系统。缓存随本次校验结束释放，后续构建会重新检查文件。
 
 未来扩展可以在 codegen 层增加可选 mapping，例如 C# / TypeScript 生成品牌化 `AssetRef<TKind>` wrapper，或 Unreal C++ 生成 `FSoftObjectPath` / `TSoftClassPtr` 友好 API。但这些属于后续类型映射扩展。
 

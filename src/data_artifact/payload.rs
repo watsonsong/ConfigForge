@@ -5,129 +5,58 @@ use std::collections::BTreeMap;
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
-    data::{
-        ArrayElementValue, DataResolver, DataRow, DataTable, DataValue, ResolvedValue, VectorValue,
-    },
+    data::{ArrayElementValue, DataValue, ExportTableView, ResolvedValue, VectorValue},
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
-    meta::{LinkedField, LinkedFieldMeta, LinkedTableMeta, TableKind, TargetTags},
+    meta::{LinkedField, LinkedFieldMeta, LinkedTableMeta, TableKind},
 };
 
 use super::{ExportedTable, ExportedTablePayload, ExportedValue, model::ExportedTableMeta};
 
 pub fn build_exported_table_payload(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
+    view: &ExportTableView<'_, '_>,
 ) -> Result<ExportedTablePayload> {
+    let table_meta = view.meta;
     match table_meta.meta.kind {
-        TableKind::Collection => build_exported_collection_payload(table_meta, table, target_tags)
-            .map(ExportedTablePayload::Collection),
-        TableKind::Object => build_exported_object_payload(table_meta, table, target_tags)
-            .map(ExportedTablePayload::Object),
-    }
-}
-
-fn build_exported_collection_payload(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
-) -> Result<ExportedTable> {
-    let visible_row_indices = target_visible_row_indices(table_meta, table, target_tags);
-    let resolved_table = DataResolver::resolve_table_rows(
-        table_meta,
-        table,
-        Some(target_tags),
-        visible_row_indices.iter().copied(),
-    )?;
-    let exported_fields = table_meta
-        .fields
-        .iter()
-        .filter(|field| field.meta.is_exported_for(target_tags))
-        .collect::<Vec<_>>();
-    let rows = visible_row_indices
-        .iter()
-        .enumerate()
-        .map(|(resolved_row_index, row_index)| {
-            let resolved_row = resolved_table.rows.get(resolved_row_index).ok_or_else(|| {
-                data_payload_error(
-                    &table_meta.meta.name,
-                    None::<&str>,
-                    format!(
-                        "resolved table `{}` is missing row {}",
-                        table_meta.meta.name,
-                        resolved_row_index + 1
-                    ),
-                    format!("resolved row {}", resolved_row_index + 1),
-                    "resolved row for every exported source row",
-                    "Check data normalization and target row filtering before payload export.",
-                )
-            })?;
-            let mut exported_row = BTreeMap::new();
-            for field in &exported_fields {
-                if let Some(value) = resolved_row.get(&field.meta.name) {
-                    let value = exported_value_from_resolved(value, &field.linked_field, field)?;
-                    exported_row.insert(field.meta.name.clone(), value);
-                }
-            }
-            if let Some(row_source) = table.row_source(*row_index) {
-                // Variant-source rows export only fragments activated by their originating source.
-                for fragment_name in &row_source.fragments {
-                    let Some(fragment) = table_meta.fragment(fragment_name) else {
-                        continue;
-                    };
-                    if !fragment.meta.is_exported_for(target_tags) {
-                        continue;
-                    }
-                    if let Some(value) = resolved_row.get(fragment.meta.name.as_str()) {
-                        exported_row.insert(
+        TableKind::Collection => {
+            let mut rows = Vec::with_capacity(view.visible_rows.len());
+            for (_, row) in view.resolved_rows()? {
+                let mut exported = exported_fields(table_meta, row)?;
+                // Only active, visible fragments are present, including empty objects.
+                for fragment in &table_meta.fragments {
+                    if let Some(value) = row.get(&fragment.meta.name) {
+                        exported.insert(
                             fragment.meta.name.clone(),
                             exported_value_from_fragment(value, fragment)?,
                         );
                     }
                 }
+                rows.push(exported);
             }
-            Ok(exported_row)
-        })
-        .collect::<Result<Vec<_>>>()?;
-
-    Ok(ExportedTable {
-        meta: ExportedTableMeta {
-            name: table_meta.meta.name.clone(),
-        },
-        rows,
-    })
-}
-
-fn target_visible_row_indices(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
-) -> Vec<usize> {
-    match table_meta.meta.kind {
-        TableKind::Collection => table
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| row_is_exported(table_meta, row, target_tags))
-            .map(|(row_index, _)| row_index)
-            .collect(),
-        TableKind::Object => table
-            .rows
-            .first()
-            .filter(|row| row_is_exported(table_meta, row, target_tags))
-            .map(|_| vec![0])
-            .unwrap_or_default(),
+            Ok(ExportedTablePayload::Collection(ExportedTable {
+                meta: ExportedTableMeta {
+                    name: table_meta.meta.name.clone(),
+                },
+                rows,
+            }))
+        }
+        TableKind::Object => build_exported_object_payload(view).map(ExportedTablePayload::Object),
     }
 }
 
-fn row_is_exported(
+fn exported_fields(
     table_meta: &LinkedTableMeta<'_>,
-    row: &DataRow,
-    target_tags: &TargetTags,
-) -> bool {
-    table_meta
-        .meta
-        .is_row_exported_for(target_tags, |field| row.get(field).map(String::as_str))
+    row: &crate::data::ResolvedRow,
+) -> Result<BTreeMap<String, ExportedValue>> {
+    let mut fields = BTreeMap::new();
+    for field in &table_meta.fields {
+        if let Some(value) = row.get(&field.meta.name) {
+            fields.insert(
+                field.meta.name.clone(),
+                exported_value_from_resolved(value, &field.linked_field, field)?,
+            );
+        }
+    }
+    Ok(fields)
 }
 
 fn exported_value_from_fragment(
@@ -162,10 +91,10 @@ fn exported_value_from_fragment(
 }
 
 fn build_exported_object_payload(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
+    view: &ExportTableView<'_, '_>,
 ) -> Result<BTreeMap<String, ExportedValue>> {
+    let table = view.table;
+    let table_meta = view.meta;
     if table.rows.len() != 1 {
         return Err(data_payload_error(
             &table_meta.meta.name,
@@ -181,37 +110,10 @@ fn build_exported_object_payload(
         ));
     }
 
-    if target_visible_row_indices(table_meta, table, target_tags).is_empty() {
-        return Ok(BTreeMap::new());
+    match view.resolved_rows()?.next() {
+        Some((_, row)) => exported_fields(table_meta, row),
+        None => Ok(BTreeMap::new()),
     }
-    let resolved_table = DataResolver::resolve_table(table_meta, table, Some(target_tags))?;
-    let resolved_row = resolved_table.rows.first().ok_or_else(|| {
-        data_payload_error(
-            &table_meta.meta.name,
-            None::<&str>,
-            format!(
-                "resolved object table `{}` is missing singleton row",
-                table_meta.meta.name
-            ),
-            "no resolved singleton row",
-            "resolved singleton row",
-            "Check object table normalization and resolver output before payload export.",
-        )
-    })?;
-
-    let mut exported_object = BTreeMap::new();
-    for field in table_meta
-        .fields
-        .iter()
-        .filter(|field| field.meta.is_exported_for(target_tags))
-    {
-        if let Some(value) = resolved_row.get(&field.meta.name) {
-            let value = exported_value_from_resolved(value, &field.linked_field, field)?;
-            exported_object.insert(field.meta.name.clone(), value);
-        }
-    }
-
-    Ok(exported_object)
 }
 
 fn exported_value_from_resolved(

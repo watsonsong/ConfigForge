@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactSink,
-    data::DataSet,
+    data::TypedExportView,
     diagnostic::code::{CF_ARTIFACT_PATH_COLLISION, CF_GENERATOR_UNSUPPORTED_DATA_INPUT},
     meta::{LinkedMetaModel, TargetTags},
     runtime_contract::RuntimeDataFile,
@@ -20,7 +20,7 @@ pub(crate) fn export_runtime_data_to_sink(
     out_dir: &Path,
     linked_meta: &LinkedMetaModel<'_>,
     target_tags: &TargetTags,
-    data_set: &DataSet,
+    view: &TypedExportView<'_, '_>,
     exporter: &dyn RuntimeTableFormat,
     pool: &rayon::ThreadPool,
     sink: &ArtifactSink,
@@ -32,16 +32,7 @@ pub(crate) fn export_runtime_data_to_sink(
             .par_iter()
             .map(|plan| {
                 let result: Result<RuntimeDataFile> = (|| {
-                    let table_meta = linked_meta.table(&plan.table_name).ok_or_else(|| {
-                        runtime_input_error(
-                            &plan.table_name,
-                            format!("linked meta is missing table `{}`", plan.table_name),
-                            &plan.table_name,
-                            "table declared in linked meta",
-                            "Ensure runtime artifact plans are produced from the same linked meta model.",
-                        )
-                    })?;
-                    let table = data_set.table(&plan.table_name).ok_or_else(|| {
+                    let table = view.table(&plan.table_name).ok_or_else(|| {
                         runtime_input_error(
                             &plan.table_name,
                             format!("data set is missing table `{}`", plan.table_name),
@@ -57,7 +48,6 @@ pub(crate) fn export_runtime_data_to_sink(
                     };
                     let mut stream = sink.create(out_dir.join(&plan.path))?;
                     exporter.serialize_table_to_stream(
-                        table_meta,
                         table,
                         target_tags,
                         &mut stream,

@@ -6,15 +6,14 @@ use std::collections::BTreeMap;
 use crate::{
     Result,
     data::{
-        ArrayElementValue, ColorValue, DataResolver, DataTable, DataValue, ResolvedValue,
-        ScalarValue, VectorValue,
+        ArrayElementValue, ColorValue, DataValue, ExportTableView, ResolvedValue, ScalarValue,
+        VectorValue,
     },
     meta::{
         EnumMeta, LinkedField, LinkedFieldMeta, LinkedFragmentMeta, LinkedStructType,
         LinkedTableMeta, PrimitiveFieldType, TableKind, TargetTags,
     },
     runtime_contract::binary_schema_revision,
-    validation::key_policy::target_visible_row_indices,
 };
 
 use super::wire::{
@@ -42,7 +41,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         }
     }
 
-    pub(super) fn write_table(&mut self, table: &DataTable) -> Result<()> {
+    pub(super) fn write_table(&mut self, table: &ExportTableView<'_, '_>) -> Result<()> {
         self.write_header()?;
         match self.table_meta.meta.kind {
             TableKind::Collection => self.write_collection(table),
@@ -59,39 +58,23 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         )
     }
 
-    fn write_collection(&mut self, table: &DataTable) -> Result<()> {
-        let visible_row_indices =
-            target_visible_row_indices(self.table_meta, table, self.target_tags);
-        let resolved_table = DataResolver::resolve_table_rows(
-            self.table_meta,
-            table,
-            Some(self.target_tags),
-            visible_row_indices.iter().copied(),
-        )?;
-        write_varuint(self.out, visible_row_indices.len() as u64)?;
-        for (resolved_row_index, row_index) in visible_row_indices.iter().enumerate() {
-            let resolved_row = resolved_table.rows.get(resolved_row_index).ok_or_else(|| {
-                binary_value_error(
-                    None::<&str>,
-                    format!(
-                        "resolved table `{}` is missing row {}",
-                        self.table_meta.meta.name,
-                        resolved_row_index + 1
-                    ),
-                    format!("resolved row {}", resolved_row_index + 1),
-                    "resolved row for every exported source row",
-                    "Check data normalization and target row filtering before binary export.",
-                )
-            })?;
+    fn write_collection(&mut self, table: &ExportTableView<'_, '_>) -> Result<()> {
+        let rows = table.resolved_rows()?;
+        write_varuint(self.out, rows.len() as u64)?;
+        for (visible, row) in rows {
             self.write_table_record(
-                resolved_row,
-                table.row_source(*row_index).map(|source| &source.fragments),
+                row,
+                table
+                    .table
+                    .row_source(visible.row_index)
+                    .map(|source| &source.fragments),
             )?;
         }
         Ok(())
     }
 
-    fn write_object(&mut self, table: &DataTable) -> Result<()> {
+    fn write_object(&mut self, view: &ExportTableView<'_, '_>) -> Result<()> {
+        let table = view.table;
         if table.rows.len() != 1 {
             return Err(binary_value_error(
                 None::<&str>,
@@ -106,7 +89,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
             ));
         }
 
-        if target_visible_row_indices(self.table_meta, table, self.target_tags).is_empty() {
+        let Some((_, resolved_row)) = view.resolved_rows()?.next() else {
             if self.has_visible_slots() {
                 return Err(binary_value_error(
                     None::<&str>,
@@ -120,21 +103,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
                 ));
             }
             return Ok(());
-        }
-        let resolved_table =
-            DataResolver::resolve_table(self.table_meta, table, Some(self.target_tags))?;
-        let resolved_row = resolved_table.rows.first().ok_or_else(|| {
-            binary_value_error(
-                None::<&str>,
-                format!(
-                    "resolved object table `{}` is missing singleton row",
-                    self.table_meta.meta.name
-                ),
-                "no resolved singleton row",
-                "resolved singleton row",
-                "Check object table normalization and resolver output before binary export.",
-            )
-        })?;
+        };
         if self.has_visible_slots() {
             self.write_table_record(resolved_row, None)?;
         }

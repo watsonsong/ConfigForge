@@ -412,3 +412,36 @@ mod tests {
         assert_eq!(issue.severity, DiagnosticSeverity::Warning);
     }
 }
+
+/// Collect independent failures while keeping their source and related locations intact.
+#[derive(Default)]
+pub(super) struct ValidationErrors(Vec<Diagnostic>);
+
+impl ValidationErrors {
+    pub(super) fn check_each<T>(
+        &mut self,
+        items: impl IntoIterator<Item = T>,
+        mut check: impl FnMut(T) -> Result<()>,
+    ) {
+        for item in items {
+            if let Err(error) = check(item) {
+                self.push(error);
+            }
+        }
+    }
+
+    pub(super) fn push(&mut self, error: ConfigForgeError) {
+        match error {
+            ConfigForgeError::ValidationReport(report) => self.0.extend(report.diagnostics),
+            other => self.0.extend(other.diagnostics()),
+        }
+    }
+
+    pub(super) fn finish(self) -> Result<()> {
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            Err(ConfigForgeError::from_diagnostics(self.0))
+        }
+    }
+}

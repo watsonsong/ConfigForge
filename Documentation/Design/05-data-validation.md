@@ -33,7 +33,9 @@ ExportView 是针对某个 target tags 派生的视图。
 
 常规 runtime data exporter、POT / asset manifest 等聚合 data exporter 和 target-specific validation 默认读取 ExportView。
 
-当前实现中的 Validation ExportView 同时保存 raw 与 resolved 两个 companion：raw `DataTable` / `VisibleRow` 负责 source trace、cell source、row_export predicate 以及明确要求 raw string 语义的 key；`ResolvedTable` / `ResolvedRow` 负责 default-aware、target-aware、struct/list/color/vector-aware 的值读取。Validation 和 data-backed exporter 优先通过 resolved accessor 消费 `ResolvedValue`，只有 FK、unique/index key、record key 等明确声明 raw policy 的路径继续读取 raw cell。
+每个 target 在归一化后建立一次 **Typed ExportView**。每张可见表的 `VisibleRow` 把过滤后的行映射回归一化表，`ResolvedTable` 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。
+
+顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 **Validated ExportView**。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。
 
 ## 5.2 ExportView 过滤规则
 
@@ -275,7 +277,9 @@ runtime payload 应固定 fragment 表达方式。第一阶段推荐直接用 fr
 
 默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象，除非 target policy 明确要求使用 Full DataSet 解析。
 
-FK、unique/index key 与 record key 的字符串语义按显式 key policy 管理。当前兼容策略是：FK 与 index uniqueness 使用 raw cell key，避免把业务上不同的 raw key（例如 `"01"` 与 `"1"`）通过 typed canonicalization 合并；built-in validator 的 group/order key 和需要 default-aware 的值比较使用 resolved scalar export string；typed canonical key 仅作为未来新能力保留，不能在未设计确认时替换现有 raw key 行为。
+字段 `unique`、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 `01`、`1`、`+1` 会冲突，布尔值 `1` 与 `true` 也会冲突。希望保留前导零差异的标识符应使用 `string`。重复项使用 `CF_DATA_DUPLICATE_KEY`，诊断保留输入写法。
+
+FK 与 override 的匹配继续沿用原始文本。例如，整数外键 `01` 不匹配目标记录 `1`，主表、覆盖表和引用列应使用一致的写法。内置校验器的 group/order key 保留 resolved scalar export string 语义。
 
 FK 上的 `linked_field` 不引入新的数据校验规则；它只是要求生成代码为已校验通过的 FK 关系生成关联访问和缓存 API。Validation 仍只检查 source fields、target table/index、类型兼容、empty/partial key 与 target record 是否存在。若某个 target 中 FK 因 `export_when` 不匹配、source/target 字段不可见或 target row 被 `row_export` 过滤而不进入 ExportView，则对应 `linked_field` helper 也不得进入该 target 的 generated API。换言之，`linked_field` 的可见性完全继承 FK 本身在当前 ExportView 中的可见性，不应让运行时代码访问到当前 target 未导出的表、字段或行。
 
@@ -295,7 +299,7 @@ Asset existence 默认对 ExportView 执行。被 target filter 排除的记录�
 
 Asset 的校验、补齐和 Manifest 使用相同的可见字段路径遍历，覆盖普通 struct、typed / inline fragment 内的 nested Asset，详见 [Asset 当前状态](08-asset-validation-and-manifest.md#82-当前状态)。resolved value 用于读取显式值与 default；raw key 和来源定位保持原有语义。
 
-当前实现已支持 asset ref 校验、导出补齐和 Asset Manifest。`asset` 字段必须声明 `asset_kind`；Meta 顶层 `[[asset_kinds]]` 支持 `extends` 继承；Project `[assets]` / `[[assets.search_paths]]` 提供 filesystem search path；validation 只检查当前 target ExportView 中可见且非空的 asset 字段；runtime JSON / MessagePack / bin 导出前会通过同一 resolver 把可补齐引用物化为 canonical asset string。标准参考工程已用 `meta/common.toml` 存放公共 Unreal 基础规则，并用伪造 `.uasset` fixture 覆盖存在性校验，同时在 client target 中导出 `asset_manifest` JSON 与 CSV 清单。Asset Manifest exporter 作为同级聚合 data exporter 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV，并复用 target visible-row helper、resolved asset value helper 和 raw record-key policy。目标态细节见 [`08-asset-validation-and-manifest.md`](08-asset-validation-and-manifest.md)。
+当前实现已支持 asset ref 校验、导出补齐和 Asset Manifest。`asset` 字段必须声明 `asset_kind`；Meta 顶层 `[[asset_kinds]]` 支持 `extends` 继承；Project `[assets]` / `[[assets.search_paths]]` 提供 filesystem search path；validation 只检查当前 target ExportView 中可见且非空的 asset 字段；runtime JSON / MessagePack / bin 导出前会通过同一 resolver 把可补齐引用物化为 canonical asset string。标准参考工程已用 `meta/common.toml` 存放公共 Unreal 基础规则，并用伪造 `.uasset` fixture 覆盖存在性校验，同时在 client target 中导出 `asset_manifest` JSON 与 CSV 清单。Asset Manifest exporter 作为同级聚合 data exporter 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV，并复用共享视图中的可见行、补齐后的资源引用和 raw record-key policy。目标态细节见 [`08-asset-validation-and-manifest.md`](08-asset-validation-and-manifest.md)。
 
 ### Text
 
@@ -316,13 +320,13 @@ POT / text 相关校验目标态应补充：
 - 如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive `text` 的语义无限扩张。
 - target-aware validation 只检查当前 ExportView 中可见 text；被 `row_export`、`export_when` 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。
 
-当前实现状态：`text` 仍按 string-like scalar 解析和 runtime data 导出；已实现 `type = "gettext_pot"` 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive `text` 原文作为 `msgid`，支持 `table.field` context、source location / raw record key reference、field `desc` 与自动 table/field/record translator comment、以及 `(msgctxt, msgid)` 去重。POT exporter 已复用 target visible-row helper，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。
+当前实现状态：`text` 仍按 string-like scalar 解析和 runtime data 导出；已实现 `type = "gettext_pot"` 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive `text` 原文作为 `msgid`，支持 `table.field` context、source location / raw record key reference、field `desc` 与自动 table/field/record translator comment、以及 `(msgctxt, msgid)` 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。
 
 ## 5.10 聚合 Data Exporter 输入
 
 POT、asset manifest 等聚合 data exporter 默认读取 target 的 ExportView，而不是 Full DataSet。
 
-data-backed 产物的输入策略如下：runtime JSON / MessagePack / Lua / binary payload 读取 `DataResolver::resolve_table_rows()` 的 target resolved rows；POT 和 Asset Manifest 与 binary 共享 target visible-row helper，避免各自重复实现 `row_export`；POT/Asset Manifest 的数据值读取 resolved scalar export string，record key 保留 raw key policy。这样 default、expanded struct/fragment、override source trace 和 target filtering 在 validation 与 export 间保持一致。
+JSON、MessagePack、Lua、bin、POT 与 Asset Manifest 共享同一份可见行和类型化值。各格式独立编码，保留原有数值文本、二进制布局和辅助产物的引用格式。增加导出任务不会再次解析整张表或执行行过滤。
 
 影响：
 
@@ -364,7 +368,7 @@ error[CF_DATA_MISSING_REQUIRED_FIELD]: items.name is required but missing
 
 ### 当前能力与待补齐边界
 
-共享 severity、code catalog、source path/sheet/row/column、enrichment 和稳定排序已实现。`Diagnostic` / `ValidationIssue` 保留 `record_key`、`related_locations` 和有序 `context`；record key 沿用 raw key policy。重复 key 关联首次出现记录，FK 关联 source 字段与 target 表声明，sum 关联参与该组的记录，group label 不混入 field path。
+共享 severity、code catalog、source path/sheet/row/column、enrichment 和稳定排序已实现。`Diagnostic` / `ValidationIssue` 保留 `record_key`、`related_locations` 和有序 `context`；record key 沿用 raw key policy。同一字段或索引的每个重复项都会关联该键首次出现的记录。字段值、嵌套子字段、fragment、外键与列表外键的独立错误可在同一次校验中收集。源文件无法读取、结构损坏或单元格无法解析时，依赖该输入的检查可能无法继续。FK 关联 source 字段与 target 表声明，sum 关联参与该组的记录，group label 不混入 field path。
 
 validation 失败后 report / trace 写入失败同时保留主错误和附加错误；后续 export / finish 失败携带已收集 warning。失败报告逐个尝试，但共享 ArtifactSink 的失败状态仍可能拒绝后续报告。CLI JSON 的成功、业务失败和参数错误统一使用 schema version 1，文件与 TOML/CSV parse 错误也提供稳定 code 和可提取位置。Asset regex warning 正常进入 validation；regex/sum 补充 current/expected。
 

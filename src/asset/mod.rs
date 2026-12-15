@@ -3,7 +3,9 @@
 
 mod fields;
 mod model;
+mod resolution;
 mod resolver;
+pub(crate) use resolution::AssetResolutionCache;
 
 #[cfg(test)]
 mod tests;

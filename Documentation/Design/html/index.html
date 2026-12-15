@@ -139,7 +139,7 @@
 <tr>
 <td>asset validation / completion / manifest</td>
 <td>Implemented MVP</td>
-<td>已实现 <code>asset</code> 字段强制声明 <code>asset_kind</code>、Project <code>[assets]</code> / <code>[[assets.search_paths]]</code>、Meta <code>[[asset_kinds]]</code> + <code>extends</code>、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 <code>type = &quot;asset_manifest&quot;</code> 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 <code>CF_DATA_INVALID_ASSET_REF</code>，regex 支持 error/warning 收集；普通 table struct 内 Asset child 的校验 / 补齐 / Manifest 存在已确认缺口，见 Asset 专题；resolution cache 和 provider 扩展后续推进。</td>
+<td>已实现 <code>asset</code> 字段强制声明 <code>asset_kind</code>、Project <code>[assets]</code> / <code>[[assets.search_paths]]</code>、Meta <code>[[asset_kinds]]</code> + <code>extends</code>、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 <code>type = &quot;asset_manifest&quot;</code> 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 <code>CF_DATA_INVALID_ASSET_REF</code>，regex 支持 error/warning 收集；普通 struct 和 typed / inline fragment 内嵌套 Asset 已共用校验、补齐和 Manifest 字段路径遍历，见 <a href="#design-8-82-当前状态">Asset 当前状态</a>；单次校验内按 kind 与输入缓存解析结果，provider 扩展后续推进。</td>
 </tr>
 <tr>
 <td>validators</td>
@@ -341,8 +341,8 @@
   -&gt; raw Meta -&gt; source plan + Meta link/validate
   -&gt; all-task artifact path planning and reservation
   -&gt; MetaOnly generation
-  -&gt; source read -&gt; normalize -&gt; target ExportView -&gt; validation
-  -&gt; MetaAndData generation -&gt; sink completion / commit -&gt; diagnostics
+  -&gt; source read -&gt; normalize -&gt; Typed ExportView -&gt; validation + asset resolution
+  -&gt; Validated ExportView -&gt; MetaAndData generation -&gt; sink completion / commit -&gt; diagnostics
 </code></pre>
 <p>Meta link 与 source read 可以重叠；全 target 规划是任何 generator 写出的前置屏障。MetaOnly generation 不等待 source read；它与数据分支的工作不代表新增 target 或重复读取 source。MetaOnly-only target 无需 project.input。</p>
 <h2 id="design-2-22-配置解析阶段">2.2 配置解析阶段</h2>
@@ -3102,7 +3102,8 @@ items_usable.csv    只提供 id/cooldown
 <li>target-specific type mapping。</li>
 </ul>
 <p>常规 runtime data exporter、POT / asset manifest 等聚合 data exporter 和 target-specific validation 默认读取 ExportView。</p>
-<p>当前实现中的 Validation ExportView 同时保存 raw 与 resolved 两个 companion：raw <code>DataTable</code> / <code>VisibleRow</code> 负责 source trace、cell source、row_export predicate 以及明确要求 raw string 语义的 key；<code>ResolvedTable</code> / <code>ResolvedRow</code> 负责 default-aware、target-aware、struct/list/color/vector-aware 的值读取。Validation 和 data-backed exporter 优先通过 resolved accessor 消费 <code>ResolvedValue</code>，只有 FK、unique/index key、record key 等明确声明 raw policy 的路径继续读取 raw cell。</p>
+<p>每个 target 在归一化后建立一次 <strong>Typed ExportView</strong>。每张可见表的 <code>VisibleRow</code> 把过滤后的行映射回归一化表，<code>ResolvedTable</code> 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。</p>
+<p>顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 <strong>Validated ExportView</strong>。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。</p>
 <h2 id="design-5-52-exportview-过滤规则">5.2 ExportView 过滤规则</h2>
 <p>表、字段和 override source 使用 <code>export_when</code> 匹配 effective target tags；collection 行使用 <code>row_export</code> 匹配数据行中的 tags。</p>
 <pre><code class="language-toml">[[tables]]
@@ -3360,7 +3361,8 @@ default = 1
 <li>非空 FK 必须解析到一条 target record。</li>
 </ul>
 <p>默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象，除非 target policy 明确要求使用 Full DataSet 解析。</p>
-<p>FK、unique/index key 与 record key 的字符串语义按显式 key policy 管理。当前兼容策略是：FK 与 index uniqueness 使用 raw cell key，避免把业务上不同的 raw key（例如 <code>&quot;01&quot;</code> 与 <code>&quot;1&quot;</code>）通过 typed canonicalization 合并；built-in validator 的 group/order key 和需要 default-aware 的值比较使用 resolved scalar export string；typed canonical key 仅作为未来新能力保留，不能在未设计确认时替换现有 raw key 行为。</p>
+<p>字段 <code>unique</code>、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 <code>01</code>、<code>1</code>、<code>+1</code> 会冲突，布尔值 <code>1</code> 与 <code>true</code> 也会冲突。希望保留前导零差异的标识符应使用 <code>string</code>。重复项使用 <code>CF_DATA_DUPLICATE_KEY</code>，诊断保留输入写法。</p>
+<p>FK 与 override 的匹配继续沿用原始文本。例如，整数外键 <code>01</code> 不匹配目标记录 <code>1</code>，主表、覆盖表和引用列应使用一致的写法。内置校验器的 group/order key 保留 resolved scalar export string 语义。</p>
 <p>FK 上的 <code>linked_field</code> 不引入新的数据校验规则；它只是要求生成代码为已校验通过的 FK 关系生成关联访问和缓存 API。Validation 仍只检查 source fields、target table/index、类型兼容、empty/partial key 与 target record 是否存在。若某个 target 中 FK 因 <code>export_when</code> 不匹配、source/target 字段不可见或 target row 被 <code>row_export</code> 过滤而不进入 ExportView，则对应 <code>linked_field</code> helper 也不得进入该 target 的 generated API。换言之，<code>linked_field</code> 的可见性完全继承 FK 本身在当前 ExportView 中的可见性，不应让运行时代码访问到当前 target 未导出的表、字段或行。</p>
 <p>生成代码的 lazy relation getter 可以在运行时做防御性检查，但不替代导出前 validation：如果 validated artifact 中 relation lookup 失败，通常表示 runtime data 与 generated code 版本不匹配、手工篡改了数据文件，或业务跳过了 validation。此时 generated helper 应返回错误 / throw，而不是把缺失目标当成 optional empty。只有 <code>allow_empty = true</code> 且 source key 全空时才是合法空关系。</p>
 <h2 id="design-5-59-asset-与-text-校验">5.9 Asset 与 Text 校验</h2>
@@ -3373,7 +3375,7 @@ default = 1
 </ul>
 <p>Asset existence 默认对 ExportView 执行。被 target filter 排除的记录，其 asset 不阻塞该 target 导出，也不进入 asset manifest。asset ref 的读取使用 resolved scalar export string，并以 raw cell fallback 兼容旧输入；因此 default asset ref、ObjectTable override cell 和 struct/fragment expanded asset field 与普通 runtime payload 使用同一套解析语义。Asset Manifest 的引用路径使用同样的 resolved asset value，record key 则继续走显式 raw record-key policy。</p>
 <p>Asset 的校验、补齐和 Manifest 使用相同的可见字段路径遍历，覆盖普通 struct、typed / inline fragment 内的 nested Asset，详见 <a href="#design-8-82-当前状态">Asset 当前状态</a>。resolved value 用于读取显式值与 default；raw key 和来源定位保持原有语义。</p>
-<p>当前实现已支持 asset ref 校验、导出补齐和 Asset Manifest。<code>asset</code> 字段必须声明 <code>asset_kind</code>；Meta 顶层 <code>[[asset_kinds]]</code> 支持 <code>extends</code> 继承；Project <code>[assets]</code> / <code>[[assets.search_paths]]</code> 提供 filesystem search path；validation 只检查当前 target ExportView 中可见且非空的 asset 字段；runtime JSON / MessagePack / bin 导出前会通过同一 resolver 把可补齐引用物化为 canonical asset string。标准参考工程已用 <code>meta/common.toml</code> 存放公共 Unreal 基础规则，并用伪造 <code>.uasset</code> fixture 覆盖存在性校验，同时在 client target 中导出 <code>asset_manifest</code> JSON 与 CSV 清单。Asset Manifest exporter 作为同级聚合 data exporter 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV，并复用 target visible-row helper、resolved asset value helper 和 raw record-key policy。目标态细节见 <a href="#design-8"><code>08-asset-validation-and-manifest.md</code></a>。</p>
+<p>当前实现已支持 asset ref 校验、导出补齐和 Asset Manifest。<code>asset</code> 字段必须声明 <code>asset_kind</code>；Meta 顶层 <code>[[asset_kinds]]</code> 支持 <code>extends</code> 继承；Project <code>[assets]</code> / <code>[[assets.search_paths]]</code> 提供 filesystem search path；validation 只检查当前 target ExportView 中可见且非空的 asset 字段；runtime JSON / MessagePack / bin 导出前会通过同一 resolver 把可补齐引用物化为 canonical asset string。标准参考工程已用 <code>meta/common.toml</code> 存放公共 Unreal 基础规则，并用伪造 <code>.uasset</code> fixture 覆盖存在性校验，同时在 client target 中导出 <code>asset_manifest</code> JSON 与 CSV 清单。Asset Manifest exporter 作为同级聚合 data exporter 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV，并复用共享视图中的可见行、补齐后的资源引用和 raw record-key policy。目标态细节见 <a href="#design-8"><code>08-asset-validation-and-manifest.md</code></a>。</p>
 <h3 id="design-5-text">Text</h3>
 <p>Text 字段第一阶段推荐使用原文驱动模型：</p>
 <ul>
@@ -3392,10 +3394,10 @@ default = 1
 <li>如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive <code>text</code> 的语义无限扩张。</li>
 <li>target-aware validation 只检查当前 ExportView 中可见 text；被 <code>row_export</code>、<code>export_when</code> 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。</li>
 </ul>
-<p>当前实现状态：<code>text</code> 仍按 string-like scalar 解析和 runtime data 导出；已实现 <code>type = &quot;gettext_pot&quot;</code> 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive <code>text</code> 原文作为 <code>msgid</code>，支持 <code>table.field</code> context、source location / raw record key reference、field <code>desc</code> 与自动 table/field/record translator comment、以及 <code>(msgctxt, msgid)</code> 去重。POT exporter 已复用 target visible-row helper，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。</p>
+<p>当前实现状态：<code>text</code> 仍按 string-like scalar 解析和 runtime data 导出；已实现 <code>type = &quot;gettext_pot&quot;</code> 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive <code>text</code> 原文作为 <code>msgid</code>，支持 <code>table.field</code> context、source location / raw record key reference、field <code>desc</code> 与自动 table/field/record translator comment、以及 <code>(msgctxt, msgid)</code> 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。</p>
 <h2 id="design-5-510-聚合-data-exporter-输入">5.10 聚合 Data Exporter 输入</h2>
 <p>POT、asset manifest 等聚合 data exporter 默认读取 target 的 ExportView，而不是 Full DataSet。</p>
-<p>data-backed 产物的输入策略如下：runtime JSON / MessagePack / Lua / binary payload 读取 <code>DataResolver::resolve_table_rows()</code> 的 target resolved rows；POT 和 Asset Manifest 与 binary 共享 target visible-row helper，避免各自重复实现 <code>row_export</code>；POT/Asset Manifest 的数据值读取 resolved scalar export string，record key 保留 raw key policy。这样 default、expanded struct/fragment、override source trace 和 target filtering 在 validation 与 export 间保持一致。</p>
+<p>JSON、MessagePack、Lua、bin、POT 与 Asset Manifest 共享同一份可见行和类型化值。各格式独立编码，保留原有数值文本、二进制布局和辅助产物的引用格式。增加导出任务不会再次解析整张表或执行行过滤。</p>
 <p>影响：</p>
 <ul>
 <li>shipping 排除的测试行，其文本不进入 POT。</li>
@@ -3431,7 +3433,7 @@ default = 1
 <li>并行执行不影响诊断顺序。</li>
 </ul>
 <h3 id="design-5-当前能力与待补齐边界">当前能力与待补齐边界</h3>
-<p>共享 severity、code catalog、source path/sheet/row/column、enrichment 和稳定排序已实现。<code>Diagnostic</code> / <code>ValidationIssue</code> 保留 <code>record_key</code>、<code>related_locations</code> 和有序 <code>context</code>；record key 沿用 raw key policy。重复 key 关联首次出现记录，FK 关联 source 字段与 target 表声明，sum 关联参与该组的记录，group label 不混入 field path。</p>
+<p>共享 severity、code catalog、source path/sheet/row/column、enrichment 和稳定排序已实现。<code>Diagnostic</code> / <code>ValidationIssue</code> 保留 <code>record_key</code>、<code>related_locations</code> 和有序 <code>context</code>；record key 沿用 raw key policy。同一字段或索引的每个重复项都会关联该键首次出现的记录。字段值、嵌套子字段、fragment、外键与列表外键的独立错误可在同一次校验中收集。源文件无法读取、结构损坏或单元格无法解析时，依赖该输入的检查可能无法继续。FK 关联 source 字段与 target 表声明，sum 关联参与该组的记录，group label 不混入 field path。</p>
 <p>validation 失败后 report / trace 写入失败同时保留主错误和附加错误；后续 export / finish 失败携带已收集 warning。失败报告逐个尝试，但共享 ArtifactSink 的失败状态仍可能拒绝后续报告。CLI JSON 的成功、业务失败和参数错误统一使用 schema version 1，文件与 TOML/CSV parse 错误也提供稳定 code 和可提取位置。Asset regex warning 正常进入 validation；regex/sum 补充 current/expected。</p>
 <p>Project imports 和 standalone Meta 合并保留 table/field、struct/field、enum、asset kind 的 name 声明来源。当前只提供声明起始行列，不保存完整配置 token span；部分 index / validator / fragment 问题回退到所属声明。Designer report 从 linked schema 与 target tags 推导 table/field 可见性，无法判定的路径标记 <code>not_applicable</code>；尚不统计被过滤行总数。详细契约和剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 设计</a>。</p>
 </article>
@@ -3528,7 +3530,7 @@ deduplicate = true
 <li>每张 table 输出一个 runtime data 文件。</li>
 <li><code>json</code> 使用 <code>.json</code> 后缀，<code>messagepack</code> 使用 <code>.msgpack</code> 后缀，<code>bin</code> 使用 <code>.bin</code> 后缀。</li>
 <li>JSON / MessagePack 承载同一套 named payload：table meta 摘要和 normalized rows；字段名使用 Meta canonical name。<code>bin</code> 使用同一 target-aware export view，但 wire layout 不保存 name/tag，按 generated code 共享的 schema 顺序紧密排列。</li>
-<li>同一 target 下多个 requirements 包含 Data 的 export task 共享同一个 <code>project.input</code> 与 effective tags，因此执行层只加载、归一化、校验一次，再分发给不同 generator。</li>
+<li>同一 target 下多个 requirements 包含 Data 的 export task 共享同一个 <code>project.input</code> 与 effective tags，因此执行层只加载、归一化、解析和校验一次，再将同一份 Validated ExportView 分发给不同 generator。</li>
 <li>同一个 target 的 code generation 不绑定 runtime data export task。生成代码使用逻辑表名作为默认加载路径，具体文件后缀和格式由运行时传入的 loader / reader 实现决定。</li>
 <li>标准 runtime helper 目前以 preview package / CMake target / copyable template 形式提供接入起点：Rust 和 TypeScript 可用 path/git/workspace package，C++ 可用 <code>add_subdirectory</code> 或 install 后 <code>find_package(ConfigForgeRuntime CONFIG)</code>，C# / Java 继续复制 template 并通过薄 adapter 接入 generated nominal interface。它们声明 reader contract version / supported range，但尚未作为正式 crates.io/npm/NuGet/Maven 稳定发布包承诺。</li>
 <li>MetaOnly-only target 可以不设置 <code>project.input</code>；生成代码仍可通过同一套逻辑表名加载 API 在运行时读取任意受支持格式的数据。</li>
@@ -4690,8 +4692,8 @@ required = true
 <li>不让 <code>string</code> 字段隐式进入 Asset Manifest；必须显式声明 <code>type = &quot;asset&quot;</code>。</li>
 </ul>
 <h2 id="design-8-82-当前状态">8.2 当前状态</h2>
-<p>当前实现已支持 asset validation/completion 与 Asset Manifest：<code>asset</code> 字段必须声明 <code>asset_kind</code>，Meta 支持顶层 <code>[[asset_kinds]]</code> 和 <code>extends</code> 继承；Project Config 支持 <code>[assets]</code> / <code>[[assets.search_paths]]</code>；runtime build 会对当前 target ExportView 中可见的 asset 字段执行 resolver 校验，并在导出 JSON / MessagePack / bin 等 runtime data 前把可补齐引用写成 canonical export ref。已实现的 resolver 覆盖 local filesystem search path、relative / mounted / mounted_object、extension policy、wrapper stripping、object name 模板、存在性、sidecar、命名前后缀、prefix / pattern / regex、target-gated deny 和基础大小写检查。<code>type = &quot;asset_manifest&quot;</code> 已作为聚合 data exporter 接入，读取同一 canonicalized DataSet，输出 deterministic JSON 或 Unreal DataTable 兼容 CSV。当前 validation 诊断使用 <code>CF_DATA_INVALID_ASSET_REF</code> code 并携带 table / field / row / target 定位；resolution cache 和 provider 扩展仍为后续方向。</p>
-<p>普通 table struct、typed fragment 和 inline fragment 内的嵌套 Asset 与 top-level Asset 共用字段路径遍历。校验、canonical ref 补齐和 Manifest 均遵守祖先 / child 的 target 可见性；expanded cells、JSON cell 和 default 使用 resolved scalar value。补齐只改写导出副本，在原有 expanded path 或 JSON occurrence 内更新，保留 raw key 与 source trace；不会向 JSON occurrence 旁添加 dotted child cell。资源存在性仍由 <code>require_existing</code> 显式控制。</p>
+<p>当前实现已支持 asset validation/completion 与 Asset Manifest：<code>asset</code> 字段必须声明 <code>asset_kind</code>，Meta 支持顶层 <code>[[asset_kinds]]</code> 和 <code>extends</code> 继承；Project Config 支持 <code>[assets]</code> / <code>[[assets.search_paths]]</code>；runtime build 会对当前 target ExportView 中可见的 asset 字段执行 resolver 校验，并在导出 JSON / MessagePack / bin 等 runtime data 前把可补齐引用写成 canonical export ref。已实现的 resolver 覆盖 local filesystem search path、relative / mounted / mounted_object、extension policy、wrapper stripping、object name 模板、存在性、sidecar、命名前后缀、prefix / pattern / regex、target-gated deny 和基础大小写检查。<code>type = &quot;asset_manifest&quot;</code> 已作为聚合 data exporter 接入，读取同一 Validated ExportView，输出 deterministic JSON 或 Unreal DataTable 兼容 CSV。当前 validation 诊断使用 <code>CF_DATA_INVALID_ASSET_REF</code> code 并携带 table / field / row / target 定位；已支持单次校验范围内的解析缓存，provider 扩展仍为后续方向。</p>
+<p>普通 table struct、typed fragment 和 inline fragment 内的嵌套 Asset 与 top-level Asset 共用字段路径遍历。校验、canonical ref 补齐和 Manifest 均遵守祖先 / child 的 target 可见性；expanded cells、JSON cell 和 default 使用 resolved scalar value。补齐只更新解析后的字符串值。归一化表、JSON cell、raw key 和 source trace 保持原样。资源存在性仍由 <code>require_existing</code> 显式控制。</p>
 <p>当前语义：</p>
 <ul>
 <li>Asset existence 默认对 ExportView 执行。</li>
@@ -5208,7 +5210,7 @@ path_style = &quot;relative&quot;
 extension_policy = &quot;forbidden&quot;
 </code></pre>
 <h2 id="design-8-85-target-校验与补齐策略">8.5 Target 校验与补齐策略</h2>
-<p>基础策略由 effective target tags 驱动。Resource validation 和 canonical ref 补齐绑定到 target 的 MetaAndData validation / export 阶段：只要当前 target 可见 asset 字段、Meta 声明了 matching kind，且 Project Config 提供了 kind 需要的 search path，就执行校验并在需要时补齐导出值。<code>asset_manifest</code> 是同级 data export task，消费 validation 通过后的 canonicalized DataSet，因此不会与 JSON / MessagePack / bin 看到不同的 asset string。</p>
+<p>基础策略由 effective target tags 驱动。Resource validation 和 canonical ref 补齐绑定到 target 的 MetaAndData validation / export 阶段：只要当前 target 可见 asset 字段、Meta 声明了 matching kind，且 Project Config 提供了 kind 需要的 search path，就执行校验并在需要时补齐导出值。<code>asset_manifest</code> 是同级 data export task，消费 validation 通过后的 Validated ExportView，因此不会与 JSON / MessagePack / bin 看到不同的 asset string。</p>
 <p>示例：</p>
 <pre><code class="language-toml">[[targets]]
 name = &quot;client_shipping&quot;
@@ -5520,7 +5522,7 @@ assets/icons/classes/warrior.png
 <li>codegen 仍把 <code>asset</code> 映射为 string-like 类型，不默认生成引擎资源加载 API。</li>
 <li>业务运行时如何把 string asset path 转成 Unity Addressable、Unreal SoftObjectPath、AssetId、GUID 或句柄，由项目侧 adapter 或手写扩展决定。</li>
 </ul>
-<p>实现上已通过共享 <code>AssetResolver</code> 避免 validation 和 exporter 使用不同语义：validation 阶段用 resolver 产生 diagnostics，export 阶段复用同一解析逻辑把 raw asset value materialize 成 canonical string；Asset Manifest exporter 读取这份 canonicalized DataSet。后续可引入 target-level asset resolution cache，减少 validation 与 export 的重复解析成本。</p>
+<p>每次校验在固定的资产配置和 target tags 下，以 <code>(asset_kind, 输入字符串)</code> 缓存 canonical ref、警告和错误。每个引用位置独立附加行、列和字段路径。普通校验规则读取补齐前的值，随后资源校验将成功的补齐结果写入类型化视图。导出阶段不再访问资源文件系统。缓存随本次校验结束释放，后续构建会重新检查文件。</p>
 <p>未来扩展可以在 codegen 层增加可选 mapping，例如 C# / TypeScript 生成品牌化 <code>AssetRef&lt;TKind&gt;</code> wrapper，或 Unreal C++ 生成 <code>FSoftObjectPath</code> / <code>TSoftClassPtr</code> 友好 API。但这些属于后续类型映射扩展。</p>
 <h2 id="design-8-89-资源解析边界">8.9 资源解析边界</h2>
 <ul>

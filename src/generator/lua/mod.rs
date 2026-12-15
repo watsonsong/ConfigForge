@@ -15,7 +15,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactSink,
-    data::DataSet,
+    data::TypedExportView,
     data_artifact::{TargetDataConfig, build_exported_table_payload},
     diagnostic::code::{CF_ARTIFACT_PATH_COLLISION, CF_GENERATOR_UNSUPPORTED_DATA_INPUT},
     meta::{LinkedMetaModel, LinkedTableMeta, TargetTags},
@@ -56,7 +56,7 @@ impl LuaTableExporter {
         task: &TargetDataConfig,
         linked_meta: &LinkedMetaModel<'_>,
         target_tags: &TargetTags,
-        data_set: &DataSet,
+        view: &TypedExportView<'_, '_>,
     ) -> Result<Vec<Artifact>> {
         let options = options_from_task(task)?;
         validate_options(&options)?;
@@ -68,10 +68,10 @@ impl LuaTableExporter {
             render_root(&options, &tables),
         )];
         for table_meta in tables {
-            let table = data_set
+            let table = view
                 .table(&table_meta.meta.name)
                 .ok_or_else(|| lua_missing_table_error(&table_meta.meta.name))?;
-            let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+            let payload = build_exported_table_payload(table)?;
             let content =
                 render_table_file(table_meta, &payload, &options, linked_meta, target_tags)?;
             artifacts.push(Artifact::text(
@@ -88,7 +88,7 @@ impl LuaTableExporter {
         task: &TargetDataConfig,
         linked_meta: &LinkedMetaModel<'_>,
         target_tags: &TargetTags,
-        data_set: &DataSet,
+        view: &TypedExportView<'_, '_>,
         sink: &ArtifactSink,
     ) -> Result<()> {
         let options = options_from_task(task)?;
@@ -100,10 +100,10 @@ impl LuaTableExporter {
         sink.write_text(out_dir.join(root_path(&options)), root_content)?;
 
         for table_meta in tables {
-            let table = data_set
+            let table = view
                 .table(&table_meta.meta.name)
                 .ok_or_else(|| lua_missing_table_error(&table_meta.meta.name))?;
-            let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+            let payload = build_exported_table_payload(table)?;
             let content =
                 render_table_file(table_meta, &payload, &options, linked_meta, target_tags)?;
             sink.write_text(out_dir.join(table_path(&options, table_meta)), content)?;
@@ -142,7 +142,7 @@ impl ArtifactGenerator for LuaTableExporter {
             &task,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             sink,
         )
     }

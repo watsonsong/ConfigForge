@@ -73,13 +73,38 @@ impl<'meta> DataResolver<'meta> {
         ResolvedDataSet::try_new(tables)
     }
 
+    // Recover independent cell errors when another cell prevented table resolution.
+    pub(crate) fn check_field(
+        table: &DataTable,
+        index: usize,
+        field: &LinkedFieldMeta<'_>,
+        target_tags: Option<&TargetTags>,
+    ) -> Result<()> {
+        let row_source = table.row_source(index);
+        let context = ResolveContext {
+            table_name: &table.name,
+            row: &table.rows[index],
+            row_source,
+            row_number: row_source.map_or(index + 1, |s| s.source_row_number),
+            target_tags,
+        };
+        resolve_field_value(context.value(&field.meta.name), field).map(|_| ())
+    }
+
+    #[cfg(test)]
     pub fn resolve_table(
         table_meta: &LinkedTableMeta<'meta>,
         table: &DataTable,
         target_tags: Option<&TargetTags>,
     ) -> Result<ResolvedTable> {
         let row_indices = (0..table.rows.len()).collect::<Vec<_>>();
-        Self::resolve_table_rows(table_meta, table, target_tags, row_indices)
+        Self::resolve_table_rows(
+            table_meta,
+            table,
+            target_tags,
+            row_indices,
+            |_, _, error| Err(error),
+        )
     }
 
     pub fn resolve_table_rows(
@@ -87,13 +112,14 @@ impl<'meta> DataResolver<'meta> {
         table: &DataTable,
         target_tags: Option<&TargetTags>,
         row_indices: impl IntoIterator<Item = usize>,
+        mut field_error: impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
     ) -> Result<ResolvedTable> {
-        let row_indices = row_indices.into_iter().collect::<Vec<_>>();
-        let mut rows = Vec::with_capacity(row_indices.len());
-        let mut row_sources = Vec::with_capacity(row_indices.len());
+        let row_indices = row_indices.into_iter();
+        let mut rows = Vec::with_capacity(row_indices.size_hint().0);
+        let mut row_sources = Vec::with_capacity(row_indices.size_hint().0);
         for row_index in row_indices {
             rows.push(
-                resolve_row(table_meta, table, target_tags, row_index)
+                resolve_row(table_meta, table, target_tags, row_index, &mut field_error)
                     .map_err(|error| table.enrich_error_location(row_index, error))?,
             );
             let row_source = table.row_source(row_index).cloned().ok_or_else(|| {
@@ -122,6 +148,7 @@ fn resolve_row(
     table: &DataTable,
     target_tags: Option<&TargetTags>,
     row_index: usize,
+    field_error: &mut impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
 ) -> Result<ResolvedRow> {
     let row = table.rows.get(row_index).ok_or_else(|| {
         resolver_row_error(
@@ -155,8 +182,12 @@ fn resolve_row(
         .iter()
         .filter(|field| context.field_is_visible(field))
     {
-        if let Some(value) = resolve_field_value(context.value(field.meta.name.as_str()), field)? {
-            resolved_row.insert(field.meta.name.clone(), value);
+        match resolve_field_value(context.value(&field.meta.name), field) {
+            Ok(Some(value)) => {
+                resolved_row.insert(field.meta.name.clone(), value);
+            }
+            Ok(None) => {}
+            Err(error) => field_error(row_index, &field.meta.name, error)?,
         }
     }
 

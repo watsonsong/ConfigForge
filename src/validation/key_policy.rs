@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::{
-    data::{DataRow, DataTable, DataValue, ResolvedRow, ResolvedValue},
-    meta::{LinkedFieldMeta, LinkedTableMeta, TableKind, TargetTags},
+    data::{DataRow, DataTable, DataValue, ResolvedValue},
+    meta::{LinkedFieldMeta, LinkedTableMeta, TableKind},
 };
 
 use super::ExportTableView;
@@ -13,7 +13,6 @@ use super::ExportTableView;
 pub(crate) enum KeyPolicy {
     RawCell,
     ScalarExport,
-    TypedCanonical,
 }
 
 pub(crate) fn key_value_for_view(
@@ -27,7 +26,7 @@ pub(crate) fn key_value_for_view(
             .raw_cell(visible_row_index, field_name)
             .unwrap_or_default()
             .to_owned(),
-        KeyPolicy::ScalarExport | KeyPolicy::TypedCanonical => table_view
+        KeyPolicy::ScalarExport => table_view
             .resolved_value(visible_row_index, field_name)
             .and_then(|value| value.scalar_export_string())
             .or_else(|| {
@@ -36,6 +35,51 @@ pub(crate) fn key_value_for_view(
                     .map(str::to_owned)
             })
             .unwrap_or_default(),
+    }
+}
+
+/// Equality for unique keys must survive decoding by the generated reader.
+/// Keep raw lookup for FK/override identity and diagnostic display.
+pub(super) fn unique_key(
+    view: &ExportTableView<'_, '_>,
+    index: usize,
+    row: &DataRow,
+    fields: &[LinkedFieldMeta<'_>],
+) -> Vec<String> {
+    fields
+        .iter()
+        .map(|field| {
+            let name = &field.meta.name;
+            let raw = row.get(name).map(String::as_str).unwrap_or_default();
+            if let Some(ResolvedValue {
+                value: DataValue::Scalar(scalar),
+                ..
+            }) = view.resolved_value(index, name)
+            {
+                return canonical_scalar(scalar);
+            }
+            // A different invalid cell may have prevented resolution of the whole table.
+            if view.visible_resolved_row(index).is_none()
+                && !raw.is_empty()
+                && let Ok(scalar) = crate::data::typed_value::parse_scalar_field_value(
+                    &view.table.name,
+                    index + 1,
+                    name,
+                    field,
+                    raw,
+                )
+            {
+                return canonical_scalar(&scalar);
+            }
+            raw.to_owned()
+        })
+        .collect()
+}
+
+fn canonical_scalar(value: &crate::data::ScalarValue) -> String {
+    match value {
+        crate::data::ScalarValue::Float(n) if *n == 0.0 => "0".to_owned(),
+        _ => value.to_export_string(),
     }
 }
 
@@ -63,56 +107,7 @@ pub(crate) fn scalar_export_value(
         .unwrap_or_default()
 }
 
-pub(crate) fn resolved_path_value<'a>(
-    resolved_row: Option<&'a ResolvedRow>,
-    field_path: &str,
-) -> Option<&'a ResolvedValue> {
-    let row = resolved_row?;
-    if let Some(value) = row.get(field_path) {
-        return Some(value);
-    }
-
-    let mut segments = field_path.split('.');
-    let first = segments.next()?;
-    let mut value = row.get(first)?;
-    for segment in segments {
-        let DataValue::Struct(children) = &value.value else {
-            return None;
-        };
-        value = children.get(segment)?;
-    }
-    Some(value)
-}
-
-pub(crate) fn target_visible_row_indices(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
-) -> Vec<usize> {
-    match table_meta.meta.kind {
-        TableKind::Collection => table
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| {
-                table_meta
-                    .meta
-                    .is_row_exported_for(target_tags, |field| row.get(field).map(String::as_str))
-            })
-            .map(|(row_index, _)| row_index)
-            .collect(),
-        TableKind::Object => table
-            .rows
-            .first()
-            .filter(|row| {
-                table_meta
-                    .meta
-                    .is_row_exported_for(target_tags, |field| row.get(field).map(String::as_str))
-            })
-            .map(|_| vec![0])
-            .unwrap_or_default(),
-    }
-}
+pub(crate) use crate::data::resolved_path_value;
 
 pub(crate) fn raw_record_key(
     table_meta: &LinkedTableMeta<'_>,

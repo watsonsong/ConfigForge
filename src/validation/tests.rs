@@ -968,8 +968,9 @@ fn target_resolution_failures_keep_other_field_table_errors_and_warnings() {
             .iter()
             .filter(|issue| issue.code == CF_DATA_INVALID_TYPE
                 && issue.location.field.as_deref() == Some("id"))
-            .count(),
-        1
+            .map(|issue| issue.location.row_index)
+            .collect::<Vec<_>>(),
+        [Some(0), Some(1)]
     );
     assert!(
         serial
@@ -1304,6 +1305,67 @@ fn uses_raw_string_foreign_key_semantics() {
 
     let message = validate_error(validate_data_set(&linked_meta, &foreign_key_data("01")));
     assert!(message.contains("references missing `items.by_id` key `[\"01\"]`"));
+}
+
+#[test]
+fn validates_expanded_list_foreign_keys_after_row_filtering() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        primary_index = "by_id"
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        required = true
+        [[tables.indexes]]
+        name = "by_id"
+        fields = ["id"]
+        unique = true
+
+        [[tables]]
+        name = "monsters"
+        source = "monsters.csv"
+        row_export = { excluded_tags_field = "hide" }
+        [[tables.fields]]
+        name = "hide"
+        type = "string"
+        export = false
+        [[tables.fields]]
+        name = "drops"
+        type = "int[]"
+        foreign_key = { name = "drop_items", target_table = "items" }
+        "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let tags = TargetTags::new(["client"]);
+    let data = |second: &str| {
+        DataSet::new(vec![
+            DataTable::new("items", vec![BTreeMap::from([("id".into(), "1".into())])]),
+            DataTable::new(
+                "monsters",
+                vec![
+                    BTreeMap::from([
+                        ("hide".into(), "client".into()),
+                        ("drops[0]".into(), "8".into()),
+                    ]),
+                    BTreeMap::from([
+                        ("drops[0]".into(), "1".into()),
+                        ("drops[1]".into(), second.into()),
+                    ]),
+                ],
+            ),
+        ])
+    };
+    validate_data_set_for_target(&linked, &tags, &data("1")).unwrap();
+    let report = validation_report_error(validate_data_set_for_target(&linked, &tags, &data("9")));
+    assert_eq!(report.issues.len(), 1);
+    let issue = &report.issues[0];
+    assert_eq!(issue.code, CF_DATA_INVALID_FOREIGN_KEY);
+    assert_eq!(issue.location.row_index, Some(1));
+    assert!(issue.message.contains("drops[1]"));
 }
 
 #[test]
@@ -2648,7 +2710,7 @@ fn normalize_data_set_with_pool_preserves_table_order() {
         if table.name == "slow" {
             thread::sleep(Duration::from_millis(20));
         }
-        Ok(table.clone())
+        Ok((table.clone(), Default::default()))
     })
     .expect("parallel normalize should succeed");
 
@@ -2725,7 +2787,7 @@ fn normalize_data_set_with_pool_runs_table_tasks_concurrently() {
         max_active.fetch_max(active_now, Ordering::SeqCst);
         thread::sleep(Duration::from_millis(20));
         active.fetch_sub(1, Ordering::SeqCst);
-        Ok(table.clone())
+        Ok((table.clone(), Default::default()))
     })
     .expect("parallel normalize should succeed");
 
@@ -2788,7 +2850,7 @@ fn full_data_set_validation_with_pool_runs_table_tasks_concurrently() {
         &linked_meta,
         &data_set,
         &pool,
-        |_, _| {
+        |_| {
             let active_now = active.fetch_add(1, Ordering::SeqCst) + 1;
             max_active.fetch_max(active_now, Ordering::SeqCst);
             thread::sleep(Duration::from_millis(20));
@@ -2843,7 +2905,8 @@ fn full_data_set_validation_with_pool_sorts_merged_table_reports_stably() {
         &linked_meta,
         &data_set,
         &pool,
-        |table_meta, _| {
+        |view| {
+            let table_meta = view.meta;
             if table_meta.meta.name == "z_slow" {
                 thread::sleep(Duration::from_millis(20));
             }
@@ -5443,4 +5506,310 @@ fn monotonic_validator_respects_target_row_filter() {
     );
     let message = validate_error(validate_normalized_data_set(&linked_meta, &normalized));
     assert!(message.contains("validator.monotonic_violation"));
+}
+
+#[test]
+fn typed_unique_fields_and_composite_indexes_keep_first_occurrence_and_target_scope() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        row_export = { required_tags_field = "tags" }
+        [[tables.fields]]
+        name = "tags"
+        type = "string"
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        unique = true
+        [[tables.fields]]
+        name = "enabled"
+        type = "bool"
+        [[tables.indexes]]
+        name = "pair"
+        fields = ["id","enabled"]
+        unique = true
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let rows = [
+        ("server", "1", "true"),
+        ("client", "01", "1"),
+        ("client", "1", "true"),
+        ("client", "+1", "false"),
+    ]
+    .map(|(tags, id, enabled)| {
+        BTreeMap::from([
+            ("tags".into(), tags.into()),
+            ("id".into(), id.into()),
+            ("enabled".into(), enabled.into()),
+        ])
+    });
+    let data = DataSet::new(vec![DataTable::new("items", rows.into())]);
+    let full = validation_report_error(validate_data_set_with_report(&linked, &data));
+    assert_eq!(full.issues.len(), 5, "{full:?}");
+    let scoped = validation_report_error(validate_data_set_for_target_with_report(
+        &linked,
+        &TargetTags::new(["client"]),
+        &data,
+    ));
+    assert_eq!(scoped.issues.len(), 3, "{scoped:?}");
+    assert!(
+        scoped
+            .issues
+            .iter()
+            .all(|issue| issue.code == CF_DATA_DUPLICATE_KEY
+                && issue.related_locations[0].row_index == Some(1))
+    );
+}
+
+#[test]
+fn collects_missing_list_references_across_elements_and_rows() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        [[tables.indexes]]
+        name = "by_id"
+        fields = ["id"]
+        unique = true
+        primary = true
+        [[tables]]
+        name = "drops"
+        source = "drops.csv"
+        [[tables.fields]]
+        name = "ids"
+        type = "int[]"
+        foreign_key = { target_table = "items", target_index = "by_id" }
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![
+        DataTable::new("items", vec![BTreeMap::from([("id".into(), "1".into())])]),
+        DataTable::new(
+            "drops",
+            vec![BTreeMap::from([("ids".into(), "[2,1,3]".into())]); 2],
+        ),
+    ]);
+    for report in [
+        validation_report_error(validate_data_set_with_report(&linked, &data)),
+        validation_report_error(validate_data_set_for_target_with_report(
+            &linked,
+            &TargetTags::new(["client"]),
+            &data,
+        )),
+    ] {
+        assert_eq!(report.issues.len(), 4, "{report:?}");
+        assert!(
+            report
+                .issues
+                .iter()
+                .all(|issue| issue.code == CF_DATA_INVALID_FOREIGN_KEY)
+        );
+        assert_eq!(
+            report
+                .issues
+                .iter()
+                .map(|i| i.location.row_index)
+                .collect::<Vec<_>>(),
+            [Some(0), Some(0), Some(1), Some(1)]
+        );
+    }
+}
+
+#[test]
+fn collects_sibling_errors_in_struct_json_and_expanded_cells() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Cost"
+        [[structs.fields]]
+        name = "a"
+        type = "int"
+        [[structs.fields]]
+        name = "b"
+        type = "int"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        [[tables.fields]]
+        name = "cost"
+        type = "Cost"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let rows = vec![
+        BTreeMap::from([("cost".into(), r#"{"a":"bad","b":"bad"}"#.into())]),
+        BTreeMap::from([
+            ("cost.a".into(), "bad".into()),
+            ("cost.b".into(), "bad".into()),
+        ]),
+    ];
+    let data = DataSet::new(vec![DataTable::new("items", rows)]);
+    let report = validation_report_error(validate_data_set_with_report(&linked, &data));
+    assert_eq!(
+        report
+            .issues
+            .iter()
+            .map(|i| i.location.field.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["cost.a", "cost.b", "cost.a", "cost.b"]
+    );
+}
+
+#[test]
+fn validated_view_keeps_asset_origin_after_completion_and_row_filtering() {
+    let temp = tempfile::tempdir().unwrap();
+    let ui = temp.path().join("UI");
+    std::fs::create_dir(&ui).unwrap();
+    std::fs::write(ui.join("Icon.png"), []).unwrap();
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[asset_kinds]]
+        name = "icon"
+        search_paths = ["game"]
+        extensions = [".png"]
+        base_dirs = ["UI"]
+        path_style = "relative"
+        extension_policy = "required"
+        require_existing = true
+        [[asset_kinds.regex_rules]]
+        name = "preferred"
+        pattern = "Preferred_.*"
+        severity = "warning"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        row_export = { excluded_tags_field = "hide" }
+        [[tables.fields]]
+        name = "hide"
+        type = "string"
+        export = false
+        [[tables.fields]]
+        name = "icon"
+        type = "asset"
+        asset_kind = "icon"
+        default = "Icon.png"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let tags = TargetTags::new(["client"]);
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([("hide".into(), "client".into())]),
+            BTreeMap::new(),
+            BTreeMap::from([("icon".into(), "Icon.png".into())]),
+        ],
+    )]);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let normalized = normalize_data_set_with_pool(&linked, &data, &pool).unwrap();
+    assert_eq!(normalize_data_set(&linked, &data).unwrap(), normalized);
+    let assets = AssetsConfig {
+        search_paths: vec![AssetSearchPathConfig {
+            name: "game".into(),
+            root: temp.path().into(),
+            kind: "filesystem".into(),
+            mount: None,
+        }],
+        ..Default::default()
+    };
+    let TargetValidation::Valid(valid) =
+        validate_target_for_export(&linked, &assets, &tags, &normalized, &pool).unwrap()
+    else {
+        panic!("warnings must allow export")
+    };
+    let table = valid.view().table("items").unwrap();
+    assert_eq!(
+        valid
+            .report()
+            .issues
+            .iter()
+            .map(|issue| issue.location.row_index)
+            .collect::<Vec<_>>(),
+        [Some(1), Some(2)]
+    );
+    for (i, kind) in [ValueSourceKind::DefaultValue, ValueSourceKind::ExplicitCell]
+        .into_iter()
+        .enumerate()
+    {
+        let value = table.resolved_value(i, "icon").unwrap();
+        assert_eq!(value.source.kind, kind);
+        assert_eq!(value.source.raw_value.as_deref(), Some("Icon.png"));
+        assert_eq!(table.raw_cell(i, "icon"), Some("Icon.png"));
+        assert_eq!(value.scalar_export_string().as_deref(), Some("UI/Icon.png"));
+    }
+    assert!(!data.tables[0].rows[1].contains_key("icon"));
+}
+
+#[test]
+fn partial_resolution_keeps_independent_cells_but_blocks_generation() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        unique = true
+        [[tables.fields]]
+        name = "amount"
+        type = "int"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([
+                ("id".into(), "01".into()),
+                ("amount".into(), "invalid".into()),
+            ]),
+            BTreeMap::from([("id".into(), "1".into()), ("amount".into(), "2".into())]),
+        ],
+    )]);
+    let tags = TargetTags::empty();
+    let view = ExportValidationView::for_target(&linked, &data, &tags).unwrap();
+    let table = view.table("items").unwrap();
+    assert!(table.resolved_table().is_none());
+    assert!(table.resolved_rows().is_err());
+    assert!(table.field_error(0, "amount").is_some());
+    assert!(table.resolved_value(0, "id").is_some());
+    assert!(table.resolved_value(1, "amount").is_some());
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let TargetValidation::Rejected(report) =
+        validate_target_for_export(&linked, &Default::default(), &tags, &data, &pool).unwrap()
+    else {
+        panic!("partial data must not reach generators")
+    };
+    assert_eq!(report.issues.len(), 2);
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.code == CF_DATA_DUPLICATE_KEY)
+    );
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.code == CF_DATA_INVALID_TYPE)
+    );
 }

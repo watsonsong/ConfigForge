@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactWriteStream,
-    data::DataTable,
+    data::ExportTableView,
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     meta::{LinkedTableMeta, TargetTags},
 };
@@ -41,8 +41,7 @@ pub trait RuntimeTableFormat: Send + Sync {
     /// avoid building a full `Vec<u8>` when writing final artifacts.
     fn serialize_table(
         &self,
-        _table_meta: &LinkedTableMeta<'_>,
-        _table: &DataTable,
+        _table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
         Err(data_exporter_contract_error(
@@ -60,12 +59,11 @@ pub trait RuntimeTableFormat: Send + Sync {
     /// directly after reserving the output path in `ArtifactSink`.
     fn serialize_table_to_stream(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
+        table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        let bytes = self.serialize_table(table_meta, table, target_tags)?;
+        let bytes = self.serialize_table(table, target_tags)?;
         stream.write_all_artifact(&bytes)
     }
 

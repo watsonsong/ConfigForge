@@ -3,10 +3,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::diagnostic::ValidationErrors;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     data::{
-        DataRow, DataSet, DataTable, ValueSourceKind,
+        ArrayElementValue, DataRow, DataTable, DataValue, ResolvedRow, ValueSourceKind,
         typed_value::parse_list_cell_value,
         value_conversion::{json_value_is_empty, json_value_to_cell, toml_default_to_json_value},
     },
@@ -114,14 +115,15 @@ fn foreign_key_source_type_error(
 
 pub(super) fn validate_foreign_keys_full(
     meta: &LinkedMetaModel<'_>,
-    data_set: &DataSet,
+    view: &ExportValidationView<'_, '_>,
 ) -> Result<()> {
+    let mut errors = ValidationErrors::default();
     let mut target_key_cache = ForeignKeyTargetKeyCache::new(ForeignKeyTargetViewScope::Full);
     for source_table_meta in &meta.tables {
-        let Some(source_table) = data_set.table(&source_table_meta.meta.name) else {
+        let Some(source_view) = view.table(&source_table_meta.meta.name) else {
             continue;
         };
-        for foreign_key in &source_table_meta.foreign_keys {
+        errors.check_each(&source_table_meta.foreign_keys, |foreign_key| {
             let target_table_meta = meta.table(foreign_key.target_table_name).ok_or_else(|| {
                 foreign_key_config_error(
                     source_table_meta,
@@ -156,36 +158,28 @@ pub(super) fn validate_foreign_keys_full(
                         "declared target table index",
                     )
                 })?;
-            let target_table = data_set
-                .table(&target_table_meta.meta.name)
-                .ok_or_else(|| {
-                    foreign_key_config_error(
-                        source_table_meta,
-                        foreign_key,
-                        format!(
-                            "data set is missing foreign key target table `{}`",
-                            target_table_meta.meta.name
-                        ),
-                        "missing target table data",
-                        format!("data table `{}`", target_table_meta.meta.name),
-                    )
-                })?;
+            let target_table = view.table(&target_table_meta.meta.name).ok_or_else(|| {
+                foreign_key_config_error(
+                    source_table_meta,
+                    foreign_key,
+                    format!(
+                        "data set is missing foreign key target table `{}`",
+                        target_table_meta.meta.name
+                    ),
+                    "missing target table data",
+                    format!("data table `{}`", target_table_meta.meta.name),
+                )
+            })?;
             let target_keys = target_key_cache.get_or_build(
                 &target_table_meta.meta.name,
-                target_table,
+                target_table.table,
                 target_index,
                 None,
             );
-            validate_foreign_key_source_rows(
-                source_table_meta,
-                source_table,
-                foreign_key,
-                target_keys,
-                None,
-            )?;
-        }
+            validate_foreign_key_source_rows(source_view, foreign_key, target_keys)
+        });
     }
-    Ok(())
+    errors.finish()
 }
 
 pub(super) fn validate_foreign_keys_for_target(
@@ -193,11 +187,12 @@ pub(super) fn validate_foreign_keys_for_target(
     export_view: &ExportValidationView<'_, '_>,
     target_tags: &TargetTags,
 ) -> Result<()> {
+    let mut errors = ValidationErrors::default();
     let mut target_key_cache = ForeignKeyTargetKeyCache::new(ForeignKeyTargetViewScope::Target);
     for source_table_view in &export_view.tables {
-        for foreign_key in &source_table_view.meta.foreign_keys {
+        errors.check_each(&source_table_view.meta.foreign_keys, |foreign_key| {
             if !foreign_key.is_exported_for(target_tags) {
-                continue;
+                return Ok(());
             }
             validate_foreign_key_source_field_visibility(source_table_view, foreign_key)?;
             let target_table_meta = meta.table(foreign_key.target_table_name).ok_or_else(|| {
@@ -276,15 +271,11 @@ pub(super) fn validate_foreign_keys_for_target(
                 Some(target_table_view),
             );
             validate_foreign_key_source_rows(
-                source_table_view.meta,
-                source_table_view.table,
-                foreign_key,
-                target_keys,
-                Some(source_table_view),
-            )?;
-        }
+                source_table_view,foreign_key,target_keys,
+            )
+    });
     }
-    Ok(())
+    errors.finish()
 }
 
 fn validate_foreign_key_source_field_visibility(
@@ -461,51 +452,28 @@ fn for_each_target_row(
 }
 
 fn validate_foreign_key_source_rows(
-    source_table_meta: &LinkedTableMeta<'_>,
-    source_table: &DataTable,
+    view: &ExportTableView<'_, '_>,
     foreign_key: &LinkedForeignKeyMeta<'_>,
     target_keys: &ForeignKeyTargetKeySet,
-    source_table_view: Option<&ExportTableView<'_, '_>>,
 ) -> Result<()> {
-    match source_table_view {
-        Some(view) => {
-            for visible_row in &view.visible_rows {
-                let Some(row) = source_table.rows.get(visible_row.row_index) else {
-                    continue;
-                };
-                let row_number = visible_row
-                    .source_row_number
-                    .unwrap_or(visible_row.row_index + 1);
-                validate_foreign_key_row(
-                    source_table_meta,
-                    row,
-                    row_number,
-                    foreign_key,
-                    target_keys,
-                )
-                .map_err(|error| {
-                    source_table.enrich_error_location(visible_row.row_index, error)
-                })?;
-            }
-        }
-        None => {
-            for (row_index, row) in source_table.rows.iter().enumerate() {
-                let row_number = source_table
-                    .row_source(row_index)
-                    .map(|source| source.source_row_number)
-                    .unwrap_or(row_index + 1);
-                validate_foreign_key_row(
-                    source_table_meta,
-                    row,
-                    row_number,
-                    foreign_key,
-                    target_keys,
-                )
-                .map_err(|error| source_table.enrich_error_location(row_index, error))?;
-            }
+    let mut errors = ValidationErrors::default();
+    for (i, visible) in view.visible_rows.iter().enumerate() {
+        let Some(row) = view.visible_raw_row(i) else {
+            continue;
+        };
+        let number = visible.source_row_number.unwrap_or(visible.row_index + 1);
+        if let Err(error) = validate_foreign_key_row(
+            view.meta,
+            row,
+            number,
+            foreign_key,
+            target_keys,
+            view.visible_resolved_row(i),
+        ) {
+            errors.push(view.table.enrich_error_location(visible.row_index, error));
         }
     }
-    Ok(())
+    errors.finish()
 }
 
 fn validate_foreign_key_row(
@@ -514,8 +482,22 @@ fn validate_foreign_key_row(
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
     target_keys: &ForeignKeyTargetKeySet,
+    resolved: Option<&ResolvedRow>,
 ) -> Result<()> {
     if let Some(list_field) = foreign_key_list_source_field(foreign_key) {
+        if let Some(value) = resolved.and_then(|row| row.get(&list_field.meta.name))
+            && let DataValue::Array(elements) = &value.value
+        {
+            return validate_list_elements(
+                source_table_meta,
+                row_number,
+                foreign_key,
+                list_field,
+                target_keys,
+                elements,
+                value.source.raw_value.as_deref().unwrap_or_default(),
+            );
+        }
         return validate_list_foreign_key_row(
             source_table_meta,
             row,
@@ -741,6 +723,26 @@ fn validate_list_foreign_key_row(
         ),
         other => other,
     })?;
+    validate_list_elements(
+        source_table_meta,
+        row_number,
+        foreign_key,
+        list_field,
+        target_keys,
+        &elements,
+        raw,
+    )
+}
+
+fn validate_list_elements(
+    source_table_meta: &LinkedTableMeta<'_>,
+    row_number: usize,
+    foreign_key: &LinkedForeignKeyMeta<'_>,
+    list_field: &LinkedFieldMeta<'_>,
+    target_keys: &ForeignKeyTargetKeySet,
+    elements: &[ArrayElementValue],
+    raw: &str,
+) -> Result<()> {
     if elements.is_empty() && !foreign_key.allow_empty {
         let message = format!(
             "table `{}` row {} foreign key `{}` is empty but `allow_empty = false`",
@@ -754,6 +756,7 @@ fn validate_list_foreign_key_row(
             raw,
         ));
     }
+    let mut errors = ValidationErrors::default();
     for (index, element) in elements.iter().enumerate() {
         let key_value = element.scalar_export_string().ok_or_else(|| {
             foreign_key_source_type_error(
@@ -782,7 +785,7 @@ fn validate_list_foreign_key_row(
                 foreign_key.target_index_name,
                 vec![key_value.as_str()]
             );
-            return Err(foreign_key_error(
+            errors.push(foreign_key_error(
                 source_table_meta,
                 row_number,
                 foreign_key,
@@ -791,7 +794,7 @@ fn validate_list_foreign_key_row(
             ));
         }
     }
-    Ok(())
+    errors.finish()
 }
 
 fn foreign_key_list_source_field<'a, 'meta>(

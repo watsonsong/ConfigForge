@@ -95,7 +95,7 @@ fn export_to_sink_writes_pot_content_directly() {
             &task,
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
             &sink,
         )
         .expect("POT should export to sink");
@@ -171,7 +171,7 @@ fn missing_table_reports_structured_pot_input_error() {
         &task,
         &linked,
         &TargetTags::empty(),
-        &DataSet::new(Vec::new()),
+        &TypedExportView { tables: Vec::new() },
     )
     .unwrap_err();
     let diagnostic = expect_single_diagnostic(error);

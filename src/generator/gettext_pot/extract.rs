@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 
 use crate::{
     Result,
-    data::{DataResolver, DataTable, DataValue, ResolvedValue, ScalarValue},
-    meta::{LinkedFieldMeta, LinkedTableMeta, PrimitiveFieldType, TableKind, TargetTags},
-    validation::key_policy::{raw_record_key, target_visible_row_indices},
+    data::{DataValue, ExportTableView, ResolvedValue, ScalarValue},
+    meta::{LinkedFieldMeta, LinkedTableMeta, PrimitiveFieldType, TableKind},
+    validation::key_policy::raw_record_key,
 };
 
 use super::{
@@ -16,102 +16,28 @@ use super::{
 };
 
 pub(super) fn extract_table_entries(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
+    view: &ExportTableView<'_, '_>,
     options: &GettextPotOptions,
 ) -> Result<Vec<TextExtractionEntry>> {
-    match table_meta.meta.kind {
-        TableKind::Collection => {
-            extract_collection_entries(table_meta, table, target_tags, options)
-        }
-        TableKind::Object => extract_object_entries(table_meta, table, target_tags, options),
-    }
-}
-
-fn extract_collection_entries(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
-    options: &GettextPotOptions,
-) -> Result<Vec<TextExtractionEntry>> {
-    let visible_row_indices = target_visible_row_indices(table_meta, table, target_tags);
-    let resolved_table = DataResolver::resolve_table_rows(
-        table_meta,
-        table,
-        Some(target_tags),
-        visible_row_indices.iter().copied(),
-    )?;
     let mut entries = Vec::new();
-    for (resolved_row_index, row_index) in visible_row_indices.iter().enumerate() {
-        let resolved_row = resolved_table.rows.get(resolved_row_index).ok_or_else(|| {
-            gettext_pot_extraction_error(
-                format!(
-                    "resolved table `{}` is missing row {}",
-                    table_meta.meta.name,
-                    resolved_row_index + 1
-                ),
-                format!("{} row {}", table_meta.meta.name, resolved_row_index + 1),
-                "resolved row for every visible source row",
-                "Check gettext_pot extraction input after data resolution.",
-            )
-        })?;
-        let record_key = raw_record_key(table_meta, table.rows.get(*row_index));
-        for field in table_meta
-            .fields
-            .iter()
-            .filter(|field| field.meta.is_exported_for(target_tags))
-        {
+    for (visible, row) in view.resolved_rows()? {
+        let record_key = match view.meta.meta.kind {
+            TableKind::Collection => {
+                raw_record_key(view.meta, view.table.rows.get(visible.row_index))
+            }
+            TableKind::Object => None,
+        };
+        for field in &view.meta.fields {
             extract_field_entry(
                 &mut entries,
-                table_meta,
-                resolved_row,
+                view.meta,
+                row,
                 field,
                 &field.meta.name,
                 record_key.as_deref(),
                 options,
             )?;
         }
-    }
-    Ok(entries)
-}
-
-fn extract_object_entries(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    target_tags: &TargetTags,
-    options: &GettextPotOptions,
-) -> Result<Vec<TextExtractionEntry>> {
-    if target_visible_row_indices(table_meta, table, target_tags).is_empty() {
-        return Ok(Vec::new());
-    }
-    let resolved_table = DataResolver::resolve_table(table_meta, table, Some(target_tags))?;
-    let resolved_row = resolved_table.rows.first().ok_or_else(|| {
-        gettext_pot_extraction_error(
-            format!(
-                "resolved object table `{}` is missing singleton row",
-                table_meta.meta.name
-            ),
-            table_meta.meta.name.clone(),
-            "resolved singleton object table row",
-            "Check gettext_pot extraction input after object table resolution.",
-        )
-    })?;
-    let mut entries = Vec::new();
-    for field in table_meta
-        .fields
-        .iter()
-        .filter(|field| field.meta.is_exported_for(target_tags))
-    {
-        extract_field_entry(
-            &mut entries,
-            table_meta,
-            resolved_row,
-            field,
-            &field.meta.name,
-            None,
-            options,
-        )?;
     }
     Ok(entries)
 }

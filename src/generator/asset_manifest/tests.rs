@@ -104,8 +104,13 @@ fn task_with_options(options: BTreeMap<String, toml::Value>) -> TargetDataConfig
 fn renders_deterministic_json_manifest_for_visible_assets() {
     let linked = linked_meta();
     let task = task_with_options(BTreeMap::new());
-    let (_, output) =
-        render_asset_manifest(&task, &linked, &TargetTags::new(["client"]), &data_set()).unwrap();
+    let (_, output) = render_asset_manifest(
+        &task,
+        &linked,
+        &TargetTags::new(["client"]),
+        &TypedExportView::for_target(&linked, &data_set(), &TargetTags::new(["client"])).unwrap(),
+    )
+    .unwrap();
     assert!(output.contains("\"version\": 1"));
     assert!(output.contains("\"path\": \"/Game/Skills/GA_Slash.GA_Slash_C\""));
     assert!(output.contains("\"row\": \"id=1\""));
@@ -124,8 +129,13 @@ fn renders_unreal_datatable_csv_manifest() {
         "format".to_owned(),
         toml::Value::String("csv".to_owned()),
     )]));
-    let (_, output) =
-        render_asset_manifest(&task, &linked, &TargetTags::new(["client"]), &data_set()).unwrap();
+    let (_, output) = render_asset_manifest(
+        &task,
+        &linked,
+        &TargetTags::new(["client"]),
+        &TypedExportView::for_target(&linked, &data_set(), &TargetTags::new(["client"])).unwrap(),
+    )
+    .unwrap();
     assert!(
         output
             .starts_with("Name,AssetRef,AssetKind,ReferencedBy,Tables,Fields,RecordKeys,Sources\n")
@@ -146,8 +156,13 @@ fn renders_simple_csv_manifest_with_deduplicated_asset_refs_only() {
         ),
         ("deduplicate".to_owned(), toml::Value::Boolean(false)),
     ]));
-    let (_, output) =
-        render_asset_manifest(&task, &linked, &TargetTags::new(["client"]), &data_set()).unwrap();
+    let (_, output) = render_asset_manifest(
+        &task,
+        &linked,
+        &TargetTags::new(["client"]),
+        &TypedExportView::for_target(&linked, &data_set(), &TargetTags::new(["client"])).unwrap(),
+    )
+    .unwrap();
     assert_eq!(output, "AssetRef\n/Game/Skills/GA_Slash.GA_Slash_C\n");
 }
 
@@ -204,7 +219,7 @@ fn generate_to_sink_reports_structured_contract_error() {
 fn missing_table_reports_structured_manifest_input_error() {
     let linked = linked_meta();
     let task = task_with_options(BTreeMap::new());
-    let data_set = DataSet::new(Vec::new());
+    let data_set = TypedExportView { tables: Vec::new() };
     let error =
         render_asset_manifest(&task, &linked, &TargetTags::new(["client"]), &data_set).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);

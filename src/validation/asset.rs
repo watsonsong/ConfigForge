@@ -3,8 +3,8 @@
 
 use crate::{
     ConfigForgeError,
-    asset::{AssetResolver, asset_field_paths},
-    data::{DataResolver, DataRow, DataTable, ResolvedRow},
+    asset::{AssetResolutionCache, AssetResolver, asset_field_paths},
+    data::{DataRow, DataTable, DataValue, ResolvedRow, ScalarValue, resolved_path_value_mut},
     diagnostic::{DiagnosticLocation, code},
     meta::{AssetsConfig, LinkedField, LinkedFieldMeta, LinkedMetaModel, TargetTags},
 };
@@ -15,12 +15,14 @@ use super::{
     key_policy::{resolved_path_value, scalar_export_value},
 };
 
-pub(super) fn validate_assets_for_target(
+pub(super) fn validate_assets(
     meta: &LinkedMetaModel<'_>,
     assets: &AssetsConfig,
-    target_tags: &TargetTags,
-    export_view: &super::ExportValidationView<'_, '_>,
+    scope: Option<&TargetTags>,
+    export_view: &mut super::ExportValidationView<'_, '_>,
 ) -> ValidationReport {
+    let empty = TargetTags::empty();
+    let target_tags = scope.unwrap_or(&empty);
     let mut report = ValidationReport::new();
     let resolver = match AssetResolver::new(meta, assets) {
         Ok(resolver) => resolver,
@@ -36,106 +38,58 @@ pub(super) fn validate_assets_for_target(
         }
     };
 
-    for table_view in &export_view.tables {
-        validate_table_assets(table_view, &resolver, target_tags, &mut report);
-    }
-    report.sort_by_stable_key();
-    report
-}
-
-pub(super) fn validate_assets_full(
-    meta: &LinkedMetaModel<'_>,
-    assets: &AssetsConfig,
-    data_set: &crate::data::DataSet,
-) -> ValidationReport {
-    let target_tags = TargetTags::empty();
-    let mut report = ValidationReport::new();
-    let resolver = match AssetResolver::new(meta, assets) {
-        Ok(resolver) => resolver,
-        Err(error) => {
-            report.extend(asset_issues_from_error(
-                error,
-                DiagnosticLocation::default(),
-                &target_tags,
-                None,
-                Some("valid asset resolver configuration".to_owned()),
-            ));
-            return report;
-        }
-    };
-
-    for table_meta in &meta.tables {
-        let Some(table) = data_set.table(&table_meta.meta.name) else {
-            continue;
-        };
-        let resolved_table = DataResolver::resolve_table(table_meta, table, None).ok();
-        for (row_index, row) in table.rows.iter().enumerate() {
-            let issue_start = report.issues.len();
-            let row_number = row_number(table, row_index);
-            let resolved_row = resolved_table
-                .as_ref()
-                .and_then(|resolved_table| resolved_table.rows.get(row_index));
-            let active_fragments = table
-                .row_source(row_index)
-                .map(|source| source.fragments.as_slice())
-                .unwrap_or(&[]);
-            for (field_path, field) in asset_field_paths(table_meta, active_fragments, None) {
-                validate_asset_field_path(
-                    &resolver,
-                    &target_tags,
-                    table_meta.meta.name.as_str(),
-                    row,
-                    resolved_row,
-                    row_number,
-                    &field_path,
-                    field,
-                    &mut report,
-                );
-            }
-            enrich_asset_row_issues(&mut report, issue_start, table, row_index);
-        }
+    let mut cache = AssetResolutionCache::new(resolver, target_tags);
+    for table_view in &mut export_view.tables {
+        validate_table_assets(table_view, &mut cache, scope, &mut report);
     }
     report.sort_by_stable_key();
     report
 }
 
 fn validate_table_assets(
-    table_view: &ExportTableView<'_, '_>,
-    resolver: &AssetResolver,
-    target_tags: &TargetTags,
+    table_view: &mut ExportTableView<'_, '_>,
+    cache: &mut AssetResolutionCache<'_>,
+    scope: Option<&TargetTags>,
     report: &mut ValidationReport,
 ) {
-    for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
-        let Some(row) = table_view.table.rows.get(visible_row.row_index) else {
+    let table = table_view.table;
+    let meta = table_view.meta;
+    for visible_row_index in 0..table_view.visible_rows.len() {
+        let visible_row = table_view.visible_rows[visible_row_index];
+        let Some(row) = table.rows.get(visible_row.row_index) else {
             continue;
         };
         let issue_start = report.issues.len();
-        let resolved_row = table_view.visible_resolved_row(visible_row_index);
+        let mut resolved_row = table_view
+            .resolved_table_mut()
+            .and_then(|table| table.rows.get_mut(visible_row_index));
         let row_number = visible_row
             .source_row_number
             .unwrap_or(visible_row.row_index + 1);
 
-        let active_fragments = table_view
-            .table
+        let active_fragments = table
             .row_source(visible_row.row_index)
             .map(|source| source.fragments.as_slice())
             .unwrap_or(&[]);
-        for (field_path, field) in
-            asset_field_paths(table_view.meta, active_fragments, Some(target_tags))
-        {
-            validate_asset_field_path(
-                resolver,
-                target_tags,
-                table_view.meta.meta.name.as_str(),
+        for (field_path, field) in asset_field_paths(meta, active_fragments, scope) {
+            if let Some(canonical) = validate_asset_field_path(
+                cache,
+                meta.meta.name.as_str(),
                 row,
-                resolved_row,
+                resolved_row.as_deref(),
                 row_number,
                 &field_path,
                 field,
                 report,
-            );
+            ) && let Some(value) = resolved_row
+                .as_deref_mut()
+                .and_then(|row| resolved_path_value_mut(row, &field_path))
+            {
+                // Preserve the original source trace and the normalized cells used by keys.
+                value.value = DataValue::Scalar(ScalarValue::String(canonical));
+            }
         }
-        enrich_asset_row_issues(report, issue_start, table_view.table, visible_row.row_index);
+        enrich_asset_row_issues(report, issue_start, table, visible_row.row_index);
     }
 }
 
@@ -151,17 +105,9 @@ fn enrich_asset_row_issues(
     }
 }
 
-fn row_number(table: &DataTable, row_index: usize) -> usize {
-    table
-        .row_source(row_index)
-        .map(|source| source.source_row_number)
-        .unwrap_or(row_index + 1)
-}
-
 #[allow(clippy::too_many_arguments)]
 fn validate_asset_field_path(
-    resolver: &AssetResolver,
-    target_tags: &TargetTags,
+    cache: &mut AssetResolutionCache<'_>,
     table_name: &str,
     row: &DataRow,
     resolved_row: Option<&ResolvedRow>,
@@ -169,30 +115,30 @@ fn validate_asset_field_path(
     field_path: &str,
     field: &LinkedFieldMeta<'_>,
     report: &mut ValidationReport,
-) {
+) -> Option<String> {
     if !matches!(
         field.linked_field,
         LinkedField::Primitive(crate::meta::PrimitiveFieldType::Asset)
     ) {
-        return;
+        return None;
     }
-    let Some(asset_kind) = field.meta.asset_kind.as_deref() else {
-        return;
-    };
+    let asset_kind = field.meta.asset_kind.as_deref()?;
     let value = scalar_export_value(
         resolved_path_value(resolved_row, field_path),
         raw_cell(row, field_path),
     );
     if value.trim().is_empty() {
-        return;
+        return None;
     }
-    let result = resolver.resolve_for_target_with_diagnostics(asset_kind, &value, target_tags);
-    let error = match result {
-        Ok((_, diagnostics)) if diagnostics.is_empty() => return,
-        Ok((_, diagnostics)) => ConfigForgeError::from_diagnostics(diagnostics),
-        Err(error) => error,
-    };
-    {
+    let target_tags = cache.tags();
+    let resolution = cache.resolve(asset_kind, &value);
+    let canonical = resolution
+        .canonical
+        .as_ref()
+        .filter(|path| *path != &value)
+        .cloned();
+    if !resolution.diagnostics.is_empty() {
+        let error = ConfigForgeError::from_diagnostics(resolution.diagnostics.clone());
         report.extend(asset_issues_from_error(
             error,
             DiagnosticLocation {
@@ -206,6 +152,7 @@ fn validate_asset_field_path(
             Some(format!("valid `{asset_kind}` asset reference")),
         ));
     }
+    canonical
 }
 
 fn raw_cell<'a>(row: &'a DataRow, field_path: &str) -> Option<&'a str> {

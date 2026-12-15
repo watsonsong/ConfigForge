@@ -10,8 +10,8 @@ CLI -> Project imports / merge -> selected target + effective tags
   -> raw Meta -> source plan + Meta link/validate
   -> all-task artifact path planning and reservation
   -> MetaOnly generation
-  -> source read -> normalize -> target ExportView -> validation
-  -> MetaAndData generation -> sink completion / commit -> diagnostics
+  -> source read -> normalize -> Typed ExportView -> validation + asset resolution
+  -> Validated ExportView -> MetaAndData generation -> sink completion / commit -> diagnostics
 ```
 
 Meta link 与 source read 可以重叠；全 target 规划是任何 generator 写出的前置屏障。MetaOnly generation 不等待 source read；它与数据分支的工作不代表新增 target 或重复读取 source。MetaOnly-only target 无需 project.input。

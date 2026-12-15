@@ -4,12 +4,12 @@
 use crate::{
     Result,
     artifact::{ArtifactSink, ArtifactWriteStream},
-    data::DataTable,
+    data::ExportTableView,
     data_artifact::{
         RuntimeTableFormat, build_exported_table_payload, export_runtime_data_to_sink,
         runtime_table_artifacts,
     },
-    meta::{LinkedTableMeta, TargetTags},
+    meta::TargetTags,
 };
 
 use super::{ArtifactGenerator, GeneratorCommonInput, GeneratorRequirements};
@@ -29,22 +29,20 @@ impl RuntimeTableFormat for JsonDataExporter {
 
     fn serialize_table(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
-        target_tags: &TargetTags,
+        table: &ExportTableView<'_, '_>,
+        _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
-        let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+        let payload = build_exported_table_payload(table)?;
         Ok(serde_json::to_vec_pretty(&payload)?)
     }
 
     fn serialize_table_to_stream(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
-        target_tags: &TargetTags,
+        table: &ExportTableView<'_, '_>,
+        _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+        let payload = build_exported_table_payload(table)?;
         serde_json::to_writer_pretty(stream, &payload)?;
         Ok(())
     }
@@ -75,7 +73,7 @@ impl ArtifactGenerator for JsonDataExporter {
             &input.common.output,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             self,
             input.pool,
             sink,
@@ -144,7 +142,10 @@ mod tests {
         );
 
         let bytes = JsonDataExporter
-            .serialize_table(table_meta, &table, &TargetTags::empty())
+            .serialize_table(
+                &crate::data::ExportTableView::for_target(table_meta, &table, &TargetTags::empty()),
+                &TargetTags::empty(),
+            )
             .expect("json should serialize");
         let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json should decode");
 

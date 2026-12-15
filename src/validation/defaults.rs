@@ -3,7 +3,7 @@
 
 use crate::{
     Result,
-    data::{DataSet, DataTable, value_conversion::default_value_to_cell},
+    data::{DataSet, DataTable, DefaultRows, value_conversion::default_value_to_cell},
     meta::{LinkedMetaModel, LinkedTableMeta},
 };
 
@@ -12,7 +12,12 @@ use rayon::prelude::*;
 use super::fragment_field_key;
 
 pub fn normalize_data_set(meta: &LinkedMetaModel<'_>, data_set: &DataSet) -> Result<DataSet> {
-    normalize_data_set_with_normalizer(data_set, |table| normalize_table_for_data_set(meta, table))
+    collect_normalized(
+        data_set
+            .tables()
+            .iter()
+            .map(|table| normalize_table_for_data_set(meta, data_set, table)),
+    )
 }
 
 pub fn normalize_data_set_with_pool(
@@ -21,7 +26,7 @@ pub fn normalize_data_set_with_pool(
     pool: &rayon::ThreadPool,
 ) -> Result<DataSet> {
     normalize_data_set_with_normalizer_and_pool(data_set, pool, |table| {
-        normalize_table_for_data_set(meta, table)
+        normalize_table_for_data_set(meta, data_set, table)
     })
 }
 
@@ -31,50 +36,70 @@ pub fn normalize_table(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Result<
 
 fn normalize_table_for_data_set(
     meta: &LinkedMetaModel<'_>,
-    table: &DataTable,
-) -> Result<DataTable> {
-    if let Some(table_meta) = meta.table(&table.name) {
-        normalize_table(table_meta, table)
-    } else {
-        Ok(table.clone())
-    }
-}
-
-fn normalize_data_set_with_normalizer(
     data_set: &DataSet,
-    normalizer: impl Fn(&DataTable) -> Result<DataTable>,
-) -> Result<DataSet> {
-    let mut tables = Vec::with_capacity(data_set.tables().len());
-    for table in data_set.tables() {
-        tables.push(normalizer(table)?);
+    table: &DataTable,
+) -> Result<(DataTable, DefaultRows)> {
+    let mut normalized = table.clone();
+    let mut defaults = data_set
+        .default_rows
+        .get(&table.name)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(table_meta) = meta.table(&table.name) {
+        fill_defaults(table_meta, &mut normalized, |path, row| {
+            if let Some(rows) = defaults.get_mut(path) {
+                rows.push(row);
+            } else {
+                defaults.insert(path.to_owned(), vec![row]);
+            }
+        })?;
     }
-    DataSet::try_new(tables)
+    Ok((normalized, defaults))
 }
 
-pub(crate) fn normalize_data_set_with_normalizer_and_pool(
+fn collect_normalized(
+    results: impl Iterator<Item = Result<(DataTable, DefaultRows)>>,
+) -> Result<DataSet> {
+    let mut tables = Vec::with_capacity(results.size_hint().0);
+    let mut defaults = std::collections::HashMap::new();
+    for result in results {
+        let (table, paths) = result?;
+        if !paths.is_empty() {
+            defaults.insert(table.name.clone(), paths);
+        }
+        tables.push(table);
+    }
+    let mut normalized = DataSet::try_new(tables)?;
+    normalized.default_rows = defaults;
+    Ok(normalized)
+}
+
+pub(super) fn normalize_data_set_with_normalizer_and_pool(
     data_set: &DataSet,
     pool: &rayon::ThreadPool,
-    normalizer: impl Fn(&DataTable) -> Result<DataTable> + Sync,
+    normalizer: impl Fn(&DataTable) -> Result<(DataTable, DefaultRows)> + Sync,
 ) -> Result<DataSet> {
-    let mut normalized = pool.install(|| {
+    let normalized = pool.install(|| {
         data_set
             .tables()
             .par_iter()
-            .enumerate()
-            .map(|(index, table)| (index, normalizer(table)))
+            .map(&normalizer)
             .collect::<Vec<_>>()
     });
-    normalized.sort_by_key(|(index, _)| *index);
-
-    let mut tables = Vec::with_capacity(normalized.len());
-    for (_, table) in normalized {
-        tables.push(table?);
-    }
-    DataSet::try_new(tables)
+    collect_normalized(normalized.into_iter())
 }
 
 pub fn apply_field_defaults(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Result<DataTable> {
     let mut table = table.clone();
+    fill_defaults(meta, &mut table, |_, _| {})?;
+    Ok(table)
+}
+
+fn fill_defaults(
+    meta: &LinkedTableMeta<'_>,
+    table: &mut DataTable,
+    mut record: impl FnMut(&str, usize),
+) -> Result<()> {
     for row_index in 0..table.rows.len() {
         let active_fragments = table
             .row_source(row_index)
@@ -91,6 +116,7 @@ pub fn apply_field_defaults(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Re
             }
 
             if let Some(default) = &field.meta.default {
+                record(&field.meta.name, row_index);
                 row.insert(
                     field.meta.name.clone(),
                     default_value_to_cell(&meta.meta.name, &field.meta.name, default)?,
@@ -116,6 +142,7 @@ pub fn apply_field_defaults(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Re
                 }
 
                 if let Some(default) = &field.meta.default {
+                    record(&key, row_index);
                     row.insert(
                         key,
                         default_value_to_cell(&meta.meta.name, &field.meta.name, default)?,
@@ -125,5 +152,5 @@ pub fn apply_field_defaults(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Re
         }
     }
 
-    Ok(table)
+    Ok(())
 }

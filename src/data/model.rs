@@ -10,12 +10,16 @@ use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_SOURCE_SCHEMA_IN
 
 use super::data_diagnostic_error;
 
+// Sorted source row indices per path, only for defaults materialized by normalization.
+pub(crate) type DefaultRows = BTreeMap<String, Vec<usize>>;
+
 pub type DataRow = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataSet {
     pub tables: Vec<DataTable>,
     table_index: HashMap<String, usize>,
+    pub(crate) default_rows: HashMap<String, DefaultRows>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +102,7 @@ impl DataSet {
         Ok(Self {
             tables,
             table_index,
+            default_rows: HashMap::new(),
         })
     }
 

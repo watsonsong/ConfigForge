@@ -6,6 +6,24 @@ use std::{collections::BTreeSet, fs, path::Path};
 use syn::visit::{self, Visit};
 
 #[test]
+fn generators_only_consume_prepared_rows_and_assets() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for module in ["generator", "data_artifact", "build"] {
+        for path in rust_files(&src.join(module)) {
+            let file = syn::parse_file(&fs::read_to_string(&path).unwrap()).unwrap();
+            let mut visitor = DependencyVisitor::default();
+            visitor.visit_file(&file);
+            assert!(
+                visitor.recomputed.is_empty(),
+                "{} recomputes target data via {:?}",
+                path.display(),
+                visitor.recomputed
+            );
+        }
+    }
+}
+
+#[test]
 fn architecture_module_boundaries_match_outline() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
 
@@ -268,6 +286,7 @@ fn production_dependencies(content: &str) -> BTreeSet<String> {
 #[derive(Default)]
 struct DependencyVisitor {
     dependencies: BTreeSet<String>,
+    recomputed: BTreeSet<String>,
 }
 
 fn test_only(attrs: &[syn::Attribute]) -> bool {
@@ -330,6 +349,21 @@ impl<'ast> Visit<'ast> for DependencyVisitor {
         }
     }
 
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        if [
+            "DataResolver",
+            "resolve_table_rows",
+            "is_row_exported_for",
+            "AssetResolver",
+            "target_visible_row_indices",
+        ]
+        .into_iter()
+        .any(|name| ident == name)
+        {
+            self.recomputed.insert(ident.to_string());
+        }
+    }
+
     fn visit_path(&mut self, path: &'ast syn::Path) {
         let mut segments = path.segments.iter();
         if segments
@@ -344,6 +378,7 @@ impl<'ast> Visit<'ast> for DependencyVisitor {
 
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
         self.record_use(&item.tree, false);
+        visit::visit_item_use(self, item);
     }
 }
 

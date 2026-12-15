@@ -220,6 +220,11 @@ impl ResolvedValue {
     }
 
     pub fn scalar_export_string(&self) -> Option<String> {
+        // Assets may be completed after validation. Keep their authored text
+        // for diagnostics, and preserve numeric spellings in named payloads.
+        if let DataValue::Scalar(ScalarValue::String(value)) = &self.value {
+            return Some(value.clone());
+        }
         self.source.raw_value.clone().or_else(|| match &self.value {
             DataValue::Scalar(value) => Some(value.to_export_string()),
             _ => None,

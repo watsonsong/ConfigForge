@@ -13,7 +13,7 @@ use tempfile::tempdir;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::{ArtifactWriteMode, ArtifactWriteStream, ArtifactWriter},
-    data::{DataTable, SourceRole},
+    data::{DataTable, ExportTableView, SourceRole},
     diagnostic::code::{
         CF_ARTIFACT_PATH_COLLISION, CF_DATA_INVALID_TYPE, CF_DATA_SOURCE_SCHEMA_INVALID,
         CF_GENERATOR_INVALID_OPTION, CF_GENERATOR_RUNTIME_CONTRACT_MISMATCH,
@@ -25,6 +25,14 @@ use crate::{
 };
 
 use super::*;
+
+fn build_exported_table_payload(
+    meta: &LinkedTableMeta<'_>,
+    table: &DataTable,
+    tags: &TargetTags,
+) -> Result<ExportedTablePayload> {
+    super::build_exported_table_payload(&ExportTableView::for_target(meta, table, tags))
+}
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[allow(dead_code)]
@@ -80,7 +88,7 @@ fn export_runtime_data_to_disk(
         out_dir,
         linked_meta,
         target_tags,
-        data_set,
+        &crate::data::TypedExportView::for_target(linked_meta, data_set, target_tags)?,
         exporter,
         pool,
         &sink,
@@ -111,8 +119,7 @@ impl RuntimeTableFormat for CustomDataExporter {
 
     fn serialize_table(
         &self,
-        _table_meta: &LinkedTableMeta<'_>,
-        _table: &DataTable,
+        _table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
         Err(ConfigForgeError::from_diagnostic(
@@ -130,16 +137,15 @@ impl RuntimeTableFormat for CustomDataExporter {
 
     fn serialize_table_to_stream(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        _table: &DataTable,
+        table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
         self.seen_tables
             .lock()
             .expect("seen tables lock should not be poisoned")
-            .push(table_meta.meta.name.clone());
-        stream.write_all_artifact(table_meta.meta.name.as_bytes())
+            .push(table.meta.meta.name.clone());
+        stream.write_all_artifact(table.meta.meta.name.as_bytes())
     }
 }
 
@@ -233,7 +239,8 @@ fn export_runtime_data_reports_same_bytes_for_dry_run_and_direct_streams() {
         dry_run_dir.path(),
         &linked,
         &TargetTags::empty(),
-        &data_set,
+        &crate::data::TypedExportView::for_target(&linked, &data_set, &TargetTags::empty())
+            .unwrap(),
         &CustomDataExporter {
             seen_tables: Mutex::new(Vec::new()),
         },
@@ -249,7 +256,8 @@ fn export_runtime_data_reports_same_bytes_for_dry_run_and_direct_streams() {
         direct_dir.path(),
         &linked,
         &TargetTags::empty(),
-        &data_set,
+        &crate::data::TypedExportView::for_target(&linked, &data_set, &TargetTags::empty())
+            .unwrap(),
         &CustomDataExporter {
             seen_tables: Mutex::new(Vec::new()),
         },
@@ -326,7 +334,14 @@ fn binary_exporter_writes_header_row_count_bitmap_and_values() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(table_meta, &data_table, &TargetTags::empty())
+        .serialize_table(
+            &crate::data::ExportTableView::for_target(
+                table_meta,
+                &data_table,
+                &TargetTags::empty(),
+            ),
+            &TargetTags::empty(),
+        )
         .expect("binary data should serialize");
 
     assert_eq!(&bytes[0..4], b"CFGB");
@@ -377,7 +392,14 @@ fn binary_exporter_rejects_int_outside_javascript_safe_range() {
     );
 
     let error = BinaryDataExporter
-        .serialize_table(table_meta, &data_table, &TargetTags::empty())
+        .serialize_table(
+            &crate::data::ExportTableView::for_target(
+                table_meta,
+                &data_table,
+                &TargetTags::empty(),
+            ),
+            &TargetTags::empty(),
+        )
         .expect_err("unsafe JavaScript int should be rejected for bin export");
 
     let diagnostic = expect_single_diagnostic(error);
@@ -430,7 +452,14 @@ fn binary_exporter_omits_absent_optional_fields() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(table_meta, &data_table, &TargetTags::empty())
+        .serialize_table(
+            &crate::data::ExportTableView::for_target(
+                table_meta,
+                &data_table,
+                &TargetTags::empty(),
+            ),
+            &TargetTags::empty(),
+        )
         .expect("binary data should serialize with absent optional fields");
 
     assert_eq!(bytes[16], 1); // row_count
@@ -459,8 +488,7 @@ impl RuntimeTableFormat for ConflictDataExporter {
 
     fn serialize_table(
         &self,
-        _table_meta: &LinkedTableMeta<'_>,
-        _table: &DataTable,
+        _table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
         Ok(Vec::new())
@@ -573,7 +601,8 @@ fn export_runtime_data_rejects_duplicate_artifact_paths_before_writing() {
         out_dir.path(),
         &linked,
         &TargetTags::empty(),
-        &data_set,
+        &crate::data::TypedExportView::for_target(&linked, &data_set, &TargetTags::empty())
+            .unwrap(),
         &ConflictDataExporter,
         &pool,
         &sink,

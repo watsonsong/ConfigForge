@@ -145,6 +145,8 @@
 | 空值 | Empty | `Empty` | 提供了空字符串、空数组、空对象等。 |
 | Null | Null | JSON `null` | 显式 null 通常出现在 JSON cell 中；当前在解析/校验阶段按 missing/empty 语义处理，不进入 `DataValue`。 |
 | 导出视图 | Export View | `ExportView` | 针对 target/context 从 DataSet 派生的过滤后视图。 |
+| 类型化导出视图 | Typed Export View | `TypedExportView` | 按可见表保留类型化值、行映射、字段错误和来源。 |
+| 已校验导出视图 | Validated Export View | `ValidatedExportView` | 通过校验并完成资源补齐的只读视图，附带同次校验报告。 |
 | 导出上下文 | Export Context | `ExportContext` | 一次导出的 target、tags、variables。 |
 | 导出 Tag | Export Tag | `ExportTag` | `shipping`、`dev`、`global` 等上下文标签。 |
 | 导出过滤 | Export Filter | `ExportFilter` | 按 context 和字段值过滤 record、field 或 fragment。 |

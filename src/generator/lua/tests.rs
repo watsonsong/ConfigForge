@@ -8,7 +8,7 @@ use tempfile::tempdir;
 use crate::{
     artifact::{ArtifactContent, ArtifactWriteMode, ArtifactWriter},
     code_artifact::{I18nMode, tests::expect_single_diagnostic},
-    data::{DataSet, DataTable},
+    data::{DataSet, DataTable, TypedExportView},
     data_artifact::TargetDataConfig,
     diagnostic::code::{CF_ARTIFACT_PATH_COLLISION, CF_GENERATOR_UNSUPPORTED_DATA_INPUT},
     meta::{MetaModel, PrimitiveFieldType, TargetTags},
@@ -138,7 +138,7 @@ fn exports_collection_rows_with_metatable_and_indexes() {
             &lua_task(),
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
         )
         .expect("lua should export");
     let items = artifacts
@@ -192,7 +192,7 @@ fn export_to_sink_writes_root_and_table_files() {
             &lua_task(),
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
             &sink,
         )
         .expect("Lua should export to sink");
@@ -279,7 +279,7 @@ fn exports_text_helpers_with_global_i18n() {
             &task,
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
         )
         .expect("lua should export");
     let items = artifacts
@@ -357,7 +357,7 @@ fn exports_foreign_key_link_helpers() {
             &lua_task(),
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
         )
         .expect("lua should export");
     let rules = artifacts
@@ -408,7 +408,7 @@ fn exports_object_table_as_keyed_table() {
             &lua_task(),
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
         )
         .expect("lua should export");
     let rules = artifacts
@@ -518,7 +518,7 @@ fn exports_non_unique_and_composite_indexes() {
             &lua_task(),
             &linked,
             &TargetTags::empty(),
-            &data_set,
+            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
         )
         .expect("lua should export");
     let class_levels = artifacts

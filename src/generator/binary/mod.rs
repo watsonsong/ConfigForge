@@ -4,9 +4,9 @@
 use crate::{
     Result,
     artifact::{ArtifactSink, ArtifactWriteStream},
-    data::DataTable,
+    data::ExportTableView,
     data_artifact::{RuntimeTableFormat, export_runtime_data_to_sink, runtime_table_artifacts},
-    meta::{LinkedTableMeta, TargetTags},
+    meta::TargetTags,
 };
 
 use super::{ArtifactGenerator, GeneratorCommonInput, GeneratorRequirements};
@@ -38,24 +38,22 @@ impl RuntimeTableFormat for BinaryDataExporter {
 
     fn serialize_table(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
+        table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
-        let mut encoder = BinaryEncoder::new(table_meta, target_tags, &mut bytes);
+        let mut encoder = BinaryEncoder::new(table.meta, target_tags, &mut bytes);
         encoder.write_table(table)?;
         Ok(bytes)
     }
 
     fn serialize_table_to_stream(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
+        table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        BinaryEncoder::new(table_meta, target_tags, stream).write_table(table)
+        BinaryEncoder::new(table.meta, target_tags, stream).write_table(table)
     }
 }
 
@@ -88,7 +86,7 @@ impl ArtifactGenerator for BinaryDataExporter {
             &input.common.output,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             self,
             input.pool,
             sink,

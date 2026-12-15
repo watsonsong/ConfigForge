@@ -15,14 +15,12 @@ use crate::{
     meta::{LinkedMetaModel, TargetTags},
     project::AssetsConfig,
     validation::{
-        normalize_data_set_with_pool,
-        validate_normalized_data_set_for_target_with_assets_outcome_and_pool,
+        TargetValidation, ValidatedExportView, normalize_data_set_with_pool,
+        validate_target_for_export,
     },
 };
 
-use super::{
-    asset_refs::canonicalize_asset_refs, build_diagnostic_error, target::NormalizedExportTask,
-};
+use super::{build_diagnostic_error, target::NormalizedExportTask};
 
 #[derive(Debug)]
 pub(super) struct RuntimeExportOutput {
@@ -64,43 +62,36 @@ pub(super) fn export_meta_and_data_tasks(
     })?;
 
     let data_set = normalize_data_set_with_pool(linked_meta, raw_sources.as_data_set(), pool)?;
-    let validation_outcome = validate_normalized_data_set_for_target_with_assets_outcome_and_pool(
-        linked_meta,
-        assets,
-        target_tags,
-        &data_set,
-        pool,
-    )?;
-    if validation_outcome.is_blocking() {
-        let report_result = export_validation_report_tasks(
-            export_tasks,
-            linked_meta,
-            target_tags,
-            project_root,
-            project_info,
-            target_name,
-            generated_at,
-            validation_outcome.report(),
-            sink,
-            generator_registry,
-        );
-        let error = ConfigForgeError::ValidationReport(
-            validation_outcome.into_report().into_diagnostic_report(),
-        );
-        return Err(match report_result {
-            Ok(()) => error,
-            Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
-        });
-    }
-    let validation_report = validation_outcome.into_report();
+    let validated =
+        match validate_target_for_export(linked_meta, assets, target_tags, &data_set, pool)? {
+            TargetValidation::Valid(view) => view,
+            TargetValidation::Rejected(report) => {
+                let report_result = export_validation_report_tasks(
+                    export_tasks,
+                    linked_meta,
+                    target_tags,
+                    project_root,
+                    project_info,
+                    target_name,
+                    generated_at,
+                    &report,
+                    sink,
+                    generator_registry,
+                );
+                let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
+                return Err(match report_result {
+                    Ok(()) => error,
+                    Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
+                });
+            }
+        };
+    let validation_report = validated.report();
     let mut warnings = Vec::new();
     warnings.extend(validation_report.warning_messages());
     let diagnostics = validation_report
         .clone()
         .into_diagnostic_report()
         .diagnostics;
-    let export_data_set = canonicalize_asset_refs(linked_meta, assets, target_tags, data_set)
-        .map_err(|error| error.with_diagnostics(diagnostics.clone()))?;
     let task_results = pool.install(|| {
         export_tasks
             .par_iter()
@@ -113,8 +104,7 @@ pub(super) fn export_meta_and_data_tasks(
                     project_info,
                     target_name,
                     generated_at,
-                    &export_data_set,
-                    &validation_report,
+                    &validated,
                     pool,
                     sink,
                     generator_registry,
@@ -187,8 +177,7 @@ fn export_meta_and_data_task(
     project_info: &ArtifactProjectInfo,
     target_name: &str,
     generated_at: &str,
-    data_set: &crate::data::DataSet,
-    validation_report: &crate::validation::ValidationReport,
+    validated: &ValidatedExportView<'_, '_>,
     pool: &ThreadPool,
     sink: &ArtifactSink,
     generator_registry: &GeneratorRegistry,
@@ -219,11 +208,7 @@ fn export_meta_and_data_task(
     generator.generate(
         &GeneratorTaskInput {
             common,
-            prepared: PreparedGeneratorInputs::MetaAndData {
-                data_set,
-                validation_report,
-                pool,
-            },
+            prepared: PreparedGeneratorInputs::MetaAndData { validated, pool },
         },
         sink,
     )

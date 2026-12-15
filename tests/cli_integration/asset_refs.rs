@@ -357,3 +357,35 @@ fn nested_asset_override_is_validated_and_keeps_override_source_location() {
     );
     assert_eq!(issue["location"]["source_row_number"], 2);
 }
+
+#[test]
+fn completed_nested_assets_match_across_all_runtime_formats() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    asset_project(root, false, true);
+    let project = root.join("ConfigForge.toml");
+    let mut config = fs::read_to_string(&project).unwrap();
+    for format in ["messagepack", "bin", "lua_table"] {
+        config.push_str(&format!(
+            "\n[[targets.exports]]\ntype = '{format}'\noutput = '{format}'\n"
+        ));
+    }
+    fs::write(project, config).unwrap();
+    write_cells(root, false, &[("id", "001"), ("visual", r#"{"inner":{}}"#)]);
+    run(root, true);
+    let json: Value =
+        serde_json::from_slice(&fs::read(root.join("out/items.json")).unwrap()).unwrap();
+    let msgpack: Value =
+        rmp_serde::from_slice(&fs::read(root.join("messagepack/items.msgpack")).unwrap()).unwrap();
+    assert_eq!(json, msgpack);
+    assert_eq!(json["rows"][0]["id"], "001");
+    assert_eq!(json["rows"][0]["visual"]["inner"]["icon"], "UI/Icon.png");
+    let binary = fs::read(root.join("bin/items.bin")).unwrap();
+    assert!(
+        binary
+            .windows(b"UI/Icon.png".len())
+            .any(|window| window == b"UI/Icon.png")
+    );
+    let lua = fs::read_to_string(root.join("lua_table/config/items.lua")).unwrap();
+    assert!(lua.contains("UI/Icon.png"));
+}

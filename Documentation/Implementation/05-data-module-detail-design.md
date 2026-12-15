@@ -11,7 +11,7 @@ raw Meta + effective target tags
   -> SourceReadPlan
   -> DataLoader -> RawSourceData / DataSet
   -> validation::normalize_data_set_with_pool
-  -> ExportValidationView + DataResolver::resolve_table_rows
+  -> TypedExportView + DataResolver::resolve_table_rows
   -> validation / data-backed generators
 ```
 
@@ -27,6 +27,7 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 | [csv.rs](../../src/data/csv.rs) | CSV record/header 与 ObjectTable key/value 读取。 |
 | [xlsx.rs](../../src/data/xlsx.rs) | calamine、sheet 选择、稀疏物理坐标、公式缓存与 workbook cache。 |
 | [model.rs](../../src/data/model.rs) | Raw DataSet / DataTable / DataRow 与 row/cell 来源。 |
+| [export_view.rs](../../src/data/export_view.rs) | TypedExportView、ExportTableView、可见行映射、字段错误与来源。 |
 | [resolved.rs](../../src/data/resolved.rs) | ResolvedTable / ResolvedValue / DataValue 和值来源。 |
 | [resolver.rs](../../src/data/resolver.rs) | scalar、struct、fragment、list、color/vector 的结构化解析。 |
 | [typed_value.rs](../../src/data/typed_value.rs)、[value_conversion.rs](../../src/data/value_conversion.rs) | 共享 typed parse 与 JSON/TOML/cell 转换。 |
@@ -56,7 +57,7 @@ Resolved 数据提供共享类型解释：
 - ResolvedTable 保存与所选 raw rows 对齐的 structured rows 和 row sources。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - ValueSourceTrace 保存 field path、显式值/default/空 object 的种类和可选 source index/path/row/raw value；sheet 和精确列由 raw provenance 补齐，不在此重复存储。
-- 生产按表解析，在 ExportValidationView 缓存 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
+- 生产按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 
 Validation 和 generator 优先读 resolved values；FK、unique/index、record key 遵守 [key policy](../../src/validation/key_policy.rs)，不能隐式改成 typed key canonicalization。
 

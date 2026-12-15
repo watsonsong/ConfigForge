@@ -181,11 +181,23 @@ mod tests {
             "items",
             vec![BTreeMap::from([("id".to_owned(), "1".to_owned())])],
         )]);
-        let report = crate::validation::ValidationReport::default();
+
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(2)
             .build()
             .expect("pool");
+        let crate::validation::TargetValidation::Valid(validated) =
+            crate::validation::validate_target_for_export(
+                &linked,
+                &Default::default(),
+                &TargetTags::empty(),
+                &data_set,
+                &pool,
+            )
+            .unwrap()
+        else {
+            panic!("fixture must validate")
+        };
         let registry = GeneratorRegistry::with_builtin_generators();
         for generator in &registry.generators {
             for custom in [false, true] {
@@ -237,8 +249,7 @@ mod tests {
                     common: input,
                     prepared: if generator.requirements().needs_data {
                         PreparedGeneratorInputs::MetaAndData {
-                            data_set: &data_set,
-                            validation_report: &report,
+                            validated: &validated,
                             pool: &pool,
                         }
                     } else {
@@ -259,7 +270,7 @@ mod tests {
                     let input = GeneratorTaskInput {
                         common: task_input.common,
                         prepared: PreparedGeneratorInputs::ValidationReportOnly {
-                            validation_report: &report,
+                            validation_report: validated.report(),
                         },
                     };
                     let sink = ArtifactWriter::new(ArtifactWriteMode::DryRun).open_sink();

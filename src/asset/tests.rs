@@ -536,3 +536,39 @@ fn validates_regex_rules_for_specific_targets() {
     assert!(diagnostic.message.contains("shipping icon stem"));
     assert_eq!(diagnostic.current_value.as_deref(), Some("Icon_Sword"));
 }
+
+#[test]
+fn asset_cache_scopes_hits_and_misses_to_kind_and_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let meta = linked_meta(
+        r#"
+        [[asset_kinds]]
+        name = "icon"
+        search_paths = ["game"]
+        extensions = [".png"]
+        path_style = "relative"
+        require_existing = true
+        [[asset_kinds]]
+        name = "image"
+        search_paths = ["game"]
+        extensions = [".png"]
+        path_style = "relative"
+        require_existing = true
+    "#,
+    );
+    let assets = AssetsConfig {
+        search_paths: vec![search_path("game", tmp.path().to_owned(), None)],
+        ..Default::default()
+    };
+    let tags = TargetTags::empty();
+    let mut cache = AssetResolutionCache::new(resolver(&meta, assets.clone()), &tags);
+    let path = tmp.path().join("icon.png");
+    assert!(cache.resolve("icon", "icon.png").canonical.is_none());
+    fs::write(&path, []).unwrap();
+    assert!(cache.resolve("icon", "icon.png").canonical.is_none());
+    assert!(cache.resolve("image", "icon.png").canonical.is_some());
+    let mut next = AssetResolutionCache::new(resolver(&meta, assets), &tags);
+    assert!(next.resolve("icon", "icon.png").canonical.is_some());
+    fs::remove_file(path).unwrap();
+    assert!(next.resolve("icon", "icon.png").canonical.is_some());
+}

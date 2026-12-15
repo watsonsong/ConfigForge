@@ -3,7 +3,7 @@
 
 use crate::{
     Result,
-    data::{DataSet, DataTable},
+    data::DataSet,
     diagnostic::DiagnosticLocation,
     meta::{AssetsConfig, LinkedMetaModel, LinkedTableMeta, TargetTags},
 };
@@ -11,11 +11,11 @@ use crate::{
 use rayon::prelude::*;
 
 use super::{
-    context::{ExportValidationView, ValidationContext},
+    ExportValidationView, ValidationContext,
     defaults::normalize_data_set,
     diagnostic::{ValidationOutcome, ValidationReport, error_issue_from_message},
     registry::{CompiledValidationPlan, ValidatorRegistry},
-    table::{validate_normalized_table_view_with_report, validate_normalized_table_with_report},
+    table::validate_normalized_table_view_with_report,
 };
 
 pub fn validate_data_set(meta: &LinkedMetaModel<'_>, data_set: &DataSet) -> Result<()> {
@@ -57,13 +57,9 @@ pub fn validate_normalized_data_set_with_report(
     meta: &LinkedMetaModel<'_>,
     data_set: &DataSet,
 ) -> Result<ValidationReport> {
-    validate_full_data_set(
-        meta,
-        data_set,
-        None,
-        None,
-        validate_normalized_table_with_report,
-    )
+    validate_full_data_set(meta, data_set, None, None, |view| {
+        validate_normalized_table_view_with_report(view, None)
+    })
 }
 
 pub fn validate_normalized_data_set_with_assets_and_report(
@@ -71,13 +67,9 @@ pub fn validate_normalized_data_set_with_assets_and_report(
     assets: &AssetsConfig,
     data_set: &DataSet,
 ) -> Result<ValidationReport> {
-    validate_full_data_set(
-        meta,
-        data_set,
-        Some(assets),
-        None,
-        validate_normalized_table_with_report,
-    )
+    validate_full_data_set(meta, data_set, Some(assets), None, |view| {
+        validate_normalized_table_view_with_report(view, None)
+    })
 }
 
 pub fn validate_normalized_data_set_with_report_and_pool(
@@ -85,19 +77,16 @@ pub fn validate_normalized_data_set_with_report_and_pool(
     data_set: &DataSet,
     pool: &rayon::ThreadPool,
 ) -> Result<ValidationReport> {
-    validate_normalized_data_set_with_table_validator_and_pool(
-        meta,
-        data_set,
-        pool,
-        validate_normalized_table_with_report,
-    )
+    validate_normalized_data_set_with_table_validator_and_pool(meta, data_set, pool, |view| {
+        validate_normalized_table_view_with_report(view, None)
+    })
 }
 
 pub(crate) fn validate_normalized_data_set_with_table_validator_and_pool(
     meta: &LinkedMetaModel<'_>,
     data_set: &DataSet,
     pool: &rayon::ThreadPool,
-    table_validator: impl Fn(&LinkedTableMeta<'_>, &DataTable) -> ValidationReport + Sync,
+    table_validator: impl Fn(&super::ExportTableView<'_, '_>) -> ValidationReport + Sync,
 ) -> Result<ValidationReport> {
     validate_full_data_set(meta, data_set, None, Some(pool), table_validator)
 }
@@ -126,38 +115,33 @@ fn validate_full_data_set(
     data_set: &DataSet,
     assets: Option<&AssetsConfig>,
     pool: Option<&rayon::ThreadPool>,
-    table_validator: impl Fn(&LinkedTableMeta<'_>, &DataTable) -> ValidationReport + Sync,
+    table_validator: impl Fn(&super::ExportTableView<'_, '_>) -> ValidationReport + Sync,
 ) -> Result<ValidationReport> {
-    let mut report = collect_table_reports(&meta.tables, pool, |table_meta| {
-        match data_set.table(&table_meta.meta.name) {
-            Some(table) => table_validator(table_meta, table),
-            None => {
-                let mut report = ValidationReport::new();
-                report.push(missing_table_issue(table_meta));
-                report
-            }
+    let view = ExportValidationView::full_with_pool(meta, data_set, pool);
+    let mut report = collect_table_reports(&view.tables, pool, table_validator);
+    for table in &meta.tables {
+        if data_set.table(&table.meta.name).is_none() {
+            report.push(missing_table_issue(table));
         }
-    });
+    }
     report.extend(super::diagnostic::error_issues_from_result(
         "foreign_key.integrity",
         "foreign_key",
-        super::foreign_key::validate_foreign_keys_full(meta, data_set),
+        super::foreign_key::validate_foreign_keys_full(meta, &view),
         DiagnosticLocation::default(),
     ));
-    if let Some(assets) = assets {
-        report.append(&mut super::asset::validate_assets_full(
-            meta, assets, data_set,
-        ));
-    }
     let registry = ValidatorRegistry::with_builtin_validators();
     let plan = CompiledValidationPlan::compile(meta, &registry)?;
-    let context = ValidationContext::new(
-        meta,
-        None,
-        data_set,
-        ExportValidationView::full(meta, data_set),
-    );
+    let mut context = ValidationContext::new(meta, None, data_set, view);
     report.append(&mut plan.run(&context));
+    if let Some(assets) = assets {
+        report.append(&mut super::asset::validate_assets(
+            meta,
+            assets,
+            None,
+            &mut context.export_view,
+        ));
+    }
     enrich_source_locations(&mut report, data_set);
     enrich_record_keys(&mut report, meta, data_set);
     report.sort_by_stable_key();
@@ -192,6 +176,7 @@ pub fn validate_normalized_data_set_for_target_with_report(
     validate_target_data_set(meta, target_tags, data_set, None, None, |view| {
         validate_normalized_table_view_with_report(view, Some(target_tags))
     })
+    .map(TargetValidation::into_outcome)
     .and_then(ValidationOutcome::into_result)
 }
 
@@ -204,6 +189,7 @@ pub fn validate_normalized_data_set_for_target_with_assets_and_report(
     validate_target_data_set(meta, target_tags, data_set, Some(assets), None, |view| {
         validate_normalized_table_view_with_report(view, Some(target_tags))
     })
+    .map(TargetValidation::into_outcome)
     .and_then(ValidationOutcome::into_result)
 }
 
@@ -229,16 +215,12 @@ pub fn validate_normalized_data_set_for_target_with_assets_report_and_pool(
     data_set: &DataSet,
     pool: &rayon::ThreadPool,
 ) -> Result<ValidationReport> {
-    validate_normalized_data_set_for_target_with_assets_outcome_and_pool(
-        meta,
-        assets,
-        target_tags,
-        data_set,
-        pool,
-    )
-    .and_then(ValidationOutcome::into_result)
+    validate_target_for_export(meta, assets, target_tags, data_set, pool)?
+        .into_outcome()
+        .into_result()
 }
 
+#[cfg(test)]
 pub fn validate_normalized_data_set_for_target_with_assets_outcome_and_pool(
     meta: &LinkedMetaModel<'_>,
     assets: &AssetsConfig,
@@ -246,13 +228,53 @@ pub fn validate_normalized_data_set_for_target_with_assets_outcome_and_pool(
     data_set: &DataSet,
     pool: &rayon::ThreadPool,
 ) -> Result<ValidationOutcome> {
-    validate_normalized_data_set_for_target_with_table_view_validator_assets_outcome_and_pool(
+    validate_target_for_export(meta, assets, target_tags, data_set, pool)
+        .map(TargetValidation::into_outcome)
+}
+
+pub(crate) struct ValidatedExportView<'meta, 'data> {
+    view: ExportValidationView<'meta, 'data>,
+    report: ValidationReport,
+}
+
+impl<'meta, 'data> ValidatedExportView<'meta, 'data> {
+    pub(crate) fn view(&self) -> &ExportValidationView<'meta, 'data> {
+        &self.view
+    }
+    pub(crate) fn report(&self) -> &ValidationReport {
+        &self.report
+    }
+}
+
+pub(crate) enum TargetValidation<'meta, 'data> {
+    Valid(ValidatedExportView<'meta, 'data>),
+    Rejected(ValidationReport),
+}
+
+impl TargetValidation<'_, '_> {
+    fn into_outcome(self) -> ValidationOutcome {
+        match self {
+            Self::Valid(valid) => valid.report,
+            Self::Rejected(report) => report,
+        }
+        .into_outcome()
+    }
+}
+
+pub(crate) fn validate_target_for_export<'meta, 'data>(
+    meta: &'meta LinkedMetaModel<'meta>,
+    assets: &AssetsConfig,
+    target_tags: &TargetTags,
+    data_set: &'data DataSet,
+    pool: &rayon::ThreadPool,
+) -> Result<TargetValidation<'meta, 'data>> {
+    validate_target_data_set(
         meta,
-        assets,
         target_tags,
         data_set,
-        pool,
-        |table_view| validate_normalized_table_view_with_report(table_view, Some(target_tags)),
+        Some(assets),
+        Some(pool),
+        |view| validate_normalized_table_view_with_report(view, Some(target_tags)),
     )
 }
 
@@ -271,60 +293,25 @@ pub(crate) fn validate_normalized_data_set_for_target_with_table_view_validator_
         Some(pool),
         table_view_validator,
     )
+    .map(TargetValidation::into_outcome)
     .and_then(ValidationOutcome::into_result)
 }
 
-pub(crate) fn validate_normalized_data_set_for_target_with_table_view_validator_assets_outcome_and_pool(
-    meta: &LinkedMetaModel<'_>,
-    assets: &AssetsConfig,
+fn validate_target_data_set<'meta, 'data>(
+    meta: &'meta LinkedMetaModel<'meta>,
     target_tags: &TargetTags,
-    data_set: &DataSet,
-    pool: &rayon::ThreadPool,
-    table_view_validator: impl Fn(&super::ExportTableView<'_, '_>) -> ValidationReport + Sync,
-) -> Result<ValidationOutcome> {
-    validate_target_data_set(
-        meta,
-        target_tags,
-        data_set,
-        Some(assets),
-        Some(pool),
-        table_view_validator,
-    )
-}
-
-fn validate_target_data_set(
-    meta: &LinkedMetaModel<'_>,
-    target_tags: &TargetTags,
-    data_set: &DataSet,
+    data_set: &'data DataSet,
     assets: Option<&AssetsConfig>,
     pool: Option<&rayon::ThreadPool>,
     table_view_validator: impl Fn(&super::ExportTableView<'_, '_>) -> ValidationReport + Sync,
-) -> Result<ValidationOutcome> {
+) -> Result<TargetValidation<'meta, 'data>> {
     let export_view = match pool {
         Some(pool) => {
             ExportValidationView::for_target_with_pool(meta, data_set, target_tags, pool)?
         }
         None => ExportValidationView::for_target(meta, data_set, target_tags)?,
     };
-    let report = collect_table_reports(&export_view.tables, pool, table_view_validator);
-    finish_target_data_set_validation_outcome(
-        meta,
-        target_tags,
-        data_set,
-        export_view,
-        assets,
-        report,
-    )
-}
-
-fn finish_target_data_set_validation_outcome(
-    meta: &LinkedMetaModel<'_>,
-    target_tags: &TargetTags,
-    data_set: &DataSet,
-    export_view: ExportValidationView<'_, '_>,
-    assets: Option<&AssetsConfig>,
-    mut report: ValidationReport,
-) -> Result<ValidationOutcome> {
+    let mut report = collect_table_reports(&export_view.tables, pool, table_view_validator);
     report.extend(
         super::diagnostic::error_issues_from_result(
             "foreign_key.integrity",
@@ -336,23 +323,30 @@ fn finish_target_data_set_validation_outcome(
         .map(|issue| issue.with_target(target_tags.iter().collect::<Vec<_>>().join(","))),
     );
 
+    let registry = ValidatorRegistry::with_builtin_validators();
+    let plan = CompiledValidationPlan::compile(meta, &registry)?;
+    let mut context =
+        ValidationContext::new(meta, Some(target_tags.clone()), data_set, export_view);
+    report.append(&mut plan.run(&context));
     if let Some(assets) = assets {
-        report.append(&mut super::asset::validate_assets_for_target(
+        report.append(&mut super::asset::validate_assets(
             meta,
             assets,
-            target_tags,
-            &export_view,
+            Some(target_tags),
+            &mut context.export_view,
         ));
     }
 
-    let registry = ValidatorRegistry::with_builtin_validators();
-    let plan = CompiledValidationPlan::compile(meta, &registry)?;
-    let context = ValidationContext::new(meta, Some(target_tags.clone()), data_set, export_view);
-    report.append(&mut plan.run(&context));
     enrich_source_locations(&mut report, data_set);
     enrich_record_keys(&mut report, meta, data_set);
     report.sort_by_stable_key();
-    Ok(report.into_outcome())
+    if report.has_error() {
+        return Ok(TargetValidation::Rejected(report));
+    }
+    Ok(TargetValidation::Valid(ValidatedExportView {
+        view: context.export_view,
+        report,
+    }))
 }
 
 fn report_into_result(report: ValidationReport) -> Result<ValidationReport> {
@@ -360,7 +354,10 @@ fn report_into_result(report: ValidationReport) -> Result<ValidationReport> {
 }
 
 #[cfg(test)]
-pub(crate) fn validate_table(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Result<()> {
+pub(crate) fn validate_table(
+    meta: &LinkedTableMeta<'_>,
+    table: &crate::data::DataTable,
+) -> Result<()> {
     let table = super::defaults::normalize_table(meta, table)?;
     super::table::validate_normalized_table(meta, &table)
 }

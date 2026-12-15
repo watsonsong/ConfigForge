@@ -4,12 +4,12 @@
 use crate::{
     ConfigForgeError, Result,
     artifact::{ArtifactSink, ArtifactWriteStream},
-    data::DataTable,
+    data::ExportTableView,
     data_artifact::{
         RuntimeTableFormat, build_exported_table_payload, export_runtime_data_to_sink,
         runtime_table_artifacts,
     },
-    meta::{LinkedTableMeta, TargetTags},
+    meta::TargetTags,
 };
 
 use super::{ArtifactGenerator, GeneratorCommonInput, GeneratorRequirements};
@@ -33,23 +33,21 @@ impl RuntimeTableFormat for MessagePackDataExporter {
 
     fn serialize_table(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
-        target_tags: &TargetTags,
+        table: &ExportTableView<'_, '_>,
+        _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
-        let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+        let payload = build_exported_table_payload(table)?;
         rmp_serde::to_vec_named(&payload)
             .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
     }
 
     fn serialize_table_to_stream(
         &self,
-        table_meta: &LinkedTableMeta<'_>,
-        table: &DataTable,
-        target_tags: &TargetTags,
+        table: &ExportTableView<'_, '_>,
+        _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        let payload = build_exported_table_payload(table_meta, table, target_tags)?;
+        let payload = build_exported_table_payload(table)?;
         rmp_serde::encode::write_named(stream, &payload)
             .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
     }
@@ -84,7 +82,7 @@ impl ArtifactGenerator for MessagePackDataExporter {
             &input.common.output,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             self,
             input.pool,
             sink,
@@ -224,7 +222,10 @@ mod tests {
         table: &DataTable,
     ) -> serde_json::Value {
         let bytes = MessagePackDataExporter
-            .serialize_table(table_meta, table, &TargetTags::empty())
+            .serialize_table(
+                &crate::data::ExportTableView::for_target(table_meta, table, &TargetTags::empty()),
+                &TargetTags::empty(),
+            )
             .expect("messagepack should serialize");
         rmp_serde::from_slice(&bytes).expect("messagepack should decode")
     }

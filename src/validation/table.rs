@@ -3,10 +3,13 @@
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticSeverity, Result,
-    data::{DataResolver, DataRow, DataTable, ResolvedRow, ResolvedTable},
+    data::{DataResolver, DataRow, DataTable, DataValue, ResolvedRow},
     diagnostic::{
         DiagnosticLocation,
-        code::{CF_DATA_DUPLICATE_KEY, CF_DATA_INVALID_TYPE, CF_DATA_MISSING_REQUIRED_FIELD},
+        code::{
+            CF_DATA_DUPLICATE_KEY, CF_DATA_INVALID_TYPE, CF_DATA_MISSING_REQUIRED_FIELD,
+            CF_DATA_SOURCE_SCHEMA_INVALID,
+        },
     },
     meta::{
         LinkedField, LinkedFieldMeta, LinkedIndexMeta, LinkedTableMeta, TableKind, TargetTags,
@@ -14,13 +17,15 @@ use crate::{
     },
 };
 
-use super::diagnostic::{ValidationReport, error_issues_from_result, validation_error_message};
-use super::key_policy::{raw_cell_key, resolved_path_value, scalar_export_value};
+use super::diagnostic::{
+    ValidationErrors, ValidationReport, error_issues_from_result, validation_error_message,
+};
+use super::key_policy::{resolved_path_value, scalar_export_value, unique_key};
 use super::struct_value::{
-    validate_struct_child_path, validate_struct_field_value_for_resolved_row,
-    validate_struct_field_value_for_row, validate_struct_occurrence_value,
-    validate_supported_field_type, validate_value_type, validate_value_type_at_row_number,
-    visible_required_struct_child_count,
+    validate_resolved_struct_value, validate_struct_child_path,
+    validate_struct_field_value_for_resolved_row, validate_struct_field_value_for_row,
+    validate_struct_occurrence_value, validate_supported_field_type,
+    validate_value_type_at_row_number, visible_required_struct_child_count,
 };
 use super::{ExportTableView, fragment_field_key};
 
@@ -32,101 +37,12 @@ pub(crate) fn validate_normalized_table(
     validate_normalized_table_with_report(meta, table).into_result()
 }
 
+#[cfg(test)]
 pub fn validate_normalized_table_with_report(
     meta: &LinkedTableMeta<'_>,
     table: &DataTable,
 ) -> ValidationReport {
-    let mut report = ValidationReport::new();
-    let resolved_table = match DataResolver::resolve_table(meta, table, None) {
-        Ok(resolved_table) => Some(resolved_table),
-        Err(error) => {
-            collect_table_check(
-                &mut report,
-                "table.resolve",
-                "type",
-                Err(error),
-                DiagnosticLocation {
-                    table: Some(meta.meta.name.clone()),
-                    ..DiagnosticLocation::default()
-                },
-            );
-            None
-        }
-    };
-
-    for field in &meta.fields {
-        let location = field_location(meta, field, None);
-        collect_table_check(
-            &mut report,
-            "field.unsupported_type",
-            "type",
-            validate_supported_field_type(meta, field),
-            location.clone(),
-        );
-        collect_table_check(
-            &mut report,
-            "field.required",
-            "required",
-            validate_field_presence(meta, table, resolved_table.as_ref(), field),
-            location.clone(),
-        );
-        collect_table_check(
-            &mut report,
-            "field.type",
-            "type",
-            validate_field_values(meta, table, resolved_table.as_ref(), field),
-            location.clone(),
-        );
-        collect_table_check(
-            &mut report,
-            "field.unique",
-            "unique",
-            validate_field_uniqueness(meta, table, field),
-            location,
-        );
-    }
-
-    if meta.meta.kind == TableKind::Object {
-        collect_table_check(
-            &mut report,
-            "object_table.row_count",
-            "object_table",
-            validate_object_table_row_count(meta, table),
-            DiagnosticLocation {
-                table: Some(meta.meta.name.clone()),
-                ..DiagnosticLocation::default()
-            },
-        );
-        report.sort_by_stable_key();
-        return report;
-    }
-
-    collect_table_check(
-        &mut report,
-        "fragment.value",
-        "fragment",
-        validate_fragment_values(meta, table, resolved_table.as_ref(), None),
-        DiagnosticLocation {
-            table: Some(meta.meta.name.clone()),
-            ..DiagnosticLocation::default()
-        },
-    );
-
-    for index in &meta.indexes {
-        collect_table_check(
-            &mut report,
-            "index.unique",
-            "unique",
-            validate_index_uniqueness(meta, table, index),
-            DiagnosticLocation {
-                table: Some(meta.meta.name.clone()),
-                ..DiagnosticLocation::default()
-            },
-        );
-    }
-
-    report.sort_by_stable_key();
-    report
+    validate_normalized_table_view_with_report(&ExportTableView::full(meta, table), None)
 }
 
 pub(super) fn validate_normalized_table_view_with_report(
@@ -150,13 +66,6 @@ pub(super) fn validate_normalized_table_view_with_report(
         );
         collect_table_check(
             &mut report,
-            "field.required",
-            "required",
-            validate_field_presence_view(meta, table_view, field),
-            location.clone(),
-        );
-        collect_table_check(
-            &mut report,
             "field.type",
             "type",
             validate_field_values_view(meta, table_view, field, target_tags),
@@ -166,7 +75,7 @@ pub(super) fn validate_normalized_table_view_with_report(
             &mut report,
             "field.unique",
             "unique",
-            validate_field_uniqueness_view(meta, table_view, field),
+            validate_field_uniqueness_view(table_view, field),
             location,
         );
     }
@@ -426,25 +335,6 @@ fn expected_linked_field_value(field: &LinkedField<'_>) -> String {
     }
 }
 
-fn validate_object_table_row_count(meta: &LinkedTableMeta<'_>, table: &DataTable) -> Result<()> {
-    if table.rows.len() != 1 {
-        return Err(table_schema_error(
-            format!(
-                "object table `{}` must normalize to exactly one logical row, got {}",
-                meta.meta.name,
-                table.rows.len()
-            ),
-            DiagnosticLocation {
-                table: Some(meta.meta.name.clone()),
-                ..DiagnosticLocation::default()
-            },
-            table.rows.len().to_string(),
-            "exactly one logical row for object table",
-        ));
-    }
-    Ok(())
-}
-
 fn validate_object_table_view_row_count(
     meta: &LinkedTableMeta<'_>,
     table_view: &ExportTableView<'_, '_>,
@@ -482,95 +372,69 @@ fn validate_object_table_view_row_count(
     Ok(())
 }
 
-fn validate_index_uniqueness(
-    meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    index: &LinkedIndexMeta<'_>,
-) -> Result<()> {
-    if !index.meta.unique {
-        return Ok(());
-    }
-
-    validate_index_key_fields(meta, index)?;
-
-    let mut seen = std::collections::HashMap::new();
-    for (row_index, row) in table.rows.iter().enumerate() {
-        let key = raw_cell_key(row, &index.fields);
-        if let Some(first) = seen.insert(key.clone(), row_index) {
-            let message = format!(
-                "table `{}` row {} index `{}` duplicates unique key `{:?}`",
-                meta.meta.name,
-                row_index + 1,
-                index.meta.name,
-                key
-            );
-            return Err(duplicate_key_error(
-                message,
-                DiagnosticLocation {
-                    table: Some(meta.meta.name.clone()),
-                    row_index: Some(row_index),
-                    source_row_number: table
-                        .row_source(row_index)
-                        .map(|source| source.source_row_number),
-                    ..DiagnosticLocation::default()
-                },
-                format!("{}={:?}", index.meta.name, key),
-                related_row_location(
-                    table,
-                    first,
-                    index.fields.first().map(|field| field.meta.name.as_str()),
-                ),
-            ));
-        }
-    }
-
-    Ok(())
-}
-
 fn validate_index_uniqueness_view(
     meta: &LinkedTableMeta<'_>,
-    table_view: &ExportTableView<'_, '_>,
+    view: &ExportTableView<'_, '_>,
     index: &LinkedIndexMeta<'_>,
 ) -> Result<()> {
     if !index.meta.unique {
         return Ok(());
     }
-
     validate_index_key_fields(meta, index)?;
+    validate_uniqueness(view, &index.fields, Some(&index.meta.name))
+}
 
+fn validate_uniqueness(
+    view: &ExportTableView<'_, '_>,
+    fields: &[LinkedFieldMeta<'_>],
+    index: Option<&str>,
+) -> Result<()> {
     let mut seen = std::collections::HashMap::new();
-    for visible_row in &table_view.visible_rows {
-        let Some(row) = table_view.table.rows.get(visible_row.row_index) else {
+    let mut errors = ValidationErrors::default();
+    for (i, visible) in view.visible_rows.iter().enumerate() {
+        let Some(row) = view.visible_raw_row(i) else {
             continue;
         };
-        let key = raw_cell_key(row, &index.fields);
-        if let Some(first) = seen.insert(key.clone(), visible_row.row_index) {
-            let row_number = visible_row
-                .source_row_number
-                .unwrap_or(visible_row.row_index + 1);
-            let message = format!(
-                "table `{}` row {} index `{}` duplicates unique key `{:?}`",
-                meta.meta.name, row_number, index.meta.name, key
-            );
-            return Err(duplicate_key_error(
-                message,
-                DiagnosticLocation {
-                    table: Some(meta.meta.name.clone()),
-                    row_index: Some(visible_row.row_index),
-                    source_row_number: Some(row_number),
-                    ..DiagnosticLocation::default()
-                },
-                format!("{}={:?}", index.meta.name, key),
-                related_row_location(
-                    table_view.table,
-                    first,
-                    index.fields.first().map(|field| field.meta.name.as_str()),
-                ),
-            ));
+        let key = unique_key(view, i, row, fields);
+        let first = *seen.entry(key).or_insert(visible.row_index);
+        if first == visible.row_index {
+            continue;
         }
+        let number = visible.source_row_number.unwrap_or(visible.row_index + 1);
+        let table = &view.meta.meta.name;
+        let (message, current) = if let Some(name) = index {
+            let raw = super::key_policy::raw_cell_key(row, fields);
+            (
+                format!(
+                    "table `{table}` row {number} index `{name}` duplicates unique key `{raw:?}`"
+                ),
+                format!("{name}={raw:?}"),
+            )
+        } else {
+            let name = &fields[0].meta.name;
+            let value = super::key_policy::raw_cell_value(row, name);
+            (
+                format!(
+                    "table `{table}` row {number} field `{name}` duplicates unique value `{value}`"
+                ),
+                value,
+            )
+        };
+        let first_raw = super::key_policy::raw_cell_key(&view.table.rows[first], fields);
+        let message = if first_raw == super::key_policy::raw_cell_key(row, fields) {
+            message
+        } else {
+            format!("{message} after type conversion (first key {first_raw:?})")
+        };
+        let field = fields.first().map(|f| f.meta.name.as_str());
+        errors.push(duplicate_key_error(
+            message,
+            related_row_location(view.table, visible.row_index, field),
+            current,
+            related_row_location(view.table, first, field),
+        ));
     }
-
-    Ok(())
+    errors.finish()
 }
 
 fn validate_index_key_fields(
@@ -600,236 +464,131 @@ fn validate_index_key_fields(
     Ok(())
 }
 
-fn validate_field_presence(
-    meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    resolved_table: Option<&ResolvedTable>,
-    field: &LinkedFieldMeta<'_>,
-) -> Result<()> {
-    if matches!(&field.linked_field, LinkedField::Struct(_)) {
-        return Ok(());
-    }
-    if !field.meta.required {
-        return Ok(());
-    }
-
-    let present = table.rows.iter().enumerate().all(|(row_index, row)| {
-        let resolved_value = resolved_table
-            .and_then(|resolved_table| resolved_table.rows.get(row_index))
-            .and_then(|row| row.get(&field.meta.name));
-        field_has_source(row, resolved_value, field)
-    });
-    if !present {
-        let message = format!(
-            "table `{}` is missing field `{}`",
-            meta.meta.name, field.meta.name
-        );
-        return Err(missing_required_field_error(
-            message,
-            field_location(meta, field, None),
-            None,
-        ));
-    }
-    Ok(())
-}
-
-fn validate_field_presence_view(
-    meta: &LinkedTableMeta<'_>,
-    table_view: &ExportTableView<'_, '_>,
-    field: &LinkedFieldMeta<'_>,
-) -> Result<()> {
-    if matches!(&field.linked_field, LinkedField::Struct(_)) {
-        return Ok(());
-    }
-    if !field.meta.required {
-        return Ok(());
-    }
-
-    let present =
-        table_view
-            .visible_rows
-            .iter()
-            .enumerate()
-            .all(|(visible_row_index, visible_row)| {
-                table_view
-                    .table
-                    .rows
-                    .get(visible_row.row_index)
-                    .map(|row| {
-                        field_has_source(
-                            row,
-                            table_view.resolved_value(visible_row_index, &field.meta.name),
-                            field,
-                        )
-                    })
-                    .unwrap_or(false)
-            });
-    if !present {
-        let message = format!(
-            "table `{}` is missing field `{}`",
-            meta.meta.name, field.meta.name
-        );
-        return Err(missing_required_field_error(
-            message,
-            field_location(meta, field, None),
-            None,
-        ));
-    }
-    Ok(())
-}
-
-fn validate_field_values(
-    meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    resolved_table: Option<&ResolvedTable>,
-    field: &LinkedFieldMeta<'_>,
-) -> Result<()> {
-    for (row_index, row) in table.rows.iter().enumerate() {
-        if matches!(&field.linked_field, LinkedField::Struct(_)) {
-            let resolved_value = resolved_table
-                .and_then(|resolved_table| resolved_table.rows.get(row_index))
-                .and_then(|row| row.get(&field.meta.name));
-            if resolved_table.is_some() {
-                validate_struct_field_value_for_resolved_row(
-                    meta,
-                    row_index + 1,
-                    field,
-                    resolved_value,
-                    None,
-                )?;
-            } else {
-                validate_struct_field_value_for_row(meta, row, row_index + 1, field, None)?;
-            }
-            continue;
-        }
-        let resolved_value = resolved_table
-            .and_then(|resolved_table| resolved_table.rows.get(row_index))
-            .and_then(|row| row.get(&field.meta.name));
-        let value = row
-            .get(&field.meta.name)
-            .map(String::as_str)
-            .unwrap_or_default();
-        let has_value = field_has_effective_value(row, resolved_value, field);
-        if field.meta.required && value.trim().is_empty() {
-            if has_value {
-                continue;
-            }
-            let message = format!(
-                "table `{}` row {} field `{}` is required",
-                meta.meta.name,
-                row_index + 1,
-                field.meta.name
-            );
-            return Err(missing_required_field_error(
-                message,
-                field_location(meta, field, Some((table, row_index))),
-                Some(value.to_owned()),
-            ));
-        }
-
-        if value.trim().is_empty() && !has_value {
-            continue;
-        }
-
-        if field
-            .primitive_type()
-            .is_some_and(|primitive| primitive.is_builtin_value_type())
-        {
-            continue;
-        }
-
-        if resolved_value.is_some() {
-            continue;
-        }
-
-        validate_value_type(meta, field, value, row_index).map_err(|error| {
-            invalid_field_type_error(
-                validation_error_message(error),
-                field_location(meta, field, Some((table, row_index))),
-                value.to_owned(),
-                field,
-            )
-        })?;
-    }
-    Ok(())
-}
-
 fn validate_field_values_view(
     meta: &LinkedTableMeta<'_>,
     table_view: &ExportTableView<'_, '_>,
     field: &LinkedFieldMeta<'_>,
     target_tags: Option<&TargetTags>,
 ) -> Result<()> {
-    for visible_row_index in 0..table_view.visible_rows.len() {
-        let visible_row = &table_view.visible_rows[visible_row_index];
-        let Some(row) = table_view.visible_raw_row(visible_row_index) else {
-            continue;
-        };
-        let row_number = visible_row
-            .source_row_number
-            .unwrap_or(visible_row.row_index + 1);
-        if matches!(&field.linked_field, LinkedField::Struct(_)) {
-            let resolved_value = table_view.resolved_value(visible_row_index, &field.meta.name);
-            if table_view.resolved_table().is_some() {
-                validate_struct_field_value_for_resolved_row(
-                    meta,
-                    row_number,
-                    field,
-                    resolved_value,
-                    target_tags,
-                )?;
-            } else {
-                validate_struct_field_value_for_row(meta, row, row_number, field, target_tags)?;
-            }
-            continue;
+    let mut errors = ValidationErrors::default();
+    for (i, visible) in table_view.visible_rows.iter().enumerate() {
+        if let Err(error) = validate_cell(meta, table_view, field, target_tags, i) {
+            errors.push(
+                table_view
+                    .table
+                    .enrich_error_location(visible.row_index, error),
+            );
         }
-        let value = table_view
-            .raw_cell(visible_row_index, &field.meta.name)
-            .unwrap_or_default();
+    }
+    errors.finish()
+}
+
+fn validate_cell(
+    meta: &LinkedTableMeta<'_>,
+    table_view: &ExportTableView<'_, '_>,
+    field: &LinkedFieldMeta<'_>,
+    target_tags: Option<&TargetTags>,
+    visible_row_index: usize,
+) -> Result<()> {
+    let visible_row = &table_view.visible_rows[visible_row_index];
+    let Some(row) = table_view.visible_raw_row(visible_row_index) else {
+        return Ok(());
+    };
+    let row_number = visible_row
+        .source_row_number
+        .unwrap_or(visible_row.row_index + 1);
+    if matches!(&field.linked_field, LinkedField::Struct(_)) {
         let resolved_value = table_view.resolved_value(visible_row_index, &field.meta.name);
-        let has_value = field_has_effective_value(row, resolved_value, field);
-        if field.meta.required && value.trim().is_empty() {
-            if has_value {
-                continue;
-            }
-            let message = format!(
+        if resolved_value.is_some() || table_view.resolved_table().is_some() {
+            validate_struct_field_value_for_resolved_row(
+                meta,
+                row_number,
+                field,
+                resolved_value,
+                target_tags,
+            )?;
+        } else {
+            validate_struct_field_value_for_row(meta, row, row_number, field, target_tags)?;
+        }
+        return Ok(());
+    }
+    let value = table_view
+        .raw_cell(visible_row_index, &field.meta.name)
+        .unwrap_or_default();
+    let resolved_value = table_view.resolved_value(visible_row_index, &field.meta.name);
+    if let Some(error) = table_view.field_error(visible_row.row_index, &field.meta.name) {
+        if value.trim().is_empty()
+            || matches!(&error, ConfigForgeError::ValidationReport(report)
+                if report.diagnostics.iter().any(|diagnostic| diagnostic.code == CF_DATA_SOURCE_SCHEMA_INVALID))
+            || field
+                .primitive_type()
+                .is_some_and(|primitive| primitive.is_builtin_value_type())
+        {
+            return Err(error);
+        }
+        return Err(invalid_field_type_error(
+            validation_error_message(error),
+            field_location(meta, field, Some((table_view.table, visible_row.row_index))),
+            value.to_owned(),
+            field,
+        ));
+    }
+    let has_value = field_has_effective_value(row, resolved_value, field);
+    if field.meta.required && value.trim().is_empty() {
+        if has_value {
+            return Ok(());
+        }
+        let message = if field_has_source(row, resolved_value, field) {
+            format!(
                 "table `{}` row {} field `{}` is required",
                 meta.meta.name, row_number, field.meta.name
-            );
-            return Err(missing_required_field_error(
-                message,
-                field_location(meta, field, Some((table_view.table, visible_row.row_index))),
-                Some(value.to_owned()),
-            ));
-        }
-
-        if value.trim().is_empty() && !has_value {
-            continue;
-        }
-
-        if field
-            .primitive_type()
-            .is_some_and(|primitive| primitive.is_builtin_value_type())
-        {
-            continue;
-        }
-
-        if resolved_value.is_some() {
-            continue;
-        }
-
-        validate_value_type_at_row_number(meta, field, value, row_number, target_tags).map_err(
-            |error| {
-                invalid_field_type_error(
-                    validation_error_message(error),
-                    field_location(meta, field, Some((table_view.table, visible_row.row_index))),
-                    value.to_owned(),
-                    field,
-                )
-            },
-        )?;
+            )
+        } else {
+            format!(
+                "table `{}` row {} is missing field `{}`",
+                meta.meta.name, row_number, field.meta.name
+            )
+        };
+        return Err(missing_required_field_error(
+            message,
+            field_location(meta, field, Some((table_view.table, visible_row.row_index))),
+            Some(value.to_owned()),
+        ));
     }
-    Ok(())
+
+    if value.trim().is_empty() && !has_value {
+        return Ok(());
+    }
+
+    if field
+        .primitive_type()
+        .is_some_and(|primitive| primitive.is_builtin_value_type())
+    {
+        if resolved_value.is_none() && table_view.resolved_table().is_none() {
+            return DataResolver::check_field(
+                table_view.table,
+                visible_row.row_index,
+                field,
+                target_tags,
+            );
+        }
+        return Ok(());
+    }
+
+    if resolved_value.is_some() {
+        return Ok(());
+    }
+
+    validate_value_type_at_row_number(meta, field, value, row_number, target_tags).map_err(
+        |error| {
+            invalid_field_type_error(
+                validation_error_message(error),
+                field_location(meta, field, Some((table_view.table, visible_row.row_index))),
+                value.to_owned(),
+                field,
+            )
+        },
+    )
 }
 
 fn field_has_source(
@@ -889,39 +648,12 @@ fn is_expanded_vector_component(field: &LinkedFieldMeta<'_>, component: &str) ->
             .any(|name| name == component)
 }
 
-fn validate_fragment_values(
-    meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    resolved_table: Option<&ResolvedTable>,
-    target_tags: Option<&TargetTags>,
-) -> Result<()> {
-    for (row_index, row) in table.rows.iter().enumerate() {
-        let row_number = table
-            .row_source(row_index)
-            .map(|source| source.source_row_number)
-            .unwrap_or(row_index + 1);
-        let active_fragments = table
-            .row_source(row_index)
-            .map(|source| source.fragments.as_slice())
-            .unwrap_or(&[]);
-
-        validate_fragment_values_for_row(
-            meta,
-            row,
-            resolved_table.and_then(|resolved_table| resolved_table.rows.get(row_index)),
-            row_number,
-            active_fragments,
-            target_tags,
-        )?;
-    }
-    Ok(())
-}
-
 fn validate_fragment_values_view(
     meta: &LinkedTableMeta<'_>,
     table_view: &ExportTableView<'_, '_>,
     target_tags: Option<&TargetTags>,
 ) -> Result<()> {
+    let mut errors = ValidationErrors::default();
     for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
         let Some(row) = table_view.table.rows.get(visible_row.row_index) else {
             continue;
@@ -935,16 +667,22 @@ fn validate_fragment_values_view(
             .map(|source| source.fragments.as_slice())
             .unwrap_or(&[]);
 
-        validate_fragment_values_for_row(
+        if let Err(error) = validate_fragment_values_for_row(
             meta,
             row,
             table_view.visible_resolved_row(visible_row_index),
             row_number,
             active_fragments,
             target_tags,
-        )?;
+        ) {
+            errors.push(
+                table_view
+                    .table
+                    .enrich_error_location(visible_row.row_index, error),
+            );
+        }
     }
-    Ok(())
+    errors.finish()
 }
 
 fn validate_fragment_values_for_row(
@@ -955,9 +693,10 @@ fn validate_fragment_values_for_row(
     active_fragments: &[String],
     target_tags: Option<&TargetTags>,
 ) -> Result<()> {
-    for key in row.keys().filter(|key| key.contains('.')) {
+    let mut errors = ValidationErrors::default();
+    errors.check_each(row.keys().filter(|key| key.contains('.')), |key| {
         let Some((fragment_name, field_name)) = key.split_once('.') else {
-            continue;
+            return Ok(());
         };
         if matches!(
             meta.field(fragment_name).map(|field| &field.linked_field),
@@ -966,7 +705,7 @@ fn validate_fragment_values_for_row(
             .field(fragment_name)
             .is_some_and(|field| is_expanded_vector_component(field, field_name))
         {
-            continue;
+            return Ok(());
         }
         let Some(fragment) = meta.fragment(fragment_name) else {
             return Err(fragment_value_error(
@@ -1027,26 +766,46 @@ fn validate_fragment_values_for_row(
                 format!("declared field on fragment `{fragment_name}`"),
             ));
         }
-    }
-
-    for fragment_name in active_fragments {
+        Ok(())
+    });
+    errors.check_each(active_fragments, |fragment_name| {
         let Some(fragment) = meta.fragment(fragment_name) else {
-            continue;
+            return Ok(());
         };
         if let Some(target_tags) = target_tags
             && !fragment.meta.is_exported_for(target_tags)
         {
-            continue;
+            return Ok(());
         }
         if let Some(struct_type) = fragment.struct_type() {
-            let has_effective_value = validate_struct_occurrence_value(
-                meta.meta.name.as_str(),
-                row,
-                row_number,
-                fragment.meta.name.as_str(),
-                struct_type,
-                target_tags,
-            )?;
+            let has_effective_value = if let Some(value) =
+                resolved_row.and_then(|values| values.get(fragment_name))
+            {
+                // Active fragments without input have a synthetic empty object.
+                // An explicitly authored {} still needs per-child diagnostics.
+                if value.source.raw_value.is_some()
+                    || matches!(&value.value, DataValue::Struct(children) if !children.is_empty())
+                {
+                    return validate_resolved_struct_value(
+                        &meta.meta.name,
+                        row_number,
+                        fragment_name,
+                        struct_type,
+                        value,
+                        target_tags,
+                    );
+                }
+                false
+            } else {
+                validate_struct_occurrence_value(
+                    &meta.meta.name,
+                    row,
+                    row_number,
+                    fragment_name,
+                    struct_type,
+                    target_tags,
+                )?
+            };
             if !has_effective_value
                 && visible_required_struct_child_count(struct_type, target_tags) > 0
             {
@@ -1064,21 +823,31 @@ fn validate_fragment_values_for_row(
                     None,
                 ));
             }
-            continue;
+            return Ok(());
         }
-        for field in &fragment.fields {
+        let mut errors = ValidationErrors::default();
+        errors.check_each(&fragment.fields, |field| {
             if let Some(target_tags) = target_tags
                 && !field.meta.is_exported_for(target_tags)
             {
-                continue;
+                return Ok(());
             }
             validate_supported_field_type(meta, field)?;
             let field_path =
                 fragment_field_key(fragment.meta.name.as_str(), field.meta.name.as_str());
-            let value = scalar_export_value(
-                resolved_path_value(resolved_row, &field_path),
-                row.get(&field_path).map(String::as_str),
-            );
+            let resolved = resolved_path_value(resolved_row, &field_path);
+            if let (Some(value), LinkedField::Struct(struct_type)) = (resolved, &field.linked_field)
+            {
+                return validate_resolved_struct_value(
+                    &meta.meta.name,
+                    row_number,
+                    &field_path,
+                    struct_type,
+                    value,
+                    target_tags,
+                );
+            }
+            let value = scalar_export_value(resolved, row.get(&field_path).map(String::as_str));
             if field.meta.required && value.trim().is_empty() {
                 return Err(missing_required_field_error(
                     format!(
@@ -1094,92 +863,30 @@ fn validate_fragment_values_for_row(
                     Some(value.clone()),
                 ));
             }
-            if value.trim().is_empty() {
-                continue;
+            if value.trim().is_empty() || resolved.is_some() {
+                return Ok(());
             }
             if field
                 .primitive_type()
                 .is_some_and(|primitive| primitive.is_builtin_value_type())
             {
-                continue;
+                return Ok(());
             }
-            validate_value_type_at_row_number(meta, field, &value, row_number, target_tags)?;
-        }
-    }
-    Ok(())
-}
-
-fn validate_field_uniqueness(
-    meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
-    field: &LinkedFieldMeta<'_>,
-) -> Result<()> {
-    if !field.meta.unique {
-        return Ok(());
-    }
-
-    let mut seen = std::collections::HashMap::new();
-    for (row_index, row) in table.rows.iter().enumerate() {
-        let value = row
-            .get(&field.meta.name)
-            .map(String::as_str)
-            .unwrap_or_default();
-        if let Some(first) = seen.insert(value, row_index) {
-            let message = format!(
-                "table `{}` row {} field `{}` duplicates unique value `{}`",
-                meta.meta.name,
-                row_index + 1,
-                field.meta.name,
-                value
-            );
-            return Err(duplicate_key_error(
-                message,
-                field_location(meta, field, Some((table, row_index))),
-                value.to_owned(),
-                related_row_location(table, first, Some(&field.meta.name)),
-            ));
-        }
-    }
-
-    Ok(())
+            validate_value_type_at_row_number(meta, field, &value, row_number, target_tags)
+        });
+        errors.finish()
+    });
+    errors.finish()
 }
 
 fn validate_field_uniqueness_view(
-    meta: &LinkedTableMeta<'_>,
-    table_view: &ExportTableView<'_, '_>,
+    view: &ExportTableView<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<()> {
     if !field.meta.unique {
         return Ok(());
     }
-
-    let mut seen = std::collections::HashMap::new();
-    for visible_row in &table_view.visible_rows {
-        let Some(row) = table_view.table.rows.get(visible_row.row_index) else {
-            continue;
-        };
-        let value = row
-            .get(&field.meta.name)
-            .map(String::as_str)
-            .unwrap_or_default();
-        if let Some(first) = seen.insert(value, visible_row.row_index) {
-            let row_number = visible_row
-                .source_row_number
-                .unwrap_or(visible_row.row_index + 1);
-            let message = format!(
-                "table `{}` row {} field `{}` duplicates unique value `{}`",
-                meta.meta.name, row_number, field.meta.name, value
-            );
-            return Err(duplicate_key_error(
-                message,
-                field_location(meta, field, Some((table_view.table, visible_row.row_index))),
-                value.to_owned(),
-                related_row_location(table_view.table, first, Some(&field.meta.name)),
-            ));
-        }
-    }
-
-    Ok(())
+    validate_uniqueness(view, std::slice::from_ref(field), None)
 }
 
 fn related_row_location(

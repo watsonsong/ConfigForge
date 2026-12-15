@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod csv;
+mod export_view;
+pub use export_view::{ExportTableView, TypedExportView, VisibleRow};
+pub(crate) use export_view::{resolved_path_value, resolved_path_value_mut};
 mod loader;
 mod model;
 mod plan;
@@ -16,6 +19,7 @@ use crate::{ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity
 
 pub use self::csv::CsvDataReader;
 pub use self::loader::DataLoader;
+pub(crate) use self::model::DefaultRows;
 pub use self::model::{
     CellSourceInfo, DataRow, DataSet, DataTable, RawSourceData, RowSourceInfo, SourceRole,
 };

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactSink,
-    data::DataSet,
+    data::TypedExportView,
     data_artifact::TargetDataConfig,
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     meta::{LinkedMetaModel, TargetTags},
@@ -58,10 +58,10 @@ impl GettextPotExporter {
         task: &TargetDataConfig,
         linked_meta: &LinkedMetaModel<'_>,
         target_tags: &TargetTags,
-        data_set: &DataSet,
+        view: &TypedExportView<'_, '_>,
         sink: &ArtifactSink,
     ) -> Result<()> {
-        let (file_name, content) = render_pot_export(task, linked_meta, target_tags, data_set)?;
+        let (file_name, content) = render_pot_export(task, linked_meta, target_tags, view)?;
         sink.write_text(out_dir.join(file_name), content)
     }
 }
@@ -96,7 +96,7 @@ impl ArtifactGenerator for GettextPotExporter {
             &task,
             input.common.meta,
             &input.common.target_tags,
-            input.data_set,
+            input.view,
             sink,
         )
     }
@@ -106,7 +106,7 @@ fn render_pot_export(
     task: &TargetDataConfig,
     linked_meta: &LinkedMetaModel<'_>,
     target_tags: &TargetTags,
-    data_set: &DataSet,
+    view: &TypedExportView<'_, '_>,
 ) -> Result<(String, String)> {
     let options = options_from_task(task)?;
     let mut entries = Vec::new();
@@ -114,7 +114,7 @@ fn render_pot_export(
         if !table_meta.meta.is_exported_for(target_tags) {
             continue;
         }
-        let table = data_set.table(&table_meta.meta.name).ok_or_else(|| {
+        let table = view.table(&table_meta.meta.name).ok_or_else(|| {
             gettext_pot_extraction_error(
                 format!("data set is missing table `{}`", table_meta.meta.name),
                 table_meta.meta.name.clone(),
@@ -122,12 +122,7 @@ fn render_pot_export(
                 "Ensure data loading completed for all target-visible gettext_pot tables.",
             )
         })?;
-        entries.extend(extract_table_entries(
-            table_meta,
-            table,
-            target_tags,
-            &options,
-        )?);
+        entries.extend(extract_table_entries(table, &options)?);
     }
     let file_name = options.file_name();
     let content = render_pot(&entries, &options);

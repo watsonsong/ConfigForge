@@ -11,11 +11,11 @@ use crate::{
     code_artifact::{
         CodeExportInput, CodeExportProject, CodeExportTarget, CodeGenerator, CodegenTaskConfig,
     },
-    data::DataSet,
+    data::TypedExportView,
     data_artifact::TargetDataConfig,
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     meta::{LinkedMetaModel, TargetTags},
-    validation::ValidationReport,
+    validation::{ValidatedExportView, ValidationReport},
 };
 
 /// Task-local schema, target and options shared by planning and execution.
@@ -35,7 +35,7 @@ pub(crate) struct GeneratorCommonInput<'meta> {
 
 pub(crate) struct GeneratorDataInput<'a, 'meta> {
     pub(crate) common: &'a GeneratorCommonInput<'meta>,
-    pub(crate) data_set: &'a DataSet,
+    pub(crate) view: &'a TypedExportView<'a, 'a>,
     pub(crate) pool: &'a ThreadPool,
 }
 
@@ -127,7 +127,7 @@ impl<'meta> GeneratorTaskInput<'_, 'meta> {
     pub(crate) fn data_input(&self, generator_type: &str) -> Result<GeneratorDataInput<'_, 'meta>> {
         Ok(GeneratorDataInput {
             common: &self.common,
-            data_set: self.prepared.data_set(generator_type)?,
+            view: self.prepared.view(generator_type)?,
             pool: self.prepared.pool(generator_type)?,
         })
     }
@@ -136,8 +136,7 @@ impl<'meta> GeneratorTaskInput<'_, 'meta> {
 pub(crate) enum PreparedGeneratorInputs<'a> {
     MetaOnly,
     MetaAndData {
-        data_set: &'a DataSet,
-        validation_report: &'a ValidationReport,
+        validated: &'a ValidatedExportView<'a, 'a>,
         pool: &'a ThreadPool,
     },
     ValidationReportOnly {
@@ -146,9 +145,9 @@ pub(crate) enum PreparedGeneratorInputs<'a> {
 }
 
 impl<'a> PreparedGeneratorInputs<'a> {
-    pub(crate) fn data_set(&self, generator_type: &str) -> Result<&'a DataSet> {
+    pub(crate) fn view(&self, generator_type: &str) -> Result<&'a TypedExportView<'a, 'a>> {
         match self {
-            Self::MetaAndData { data_set, .. } => Ok(*data_set),
+            Self::MetaAndData { validated, .. } => Ok(validated.view()),
             Self::MetaOnly | Self::ValidationReportOnly { .. } => {
                 Err(unsupported_data_input_error(
                     generator_type,
@@ -161,9 +160,7 @@ impl<'a> PreparedGeneratorInputs<'a> {
 
     pub(crate) fn validation_report(&self, generator_type: &str) -> Result<&'a ValidationReport> {
         match self {
-            Self::MetaAndData {
-                validation_report, ..
-            } => Ok(*validation_report),
+            Self::MetaAndData { validated, .. } => Ok(validated.report()),
             Self::ValidationReportOnly { validation_report } => Ok(*validation_report),
             Self::MetaOnly => Err(unsupported_data_input_error(
                 generator_type,
@@ -220,8 +217,9 @@ mod tests {
     #[test]
     fn prepared_inputs_report_structured_data_requirement_errors() {
         let error = PreparedGeneratorInputs::MetaOnly
-            .data_set("json")
-            .unwrap_err();
+            .view("json")
+            .err()
+            .expect("requires data");
         let ConfigForgeError::ValidationReport(report) = error else {
             panic!("expected structured diagnostic report");
         };

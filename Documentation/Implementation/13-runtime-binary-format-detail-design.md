@@ -278,7 +278,7 @@ impl RuntimeTableFormat for BinaryDataExporter {
 
 1. 从 `LinkedTableMeta` + `TargetTags` 构造 `BinaryTableLayout`。
 2. 计算 `schema_revision(layout)` 并写入 16 字节 file header。
-3. 继续复用 `DataResolver::resolve_table_rows / resolve_table` 获取 normalized resolved values。
+3. 通过 `ExportTableView::resolved_rows()` 读取已校验的可见行与类型化值。
 4. CollectionTable 写 `row_count` + rows；ObjectTable 只写 object record。
 5. 按 layout 顺序从 `ResolvedValue` 取值并编码到 writer；如果 required value 缺失，返回 validation-style error。
 6. `GeneratorRegistry` 中注册 `BinaryDataExporter`，Project Config 支持 `type = "bin"`。

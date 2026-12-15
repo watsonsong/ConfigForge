@@ -9,7 +9,7 @@ validation 依赖 meta、data、diagnostic 和 asset resolver，不依赖 genera
 | 文件 | 当前职责 |
 | --- | --- |
 | [entry.rs](../../src/validation/entry.rs) | full/target 入口、串并行 report 收集、FK/asset/registry 顺序和 error gate。 |
-| [context.rs](../../src/validation/context.rs) | ValidationContext / ExportValidationView / ExportTableView / VisibleRow。 |
+| [context.rs](../../src/validation/context.rs) | ValidationContext。共享视图见 [data/export_view.rs](../../src/data/export_view.rs)。 |
 | [defaults.rs](../../src/validation/defaults.rs) | table-local default 与 normalize，pool 版本稳定合并。 |
 | [table.rs](../../src/validation/table.rs)、[struct_value.rs](../../src/validation/struct_value.rs) | required/type/enum、struct/fragment、unique/index 与 source schema。 |
 | [foreign_key.rs](../../src/validation/foreign_key.rs)、[key_policy.rs](../../src/validation/key_policy.rs) | 引用完整性、raw/resolved key 策略。 |
@@ -28,11 +28,11 @@ Target 主路径：
 
 1. 建立 ExportValidationView，按 tags/export_when/row_export 过滤 table、field、row，构建 resolved companion。
 2. 收集各表基础报告，pool 版本稳定合并。
-3. 在同一 target view 上执行 FK，有 assets 配置时继续 asset validation。
-4. 编译并执行 registry validators，合并 report。
+3. 在同一 target view 上执行 FK，编译并执行 registry validators。
+4. 资源校验按 kind 和引用文本复用解析结果，在类型化字段上补齐 canonical ref，保留原始来源。
 5. 补充 source trace、raw record key 和关联声明位置，稳定排序，再执行 warning/error gate。
 
-`validate_normalized_data_set_for_target_with_assets_outcome_and_pool` 返回携带 blocking report 的 ValidationOutcome；build 可以先导出报告，再由 `into_result` 阻断数据产物。兼容的 Result 入口直接执行 error gate。前置配置/source/resolver 错误不保证形成完整报告。
+`validate_target_for_export` 将结果分为 `TargetValidation::Valid(ValidatedExportView)` 和 `Rejected(ValidationReport)`。只有成功分支可以构造数据任务输入。对外的校验入口保持原有 Result 与报告契约。前置配置和 source 错误不保证形成完整报告。
 
 Full 入口用于库调用的完整数据集校验；普通 CLI 按选定 target 构建，没有独立 validate 子命令。
 
@@ -40,18 +40,18 @@ Full 入口用于库调用的完整数据集校验；普通 CLI 按选定 target
 
 ValidationContext 持有 linked Meta、可选 owned tags、raw DataSet 借用和 ExportValidationView。Meta 与 Data 生命周期分开，避免绑定 owned source 数据的生命周期。
 
-ExportTableView 保留 raw table，并缓存与 visible rows 对齐的 ResolvedTable。主要 accessor：
+`ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。主要访问方式如下。
 
 - visible_raw_row / raw_cell：显式 raw policy、来源或兼容 fallback。
 - visible_resolved_row / resolved_value：默认的值读取路径。
 - resolved_path_value：fragment / nested struct path。
 - field_source：关联 resolved trace 和 raw cell location。
 
-视图内部的 `TableResolution` 明确区分 `Unprepared`、`Resolved` 与 `Failed`。full / target 构造保留首次 resolve 的成功结果或原始错误，不再通过 `.ok()` 丢弃失败。表级校验仍先收集基础字段错误；仅在这些检查无 error 时补充保存的 resolve 错误，避免同一失败被重复报告，并继续执行后续 table / FK / Asset / registry 检查。解析失败时仍允许 raw fallback 收集其他问题，不改成提前 `?` 阻断。
+视图内部的 `TableResolution` 明确区分 `Unprepared`、`Resolved`、`Partial` 与 `Failed`。full / target 构造保留首次 resolve 的成功结果或原始错误，不再通过 `.ok()` 丢弃失败。表级校验仍先收集基础字段错误；仅在这些检查无 error 时补充保存的 resolve 错误，避免同一失败被重复报告，并继续执行后续 table / FK / Asset / registry 检查。解析失败时仍允许 raw fallback 收集其他问题，不改成提前 `?` 阻断。
 
 公开的 `ExportTableView::new(..., Option<ResolvedTable>)` 与 resolved accessors 保持兼容：`Some` 表示已准备，`None` 表示尚未准备；只有这类显式未准备视图在表级检查需要时调用 resolver，生产构造出的失败视图不会再次解析。对外的 `resolved_table()` 仍返回 `Option<&ResolvedTable>`，内部不再依靠这个 accessor 推断失败原因。
 
-VisibleRow.row_index 指向原始 DataTable 下标，source row/sheet/column 取自 raw provenance，不是过滤后的行号。typed parse 复用 data::typed_value，不在 validator、struct 或 FK element 校验中维护另一套转换规则。
+VisibleRow.row_index 指向原始 DataTable 下标。full 和 target 共用表级检查。唯一字段和复合索引通过 `unique_key` 读取解析后的标量，表解析失败时单独解析相应键分量，保留首条记录位置。值检查按行收集错误，内置向量和颜色复用 DataResolver 的字段解析。结构体、fragment、FK 通过 `ValidationErrors` 汇总独立检查的结构化诊断，统一补齐来源后稳定排序。
 
 ## 6.4 Registry 编译与执行
 

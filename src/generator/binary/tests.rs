@@ -89,7 +89,10 @@ fn writes_header_and_collection_rows() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(table_meta, &table, &TargetTags::default())
+        .serialize_table(
+            &crate::data::ExportTableView::for_target(table_meta, &table, &TargetTags::default()),
+            &TargetTags::default(),
+        )
         .unwrap();
 
     assert_eq!(&bytes[0..4], MAGIC);

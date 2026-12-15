@@ -14,7 +14,7 @@ Runtime table planning 与生成共用同一可见表 / format plan helper，保
 2. 定义 runtime table format 与 aggregate artifact facet；具体 export type 直接作为 `ArtifactGenerator` 注册。
 3. 为 JSON、MessagePack 与 `bin` 三种 runtime data generator 提供共享 runtime table helper；为 gettext POT、Lua 和 Asset Manifest 等聚合 / mixed generator 提供 payload、resolved value 和 sink 写出辅助能力。
 4. 对 CollectionTable 与 ObjectTable 生成正确 runtime payload shape。
-5. 复用 DataResolver 解释 struct JSON cell / expanded value / target visibility，避免 data artifact generator 自己重复实现 source layout 解析。
+5. 复用类型化表视图中的 struct JSON cell / expanded value / target visibility，避免 data artifact generator 自己重复实现 source layout 解析。
 6. 为未来二进制格式、自定义 export type、聚合数据产物和 artifact writer 留出扩展点。
 
 非目标：
@@ -144,19 +144,19 @@ ObjectTable runtime payload 语义已并入 data artifact toolkit：ObjectTable 
 
 ObjectTable source layout、校验限制和 code artifact 表达分别记录在 Data / Validation / Code Artifact 文档。
 
-## 8.5 DataResolver 使用原则
+## 8.5 共享表视图
 
 Data artifact toolkit 不应直接解释 raw `DataRow` 中的 JSON 字符串或 dotted path。当前实现通过：
 
 ```text
-DataResolver::resolve_table_rows / resolve_table
+TypedExportView -> ExportTableView::resolved_rows()
   -> ResolvedValue
   -> ExportedValue
 ```
 
 这样可保证：
 
-- validation 和 data artifact generator 对 struct JSON cell / expanded value 的理解逐步收敛。
+- validation 和 data artifact generator 使用相同的 struct JSON cell / expanded value 解析结果。
 - default、target-hidden child、empty struct occurrence 等语义不分叉。
 - array/list JSON cell 支持已通过 `DataValue::Array(Vec<ArrayElementValue>) -> ExportedValue::Array` 转换接入；scalar list element 只常驻 element value 与 raw value，元素级诊断路径由 parser 按需构造。后续 map 或 expanded array path 仍应继续复用该转换边界。
 
@@ -181,7 +181,7 @@ POT 这类单文件聚合 data-backed generator 的 artifact key 建议使用 `(
 2. 聚合 data-backed generator 默认读取 target ExportView，而不是 Full DataSet。若需要读取 `export = false` 辅助字段，必须通过 Meta 字段策略或 generator policy 明确允许。
 3. 聚合 data-backed generator 通过 `ArtifactGenerator::generate()` 及私有 sink helper 直接写入 shared `ArtifactSink`；Lua 的内存产物 helper 只在测试中编译，不回到 Build 主路径。
 4. 聚合 data-backed generator 不绕过 validation；若需要 text placeholder / context 诊断，应在 validation 增加规则或由 generator 产出 warning/error diagnostic，但不能静默修复数据。
-5. 聚合 data-backed generator 与 runtime table generator 共享 DataResolver / resolved value 模型，避免再次解释 CSV raw cell。
+5. 聚合 data-backed generator 与 runtime table generator 共享同一份 resolved rows，避免再次解释 CSV raw cell。
 6. 需要 project name/desc/copyright 等 artifact header 信息时，应优先复用共享的 `ArtifactProjectInfo`，不依赖 code artifact toolkit 的 `CodeExportProject`，避免 data artifact toolkit 与 code artifact toolkit 之间形成依赖倒置。
 
 ### 8.7.1 GettextPotExporter (`type = "gettext_pot"`)
@@ -242,7 +242,7 @@ POT 渲染要求：
 
 ### 8.7.2 AssetManifestExporter (`type = "asset_manifest"`)
 
-`AssetManifestExporter` 当前模块为 `src/generator/asset_manifest/`，通过 `[[targets.exports]] type = "asset_manifest"` 或 alias `assets` 启用。它是与 JSON、MessagePack、`bin`、POT、Lua 平级的 data-backed artifact generator；它读取 validation / export 补齐后同一份 target-aware `DataSet`，只抽取当前 target ExportView 中可见且非空的 primitive `asset` 字段。
+`AssetManifestExporter` 当前模块为 `src/generator/asset_manifest/`，通过 `[[targets.exports]] type = "asset_manifest"` 或 alias `assets` 启用。它是与 JSON、MessagePack、`bin`、POT、Lua 平级的 data-backed artifact generator；它读取 校验和补齐后的共享视图，只抽取当前 target ExportView 中可见且非空的 primitive `asset` 字段。
 
 配置选项：
 
@@ -259,7 +259,7 @@ POT 渲染要求：
 
 1. 遍历当前 target 可见 table；CollectionTable 按导出后 row 过滤语义处理，ObjectTable 使用 singleton logical row。
 2. 遍历可见 top-level field、active fragment field 和 fragment struct child field，筛选 `PrimitiveFieldType::Asset` 且声明了 `asset_kind` 的字段。
-3. 从 canonicalized `DataSet` 读取非空 asset string，不重新解析资源路径。
+3. 从 `ExportTableView` 读取非空 asset string，不重新解析资源路径。
 4. CollectionTable 使用 primary index field 生成 record key，缺少 primary index 时回退 source row；ObjectTable 使用 `<object>`。
 5. 默认按 `(kind, path)` 去重并用 `BTreeMap` / `BTreeSet` 保持 deterministic output。
 6. JSON 输出固定 `version`、`target_tags`、`assets`；默认 CSV 输出固定列 `Name,AssetRef,AssetKind,ReferencedBy,Tables,Fields,RecordKeys,Sources`，其中 `Name` 是 ASCII-safe Unreal row name；`csv_mode = "simple"` 时只输出 `AssetRef`，并按 canonical asset string 去重排序。
