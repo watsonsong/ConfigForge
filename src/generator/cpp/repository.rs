@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::code_artifact::IndexBuildPlan;
 use crate::{
     ConfigForgeError, Result,
     code_artifact::{
@@ -71,31 +72,35 @@ fn render_from_rows_source(
         for index in &table.indexes {
             let storage_name = names.index_storage_name(index)?;
             let key = names.cpp_row_key_expr(table, index, "row")?;
-            if index.ordered {
-                content.raw_fmt(format_args!(
+            match index.build_plan() {
+                IndexBuildPlan::Ordered { .. } => {
+                    content.raw_fmt(format_args!(
                     "        table.{storage_name}.push_back(std::make_pair({key}, row_index));\n"
                 ));
-            } else if index.unique {
-                content.raw_fmt(format_args!(
+                }
+                IndexBuildPlan::InsertUnique => {
+                    content.raw_fmt(format_args!(
                     "        auto inserted_{storage_name} = table.{storage_name}.emplace({key}, row_index);\n"
                 ));
-                content.raw_fmt(format_args!(
+                    content.raw_fmt(format_args!(
                     "        if (!inserted_{storage_name}.second) {{ throw std::runtime_error(\"Duplicate unique index key for {}.{}\"); }}\n",
                     repository_type, index.name
                 ));
-            } else {
-                content.raw_fmt(format_args!(
-                    "        table.{storage_name}[{key}].push_back(row_index);\n"
-                ));
+                }
+                IndexBuildPlan::GroupRows => {
+                    content.raw_fmt(format_args!(
+                        "        table.{storage_name}[{key}].push_back(row_index);\n"
+                    ));
+                }
             }
         }
         content.raw("    }\n");
-        for index in table.indexes.iter().filter(|index| index.ordered) {
+        for (index, check_duplicates) in crate::code_artifact::ordered_builds(&table.indexes) {
             let storage_name = names.index_storage_name(index)?;
             content.raw_fmt(format_args!(
                 "    std::stable_sort(table.{storage_name}.begin(), table.{storage_name}.end(), [](const auto& left, const auto& right) {{ return left.first < right.first; }});\n"
             ));
-            if index.unique {
+            if check_duplicates {
                 content.raw_fmt(format_args!(
                     "    for (std::size_t index = 1; index < table.{storage_name}.size(); ++index) {{\n"
                 ));
@@ -278,11 +283,7 @@ fn render_table_link_source(
     table: &CodeTable,
     names: &CppNames<'_>,
 ) -> Result<()> {
-    if !table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if !table.has_relations() {
         return Ok(());
     }
     let repository_type = names.repository_type_name(&table.name)?;
@@ -401,11 +402,7 @@ pub(super) fn render_lazy_game_data_source(
     content.raw("\nvoid LazyGameData::LinkAll() const {\n");
     content.raw("    PreloadAll();\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    {}().Link(*this);\n",
                 names.type_name(&table.name)?
@@ -423,11 +420,7 @@ fn render_game_data_link_all_source(
 ) -> Result<()> {
     content.raw("\nvoid GameData::LinkAll() const {\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             match table.kind {
                 CodeTableKind::Collection => content.raw_fmt(format_args!(
                     "    {}_.Link(*this);\n",
@@ -582,11 +575,7 @@ pub(super) fn render_table(
     for index in &table.indexes {
         render_index_function(content, table, index, names)?;
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw("    void Link(const GameDataAccess& data) const;\n");
     }
     content.raw("private:\n");
@@ -661,20 +650,14 @@ pub(super) fn render_row_relation_declarations(
     table: &CodeTable,
     names: &CppNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let target_table = relation
+            .target_table(model)
+            .map_err(|error| error.diagnostic("generator.cpp.relations", "cpp ", "C++"))?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One => content.raw_fmt(format_args!(
                 "    const {}& {}(const GameDataAccess& data) const;\n",
                 target_row_type, function_name
@@ -689,11 +672,7 @@ pub(super) fn render_row_relation_declarations(
             )),
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw("    void Link(const GameDataAccess& data) const;\n");
     }
     Ok(())
@@ -704,17 +683,9 @@ pub(super) fn render_row_relation_cache_members(
     table: &CodeTable,
     names: &CppNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let cache_type = match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let cache_type = match relation.cardinality {
             CodeRelationCardinality::Many => "LinkListCache",
             _ => "LinkCache",
         };
@@ -733,43 +704,27 @@ pub(super) fn render_row_relation_methods(
     table: &CodeTable,
     names: &CppNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
-        let target_index = index_by_name(target_table, &foreign_key.target_index)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation
+            .resolve(model)
+            .map_err(|error| error.diagnostic("generator.cpp.relations", "cpp ", "C++"))?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
-            CodeRelationCardinality::One => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                false,
-            )?,
-            CodeRelationCardinality::OptionalOne => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                true,
-            )?,
+        match relation.cardinality {
+            CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
+                render_single_relation_method(
+                    content,
+                    table,
+                    foreign_key,
+                    target_table,
+                    target_index,
+                    names,
+                    &target_row_type,
+                    &function_name,
+                    relation.cardinality == CodeRelationCardinality::OptionalOne,
+                )?
+            }
             CodeRelationCardinality::Many => render_many_relation_method(
                 content,
                 table,
@@ -782,21 +737,14 @@ pub(super) fn render_row_relation_methods(
             )?,
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         let row_type = names.row_type_name(&table.name)?;
         content.raw_fmt(format_args!(
             "void {}::Link(const GameDataAccess& data) const {{\n",
             row_type
         ));
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
             content.raw_fmt(format_args!(
                 "    static_cast<void>({}(data));\n",
                 names.relation_function_name(foreign_key)?
@@ -1004,41 +952,6 @@ fn relation_value_exprs(foreign_key: &CodeForeignKey, names: &CppNames<'_>) -> R
             }
         })
         .collect()
-}
-
-fn table_by_name<'a>(model: &'a CodeModel, name: &str) -> Result<&'a CodeTable> {
-    model
-        .tables
-        .iter()
-        .find(|table| table.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.cpp.relations",
-                format!("cpp codegen foreign key references unknown target table `{name}`"),
-                name,
-                "target table present in code model",
-                "Check foreign key target table visibility before C++ codegen.",
-            )
-        })
-}
-
-fn index_by_name<'a>(table: &'a CodeTable, name: &str) -> Result<&'a CodeIndex> {
-    table
-        .indexes
-        .iter()
-        .find(|index| index.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.cpp.relations",
-                format!(
-                    "cpp codegen foreign key references unknown target index `{}.{}`",
-                    table.name, name
-                ),
-                format!("{}.{}", table.name, name),
-                "target index present in code model",
-                "Check foreign key target index visibility before C++ codegen.",
-            )
-        })
 }
 
 fn codegen_relation_error(

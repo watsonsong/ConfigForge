@@ -175,12 +175,7 @@ fn render_typescript_code(
     render_runtime_reader_interfaces(&mut content);
     render_runtime_reader_helpers(&mut content);
     render_ts_i18n_prelude(&mut content, &input.target.options.i18n);
-    if model.tables.iter().any(|table| {
-        table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-    }) {
+    if model.tables.iter().any(|table| table.has_relations()) {
         content.raw(concat!(
             "const LINK_UNRESOLVED = -1;\n",
             "const LINK_EMPTY = -2;\n",
@@ -549,11 +544,7 @@ fn render_typescript_code(
     }
     content.raw("    } as GameData;\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    data.{}.link(data);\n",
                 names.field_name(&table.name)?
@@ -581,11 +572,7 @@ fn render_typescript_code(
     }
     content.raw("    } as GameData;\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    data.{}.link(data);\n",
                 names.field_name(&table.name)?

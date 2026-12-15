@@ -739,3 +739,13 @@ export type ItemRarity = "common" | "rare";
 - 如果 Meta 中存在 struct 类型字段，生成 struct 类型声明；
 - table row 中的 struct 字段 parse / load 标记为 unsupported 或要求 runtime data 已经是对象结构；
 - 在导出前由 Validation 阶段继续阻断 struct 数据值，避免生成代码承诺已可运行。
+
+### CodeModel 派生的读取与索引计划
+
+`src/code_artifact/` 从目标可见的 CodeModel 按需派生只读计划。计划借用现有字段和类型，不复制表结构，也不参与 Build 调度。生成器仍负责目标语言的语法、容器、错误传播和资源管理。
+
+- `reader_plan.rs` 的 `ReaderShapePlan::field_reads()` 按声明顺序产生 `FieldReadPlan`。必填字段不消耗 optional slot，可选字段从 0 连续编号，随后每个 fragment 占一个槽。运行时 reader 按调用顺序消费槽，生成代码无需传入编号。Rust、C++、TypeScript、Java、C# 共享这一遍历。
+- Rust、C++、TypeScript 的字段和列表元素通过 `ReadOperation` 选择读取操作。String、Text、Asset 共享字符串读取，Enum 和 Struct 调用具名 reader，列表按需递归解析元素。Java 和 C# 仍按原始类型选择回调，保留装箱、值类型和颜色选项等差异。此分类只用于读取，不改变类型声明或 wire schema。
+- `index_plan.rs` 的 `IndexBuildPlan` 适用于 Java、C#、C++ 的批量构建。无序唯一索引在插入时检查重复，无序多值索引按键分组。有序索引先收集，再稳定排序，仅在唯一时检查相邻重复键。Java 和 C# 仅对无序多值索引执行分组结果转换。使用不同容器策略的后端无需引入排序阶段。
+
+修改共享计划时应覆盖空记录、可选槽顺序、嵌套类型和 ordered / unique 组合，并用标准项目验证生成代码与运行时契约。

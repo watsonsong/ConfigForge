@@ -130,15 +130,15 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &CSharpNames)
                             )])
                         }),
                 )
-                .chain(table.foreign_keys.iter().filter_map(|foreign_key| {
-                    foreign_key.linked_field.as_ref()?;
-                    Some(names.relation_function_name(foreign_key).map(|generated| {
+                .chain(table.relations().map(|relation| {
+                    let foreign_key = relation.foreign_key;
+                    names.relation_function_name(foreign_key).map(|generated| {
                         vec![GeneratedSymbol::new(
                             "relation helper",
                             &foreign_key.name,
                             generated,
                         )]
-                    }))
+                    })
                 })),
         )?;
     }

@@ -187,11 +187,7 @@ pub(super) fn render_table_declaration(
         for index in &table.indexes {
             render_index_function_declaration(content, table, index, names)?;
         }
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    void Link(const {}& Data) const;\n",
                 names.game_data_access_interface_name()?
@@ -250,38 +246,24 @@ fn render_row_relation_declarations(
     table: &CodeTable,
     names: &CppUnrealNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let target_row_type = names.row_type_name(&foreign_key.target_table)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
-            CodeRelationCardinality::One => content.raw_fmt(format_args!(
-                "    const {target_row_type}* {function_name}(const {}& Data) const;\n",
-                names.game_data_access_interface_name()?
-            )),
-            CodeRelationCardinality::OptionalOne => content.raw_fmt(format_args!(
-                "    const {target_row_type}* {function_name}(const {}& Data) const;\n",
-                names.game_data_access_interface_name()?
-            )),
+        match relation.cardinality {
+            CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
+                content.raw_fmt(format_args!(
+                    "    const {target_row_type}* {function_name}(const {}& Data) const;\n",
+                    names.game_data_access_interface_name()?
+                ))
+            }
             CodeRelationCardinality::Many => content.raw_fmt(format_args!(
                 "    TArray<const {target_row_type}*> {function_name}(const {}& Data) const;\n",
                 names.game_data_access_interface_name()?
             )),
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw_fmt(format_args!(
             "    void Link(const {}& Data) const;\n",
             names.game_data_access_interface_name()?

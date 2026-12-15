@@ -1,10 +1,12 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod index_plan;
 pub(crate) mod ir;
 pub(crate) mod naming;
 mod output;
 mod reader_plan;
+mod relation_plan;
 pub(crate) mod runtime_interface;
 mod writer;
 
@@ -15,8 +17,9 @@ pub(crate) use self::ir::{
     CodeModel, CodeStruct, CodeTable, CodeTableKind, CodeTypeRef, CodeVectorElementType,
     build_code_model,
 };
+pub(crate) use index_plan::{IndexBuildPlan, grouped_builds, ordered_builds};
 pub(crate) use output::{write_code_to_sink, write_file_header};
-pub(crate) use reader_plan::ReaderShapePlan;
+pub(crate) use reader_plan::{FieldReadPlan, ReadOperation, ReaderShapePlan};
 #[cfg(test)]
 pub(crate) use writer::CodeWriter;
 pub(crate) use writer::{CheckedStreamingCodeWriter, CodeWriterLike};

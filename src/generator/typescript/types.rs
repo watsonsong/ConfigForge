@@ -5,8 +5,8 @@ use crate::{
     Result,
     code_artifact::{
         CaseStyle, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex, CodeTable,
-        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, ir::CodeForeignKey,
-        naming,
+        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, FieldReadPlan,
+        ReadOperation, ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     generator::typescript::TypeScriptProfile,
@@ -173,81 +173,75 @@ impl<'a> TypeScriptNames<'a> {
         self.identifier(&format!("read_{type_name}"), self.options.naming.function)
     }
 
-    pub(super) fn ts_read_field_expr(&self, field: &CodeField) -> Result<String> {
-        let source_name = format!("{:?}", field.name);
-        if field.required {
-            return Ok(match &field.code_type {
-                CodeTypeRef::Int => format!("readRequiredInt64(reader, {source_name})"),
-                CodeTypeRef::Float => format!("readRequiredFloat64(reader, {source_name})"),
-                CodeTypeRef::Bool => format!("readRequiredBool(reader, {source_name})"),
-                CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                    format!("readRequiredString(reader, {source_name})")
-                }
-                CodeTypeRef::Color => self.read_required_color_expr(&source_name),
-                CodeTypeRef::Vector {
-                    dimension,
-                    element,
-                    components,
-                } => self.read_required_vector_expr(*dimension, *element, components, &source_name),
-                CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
-                    let type_name = self.type_name(name)?;
-                    let reader_function = self.reader_function_name(&type_name)?;
-                    format!(
-                        "requiredField(reader, {source_name}, (value) => {reader_function}(value))"
-                    )
-                }
-                CodeTypeRef::List(element) => {
-                    let read_element = self.ts_read_current_expr(element)?;
-                    format!("readRequiredList(reader, {source_name}, (value) => {read_element})")
-                }
-            });
-        }
-
-        Ok(match &field.code_type {
-            CodeTypeRef::Int => format!("readOptionalInt64(reader, {source_name})"),
-            CodeTypeRef::Float => format!("readOptionalFloat64(reader, {source_name})"),
-            CodeTypeRef::Bool => format!("readOptionalBool(reader, {source_name})"),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                format!("readOptionalString(reader, {source_name})")
+    pub(super) fn ts_read_field_expr(&self, read: FieldReadPlan<'_>) -> Result<String> {
+        let source_name = format!("{:?}", read.field.name);
+        let mode = if read.required() {
+            "Required"
+        } else {
+            "Optional"
+        };
+        Ok(match read.operation() {
+            ReadOperation::Int => format!("read{mode}Int64(reader, {source_name})"),
+            ReadOperation::Float => format!("read{mode}Float64(reader, {source_name})"),
+            ReadOperation::Bool => format!("read{mode}Bool(reader, {source_name})"),
+            ReadOperation::String => {
+                format!("read{mode}String(reader, {source_name})")
             }
-            CodeTypeRef::Color => self.read_optional_color_expr(&source_name),
-            CodeTypeRef::Vector {
+            ReadOperation::Color => {
+                if read.required() {
+                    self.read_required_color_expr(&source_name)
+                } else {
+                    self.read_optional_color_expr(&source_name)
+                }
+            }
+            ReadOperation::Vector {
                 dimension,
                 element,
                 components,
-            } => self.read_optional_vector_expr(*dimension, *element, components, &source_name),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
-                let type_name = self.type_name(name)?;
-                let reader_function = self.reader_function_name(&type_name)?;
-                format!("optionalField(reader, {source_name}, (value) => {reader_function}(value))")
+            } => {
+                if read.required() {
+                    self.read_required_vector_expr(dimension, element, components, &source_name)
+                } else {
+                    self.read_optional_vector_expr(dimension, element, components, &source_name)
+                }
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::Named(name) => {
+                let type_name = self.type_name(name)?;
+                let field_mode = if read.required() {
+                    "required"
+                } else {
+                    "optional"
+                };
+                let reader_function = self.reader_function_name(&type_name)?;
+                format!(
+                    "{field_mode}Field(reader, {source_name}, (value) => {reader_function}(value))"
+                )
+            }
+            ReadOperation::List(element) => {
                 let read_element = self.ts_read_current_expr(element)?;
-                format!("readOptionalList(reader, {source_name}, (value) => {read_element})")
+                format!("read{mode}List(reader, {source_name}, (value) => {read_element})")
             }
         })
     }
 
     fn ts_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
-        Ok(match code_type {
-            CodeTypeRef::Int => "value.asInt64()".to_owned(),
-            CodeTypeRef::Float => "value.asFloat64()".to_owned(),
-            CodeTypeRef::Bool => "value.asBool()".to_owned(),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                "value.asString()".to_owned()
-            }
-            CodeTypeRef::Color => self.read_color_expr("value"),
-            CodeTypeRef::Vector {
+        Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Int => "value.asInt64()".to_owned(),
+            ReadOperation::Float => "value.asFloat64()".to_owned(),
+            ReadOperation::Bool => "value.asBool()".to_owned(),
+            ReadOperation::String => "value.asString()".to_owned(),
+            ReadOperation::Color => self.read_color_expr("value"),
+            ReadOperation::Vector {
                 dimension,
                 element,
                 components,
-            } => self.read_vector_expr(*dimension, *element, components, "value"),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
+            } => self.read_vector_expr(dimension, element, components, "value"),
+            ReadOperation::Named(name) => {
                 let type_name = self.type_name(name)?;
                 let reader_function = self.reader_function_name(&type_name)?;
                 format!("{reader_function}(value)")
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::List(element) => {
                 let nested = self.ts_read_current_expr(element)?;
                 format!("readList(value, (value) => {nested})")
             }

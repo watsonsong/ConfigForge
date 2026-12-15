@@ -483,20 +483,23 @@ impl CSharpNames {
         })
     }
 
-    pub(super) fn read_field_expression(&self, field: &CodeField) -> Result<String> {
-        let helper = if field.required {
+    pub(super) fn read_field_expression(
+        &self,
+        read: crate::code_artifact::FieldReadPlan<'_>,
+    ) -> Result<String> {
+        let helper = if read.required() {
             "ReadRequiredField"
-        } else if self.is_value_type(&field.code_type) {
+        } else if self.is_value_type(&read.field.code_type) {
             "ReadOptionalStructField"
         } else {
             "ReadOptionalClassField"
         };
         Ok(format!(
             "ConfigForgeRuntimeReader.{helper}(reader, {:?}, {})",
-            field.name,
-            match &field.code_type {
-                CodeTypeRef::Color => self.read_color_function(Some(field)),
-                _ => self.read_value_function(&field.code_type)?,
+            read.field.name,
+            match &read.field.code_type {
+                CodeTypeRef::Color => self.read_color_function(Some(read.field)),
+                _ => self.read_value_function(&read.field.code_type)?,
             }
         ))
     }

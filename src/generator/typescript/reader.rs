@@ -96,11 +96,11 @@ fn render_reader_function_body(
         reader_shape.optional_slot_count
     ));
     content.raw_fmt(format_args!("  const value: {type_name} = {{\n"));
-    for field in fields {
+    for read in reader_shape.field_reads() {
         content.raw_fmt(format_args!(
             "    {}: {},\n",
-            names.field_name(&field.name)?,
-            names.ts_read_field_expr(field)?
+            names.field_name(&read.field.name)?,
+            names.ts_read_field_expr(read)?
         ));
     }
     if let Some(table) = table {

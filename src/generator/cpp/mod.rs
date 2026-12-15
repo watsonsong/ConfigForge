@@ -430,12 +430,7 @@ fn render_header_file(
     render_runtime_interfaces(&mut header, options);
     render_cpp_i18n_prelude(&mut header, &input.target.options.i18n);
     header.raw("class GameDataAccess;\nclass GameData;\n\n");
-    if model.tables.iter().any(|table| {
-        table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-    }) {
+    if model.tables.iter().any(|table| table.has_relations()) {
         header.raw(concat!(
             "struct LinkCache {\n",
             "    enum class State { Unresolved, Empty, RowIndex };\n",

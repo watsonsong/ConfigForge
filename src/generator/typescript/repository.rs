@@ -192,11 +192,7 @@ pub(super) fn render_table(
     for index in &table.indexes {
         render_index_function(content, table, index, names)?;
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw("  link(data: GameData): void {\n");
         content.raw("    for (const row of this.rows_) {\n");
         content.raw("      row.link(data);\n");
@@ -341,20 +337,18 @@ pub(super) fn render_row_relation_members(
     table: &CodeTable,
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let target_table = relation.target_table(model).map_err(|error| {
+            error.diagnostic(
+                "generator.typescript.relations",
+                "typescript ",
+                "TypeScript",
+            )
+        })?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One => content.raw_fmt(format_args!(
                 "  {}(data: GameData): {};\n",
                 function_name, target_row_type
@@ -369,11 +363,7 @@ pub(super) fn render_row_relation_members(
             )),
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw("  link(data: GameData): void;\n");
     }
     Ok(())
@@ -384,18 +374,10 @@ pub(super) fn render_row_relation_cache_initializers(
     table: &CodeTable,
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let cache_name = names.relation_cache_field_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+        match relation.cardinality {
             CodeRelationCardinality::Many => {
                 content.raw_fmt(format_args!("    {cache_name}: undefined,\n"));
             }
@@ -412,18 +394,10 @@ pub(super) fn render_row_relation_cache_members(
     table: &CodeTable,
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let cache_name = names.relation_cache_field_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+        match relation.cardinality {
             CodeRelationCardinality::Many => {
                 content.raw_fmt(format_args!("  {cache_name}: LinkListCache;\n"));
             }
@@ -441,21 +415,14 @@ pub(super) fn render_row_relation_method_initializers(
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
     let row_type = names.row_type_name(&table.name)?;
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let function_name = names.relation_function_name(foreign_key)?;
         content.raw_fmt(format_args!(
             "    {function_name}: {function_name}{row_type},\n"
         ));
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw_fmt(format_args!("    link: link{row_type},\n"));
     }
     Ok(())
@@ -467,43 +434,31 @@ pub(super) fn render_row_relation_methods(
     table: &CodeTable,
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
-        let target_index = index_by_name(target_table, &foreign_key.target_index)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation.resolve(model).map_err(|error| {
+            error.diagnostic(
+                "generator.typescript.relations",
+                "typescript ",
+                "TypeScript",
+            )
+        })?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
-            CodeRelationCardinality::One => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                false,
-            )?,
-            CodeRelationCardinality::OptionalOne => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                true,
-            )?,
+        match relation.cardinality {
+            CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
+                render_single_relation_method(
+                    content,
+                    table,
+                    foreign_key,
+                    target_table,
+                    target_index,
+                    names,
+                    &target_row_type,
+                    &function_name,
+                    relation.cardinality == CodeRelationCardinality::OptionalOne,
+                )?
+            }
             CodeRelationCardinality::Many => render_many_relation_method(
                 content,
                 table,
@@ -516,22 +471,15 @@ pub(super) fn render_row_relation_methods(
             )?,
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         let row_type = names.row_type_name(&table.name)?;
         content.raw_fmt(format_args!(
             "function link{}(this: {}, data: GameData): void {{\n",
             row_type, row_type
         ));
         content.raw("  const row = this;\n");
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
             content.raw_fmt(format_args!(
                 "  row.{}(data);\n",
                 names.relation_function_name(foreign_key)?
@@ -774,11 +722,7 @@ pub(super) fn render_game_data_link_all(
 ) -> Result<()> {
     content.raw("  linkAll(): void {\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             match table.kind {
                 CodeTableKind::Collection => content.raw_fmt(format_args!(
                     "    this.{}.link(this);\n",
@@ -793,41 +737,6 @@ pub(super) fn render_game_data_link_all(
     }
     content.raw("  }\n");
     Ok(())
-}
-
-fn table_by_name<'a>(model: &'a CodeModel, name: &str) -> Result<&'a CodeTable> {
-    model
-        .tables
-        .iter()
-        .find(|table| table.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.typescript.relations",
-                format!("typescript codegen foreign key references unknown target table `{name}`"),
-                name,
-                "target table present in code model",
-                "Check foreign key target table visibility before TypeScript codegen.",
-            )
-        })
-}
-
-fn index_by_name<'a>(table: &'a CodeTable, name: &str) -> Result<&'a CodeIndex> {
-    table
-        .indexes
-        .iter()
-        .find(|index| index.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.typescript.relations",
-                format!(
-                    "typescript codegen foreign key references unknown target index `{}.{}`",
-                    table.name, name
-                ),
-                format!("{}.{}", table.name, name),
-                "target index present in code model",
-                "Check foreign key target index visibility before TypeScript codegen.",
-            )
-        })
 }
 
 fn codegen_relation_error(

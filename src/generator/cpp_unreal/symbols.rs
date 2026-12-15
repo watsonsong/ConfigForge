@@ -460,22 +460,15 @@ pub(super) fn validate_generated_symbols(
                 ));
             }
         }
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
             field_symbols.push(GeneratedSymbol::new(
                 "relation helper",
                 &foreign_key.name,
                 names.relation_function_name(foreign_key)?,
             ));
         }
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             field_symbols.push(GeneratedSymbol::new("link function", "link", "Link"));
         }
         field_symbols.push(GeneratedSymbol::new(
@@ -505,11 +498,7 @@ pub(super) fn validate_generated_symbols(
             "FromRows",
             "FromRows",
         ));
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             member_symbols.push(GeneratedSymbol::new("link function", "link", "Link"));
         }
         for index in &table.indexes {

@@ -156,43 +156,27 @@ pub(super) fn render_row_relation_methods(
     table: &CodeTable,
     names: &RustNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
-        let target_index = index_by_name(target_table, &foreign_key.target_index)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation
+            .resolve(model)
+            .map_err(|error| error.diagnostic("generator.rust.relations", "", "Rust"))?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
-            CodeRelationCardinality::One => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                false,
-            )?,
-            CodeRelationCardinality::OptionalOne => render_single_relation_method(
-                content,
-                table,
-                foreign_key,
-                target_table,
-                target_index,
-                names,
-                &target_row_type,
-                &function_name,
-                true,
-            )?,
+        match relation.cardinality {
+            CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
+                render_single_relation_method(
+                    content,
+                    table,
+                    foreign_key,
+                    target_table,
+                    target_index,
+                    names,
+                    &target_row_type,
+                    &function_name,
+                    relation.cardinality == CodeRelationCardinality::OptionalOne,
+                )?
+            }
             CodeRelationCardinality::Many => render_many_relation_method(
                 content,
                 table,
@@ -215,11 +199,7 @@ pub(super) fn render_game_data_link_methods(
 ) -> Result<()> {
     content.raw("\n    pub fn link_all(&self) -> RuntimeDataResult<()> {\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "        self.{}.link(self)?;\n",
                 names.field_name(&table.name)?
@@ -448,22 +428,15 @@ fn render_table_link_function(
     table: &CodeTable,
     names: &RustNames<'_>,
 ) -> Result<()> {
-    if !table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if !table.has_relations() {
         return Ok(());
     }
     content.raw("    pub fn link(&self, data: &impl GameDataAccess) -> RuntimeDataResult<()> {\n");
     match table.kind {
         CodeTableKind::Collection => {
             content.raw("        for row in &self.rows {\n");
-            for foreign_key in table
-                .foreign_keys
-                .iter()
-                .filter(|foreign_key| foreign_key.linked_field.is_some())
-            {
+            for relation in table.relations() {
+                let foreign_key = relation.foreign_key;
                 content.raw_fmt(format_args!(
                     "            let _ = row.{}(data)?;\n",
                     names.relation_function_name(foreign_key)?
@@ -472,11 +445,8 @@ fn render_table_link_function(
             content.raw("        }\n");
         }
         CodeTableKind::Object => {
-            for foreign_key in table
-                .foreign_keys
-                .iter()
-                .filter(|foreign_key| foreign_key.linked_field.is_some())
-            {
+            for relation in table.relations() {
+                let foreign_key = relation.foreign_key;
                 content.raw_fmt(format_args!(
                     "        let _ = self.{}(data)?;\n",
                     names.relation_function_name(foreign_key)?
@@ -525,41 +495,6 @@ fn render_row_handle_function(
     ));
     content.raw("    }\n\n");
     Ok(())
-}
-
-fn table_by_name<'a>(model: &'a CodeModel, name: &str) -> Result<&'a CodeTable> {
-    model
-        .tables
-        .iter()
-        .find(|table| table.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.rust.relations",
-                format!("codegen foreign key references unknown target table `{name}`"),
-                name,
-                "target table present in code model",
-                "Check foreign key target table visibility before Rust codegen.",
-            )
-        })
-}
-
-fn index_by_name<'a>(table: &'a CodeTable, name: &str) -> Result<&'a CodeIndex> {
-    table
-        .indexes
-        .iter()
-        .find(|index| index.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                "generator.rust.relations",
-                format!(
-                    "codegen foreign key references unknown target index `{}.{}`",
-                    table.name, name
-                ),
-                format!("{}.{}", table.name, name),
-                "target index present in code model",
-                "Check foreign key target index visibility before Rust codegen.",
-            )
-        })
 }
 
 fn codegen_relation_error(

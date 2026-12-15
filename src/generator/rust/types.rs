@@ -5,8 +5,8 @@ use crate::{
     Result,
     code_artifact::{
         CaseStyle, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex, CodeTable,
-        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, ir::CodeForeignKey,
-        naming,
+        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, FieldReadPlan,
+        ReadOperation, ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
 };
@@ -140,82 +140,55 @@ impl<'a> RustNames<'a> {
         }
     }
 
-    pub(super) fn rust_read_field_expr(&self, field: &CodeField) -> Result<String> {
-        let source_name = format!("{:?}", field.name);
-        if field.required {
-            return Ok(match &field.code_type {
-                CodeTypeRef::Int => format!("read_required_i64(reader, {source_name})?"),
-                CodeTypeRef::Float => format!("read_required_f64(reader, {source_name})?"),
-                CodeTypeRef::Bool => format!("read_required_bool(reader, {source_name})?"),
-                CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                    format!("read_required_string(reader, {source_name})?")
-                }
-                CodeTypeRef::Color => format!("read_required_color(reader, {source_name})?"),
-                CodeTypeRef::Vector {
-                    dimension, element, ..
-                } => format!(
-                    "read_required_{}(reader, {source_name})?",
-                    rust_vector_reader_suffix(*dimension, *element)
-                ),
-                CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
-                    let type_name = self.type_name(name)?;
-                    format!(
-                        "with_required_field(reader, {source_name}, {type_name}::read_from_reader)?"
-                    )
-                }
-                CodeTypeRef::List(element) => {
-                    let read_element = self.rust_read_current_expr(element)?;
-                    format!("read_required_list(reader, {source_name}, |value| {read_element})?")
-                }
-            });
-        }
-
-        Ok(match &field.code_type {
-            CodeTypeRef::Int => format!("read_optional_i64(reader, {source_name})?"),
-            CodeTypeRef::Float => format!("read_optional_f64(reader, {source_name})?"),
-            CodeTypeRef::Bool => format!("read_optional_bool(reader, {source_name})?"),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                format!("read_optional_string(reader, {source_name})?")
+    pub(super) fn rust_read_field_expr(&self, read: FieldReadPlan<'_>) -> Result<String> {
+        let source_name = format!("{:?}", read.field.name);
+        let mode = if read.required() {
+            "required"
+        } else {
+            "optional"
+        };
+        Ok(match read.operation() {
+            ReadOperation::Int => format!("read_{mode}_i64(reader, {source_name})?"),
+            ReadOperation::Float => format!("read_{mode}_f64(reader, {source_name})?"),
+            ReadOperation::Bool => format!("read_{mode}_bool(reader, {source_name})?"),
+            ReadOperation::String => {
+                format!("read_{mode}_string(reader, {source_name})?")
             }
-            CodeTypeRef::Color => format!("read_optional_color(reader, {source_name})?"),
-            CodeTypeRef::Vector {
+            ReadOperation::Color => format!("read_{mode}_color(reader, {source_name})?"),
+            ReadOperation::Vector {
                 dimension, element, ..
             } => format!(
-                "read_optional_{}(reader, {source_name})?",
-                rust_vector_reader_suffix(*dimension, *element)
+                "read_{mode}_{}(reader, {source_name})?",
+                rust_vector_reader_suffix(dimension, element)
             ),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
+            ReadOperation::Named(name) => {
                 let type_name = self.type_name(name)?;
-                format!(
-                    "with_optional_field(reader, {source_name}, {type_name}::read_from_reader)?"
-                )
+                format!("with_{mode}_field(reader, {source_name}, {type_name}::read_from_reader)?")
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::List(element) => {
                 let read_element = self.rust_read_current_expr(element)?;
-                format!("read_optional_list(reader, {source_name}, |value| {read_element})?")
+                format!("read_{mode}_list(reader, {source_name}, |value| {read_element})?")
             }
         })
     }
 
     fn rust_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
-        Ok(match code_type {
-            CodeTypeRef::Int => "value.as_i64()".to_owned(),
-            CodeTypeRef::Float => "value.as_f64()".to_owned(),
-            CodeTypeRef::Bool => "value.as_bool()".to_owned(),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                "value.as_string()".to_owned()
-            }
-            CodeTypeRef::Color => "read_color(value)".to_owned(),
-            CodeTypeRef::Vector {
+        Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Int => "value.as_i64()".to_owned(),
+            ReadOperation::Float => "value.as_f64()".to_owned(),
+            ReadOperation::Bool => "value.as_bool()".to_owned(),
+            ReadOperation::String => "value.as_string()".to_owned(),
+            ReadOperation::Color => "read_color(value)".to_owned(),
+            ReadOperation::Vector {
                 dimension, element, ..
             } => format!(
                 "read_{}(value)",
-                rust_vector_reader_suffix(*dimension, *element)
+                rust_vector_reader_suffix(dimension, element)
             ),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
+            ReadOperation::Named(name) => {
                 format!("{}::read_from_reader(value)", self.type_name(name)?)
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::List(element) => {
                 let nested = self.rust_read_current_expr(element)?;
                 format!("read_list(value, |value| {nested})")
             }

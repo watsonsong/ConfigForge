@@ -105,11 +105,11 @@ fn render_read_from_reader_body(
         reader_shape.optional_slot_count
     ));
     content.raw("        let value = Self {\n");
-    for field in fields {
+    for read in reader_shape.field_reads() {
         content.raw_fmt(format_args!(
             "            {}: {},\n",
-            names.field_name(&field.name)?,
-            names.rust_read_field_expr(field)?
+            names.field_name(&read.field.name)?,
+            names.rust_read_field_expr(read)?
         ));
     }
     if let Some(table) = table {
@@ -125,17 +125,9 @@ fn render_read_from_reader_body(
                 payload_type = payload_type
             ));
         }
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
-            let cache_init = match foreign_key
-                .linked_field
-                .as_ref()
-                .expect("linked field")
-                .cardinality
-            {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
+            let cache_init = match relation.cardinality {
                 CodeRelationCardinality::Many => "RefCell::new(LinkListCache::default())",
                 _ => "Cell::new(LinkCache::default())",
             };

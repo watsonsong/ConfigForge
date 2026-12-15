@@ -116,44 +116,34 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                         names.field_name(&fragment.name)?,
                     ))
                 }))
-                .chain(table.foreign_keys.iter().filter_map(|foreign_key| {
-                    foreign_key.linked_field.as_ref().map(|linked_field| {
-                        Ok(GeneratedSymbol::new(
-                            "relation function",
-                            &linked_field.name,
-                            names.relation_function_name(foreign_key)?,
-                        ))
-                    })
+                .chain(table.relations().map(|relation| {
+                    Ok(GeneratedSymbol::new(
+                        "relation function",
+                        relation.name,
+                        names.relation_function_name(relation.foreign_key)?,
+                    ))
                 }))
-                .chain(
-                    table
-                        .foreign_keys
-                        .iter()
-                        .filter(|foreign_key| foreign_key.linked_field.is_some())
-                        .map(|foreign_key| {
-                            Ok(GeneratedSymbol::new(
-                                "relation cache",
-                                &foreign_key.name,
-                                names.relation_cache_field_name(foreign_key)?,
-                            ))
-                        }),
-                ),
-        )?;
-
-        validate_named_symbols(
-            "rust",
-            &format!("table `{}` row relation caches", table.name),
-            table
-                .foreign_keys
-                .iter()
-                .filter(|foreign_key| foreign_key.linked_field.is_some())
-                .map(|foreign_key| {
+                .chain(table.relations().map(|relation| {
+                    let foreign_key = relation.foreign_key;
                     Ok(GeneratedSymbol::new(
                         "relation cache",
                         &foreign_key.name,
                         names.relation_cache_field_name(foreign_key)?,
                     ))
-                }),
+                })),
+        )?;
+
+        validate_named_symbols(
+            "rust",
+            &format!("table `{}` row relation caches", table.name),
+            table.relations().map(|relation| {
+                let foreign_key = relation.foreign_key;
+                Ok(GeneratedSymbol::new(
+                    "relation cache",
+                    &foreign_key.name,
+                    names.relation_cache_field_name(foreign_key)?,
+                ))
+            }),
         )?;
 
         for fragment in &table.fragments {
@@ -220,11 +210,7 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                 ));
             }
         }
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             method_symbols.push(GeneratedSymbol::new("method", "link", "link"));
         }
         ensure_unique_generated_symbols(

@@ -5,8 +5,8 @@ use crate::{
     Result,
     code_artifact::{
         CaseStyle, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex, CodeTable,
-        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, ir::CodeForeignKey,
-        naming,
+        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, FieldReadPlan,
+        ReadOperation, ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
 };
@@ -210,115 +210,77 @@ impl<'a> CppNames<'a> {
         }
     }
 
-    pub(super) fn cpp_read_field_expr(&self, field: &CodeField) -> Result<String> {
-        let source_name = format!("{:?}", field.name);
-        if field.required {
-            return Ok(match &field.code_type {
-                CodeTypeRef::Int => format!("ReadRequiredInt64(reader, {source_name})"),
-                CodeTypeRef::Float => format!("ReadRequiredDouble(reader, {source_name})"),
-                CodeTypeRef::Bool => format!("ReadRequiredBool(reader, {source_name})"),
-                CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                    format!("ReadRequiredString(reader, {source_name})")
-                }
-                CodeTypeRef::Color => format!("ReadRequiredColor(reader, {source_name})"),
-                CodeTypeRef::Vector {
-                    dimension, element, ..
-                } => format!(
-                    "ReadRequired{}(reader, {source_name})",
-                    cpp_vector_reader_suffix(*dimension, *element)
-                ),
-                CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
-                    let type_name = self.type_name(name)?;
-                    let reader_function = self.reader_function_name(&type_name)?;
-                    format!(
-                        concat!(
-                            "RequiredField(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
-                            "            return {reader_function}(value);\n",
-                            "        }})",
-                        ),
-                        reader_function = reader_function,
-                        source_name = source_name,
-                    )
-                }
-                CodeTypeRef::List(element) => {
-                    let read_element = self.cpp_read_current_expr(element)?;
-                    format!(
-                        concat!(
-                            "ReadRequiredList(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
-                            "            return {read_element};\n",
-                            "        }})",
-                        ),
-                        read_element = read_element,
-                        source_name = source_name,
-                    )
-                }
-            });
-        }
-
-        Ok(match &field.code_type {
-            CodeTypeRef::Int => format!("ReadOptionalInt64(reader, {source_name})"),
-            CodeTypeRef::Float => format!("ReadOptionalDouble(reader, {source_name})"),
-            CodeTypeRef::Bool => format!("ReadOptionalBool(reader, {source_name})"),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                format!("ReadOptionalString(reader, {source_name})")
+    pub(super) fn cpp_read_field_expr(&self, read: FieldReadPlan<'_>) -> Result<String> {
+        let source_name = format!("{:?}", read.field.name);
+        let mode = if read.required() {
+            "Required"
+        } else {
+            "Optional"
+        };
+        Ok(match read.operation() {
+            ReadOperation::Int => format!("Read{mode}Int64(reader, {source_name})"),
+            ReadOperation::Float => format!("Read{mode}Double(reader, {source_name})"),
+            ReadOperation::Bool => format!("Read{mode}Bool(reader, {source_name})"),
+            ReadOperation::String => {
+                format!("Read{mode}String(reader, {source_name})")
             }
-            CodeTypeRef::Color => format!("ReadOptionalColor(reader, {source_name})"),
-            CodeTypeRef::Vector {
+            ReadOperation::Color => format!("Read{mode}Color(reader, {source_name})"),
+            ReadOperation::Vector {
                 dimension, element, ..
             } => format!(
-                "ReadOptional{}(reader, {source_name})",
-                cpp_vector_reader_suffix(*dimension, *element)
+                "Read{mode}{}(reader, {source_name})",
+                cpp_vector_reader_suffix(dimension, element)
             ),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
+            ReadOperation::Named(name) => {
                 let type_name = self.type_name(name)?;
                 let reader_function = self.reader_function_name(&type_name)?;
                 format!(
                     concat!(
-                        "OptionalField(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
+                        "{mode}Field(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
                         "            return {reader_function}(value);\n",
                         "        }})",
                     ),
                     reader_function = reader_function,
                     source_name = source_name,
+                    mode = mode,
                 )
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::List(element) => {
                 let read_element = self.cpp_read_current_expr(element)?;
                 format!(
                     concat!(
-                        "ReadOptionalList(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
+                        "Read{mode}List(reader, {source_name}, [](IRuntimeDataReader& value) {{\n",
                         "            return {read_element};\n",
                         "        }})",
                     ),
                     read_element = read_element,
                     source_name = source_name,
+                    mode = mode,
                 )
             }
         })
     }
 
     fn cpp_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
-        Ok(match code_type {
-            CodeTypeRef::Int => "value.AsInt64()".to_owned(),
-            CodeTypeRef::Float => "value.AsDouble()".to_owned(),
-            CodeTypeRef::Bool => "value.AsBool()".to_owned(),
-            CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
-                "value.AsString()".to_owned()
-            }
-            CodeTypeRef::Color => "ReadColor(value)".to_owned(),
-            CodeTypeRef::Vector {
+        Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Int => "value.AsInt64()".to_owned(),
+            ReadOperation::Float => "value.AsDouble()".to_owned(),
+            ReadOperation::Bool => "value.AsBool()".to_owned(),
+            ReadOperation::String => "value.AsString()".to_owned(),
+            ReadOperation::Color => "ReadColor(value)".to_owned(),
+            ReadOperation::Vector {
                 dimension, element, ..
             } => format!(
                 "Read{}(value)",
-                cpp_vector_reader_suffix(*dimension, *element)
+                cpp_vector_reader_suffix(dimension, element)
             ),
-            CodeTypeRef::Enum { name } | CodeTypeRef::Struct { name } => {
+            ReadOperation::Named(name) => {
                 format!(
                     "{}(value)",
                     self.reader_function_name(&self.type_name(name)?)?
                 )
             }
-            CodeTypeRef::List(element) => {
+            ReadOperation::List(element) => {
                 let nested = self.cpp_read_current_expr(element)?;
                 format!(
                     concat!(

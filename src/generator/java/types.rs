@@ -361,16 +361,19 @@ impl JavaNames {
         Ok(format!("read{}Value", self.type_name(enum_name)?))
     }
 
-    pub(super) fn read_field_expression(&self, field: &CodeField) -> Result<String> {
-        let helper = if field.required {
+    pub(super) fn read_field_expression(
+        &self,
+        read: crate::code_artifact::FieldReadPlan<'_>,
+    ) -> Result<String> {
+        let helper = if read.required() {
             "readRequiredField"
         } else {
             "readOptionalField"
         };
         Ok(format!(
             "ConfigForgeRuntimeReader.{helper}(reader, {:?}, {})",
-            field.name,
-            self.read_value_expression(&field.code_type)?
+            read.field.name,
+            self.read_value_expression(&read.field.code_type)?
         ))
     }
 

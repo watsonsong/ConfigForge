@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::write_file_header;
+use crate::code_artifact::IndexBuildPlan;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -338,12 +339,7 @@ fn render_csharp_code(
         ));
     }
     content.raw("\n        public void LinkAll()\n        {\n");
-    for table in model.tables.iter().filter(|table| {
-        table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-    }) {
+    for table in model.tables.iter().filter(|table| table.has_relations()) {
         if table.kind == CodeTableKind::Collection {
             content.raw_fmt(format_args!(
                 "            {}.Link(this);\n",
@@ -911,11 +907,11 @@ fn render_read_method(
         "    internal static partial class {type_name}Reader\n    {{\n        public static {type_name} Read(IConfigForgeRuntimeDataReader reader)\n        {{\n            reader.BeginRecord({});\n            try\n            {{\n                return new {type_name}\n                {{\n",
         reader_shape.optional_slot_count
     ));
-    for field in fields {
+    for read in reader_shape.field_reads() {
         content.raw_fmt(format_args!(
             "                    {} = {},\n",
-            names.property_name(&field.name)?,
-            names.read_field_expression(field)?
+            names.property_name(&read.field.name)?,
+            names.read_field_expression(read)?
         ));
     }
     content.raw("                };\n            }\n            finally\n            {\n                reader.EndRecord();\n            }\n        }\n    }\n\n");
@@ -1039,26 +1035,17 @@ fn render_row_relation_methods(
     model: &CodeModel,
     names: &CSharpNames,
 ) -> Result<()> {
-    let linked = table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-        .collect::<Vec<_>>();
-    if linked.is_empty() {
+    if !table.has_relations() {
         return Ok(());
     }
     let row_type = names.row_type_name(&table.name)?;
     content.raw_fmt(format_args!(
         "    public partial class {row_type}\n    {{\n"
     ));
-    for foreign_key in &linked {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let cache = names.relation_cache_field_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .map(|linked| linked.cardinality)
-            .unwrap_or(CodeRelationCardinality::One)
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
                 content.raw_fmt(format_args!("        private int {cache} = -1;\n"));
             }
@@ -1068,30 +1055,14 @@ fn render_row_relation_methods(
         }
     }
     content.raw("\n");
-    for foreign_key in linked {
-        let target_table = model
-            .tables
-            .iter()
-            .find(|table| table.name == foreign_key.target_table)
-            .ok_or_else(|| {
-                validation_error(format!(
-                    "missing target table `{}`",
-                    foreign_key.target_table
-                ))
-            })?;
-        let target_index = target_table
-            .indexes
-            .iter()
-            .find(|index| index.name == foreign_key.target_index)
-            .ok_or_else(|| {
-                validation_error(format!(
-                    "missing target index `{}`",
-                    foreign_key.target_index
-                ))
-            })?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation
+            .resolve(model)
+            .map_err(|error| validation_error(error.message()))?;
         let method = names.relation_function_name(foreign_key)?;
-        let target_row = names.row_type_name(&foreign_key.target_table)?;
-        let target_property = names.property_name(&foreign_key.target_table)?;
+        let target_row = names.row_type_name(&target_table.name)?;
+        let target_property = names.property_name(&target_table.name)?;
         let target_lookup = names.index_function_name(target_index)?;
         let args = foreign_key
             .fields
@@ -1106,22 +1077,17 @@ fn render_row_relation_methods(
             })
             .collect::<Result<Vec<_>>>()?
             .join(", ");
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .map(|linked| linked.cardinality)
-            .unwrap_or(CodeRelationCardinality::One)
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One => {
                 content.raw_fmt(format_args!(
                     "        public {target_row} {method}(IGameDataAccess data)\n        {{\n            return data.{target_property}.{target_lookup}({args}) ?? throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n        }}\n\n"
                 ));
             }
             CodeRelationCardinality::OptionalOne => {
-                let guard = foreign_key
-                    .fields
-                    .iter()
-                    .filter(|field| !field.required)
+                let guard = relation
+                    .key_plan()
+                    .optional_key_fields
+                    .into_iter()
                     .map(|field| {
                         let prop = names.property_name(&field.name)?;
                         if names.is_value_type(&field.code_type) {
@@ -1145,7 +1111,12 @@ fn render_row_relation_methods(
                 ));
             }
             CodeRelationCardinality::Many => {
-                let field = &foreign_key.fields[0];
+                let field = foreign_key.fields.first().ok_or_else(|| {
+                    validation_error(format!(
+                        "foreign key `{}` has no source fields",
+                        foreign_key.name
+                    ))
+                })?;
                 let prop = names.property_name(&field.name)?;
                 content.raw_fmt(format_args!(
                     "        public IReadOnlyList<{target_row}> {method}(IGameDataAccess data)\n        {{\n            var rows = new List<{target_row}>();\n            foreach (var key in {prop})\n            {{\n                var row = data.{target_property}.{target_lookup}(key);\n                if (row != null)\n                {{\n                    rows.Add(row);\n                }}\n            }}\n            return rows;\n        }}\n\n"
@@ -1168,11 +1139,11 @@ fn render_row_read_method(
         "    internal static partial class {type_name}Reader\n    {{\n        public static {type_name} Read(IConfigForgeRuntimeDataReader reader)\n        {{\n            reader.BeginRecord({});\n            try\n            {{\n                return new {type_name}\n                {{\n",
         reader_shape.optional_slot_count
     ));
-    for field in &table.fields {
+    for read in reader_shape.field_reads() {
         content.raw_fmt(format_args!(
             "                    {} = {},\n",
-            names.property_name(&field.name)?,
-            names.read_field_expression(field)?
+            names.property_name(&read.field.name)?,
+            names.read_field_expression(read)?
         ));
     }
     for fragment in reader_shape.fragments {
@@ -1217,18 +1188,22 @@ fn render_table_class(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            content.raw_fmt(format_args!(
-                "        private readonly ({key_type} Key, int RowIndex)[] {storage};\n"
-            ));
-        } else if index.unique {
-            content.raw_fmt(format_args!(
-                "        private readonly Dictionary<{key_type}, int> {storage};\n"
-            ));
-        } else {
-            content.raw_fmt(format_args!(
-                "        private readonly Dictionary<{key_type}, int[]> {storage};\n"
-            ));
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                content.raw_fmt(format_args!(
+                    "        private readonly ({key_type} Key, int RowIndex)[] {storage};\n"
+                ));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(
+                    "        private readonly Dictionary<{key_type}, int> {storage};\n"
+                ));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(
+                    "        private readonly Dictionary<{key_type}, int[]> {storage};\n"
+                ));
+            }
         }
     }
     content.raw("\n");
@@ -1238,12 +1213,16 @@ fn render_table_class(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            content.raw_fmt(format_args!(", ({key_type} Key, int RowIndex)[] {storage}"));
-        } else if index.unique {
-            content.raw_fmt(format_args!(", Dictionary<{key_type}, int> {storage}"));
-        } else {
-            content.raw_fmt(format_args!(", Dictionary<{key_type}, int[]> {storage}"));
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                content.raw_fmt(format_args!(", ({key_type} Key, int RowIndex)[] {storage}"));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(", Dictionary<{key_type}, int> {storage}"));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(", Dictionary<{key_type}, int[]> {storage}"));
+            }
         }
     }
     content.raw(")\n        {\n            _rows = rows;\n");
@@ -1268,17 +1247,10 @@ fn render_table_class(
     ));
     render_table_from_rows_method(content, table, names)?;
     render_index_lookup_methods(content, table, names)?;
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw("\n        public void Link(IGameDataAccess data)\n        {\n");
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
             let method = names.relation_function_name(foreign_key)?;
             content.raw_fmt(format_args!(
                 "            foreach (var row in _rows)\n            {{\n                _ = row.{method}(data);\n            }}\n"
@@ -1384,18 +1356,22 @@ fn render_table_from_rows_method(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            content.raw_fmt(format_args!(
-                "            var {storage} = new ({key_type} Key, int RowIndex)[rows.Length];\n"
-            ));
-        } else if index.unique {
-            content.raw_fmt(format_args!(
-                "            var {storage} = new Dictionary<{key_type}, int>();\n"
-            ));
-        } else {
-            content.raw_fmt(format_args!(
-                "            var {storage}Builder = new Dictionary<{key_type}, List<int>>();\n"
-            ));
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                content.raw_fmt(format_args!(
+                    "            var {storage} = new ({key_type} Key, int RowIndex)[rows.Length];\n"
+                ));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(
+                    "            var {storage} = new Dictionary<{key_type}, int>();\n"
+                ));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(
+                    "            var {storage}Builder = new Dictionary<{key_type}, List<int>>();\n"
+                ));
+            }
         }
     }
     if !table.indexes.is_empty() {
@@ -1403,41 +1379,41 @@ fn render_table_from_rows_method(
         for index in &table.indexes {
             let key_expr = names.index_key_from_row(&table.name, index, "row")?;
             let storage = names.index_storage_name(index)?;
-            if index.ordered {
-                content.raw_fmt(format_args!(
-                    "                {storage}[rowIndex] = ({key_expr}, rowIndex);\n"
-                ));
-            } else if index.unique {
-                content.raw_fmt(format_args!(
+            match index.build_plan() {
+                IndexBuildPlan::Ordered { .. } => {
+                    content.raw_fmt(format_args!(
+                        "                {storage}[rowIndex] = ({key_expr}, rowIndex);\n"
+                    ));
+                }
+                IndexBuildPlan::InsertUnique => {
+                    content.raw_fmt(format_args!(
                     "                var {storage}Key = {key_expr};\n                if ({storage}.ContainsKey({storage}Key))\n                {{\n                    throw new ConfigForgeRuntimeException(\"Duplicate unique index key for {table_type}.{index_name}\");\n                }}\n                {storage}.Add({storage}Key, rowIndex);\n",
                     index_name = index.name
                 ));
-            } else {
-                content.raw_fmt(format_args!(
+                }
+                IndexBuildPlan::GroupRows => {
+                    content.raw_fmt(format_args!(
                     "                var {storage}Key = {key_expr};\n                if (!{storage}Builder.TryGetValue({storage}Key, out var {storage}Rows))\n                {{\n                    {storage}Rows = new List<int>();\n                    {storage}Builder.Add({storage}Key, {storage}Rows);\n                }}\n                {storage}Rows.Add(rowIndex);\n"
                 ));
+                }
             }
         }
         content.raw("            }\n");
     }
-    for index in table.indexes.iter().filter(|index| index.ordered) {
+    for (index, check_duplicates) in crate::code_artifact::ordered_builds(&table.indexes) {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
         content.raw_fmt(format_args!(
             "            Array.Sort({storage}, (left, right) => Comparer<{key_type}>.Default.Compare(left.Key, right.Key));\n"
         ));
-        if index.unique {
+        if check_duplicates {
             content.raw_fmt(format_args!(
                 "            for (var index = 1; index < {storage}.Length; index++)\n            {{\n                if (Comparer<{key_type}>.Default.Compare({storage}[index - 1].Key, {storage}[index].Key) == 0)\n                {{\n                    throw new ConfigForgeRuntimeException(\"Duplicate unique index key for {table_type}.{index_name}\");\n                }}\n            }}\n",
                 index_name = index.name
             ));
         }
     }
-    for index in table
-        .indexes
-        .iter()
-        .filter(|index| !index.ordered && !index.unique)
-    {
+    for index in crate::code_artifact::grouped_builds(&table.indexes) {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
         content.raw_fmt(format_args!(

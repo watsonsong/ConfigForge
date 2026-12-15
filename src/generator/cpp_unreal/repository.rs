@@ -137,11 +137,7 @@ pub(super) fn render_table_load_source(
     for index in &table.indexes {
         render_index_function_source(content, table, index, names)?;
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         content.raw_fmt(format_args!(
             "void {repo_type}::Link(const {}& Data) const {{\n",
             names.game_data_access_interface_name()?
@@ -295,22 +291,19 @@ pub(super) fn render_row_relation_source(
     table: &CodeTable,
     names: &CppUnrealNames<'_>,
 ) -> Result<()> {
-    for foreign_key in table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-    {
-        let target_table = table_by_name(model, &foreign_key.target_table)?;
-        let target_index = index_by_name(target_table, &foreign_key.target_index)?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation.resolve(model).map_err(|error| {
+            error.diagnostic(
+                "generator.cpp_unreal.relations",
+                "cpp_unreal ",
+                "Unreal C++",
+            )
+        })?;
         let source_row_type = names.row_type_name(&table.name)?;
         let target_row_type = names.row_type_name(&target_table.name)?;
         let function_name = names.relation_function_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .expect("linked field")
-            .cardinality
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
                 content.raw_fmt(format_args!(
                     "const {target_row_type}* {source_row_type}::{function_name}(const {}& Data) const {{\n",
@@ -387,21 +380,14 @@ pub(super) fn render_row_relation_source(
             }
         }
     }
-    if table
-        .foreign_keys
-        .iter()
-        .any(|foreign_key| foreign_key.linked_field.is_some())
-    {
+    if table.has_relations() {
         let row_type = names.row_type_name(&table.name)?;
         content.raw_fmt(format_args!(
             "void {row_type}::Link(const {}& Data) const {{\n",
             names.game_data_access_interface_name()?
         ));
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
             content.raw_fmt(format_args!(
                 "    static_cast<void>({}(Data));\n",
                 names.relation_function_name(foreign_key)?
@@ -457,39 +443,6 @@ fn relation_value_exprs(
             }
         })
         .collect()
-}
-
-fn table_by_name<'a>(model: &'a CodeModel, name: &str) -> Result<&'a CodeTable> {
-    model
-        .tables
-        .iter()
-        .find(|table| table.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                format!("cpp_unreal codegen foreign key references unknown target table `{name}`"),
-                name,
-                "target table present in code model",
-                "Check foreign key target table visibility before Unreal C++ codegen.",
-            )
-        })
-}
-
-fn index_by_name<'a>(table: &'a CodeTable, name: &str) -> Result<&'a CodeIndex> {
-    table
-        .indexes
-        .iter()
-        .find(|index| index.name == name)
-        .ok_or_else(|| {
-            codegen_relation_error(
-                format!(
-                    "cpp_unreal codegen foreign key references unknown target index `{}.{}`",
-                    table.name, name
-                ),
-                format!("{}.{}", table.name, name),
-                "target index present in code model",
-                "Check foreign key target index visibility before Unreal C++ codegen.",
-            )
-        })
 }
 
 fn codegen_relation_error(

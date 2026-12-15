@@ -90,11 +90,11 @@ fn render_reader_function_source(
         reader_shape.optional_slot_count
     ));
     content.raw_fmt(format_args!("    {} value{{}};\n", type_name));
-    for field in fields {
+    for read in reader_shape.field_reads() {
         content.raw_fmt(format_args!(
             "    value.{} = {};\n",
-            names.field_name(&field.name)?,
-            names.cpp_read_field_expr(field)?
+            names.field_name(&read.field.name)?,
+            names.cpp_read_field_expr(read)?
         ));
     }
     if let Some(table) = table {

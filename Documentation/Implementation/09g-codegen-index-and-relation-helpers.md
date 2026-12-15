@@ -104,6 +104,10 @@ CollectionTable repository 需要把“内部为构建索引而遍历 rows”和
 
 ### 9.10.1 关系解析流程
 
+生成阶段由 `src/code_artifact/relation_plan.rs` 提供借用 CodeModel 的 `RelationPlan`。Rust、C++、Unreal C++、TypeScript、Java 和 C# 通过 `CodeTable::relations()` 按声明顺序遍历有 `linked_field` 的外键。仅用于校验的外键不会生成关联方法、缓存或预链接调用。`has_relations()` 使用同一筛选条件。
+
+计划沿用 CodeModel 的关联名称和基数。声明只需目标类型时可以调用 `target_table()`，生成查询时通过 `resolve()` 在目标表内查找指定索引。`MissingTarget` 区分缺表和缺索引，后端保留各自的诊断来源和错误格式。可选键分析复用 `RelationKeyPlan`。这些查找只在生成阶段执行，运行时缓存、空值处理和返回类型仍由各后端实现。Lua 内嵌数据导出独立使用 linked Meta。
+
 带 `linked_field` 的 helper 使用目标 table 现有 unique / primary index，不额外构建专用 relation map。生成器应复用 `CodeForeignKey.target_table` 和 `target_index` 找到目标 repository 的 lookup 方法，并根据 `CodeForeignKey.fields` 读取 source key。
 
 单值 FK helper 伪流程：

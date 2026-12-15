@@ -369,17 +369,9 @@ fn render_rust_code(
                 names.fragment_payload_type_name(table, fragment)?
             ));
         }
-        for foreign_key in table
-            .foreign_keys
-            .iter()
-            .filter(|foreign_key| foreign_key.linked_field.is_some())
-        {
-            let cache_type = match foreign_key
-                .linked_field
-                .as_ref()
-                .expect("linked field")
-                .cardinality
-            {
+        for relation in table.relations() {
+            let foreign_key = relation.foreign_key;
+            let cache_type = match relation.cardinality {
                 super::ir::CodeRelationCardinality::Many => "RefCell<LinkListCache>",
                 _ => "Cell<LinkCache>",
             };
@@ -510,11 +502,7 @@ fn render_rust_code(
     content.raw("\n    pub fn link_all(&self) -> RuntimeDataResult<()> {\n");
     content.raw("        self.preload_all()?;\n");
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "        self.{}()?.link(self)?;\n",
                 names.field_name(&table.name)?

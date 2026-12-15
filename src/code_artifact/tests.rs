@@ -462,6 +462,7 @@ fn code_model_includes_object_table_foreign_keys() {
     assert_eq!(game_config.foreign_keys[0].target_table, "items");
     assert_eq!(game_config.foreign_keys[0].target_index, "by_id");
     assert!(game_config.foreign_keys[0].allow_empty);
+    assert!(!game_config.has_relations());
 }
 
 #[test]
@@ -518,21 +519,45 @@ fn code_model_classifies_linked_field_relation_cardinality() {
         .find(|table| table.name == "game_config")
         .expect("object table should exist");
 
-    let cardinality = |foreign_key_name: &str| {
-        game_config
-            .foreign_keys
-            .iter()
-            .find(|foreign_key| foreign_key.name == foreign_key_name)
-            .and_then(|foreign_key| foreign_key.linked_field.as_ref())
-            .map(|linked_field| linked_field.cardinality)
-            .expect("linked field should exist")
-    };
-    assert_eq!(cardinality("default_item"), CodeRelationCardinality::One);
+    assert!(game_config.has_relations());
+    let plans = game_config.relations().collect::<Vec<_>>();
     assert_eq!(
-        cardinality("bonus_item"),
-        CodeRelationCardinality::OptionalOne
+        plans
+            .iter()
+            .map(|plan| (plan.foreign_key.name.as_str(), plan.cardinality))
+            .collect::<Vec<_>>(),
+        [
+            ("default_item", CodeRelationCardinality::One),
+            ("bonus_item", CodeRelationCardinality::OptionalOne),
+            ("starter_item", CodeRelationCardinality::Many),
+        ]
     );
-    assert_eq!(cardinality("starter_item"), CodeRelationCardinality::Many);
+    for plan in &plans {
+        let (target, index) = plan.resolve(&model).expect("resolved target");
+        assert_eq!(target.name, "items");
+        assert_eq!(index.name, "by_id");
+    }
+    assert!(plans[1].key_plan().all_key_fields_optional);
+    let mut incomplete = model.clone();
+    let target = incomplete
+        .tables
+        .iter_mut()
+        .find(|table| table.name == "items")
+        .unwrap();
+    target.indexes.clear();
+    use super::relation_plan::MissingTarget;
+    assert_eq!(
+        plans[0].resolve(&incomplete),
+        Err(MissingTarget::Index {
+            table: "items",
+            name: "by_id"
+        })
+    );
+    incomplete.tables.clear();
+    assert_eq!(
+        plans[0].resolve(&incomplete),
+        Err(MissingTarget::Table("items"))
+    );
 }
 
 #[test]

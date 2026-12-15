@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::write_file_header;
+use crate::code_artifact::IndexBuildPlan;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -893,11 +894,11 @@ fn render_read_method(
         "        reader.beginRecord({});\n        try {{\n            return new {type_name}(\n",
         reader_shape.optional_slot_count
     ));
-    for (index, field) in fields.iter().enumerate() {
+    for (index, read) in reader_shape.field_reads().enumerate() {
         let comma = if index + 1 == fields.len() { "" } else { "," };
         content.raw_fmt(format_args!(
             "                {}{}\n",
-            names.read_field_expression(field)?,
+            names.read_field_expression(read)?,
             comma
         ));
     }
@@ -913,23 +914,14 @@ fn render_relation_members(
     model: &CodeModel,
     names: &JavaNames,
 ) -> Result<()> {
-    let linked = table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-        .collect::<Vec<_>>();
-    if linked.is_empty() {
+    if !table.has_relations() {
         return Ok(());
     }
     content.raw("\n");
-    for foreign_key in &linked {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let cache = names.relation_cache_field_name(foreign_key)?;
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .map(|linked| linked.cardinality)
-            .unwrap_or(CodeRelationCardinality::One)
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
                 content.raw_fmt(format_args!("        private int {cache} = -1;\n"));
             }
@@ -940,31 +932,15 @@ fn render_relation_members(
     }
     content.raw("\n");
     let row_type = names.row_type_name(&table.name)?;
-    for foreign_key in linked {
-        let target_table = model
-            .tables
-            .iter()
-            .find(|table| table.name == foreign_key.target_table)
-            .ok_or_else(|| {
-                validation_error(format!(
-                    "missing target table `{}`",
-                    foreign_key.target_table
-                ))
-            })?;
-        let target_index = target_table
-            .indexes
-            .iter()
-            .find(|index| index.name == foreign_key.target_index)
-            .ok_or_else(|| {
-                validation_error(format!(
-                    "missing target index `{}`",
-                    foreign_key.target_index
-                ))
-            })?;
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
+        let (target_table, target_index) = relation
+            .resolve(model)
+            .map_err(|error| validation_error(error.message()))?;
         let method = names.relation_function_name(foreign_key)?;
         let cache = names.relation_cache_field_name(foreign_key)?;
-        let target_row = names.row_type_name(&foreign_key.target_table)?;
-        let target_getter = names.getter_name(&foreign_key.target_table)?;
+        let target_row = names.row_type_name(&target_table.name)?;
+        let target_getter = names.getter_name(&target_table.name)?;
         let target_index_lookup = names.index_row_index_function_name(target_index)?;
         let args = foreign_key
             .fields
@@ -972,22 +948,17 @@ fn render_relation_members(
             .map(|field| relation_arg(field, names))
             .collect::<Result<Vec<_>>>()?
             .join(", ");
-        match foreign_key
-            .linked_field
-            .as_ref()
-            .map(|linked| linked.cardinality)
-            .unwrap_or(CodeRelationCardinality::One)
-        {
+        match relation.cardinality {
             CodeRelationCardinality::One => {
                 content.raw_fmt(format_args!(
                     "        public {target_row} {method}(GameDataAccess data) {{\n            if ({cache} >= 0) {{\n                return data.{target_getter}().rowAt({cache});\n            }}\n            int targetIndex = data.{target_getter}().{target_index_lookup}({args});\n            if (targetIndex < 0) {{\n                throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n            }}\n            {cache} = targetIndex;\n            return data.{target_getter}().rowAt({cache});\n        }}\n\n"
                 ));
             }
             CodeRelationCardinality::OptionalOne => {
-                let guard = foreign_key
-                    .fields
-                    .iter()
-                    .filter(|field| !field.required)
+                let guard = relation
+                    .key_plan()
+                    .optional_key_fields
+                    .into_iter()
                     .map(|field| Ok(format!("{}() == null", names.getter_name(&field.name)?)))
                     .collect::<Result<Vec<_>>>()?
                     .join(" || ");
@@ -1004,7 +975,12 @@ fn render_relation_members(
                 ));
             }
             CodeRelationCardinality::Many => {
-                let field = &foreign_key.fields[0];
+                let field = foreign_key.fields.first().ok_or_else(|| {
+                    validation_error(format!(
+                        "foreign key `{}` has no source fields",
+                        foreign_key.name
+                    ))
+                })?;
                 let getter = names.getter_name(&field.name)?;
                 content.raw_fmt(format_args!(
                     "        public List<{target_row}> {method}(GameDataAccess data) {{\n            if ({cache} == null) {{\n                List<Integer> indexes = new ArrayList<>();\n                for (long key : {getter}()) {{\n                    int targetIndex = data.{target_getter}().{target_index_lookup}(key);\n                    if (targetIndex >= 0) {{\n                        indexes.add(targetIndex);\n                    }}\n                }}\n                {cache} = new int[indexes.size()];\n                for (int index = 0; index < {cache}.length; index++) {{\n                    {cache}[index] = indexes.get(index);\n                }}\n            }}\n            List<{target_row}> result = new ArrayList<>({cache}.length);\n            for (int targetIndex : {cache}) {{\n                result.add(data.{target_getter}().rowAt(targetIndex));\n            }}\n            return Collections.unmodifiableList(result);\n        }}\n\n"
@@ -1035,8 +1011,8 @@ fn render_row_read_method(
         reader_shape.optional_slot_count
     ));
     let mut expressions = Vec::new();
-    for field in &table.fields {
-        expressions.push(names.read_field_expression(field)?);
+    for read in reader_shape.field_reads() {
+        expressions.push(names.read_field_expression(read)?);
     }
     for fragment in reader_shape.fragments {
         expressions.push(format!(
@@ -1267,19 +1243,23 @@ fn render_java_table(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            let entry_type = names.ordered_entry_type_name(&table.name, index)?;
-            content.raw_fmt(format_args!(
-                "        private final {entry_type}[] {storage};\n"
-            ));
-        } else if index.unique {
-            content.raw_fmt(format_args!(
-                "        private final Map<{key_type}, Integer> {storage};\n"
-            ));
-        } else {
-            content.raw_fmt(format_args!(
-                "        private final Map<{key_type}, int[]> {storage};\n"
-            ));
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                let entry_type = names.ordered_entry_type_name(&table.name, index)?;
+                content.raw_fmt(format_args!(
+                    "        private final {entry_type}[] {storage};\n"
+                ));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(
+                    "        private final Map<{key_type}, Integer> {storage};\n"
+                ));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(
+                    "        private final Map<{key_type}, int[]> {storage};\n"
+                ));
+            }
         }
     }
     if !table.indexes.is_empty() {
@@ -1292,13 +1272,17 @@ fn render_java_table(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            let entry_type = names.ordered_entry_type_name(&table.name, index)?;
-            content.raw_fmt(format_args!(", {entry_type}[] {storage}"));
-        } else if index.unique {
-            content.raw_fmt(format_args!(", Map<{key_type}, Integer> {storage}"));
-        } else {
-            content.raw_fmt(format_args!(", Map<{key_type}, int[]> {storage}"));
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                let entry_type = names.ordered_entry_type_name(&table.name, index)?;
+                content.raw_fmt(format_args!(", {entry_type}[] {storage}"));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(", Map<{key_type}, Integer> {storage}"));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(", Map<{key_type}, int[]> {storage}"));
+            }
         }
     }
     content.raw(") {\n            this.rows = rows;\n");
@@ -1353,16 +1337,12 @@ fn render_table_link_method(
     table: &CodeTable,
     names: &JavaNames,
 ) -> Result<()> {
-    let linked = table
-        .foreign_keys
-        .iter()
-        .filter(|foreign_key| foreign_key.linked_field.is_some())
-        .collect::<Vec<_>>();
-    if linked.is_empty() {
+    if !table.has_relations() {
         return Ok(());
     }
     content.raw("\n        public void link(GameDataAccess data) {\n");
-    for foreign_key in linked {
+    for relation in table.relations() {
+        let foreign_key = relation.foreign_key;
         let method = names.relation_function_name(foreign_key)?;
         content.raw_fmt(format_args!(
             "            for ({} row : rows) {{\n                row.{method}(data);\n            }}\n",
@@ -1495,19 +1475,23 @@ fn render_table_from_rows_method(
     for index in &table.indexes {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
-        if index.ordered {
-            let entry_type = names.ordered_entry_type_name(&table.name, index)?;
-            content.raw_fmt(format_args!(
-                "            {entry_type}[] {storage} = new {entry_type}[rows.length];\n"
-            ));
-        } else if index.unique {
-            content.raw_fmt(format_args!(
-                "            Map<{key_type}, Integer> {storage} = new HashMap<>();\n"
-            ));
-        } else {
-            content.raw_fmt(format_args!(
+        match index.build_plan() {
+            IndexBuildPlan::Ordered { .. } => {
+                let entry_type = names.ordered_entry_type_name(&table.name, index)?;
+                content.raw_fmt(format_args!(
+                    "            {entry_type}[] {storage} = new {entry_type}[rows.length];\n"
+                ));
+            }
+            IndexBuildPlan::InsertUnique => {
+                content.raw_fmt(format_args!(
+                    "            Map<{key_type}, Integer> {storage} = new HashMap<>();\n"
+                ));
+            }
+            IndexBuildPlan::GroupRows => {
+                content.raw_fmt(format_args!(
                 "            Map<{key_type}, List<Integer>> {storage}Builder = new HashMap<>();\n"
             ));
+            }
         }
     }
     if !table.indexes.is_empty() {
@@ -1517,57 +1501,58 @@ fn render_table_from_rows_method(
         for index in &table.indexes {
             let key_expr = names.index_key_from_row(&table.name, index, "row")?;
             let storage = names.index_storage_name(index)?;
-            if index.ordered {
-                let entry_type = names.ordered_entry_type_name(&table.name, index)?;
-                content.raw_fmt(format_args!(
+            match index.build_plan() {
+                IndexBuildPlan::Ordered { .. } => {
+                    let entry_type = names.ordered_entry_type_name(&table.name, index)?;
+                    content.raw_fmt(format_args!(
                     "                {storage}[rowIndex] = new {entry_type}({key_expr}, rowIndex);\n"
                 ));
-            } else if index.unique {
-                content.raw_fmt(format_args!(
-                    "                {} {storage}Key = {key_expr};\n",
-                    names.index_key_type(&table.name, index)?
-                ));
-                content.raw_fmt(format_args!(
+                }
+                IndexBuildPlan::InsertUnique => {
+                    content.raw_fmt(format_args!(
+                        "                {} {storage}Key = {key_expr};\n",
+                        names.index_key_type(&table.name, index)?
+                    ));
+                    content.raw_fmt(format_args!(
                     "                if ({storage}.containsKey({storage}Key)) {{\n                    throw new ConfigForgeRuntimeException(\"Duplicate unique index key for {table_type}.{index_name}\");\n                }}\n",
                     index_name = index.name
                 ));
-                content.raw_fmt(format_args!(
-                    "                {storage}.put({storage}Key, rowIndex);\n"
-                ));
-            } else {
-                content.raw_fmt(format_args!(
-                    "                {} {storage}Key = {key_expr};\n",
-                    names.index_key_type(&table.name, index)?
-                ));
-                content.raw_fmt(format_args!(
+                    content.raw_fmt(format_args!(
+                        "                {storage}.put({storage}Key, rowIndex);\n"
+                    ));
+                }
+                IndexBuildPlan::GroupRows => {
+                    content.raw_fmt(format_args!(
+                        "                {} {storage}Key = {key_expr};\n",
+                        names.index_key_type(&table.name, index)?
+                    ));
+                    content.raw_fmt(format_args!(
                     "                List<Integer> {storage}Rows = {storage}Builder.get({storage}Key);\n"
                 ));
-                content.raw_fmt(format_args!(
+                    content.raw_fmt(format_args!(
                     "                if ({storage}Rows == null) {{\n                    {storage}Rows = new ArrayList<>();\n                    {storage}Builder.put({storage}Key, {storage}Rows);\n                }}\n"
                 ));
-                content.raw_fmt(format_args!(
-                    "                {storage}Rows.add(rowIndex);\n"
-                ));
+                    content.raw_fmt(format_args!(
+                        "                {storage}Rows.add(rowIndex);\n"
+                    ));
+                }
             }
         }
         content.raw("            }\n");
     }
-    for index in table.indexes.iter().filter(|index| index.ordered) {
+    for (index, check_duplicates) in crate::code_artifact::ordered_builds(&table.indexes) {
         let storage = names.index_storage_name(index)?;
         content.raw_fmt(format_args!(
             "            Arrays.sort({storage}, (left, right) -> ConfigForgeRuntimeReader.compareValues(left.key, right.key));\n"
         ));
-        if index.unique {
+        if check_duplicates {
             content.raw_fmt(format_args!(
                 "            for (int index = 1; index < {storage}.length; index++) {{\n                if (ConfigForgeRuntimeReader.compareValues({storage}[index - 1].key, {storage}[index].key) == 0) {{\n                    throw new ConfigForgeRuntimeException(\"Duplicate unique index key for {table_type}.{index_name}\");\n                }}\n            }}\n",
                 index_name = index.name
             ));
         }
     }
-    for index in table.indexes.iter().filter(|index| !index.unique) {
-        if index.ordered {
-            continue;
-        }
+    for index in crate::code_artifact::grouped_builds(&table.indexes) {
         let key_type = names.index_key_type(&table.name, index)?;
         let storage = names.index_storage_name(index)?;
         content.raw_fmt(format_args!(
@@ -1778,23 +1763,15 @@ fn render_game_data_class(
         ));
     }
     content.raw("\n        public void linkAll() {\n");
-    for table in model.tables.iter().filter(|table| {
-        table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-    }) {
+    for table in model.tables.iter().filter(|table| table.has_relations()) {
         match table.kind {
             CodeTableKind::Collection => content.raw_fmt(format_args!(
                 "            {}.link(this);\n",
                 names.field_name(&table.name)?
             )),
             CodeTableKind::Object => {
-                for foreign_key in table
-                    .foreign_keys
-                    .iter()
-                    .filter(|foreign_key| foreign_key.linked_field.is_some())
-                {
+                for relation in table.relations() {
+                    let foreign_key = relation.foreign_key;
                     content.raw_fmt(format_args!(
                         "            {}.{}(this);\n",
                         names.field_name(&table.name)?,

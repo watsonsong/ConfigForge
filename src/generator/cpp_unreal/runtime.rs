@@ -198,11 +198,7 @@ fn render_game_data_link_all_source(
     let game_data_type = names.struct_type_name("game_data")?;
     content.raw_fmt(format_args!("void {game_data_type}::LinkAll() const {{\n"));
     for table in &model.tables {
-        if table
-            .foreign_keys
-            .iter()
-            .any(|foreign_key| foreign_key.linked_field.is_some())
-        {
+        if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    {}.Link(*this);\n",
                 names.member_name(&table.name)?
