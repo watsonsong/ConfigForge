@@ -819,3 +819,79 @@ fn build_validation_report_export_writes_json_artifact_when_validation_fails() {
     assert_eq!(report["metadata"]["project_name"], "validator_project");
     assert_eq!(report["metadata"]["target"], "client");
 }
+
+#[test]
+fn cycle_and_struct_issues_block_export_and_identify_source_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("items.csv"),
+        "id,parent,reward.count\n编号,前置,数量\n1,2,0\n2,1,5\n",
+    )
+    .unwrap();
+    let project = dir.path().join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"
+        [project]
+        input="."
+        [[structs]]
+        name="Reward"
+        [[structs.fields]]
+        name="count"
+        type="int"
+        [[structs.fields.validators]]
+        kind="range"
+        min=1
+        [[tables]]
+        name="items"
+        source="items.csv"
+        primary_index="by_id"
+        [[tables.fields]]
+        name="id"
+        type="int"
+        required=true
+        [[tables.fields]]
+        name="parent"
+        type="int"
+        foreign_key={name="requires",target_table="items"}
+        [[tables.fields]]
+        name="reward"
+        type="Reward"
+        [[tables.indexes]]
+        name="by_id"
+        unique=true
+        fields=["id"]
+        [[tables.validators]]
+        kind="no_cycle"
+        relations=["requires"]
+        [[targets]]
+        name="client"
+        [[targets.exports]]
+        type="json"
+        output="artifacts"
+    "#,
+    )
+    .unwrap();
+    let json = stderr_json(
+        Command::cargo_bin("config-forge")
+            .unwrap()
+            .arg("--project")
+            .arg(project)
+            .args(["--target", "client", "--diagnostic-format", "json"])
+            .output()
+            .unwrap(),
+    );
+    let issues = json["diagnostics"].as_array().unwrap();
+    assert!(
+        issues.iter().any(|i| i["code"] == "validator.no_cycle"
+            && i["message"].as_str().unwrap().contains("1 → 2 → 1")),
+        "{json}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i["location"]["field"] == "reward.count"),
+        "{json}"
+    );
+    assert!(!dir.path().join("artifacts/items.json").exists());
+}

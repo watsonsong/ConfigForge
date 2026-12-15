@@ -47,7 +47,7 @@ impl ValidatorFactory for StringLengthValidatorFactory {
             ));
         };
         let table = super::common::linked_table(linked_meta, "string_length", table_name)?;
-        let field = super::common::linked_field(table, "string_length", field_name)?;
+        let field = super::common::validator_field(table, "string_length", field_name)?;
         let Some(field_kind) = scalar_field_kind(field) else {
             return Err(validator_config_error(
                 "string_length",
@@ -110,12 +110,14 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
         let Some(table_view) = ctx.export_view.table(self.table_name) else {
             return;
         };
-        if !table_view.is_field_visible(self.field_name) {
+        if !super::common::field_visible(table_view, self.field_name, ctx.target_tags.as_ref()) {
             return;
         }
 
         for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
-            if table_view.table.rows.get(visible_row.row_index).is_none() {
+            if table_view.table.rows.get(visible_row.row_index).is_none()
+                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+            {
                 continue;
             }
             let raw_value = field_value(table_view, visible_row_index, self.field_name);

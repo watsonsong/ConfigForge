@@ -39,6 +39,7 @@ pub struct LinkedTableMeta<'meta> {
     pub fragments: Vec<LinkedFragmentMeta<'meta>>,
     pub indexes: Vec<LinkedIndexMeta<'meta>>,
     pub foreign_keys: Vec<LinkedForeignKeyMeta<'meta>>,
+    pub(crate) nested_validators: Vec<(String, &'meta super::ValidatorMeta)>,
     primary_index: Option<usize>,
     field_index: HashMap<&'meta str, usize>,
     index_index: HashMap<&'meta str, usize>,
@@ -159,6 +160,23 @@ impl<'meta> LinkedMetaModel<'meta> {
     }
 }
 
+// Keep instance paths alive for compiled validators borrowing the linked model.
+fn collect_nested_validators<'meta>(
+    field: &LinkedFieldMeta<'meta>,
+    path: &str,
+    out: &mut Vec<(String, &'meta super::ValidatorMeta)>,
+) {
+    if let LinkedField::Struct(structure) = &field.linked_field {
+        for child in &structure.fields {
+            let path = format!("{path}.{}", child.meta.name);
+            for validator in &child.meta.validators {
+                out.push((path.clone(), validator));
+            }
+            collect_nested_validators(child, &path, out);
+        }
+    }
+}
+
 impl<'meta> LinkedTableMeta<'meta> {
     pub fn new(
         meta: &'meta TableMeta,
@@ -190,7 +208,12 @@ impl<'meta> LinkedTableMeta<'meta> {
             .enumerate()
             .map(|(index, foreign_key)| (foreign_key.name, index))
             .collect();
+        let mut nested_validators = Vec::new();
+        for field in &fields {
+            collect_nested_validators(field, &field.meta.name, &mut nested_validators);
+        }
         Self {
+            nested_validators,
             meta,
             fields,
             fragments,

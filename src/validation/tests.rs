@@ -5813,3 +5813,200 @@ fn partial_resolution_keeps_independent_cells_but_blocks_generation() {
             .any(|issue| issue.code == CF_DATA_INVALID_TYPE)
     );
 }
+
+const RECIPE_RULE: &str = r#"
+[[tables]]
+name = "items"
+source = "items.csv"
+primary_index = "by_id"
+row_export = { excluded_tags_field = "hide" }
+[[tables.fields]]
+name = "hide"
+type = "string"
+export = false
+[[tables.fields]]
+name = "id"
+type = "int"
+required = true
+[[tables.indexes]]
+name = "by_id"
+fields = ["id"]
+unique = true
+[[tables.fields]]
+name = "parts"
+type = "int[]"
+foreign_key = { name = "ingredients", target_table = "items", allow_empty = true }
+[[tables.validators]]
+kind = "no_cycle"
+relations = ["ingredients"]
+"#;
+
+#[test]
+fn no_cycle_uses_visible_rows_and_indexed_list_sources() {
+    let meta = MetaModel::from_toml_str(RECIPE_RULE).unwrap();
+    let linked = meta.link().unwrap();
+    let rows = [
+        ("1", "[3,2]", "client"),
+        ("2", "[1]", "client"),
+        ("3", "[]", ""),
+    ]
+    .map(|(id, parts, hide)| {
+        BTreeMap::from([
+            ("id".into(), id.into()),
+            ("parts".into(), parts.into()),
+            ("hide".into(), hide.into()),
+        ])
+    });
+    let data = DataSet::new(vec![DataTable::new("items", rows.to_vec())]);
+    let report = validation_report_error(validate_data_set(&linked, &data));
+    assert_eq!(report.issues.len(), 1, "{report:?}");
+    let issue = &report.issues[0];
+    assert_eq!(issue.code, "validator.no_cycle");
+    assert!(issue.message.contains("1 → 2 → 1"));
+    assert_eq!(issue.location.field.as_deref(), Some("parts[1]"));
+    assert_eq!(
+        issue.related_locations[0].field.as_deref(),
+        Some("parts[0]")
+    );
+    validate_data_set_for_target(&linked, &TargetTags::new(["client"]), &data).unwrap();
+}
+
+#[test]
+fn no_cycle_rejects_invalid_relation_selections() {
+    for selection in [
+        "[]",
+        "[42]",
+        r#"["unknown"]"#,
+        r#"["ingredients","ingredients"]"#,
+    ] {
+        let meta = MetaModel::from_toml_str(&RECIPE_RULE.replace(r#"["ingredients"]"#, selection))
+            .unwrap();
+        let linked = meta.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn nested_field_rules_bind_each_instance_and_respect_ancestor_visibility() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name="Reward"
+        [[structs.fields]]
+        name="count"
+        type="int"
+        [[structs.fields.validators]]
+        kind="range"
+        min=1
+        allow_empty=false
+        [[structs]]
+        name="Bundle"
+        [[structs.fields]]
+        name="reward"
+        type="Reward"
+        export_when={any=["server"]}
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="first"
+        type="Bundle"
+        [[tables.fields]]
+        name="second"
+        type="Bundle"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([
+                ("first".into(), r#"{"reward":{"count":0}}"#.into()),
+                ("second.reward.count".into(), "-1".into()),
+            ]),
+            BTreeMap::new(),
+        ],
+    )]);
+    let report = validation_report_error(validate_data_set(&linked, &data));
+    assert_eq!(
+        report
+            .issues
+            .iter()
+            .map(|i| i.location.field.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["first.reward.count", "second.reward.count"]
+    );
+    validate_data_set_for_target(&linked, &TargetTags::new(["client"]), &data).unwrap();
+}
+
+#[test]
+fn no_cycle_combines_only_selected_relations_and_honors_warning_severity() {
+    let source = RECIPE_RULE.replace(
+        "[[tables.validators]]",
+        r#"
+        [[tables.fields]]
+        name = "parent"
+        type = "int"
+        foreign_key = { name = "parent_link", target_table = "items", allow_empty = true }
+        [[tables.validators]]
+        severity = "warning"
+    "#,
+    );
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([("id".into(), "1".into()), ("parts".into(), "[2]".into())]),
+            BTreeMap::from([("id".into(), "2".into()), ("parent".into(), "1".into())]),
+        ],
+    )]);
+    for (selection, count) in [
+        (r#"["ingredients"]"#, 0),
+        (r#"["ingredients","parent_link"]"#, 1),
+    ] {
+        let meta =
+            MetaModel::from_toml_str(&source.replace(r#"["ingredients"]"#, selection)).unwrap();
+        let linked = meta.link().unwrap();
+        let report = validate_data_set_with_report(&linked, &data).unwrap();
+        assert_eq!(report.issues.len(), count);
+    }
+}
+
+#[test]
+fn nested_string_rule_checks_default_and_rejects_wrong_scope() {
+    let schema = r#"
+        [[structs]]
+        name="Reward"
+        [[structs.fields]]
+        name="label"
+        type="string"
+        default="bad"
+        [[structs.fields.validators]]
+        kind="regex"
+        pattern="^[A-Z]+$"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="reward"
+        type="Reward"
+    "#;
+    let meta = MetaModel::from_toml_str(schema).unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![BTreeMap::from([("reward".into(), "{}".into())])],
+    )]);
+    let report = validation_report_error(validate_data_set(&linked, &data));
+    assert_eq!(report.issues[0].code, "validator.regex_mismatch");
+    assert_eq!(report.issues[0].current_value.as_deref(), Some("bad"));
+    let invalid = MetaModel::from_toml_str(&schema.replace("regex", "no_cycle")).unwrap();
+    let linked = invalid.link().unwrap();
+    assert!(
+        CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+            .is_err()
+    );
+}

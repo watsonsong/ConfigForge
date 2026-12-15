@@ -257,6 +257,54 @@ pub(super) fn linked_field<'meta>(
     })
 }
 
+fn path_field<'a, 'meta>(
+    table: &'a LinkedTableMeta<'meta>,
+    path: &str,
+    tags: Option<&crate::meta::TargetTags>,
+) -> Option<&'a LinkedFieldMeta<'meta>> {
+    let mut names = path.split('.');
+    let mut field = table.field(names.next()?)?;
+    for name in names {
+        let LinkedField::Struct(parent) = &field.linked_field else {
+            return None;
+        };
+        field = parent.fields.iter().find(|f| f.meta.name == name)?;
+        if tags.is_some_and(|tags| !field.meta.is_exported_for(tags)) {
+            return None;
+        }
+    }
+    Some(field)
+}
+
+pub(super) fn validator_field<'meta>(
+    table: &'meta LinkedTableMeta<'meta>,
+    kind: &str,
+    path: &str,
+) -> Result<&'meta LinkedFieldMeta<'meta>> {
+    match path_field(table, path, None) {
+        Some(field) => Ok(field),
+        None => linked_field(table, kind, path),
+    }
+}
+
+pub(super) fn field_visible(
+    view: &ExportTableView<'_, '_>,
+    path: &str,
+    tags: Option<&crate::meta::TargetTags>,
+) -> bool {
+    let root = path.split('.').next().unwrap_or(path);
+    view.is_field_visible(root) && path_field(view.meta, path, tags).is_some()
+}
+
+pub(super) fn parent_missing(view: &ExportTableView<'_, '_>, index: usize, path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(parent, _)| {
+        !matches!(
+            resolved_data_value(view, index, parent),
+            Some(DataValue::Struct(_))
+        )
+    })
+}
+
 pub(super) fn scalar_field_kind(field: &LinkedFieldMeta<'_>) -> Option<ScalarFieldKind> {
     match &field.linked_field {
         LinkedField::Primitive(PrimitiveFieldType::Int) => Some(ScalarFieldKind::Int),
@@ -351,7 +399,7 @@ pub(super) fn resolved_data_value<'a>(
     field_name: &str,
 ) -> Option<&'a DataValue> {
     table_view
-        .resolved_value(visible_row_index, field_name)
+        .resolved_path_value(visible_row_index, field_name)
         .map(|value| &value.value)
 }
 
@@ -360,6 +408,12 @@ pub(super) fn field_value(
     visible_row_index: usize,
     field_name: &str,
 ) -> String {
+    if field_name.contains('.') {
+        return table_view
+            .resolved_path_value(visible_row_index, field_name)
+            .and_then(|v| v.scalar_export_string())
+            .unwrap_or_default();
+    }
     key_value_for_view(
         KeyPolicy::ScalarExport,
         table_view,

@@ -73,15 +73,6 @@ fn validate_struct_meta(
                 diagnostics,
             );
         }
-        if !field.validators.is_empty() {
-            diagnostics.push(MetaDiagnostic::new(
-                MetaDiagnosticCode::UnsupportedFeature,
-                format!(
-                    "struct `{}` field `{}` declares validators, but struct child validators are not implemented yet",
-                    struct_meta.name, field.name
-                ),
-            ));
-        }
         validate_deprecated_field_export_flags(&owner, field, diagnostics);
         validate_unsupported_field_options(&owner, field, diagnostics);
         validate_asset_field_options(model, &owner, field, diagnostics);

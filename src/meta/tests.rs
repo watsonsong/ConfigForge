@@ -2338,7 +2338,7 @@ fn rejects_whole_struct_default_in_phase_one() {
 }
 
 #[test]
-fn rejects_struct_child_validators_until_nested_validation_is_supported() {
+fn accepts_struct_child_validators() {
     let diagnostics = diagnostics(
         r#"
             [[structs]]
@@ -2355,12 +2355,7 @@ fn rejects_struct_child_validators_until_nested_validation_is_supported() {
         "#,
     );
 
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == MetaDiagnosticCode::UnsupportedFeature
-            && diagnostic
-                .message
-                .contains("struct child validators are not implemented yet")
-    }));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

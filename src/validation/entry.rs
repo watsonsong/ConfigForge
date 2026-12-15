@@ -425,6 +425,7 @@ fn enrich_record_keys(report: &mut ValidationReport, meta: &LinkedMetaModel<'_>,
         }
         for related in &mut issue.related_locations {
             if related.source_path.is_none()
+                && related.row_index.is_none()
                 && let Some(name) = related.table.as_deref()
                 && let Some(source) = meta
                     .model

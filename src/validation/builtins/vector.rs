@@ -13,8 +13,9 @@ use crate::{
 };
 
 use super::common::{
-    field_value, is_empty_value, linked_field, linked_table, optional_bool, optional_number,
+    field_value, is_empty_value, linked_table, optional_bool, optional_number,
     optional_string_array, resolved_data_value, validate_allowed_params, validator_config_error,
+    validator_field,
 };
 
 pub struct VectorValidatorFactory;
@@ -49,7 +50,7 @@ impl ValidatorFactory for VectorValidatorFactory {
         };
 
         let table = linked_table(linked_meta, "vector", table_name)?;
-        let field = linked_field(table, "vector", field_name)?;
+        let field = validator_field(table, "vector", field_name)?;
         let Some(primitive) = field
             .primitive_type()
             .filter(|primitive| primitive.vector_dimension().is_some())
@@ -119,12 +120,14 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
         let Some(table_view) = ctx.export_view.table(self.table_name) else {
             return;
         };
-        if !table_view.is_field_visible(self.field_name) {
+        if !super::common::field_visible(table_view, self.field_name, ctx.target_tags.as_ref()) {
             return;
         }
 
         for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
-            if table_view.table.rows.get(visible_row.row_index).is_none() {
+            if table_view.table.rows.get(visible_row.row_index).is_none()
+                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+            {
                 continue;
             }
             let value = field_value(table_view, visible_row_index, self.field_name);

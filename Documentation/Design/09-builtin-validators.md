@@ -18,6 +18,7 @@
 - [9.14 诊断与可测试性要求](#914-诊断与可测试性要求)
 - [9.15 测试关注点](#915-测试关注点)
 - [9.16 当前决策与后续边界](#916-当前决策与后续边界)
+- [9.17 策划增强校验](#917-策划增强校验)
 
 Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-model.md`](04-meta-model.md)、[`../Implementation/06-validation-module-detail-design.md`](../Implementation/06-validation-module-detail-design.md)。
 
@@ -28,7 +29,7 @@ Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-mode
 当前代码与设计基线：
 
 - validator registry、`ValidatorMeta`、field/table validator TOML 承载方式已实现。
-- registry 已注册游戏常用内置 validators：field-scope `range`、`regex`、`string_length`；record-scope `required_when`、`compare`；table-scope `sum`、`monotonic`。
+- registry 已注册游戏常用内置 validators：field-scope `range`、`regex`、`string_length`；record-scope `required_when`、`compare`；table-scope `sum`、`monotonic`、`no_cycle`。
 - required / type / enum / unique / foreign key integrity 仍主要由 validation 主流程或专门模块承担，不是完整的 registry built-in 集合。
 - 因此 validator 能力的当前状态是 **Implemented MVP**：显式 built-in validator 已覆盖 常见规则，基础 required/type/enum/unique/FK 仍保留在原有校验路径中。
 
@@ -62,7 +63,7 @@ Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-mode
 - 不引入通用表达式语言。
 - 不支持任意 SQL/脚本式 group/aggregate/filter。
 - 不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。
-- 不支持 fragment field validator / struct child validator 的完整推广；它们仍遵守当前 nested validator 边界。
+- 普通 Struct 的子字段支持 Field 规则，fragment 内的字段不执行注册式校验。
 - 不把外键关系重新建模为普通 validator。
 
 ## 9.3 总体设计原则
@@ -711,3 +712,84 @@ range 当前支持边界和空值检查；后续扩展须保持以下规则：
 - `string_length` 默认采用 `unicode_scalar`，`monotonic.strict` 默认为 `true`。
 - record/table validator 可以显式引用 hidden support fields，但不改变导出可见性。
 - `compare` 当前比较 field-vs-field；literal operand、grapheme 长度和跨表聚合均为未来扩展，需独立定义配置和测试契约。
+
+## 9.17 策划增强校验
+
+**已接入 `no_cycle` 和普通 Struct 子字段校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
+
+### 9.17.1 先选择业务关系
+
+Schema 图展示表之间允许建立的关系。配方表引用自身很常见，只有沿实际配方逐行追踪，才能判断某个产品是否最终依赖自己。每条规则只选同一业务含义的命名 FK，避免把配方、图鉴跳转和奖励引用混在一起。
+
+假设每个物品一行，主索引为 `by_id`，`ingredient_ids` 是材料 ID 列表。原材料允许空列表。
+
+```toml
+[[tables.foreign_keys]]
+name = "ingredients"
+fields = ["ingredient_ids"]
+target_table = "items"
+target_index = "by_id"
+allow_empty = true
+
+[[tables.validators]]
+kind = "no_cycle"
+relations = ["ingredients"]
+```
+
+按产品指向材料建边。若木材需要木板、木板需要木箱、木箱又需要木材，三条 FK 都能命中。报告应给出一条可复查的闭环，例如：
+
+```text
+items.csv 第 8 行 ingredient_ids[0] · 木材(10) → 木板(20) → 木箱(30) → 木材(10)
+关联位置：第 12 行 ingredient_ids[1]、第 19 行 ingredient_ids[0]
+请核对这三份配方中的材料 ID。
+```
+
+以上为理想展示示例。当前输出记录键闭环（如 `10 → 20 → 30 → 10`）和相关行位置，暂不拼接显示名。若每行代表一条“产品 ID、材料 ID”明细，两列都引用物品表，后续需显式选择起点 FK 和终点 FK，投影成物品间的边。首版拒绝这种配置，避免把明细行当成产品。
+
+| 能力 | 判定和输出 |
+| --- | --- |
+| `no_cycle` | 单点自环或包含多个节点的强连通分量均失败。每个有环分量报告一条真实闭环，共享材料和重复边本身不成环。 |
+| `reachable` | 必填非空 `roots`，首版使用单列主键值。沿 `direction = "forward"` 从所有根取可达并集，根自身计入。检查从初始科技可解锁的节点时，若边指向前置科技，使用 `reverse`。根不存在时报根错误，停止该次遍历。 |
+| `no_isolated` | 入度与出度同时为零才失败，叶子和有出边的根合法。自环由环规则处理。 |
+| `max_depth` | 对全图计算最长依赖链的边数，叶子为 0。严格大于非负整数 `max` 才失败，附最长路径。有环时报告无法计算及闭环，与同图的环错误去重。 |
+| 反向引用查询 | 输入表和记录键，列出直接引用者、FK、字段、元素下标及来源。默认只读，无引用返回空列表，不触发导出失败。 |
+
+首版限定 CollectionTable 主键和本表自引用 FK，可选多条，目标均为该主索引。多列键按索引顺序匹配，列表沿用单列 FK 限制。跨表图后续显式声明参与表与有向关系，节点身份始终包含表。可达性只说明存在路径，无法证明所有前置条件均满足或材料可实际生产。
+
+### 9.17.2 其他规则如何判定（计划）
+
+以下规则使用当前视图中完成默认值处理的类型化值。缺失的可选操作数跳过，必填交给 required。显式空列表长度为 0。字段组规则单独判断有无值，解析失败不得当成空值。非法参数、未知字段、类型不兼容在编译时拒绝。
+
+| 规则与位置 | 建议参数与判定 |
+| --- | --- |
+| `unique_within_list` · 字段 | 每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。首版限定可作索引键的元素类型。 |
+| `list_length` · 字段 | `min`、`max` 至少一个，非负整数闭区间，按实际元素数计，保留重复项。 |
+| `mutually_exclusive` · 记录 | `fields` 至少两个不同字段，已填数量 ≤ 1。缺失、空串、空列表算未填，0、false 和非空默认值算已填。 |
+| `at_least_one` · 记录 | 同一计数规则，已填数量 ≥ 1。与上一条组合得到恰好一种。 |
+| `continuous` · 表 | 按可选 `group_by` 分组，整数 `field` 升序，相邻差必须等于正整数 `step`（默认 1）。可指定 `start`、`end` 校验首尾。重复值单报，缺段报告相邻行和期望值。空组不推断缺失等级。 |
+| `weighted_sum` · 表 | 单纯权重和继续用 `sum`。仅当需要按组计算 Σ(`value` × `weight`) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，`abs(actual - equals) <= tolerance`，容差非负，默认 0。 |
+| `date_range` · 记录 | `start`、`end` 为带明确偏移的 RFC 3339 字符串，转 UTC 后要求开始早于结束。拒绝无时区、无效日期，拒绝混用时间戳。整数时间戳可使用现有 `compare`。 |
+| `no_overlap` · 表 | 按 `group_by` 分组，`start`、`end` 同型数值或显式 `mode = "datetime"`。默认左闭右开，要求 start < end。按起点排序，若当前起点小于此前最大终点，报告对应两行。闭区间模式允许单点，相接也冲突。 |
+| `placeholder` · 记录 | `source` 与 `translations` 指向同一行的文本字段。首版只识别 ASCII 标识符形式的 `{name}` 和数字形式的 `{0}`，双花括号转义。比较区分大小写的多重集，允许换序，报告缺少、多出、次数或语法错误。外部译文、ICU、printf 另行设计。 |
+| `cross_table_compare` · 记录 | `relation` 选择单值 FK，以 `left` 和命中行的 `right` 按 `op` 复用 compare 类型和操作符。空引用按 FK 策略处理，未命中只报 FK 错误，比较失败附两行。 |
+
+例如池内权重 30、70 的总和是 100。若对应奖励数量为 2、4，加权和是 340，期望数量是 3.4。建议先确认需要哪种约束，再决定是否实现乘积求和。
+
+### 9.17.3 Struct 子字段
+
+```toml
+# 在已声明的 Reward.count 字段下
+[[structs.fields.validators]]
+kind = "range"
+min = 1
+```
+
+当前支持 `range`、`regex`、`string_length`、`vector`、`color`。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。
+
+### 9.17.4 交付顺序
+
+1. 已接入 `no_cycle` 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。
+2. 增加列表、互斥、至少一个和连续性规则，复用图数据实现深度、孤立、可达与反向查询。
+3. 增加时间、区间和占位符规则。确认实际数据布局后引入加权乘积和跨表比较。
+
+实现与测试见 [Validation 模块](../Implementation/06-validation-module-detail-design.md#68-增强校验实现提案)。

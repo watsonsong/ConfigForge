@@ -79,6 +79,7 @@ impl ValidatorRegistry {
         registry.register(StringLengthValidatorFactory);
         registry.register(RequiredWhenValidatorFactory);
         registry.register(CompareValidatorFactory);
+        registry.register(super::builtins::no_cycle::NoCycleFactory);
         registry.register(SumValidatorFactory);
         registry.register(MonotonicValidatorFactory);
         registry
@@ -130,16 +131,23 @@ impl<'meta> CompiledValidationPlan<'meta> {
                 validate_scope(factory, location, validator)?;
                 validators.push(factory.compile(validator, location, linked_meta)?);
             }
-            for field in &table.fields {
-                for validator in &field.meta.validators {
-                    let factory = registry.require(&validator.kind)?;
-                    let location = ValidatorLocation::Field {
-                        table_name: table.meta.name.as_str(),
-                        field_name: field.meta.name.as_str(),
-                    };
-                    validate_scope(factory, location, validator)?;
-                    validators.push(factory.compile(validator, location, linked_meta)?);
-                }
+            let top_level = table.fields.iter().flat_map(|field| {
+                field
+                    .meta
+                    .validators
+                    .iter()
+                    .map(move |v| (&field.meta.name, v))
+            });
+            for (path, validator) in
+                top_level.chain(table.nested_validators.iter().map(|(p, v)| (p, *v)))
+            {
+                let factory = registry.require(&validator.kind)?;
+                let location = ValidatorLocation::Field {
+                    table_name: &table.meta.name,
+                    field_name: path,
+                };
+                validate_scope(factory, location, validator)?;
+                validators.push(factory.compile(validator, location, linked_meta)?);
             }
         }
 

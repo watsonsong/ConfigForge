@@ -124,7 +124,7 @@
 <tr>
 <td>struct/list fields</td>
 <td>Stable</td>
-<td>支持 named struct、JSON cell 校验和 nested object 导出；支持 CollectionTable/ObjectTable 中由 source path 自动判定的 struct expanded value、recursive nested struct、JSON/expanded 混用错误、target-aware child filtering 与 child default；支持 <code>T[]</code> / <code>list&lt;T&gt;</code> 标量数组的 JSON cell 书写、element-level expanded path 书写（如 <code>item_ids[0]</code> / <code>item_ids[1]</code>，含 struct child path <code>starter_reward.item_ids[0]</code>）、数组导出和代码生成；expanded list 要求从 0 开始连续编号。map、struct child validators 暂未实现。</td>
+<td>支持 named struct、JSON cell 校验和 nested object 导出；支持 CollectionTable/ObjectTable 中由 source path 自动判定的 struct expanded value、recursive nested struct、JSON/expanded 混用错误、target-aware child filtering 与 child default；支持 <code>T[]</code> / <code>list&lt;T&gt;</code> 标量数组的 JSON cell 书写、element-level expanded path 书写（如 <code>item_ids[0]</code> / <code>item_ids[1]</code>，含 struct child path <code>starter_reward.item_ids[0]</code>）、数组导出和代码生成；expanded list 要求从 0 开始连续编号。支持普通 Struct 递归子字段校验，map 暂未实现。</td>
 </tr>
 <tr>
 <td>scalar/list default</td>
@@ -145,6 +145,11 @@
 <td>validators</td>
 <td>Implemented MVP</td>
 <td>已有 validator registry 和显式 built-in validators：<code>range</code>、<code>regex</code>、<code>string_length</code>、<code>required_when</code>、<code>compare</code>、<code>sum</code>、<code>monotonic</code>；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 <a href="#design-9"><code>09-builtin-validators.md</code></a>。</td>
+</tr>
+<tr>
+<td>策划增强校验</td>
+<td>Partial</td>
+<td>已接入 <a href="#design-9-917-策划增强校验">Struct 子字段与 no_cycle</a>，其余增强规则待实现。</td>
 </tr>
 <tr>
 <td>fragments</td>
@@ -3291,7 +3296,7 @@ default = 1
 <li>fragment field names 在所属 fragment 内唯一；不同 fragments 可以复用相同 field name，fragment field 也可以与 common field 同名。</li>
 <li>CSV header 中 fragment field 使用 <code>fragment.field</code> 形式，例如 <code>stats.attack</code>，common field 使用裸 field name，例如 <code>attack</code>。如果存在 common field <code>attack</code> 和 fragment field <code>stats.attack</code>，两者分别由 <code>attack</code> 与 <code>stats.attack</code> 两列提供。</li>
 <li>CSV header 中出现未知 <code>fragment.field</code>、未声明 fragment 的 <code>fragment.field</code>、或 source 未激活 fragment 的 <code>fragment.field</code>，都应报 validation error。</li>
-<li>fragment field validator 若未支持 nested/fragment scope，应像 struct child validators 一样先拒绝或明确只支持基础 type/default/required。</li>
+<li>普通 Struct 支持递归子字段 validator。fragment 字段仍只执行基础校验，禁止直接声明 validator。</li>
 <li>primary/unique index 第一阶段只允许引用 common fields。</li>
 </ul>
 <p>target validation 下，fragment 校验基于当前 target 的 ExportView：</p>
@@ -5599,6 +5604,7 @@ assets/icons/classes/warrior.png
 <li><a href="#design-9-914-诊断与可测试性要求">9.14 诊断与可测试性要求</a></li>
 <li><a href="#design-9-915-测试关注点">9.15 测试关注点</a></li>
 <li><a href="#design-9-916-当前决策与后续边界">9.16 当前决策与后续边界</a></li>
+<li><a href="#design-9-917-策划增强校验">9.17 策划增强校验</a></li>
 </ul>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-4"><code>04-meta-model.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
 <p>本文聚焦 当前支持的<strong>游戏常用内置 validators</strong>。目标不是替代 <code>05-data-validation.md</code> 的通用校验语义，而是在 validator registry 与既有 <code>range</code> validator 基础上，为 ConfigForge 提供一组更贴近游戏配置场景的内置规则，并明确它们的配置模型、作用域、目标视图语义、诊断口径和落地状态。</p>
@@ -5606,7 +5612,7 @@ assets/icons/classes/warrior.png
 <p>当前代码与设计基线：</p>
 <ul>
 <li>validator registry、<code>ValidatorMeta</code>、field/table validator TOML 承载方式已实现。</li>
-<li>registry 已注册游戏常用内置 validators：field-scope <code>range</code>、<code>regex</code>、<code>string_length</code>；record-scope <code>required_when</code>、<code>compare</code>；table-scope <code>sum</code>、<code>monotonic</code>。</li>
+<li>registry 已注册游戏常用内置 validators：field-scope <code>range</code>、<code>regex</code>、<code>string_length</code>；record-scope <code>required_when</code>、<code>compare</code>；table-scope <code>sum</code>、<code>monotonic</code>、<code>no_cycle</code>。</li>
 <li>required / type / enum / unique / foreign key integrity 仍主要由 validation 主流程或专门模块承担，不是完整的 registry built-in 集合。</li>
 <li>因此 validator 能力的当前状态是 <strong>Implemented MVP</strong>：显式 built-in validator 已覆盖 常见规则，基础 required/type/enum/unique/FK 仍保留在原有校验路径中。</li>
 </ul>
@@ -5637,7 +5643,7 @@ assets/icons/classes/warrior.png
 <li>不引入通用表达式语言。</li>
 <li>不支持任意 SQL/脚本式 group/aggregate/filter。</li>
 <li>不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。</li>
-<li>不支持 fragment field validator / struct child validator 的完整推广；它们仍遵守当前 nested validator 边界。</li>
+<li>普通 Struct 的子字段支持 Field 规则，fragment 内的字段不执行注册式校验。</li>
 <li>不把外键关系重新建模为普通 validator。</li>
 </ul>
 <h2 id="design-9-93-总体设计原则">9.3 总体设计原则</h2>
@@ -6441,6 +6447,122 @@ right = &quot;max_level&quot;
 <li>record/table validator 可以显式引用 hidden support fields，但不改变导出可见性。</li>
 <li><code>compare</code> 当前比较 field-vs-field；literal operand、grapheme 长度和跨表聚合均为未来扩展，需独立定义配置和测试契约。</li>
 </ul>
+<h2 id="design-9-917-策划增强校验">9.17 策划增强校验</h2>
+<p><strong>已接入 <code>no_cycle</code> 和普通 Struct 子字段校验。</strong> 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。</p>
+<h3 id="design-9-9171-先选择业务关系">9.17.1 先选择业务关系</h3>
+<p>Schema 图展示表之间允许建立的关系。配方表引用自身很常见，只有沿实际配方逐行追踪，才能判断某个产品是否最终依赖自己。每条规则只选同一业务含义的命名 FK，避免把配方、图鉴跳转和奖励引用混在一起。</p>
+<p>假设每个物品一行，主索引为 <code>by_id</code>，<code>ingredient_ids</code> 是材料 ID 列表。原材料允许空列表。</p>
+<pre><code class="language-toml">[[tables.foreign_keys]]
+name = &quot;ingredients&quot;
+fields = [&quot;ingredient_ids&quot;]
+target_table = &quot;items&quot;
+target_index = &quot;by_id&quot;
+allow_empty = true
+
+[[tables.validators]]
+kind = &quot;no_cycle&quot;
+relations = [&quot;ingredients&quot;]
+</code></pre>
+<p>按产品指向材料建边。若木材需要木板、木板需要木箱、木箱又需要木材，三条 FK 都能命中。报告应给出一条可复查的闭环，例如：</p>
+<pre><code class="language-text">items.csv 第 8 行 ingredient_ids[0] · 木材(10) → 木板(20) → 木箱(30) → 木材(10)
+关联位置：第 12 行 ingredient_ids[1]、第 19 行 ingredient_ids[0]
+请核对这三份配方中的材料 ID。
+</code></pre>
+<p>以上为理想展示示例。当前输出记录键闭环（如 <code>10 → 20 → 30 → 10</code>）和相关行位置，暂不拼接显示名。若每行代表一条“产品 ID、材料 ID”明细，两列都引用物品表，后续需显式选择起点 FK 和终点 FK，投影成物品间的边。首版拒绝这种配置，避免把明细行当成产品。</p>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>判定和输出</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>no_cycle</code></td>
+<td>单点自环或包含多个节点的强连通分量均失败。每个有环分量报告一条真实闭环，共享材料和重复边本身不成环。</td>
+</tr>
+<tr>
+<td><code>reachable</code></td>
+<td>必填非空 <code>roots</code>，首版使用单列主键值。沿 <code>direction = &quot;forward&quot;</code> 从所有根取可达并集，根自身计入。检查从初始科技可解锁的节点时，若边指向前置科技，使用 <code>reverse</code>。根不存在时报根错误，停止该次遍历。</td>
+</tr>
+<tr>
+<td><code>no_isolated</code></td>
+<td>入度与出度同时为零才失败，叶子和有出边的根合法。自环由环规则处理。</td>
+</tr>
+<tr>
+<td><code>max_depth</code></td>
+<td>对全图计算最长依赖链的边数，叶子为 0。严格大于非负整数 <code>max</code> 才失败，附最长路径。有环时报告无法计算及闭环，与同图的环错误去重。</td>
+</tr>
+<tr>
+<td>反向引用查询</td>
+<td>输入表和记录键，列出直接引用者、FK、字段、元素下标及来源。默认只读，无引用返回空列表，不触发导出失败。</td>
+</tr>
+</tbody></table>
+<p>首版限定 CollectionTable 主键和本表自引用 FK，可选多条，目标均为该主索引。多列键按索引顺序匹配，列表沿用单列 FK 限制。跨表图后续显式声明参与表与有向关系，节点身份始终包含表。可达性只说明存在路径，无法证明所有前置条件均满足或材料可实际生产。</p>
+<h3 id="design-9-9172-其他规则如何判定计划">9.17.2 其他规则如何判定（计划）</h3>
+<p>以下规则使用当前视图中完成默认值处理的类型化值。缺失的可选操作数跳过，必填交给 required。显式空列表长度为 0。字段组规则单独判断有无值，解析失败不得当成空值。非法参数、未知字段、类型不兼容在编译时拒绝。</p>
+<table>
+<thead>
+<tr>
+<th>规则与位置</th>
+<th>建议参数与判定</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>unique_within_list</code> · 字段</td>
+<td>每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。首版限定可作索引键的元素类型。</td>
+</tr>
+<tr>
+<td><code>list_length</code> · 字段</td>
+<td><code>min</code>、<code>max</code> 至少一个，非负整数闭区间，按实际元素数计，保留重复项。</td>
+</tr>
+<tr>
+<td><code>mutually_exclusive</code> · 记录</td>
+<td><code>fields</code> 至少两个不同字段，已填数量 ≤ 1。缺失、空串、空列表算未填，0、false 和非空默认值算已填。</td>
+</tr>
+<tr>
+<td><code>at_least_one</code> · 记录</td>
+<td>同一计数规则，已填数量 ≥ 1。与上一条组合得到恰好一种。</td>
+</tr>
+<tr>
+<td><code>continuous</code> · 表</td>
+<td>按可选 <code>group_by</code> 分组，整数 <code>field</code> 升序，相邻差必须等于正整数 <code>step</code>（默认 1）。可指定 <code>start</code>、<code>end</code> 校验首尾。重复值单报，缺段报告相邻行和期望值。空组不推断缺失等级。</td>
+</tr>
+<tr>
+<td><code>weighted_sum</code> · 表</td>
+<td>单纯权重和继续用 <code>sum</code>。仅当需要按组计算 Σ(<code>value</code> × <code>weight</code>) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，<code>abs(actual - equals) &lt;= tolerance</code>，容差非负，默认 0。</td>
+</tr>
+<tr>
+<td><code>date_range</code> · 记录</td>
+<td><code>start</code>、<code>end</code> 为带明确偏移的 RFC 3339 字符串，转 UTC 后要求开始早于结束。拒绝无时区、无效日期，拒绝混用时间戳。整数时间戳可使用现有 <code>compare</code>。</td>
+</tr>
+<tr>
+<td><code>no_overlap</code> · 表</td>
+<td>按 <code>group_by</code> 分组，<code>start</code>、<code>end</code> 同型数值或显式 <code>mode = &quot;datetime&quot;</code>。默认左闭右开，要求 start &lt; end。按起点排序，若当前起点小于此前最大终点，报告对应两行。闭区间模式允许单点，相接也冲突。</td>
+</tr>
+<tr>
+<td><code>placeholder</code> · 记录</td>
+<td><code>source</code> 与 <code>translations</code> 指向同一行的文本字段。首版只识别 ASCII 标识符形式的 <code>{name}</code> 和数字形式的 <code>{0}</code>，双花括号转义。比较区分大小写的多重集，允许换序，报告缺少、多出、次数或语法错误。外部译文、ICU、printf 另行设计。</td>
+</tr>
+<tr>
+<td><code>cross_table_compare</code> · 记录</td>
+<td><code>relation</code> 选择单值 FK，以 <code>left</code> 和命中行的 <code>right</code> 按 <code>op</code> 复用 compare 类型和操作符。空引用按 FK 策略处理，未命中只报 FK 错误，比较失败附两行。</td>
+</tr>
+</tbody></table>
+<p>例如池内权重 30、70 的总和是 100。若对应奖励数量为 2、4，加权和是 340，期望数量是 3.4。建议先确认需要哪种约束，再决定是否实现乘积求和。</p>
+<h3 id="design-9-9173-struct-子字段">9.17.3 Struct 子字段</h3>
+<pre><code class="language-toml"># 在已声明的 Reward.count 字段下
+[[structs.fields.validators]]
+kind = &quot;range&quot;
+min = 1
+</code></pre>
+<p>当前支持 <code>range</code>、<code>regex</code>、<code>string_length</code>、<code>vector</code>、<code>color</code>。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。</p>
+<h3 id="design-9-9174-交付顺序">9.17.4 交付顺序</h3>
+<ol>
+<li>已接入 <code>no_cycle</code> 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。</li>
+<li>增加列表、互斥、至少一个和连续性规则，复用图数据实现深度、孤立、可达与反向查询。</li>
+<li>增加时间、区间和占位符规则。确认实际数据布局后引入加权乘积和跨表比较。</li>
+</ol>
+<p>实现与测试见 <a href="../../Implementation/06-validation-module-detail-design.md#68-增强校验实现提案">Validation 模块</a>。</p>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-6"><code>06-export-cli.md</code></a>、<a href="#design-9"><code>09-builtin-validators.md</code></a>、<a href="../../Implementation/02-diagnostic-module-detail-design.md"><code>../Implementation/02-diagnostic-module-detail-design.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>

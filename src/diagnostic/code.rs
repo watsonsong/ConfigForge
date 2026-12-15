@@ -589,6 +589,14 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "0.1.0",
     ),
     DiagnosticCodeMetadata::legacy_error(
+        "validator.no_cycle",
+        "validation",
+        "检测到循环依赖",
+        "沿指定外键追踪时回到了同一条记录。",
+        Some("按闭环路径核对相关记录的依赖字段。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::legacy_error(
         "validator.regex_mismatch",
         "validation",
         "文本格式不符合命名规则",
