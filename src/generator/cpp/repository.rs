@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::code_artifact::IndexBuildPlan;
+use crate::code_artifact::LazyLoadStep;
 use crate::{
     ConfigForgeError, Result,
     code_artifact::{
@@ -305,7 +306,7 @@ pub(super) fn render_game_data_load_source(
 ) -> Result<()> {
     content.raw("GameData GameData::Load(IRuntimeDataLoader& loader) {\n");
     content.raw("    GameData data;\n");
-    for table in &model.tables {
+    for table in model.loading_plan().tables() {
         let member_name = names.member_name(&table.name)?;
         match table.kind {
             CodeTableKind::Collection => content.raw_fmt(format_args!(
@@ -351,7 +352,8 @@ pub(super) fn render_lazy_game_data_source(
     content.raw("\nLazyGameData::LazyGameData(std::shared_ptr<IRuntimeDataLoader> loader) : loader_(std::move(loader)) {\n");
     content.raw("    if (!loader_) { throw std::runtime_error(\"LazyGameData requires a runtime data loader\"); }\n");
     content.raw("}\n\n");
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         let table_type = names.table_data_type_name(table)?;
         let accessor_name = names.type_name(&table.name)?;
         let member_name = names.member_name(&table.name)?;
@@ -359,40 +361,48 @@ pub(super) fn render_lazy_game_data_source(
             "const {table_type}& LazyGameData::{accessor_name}() const {{\n"
         ));
         content.raw_fmt(format_args!("    if (!{member_name}) {{\n"));
-        match table.kind {
-            CodeTableKind::Collection => content.raw_fmt(format_args!(
-                "        {member_name}.emplace({}::Load(*loader_));\n",
-                names.repository_type_name(&table.name)?
-            )),
-            CodeTableKind::Object => {
-                let row_type = names.row_type_name(&table.name)?;
-                content.raw_fmt(format_args!(
-                    "        auto root = loader_->Open({row_type}::DataFile);\n"
-                ));
-                if table.schema_revision.is_some() {
-                    content.raw_fmt(format_args!(
-                        concat!(
-                            "        if (root->SchemaRevision() &&\n",
-                            "            *root->SchemaRevision() != {row_type}::ExpectedSchemaRevision) {{\n",
-                            "            throw std::runtime_error(\"schema revision mismatch for runtime data\");\n",
-                            "        }}\n",
-                        ),
-                        row_type = row_type,
-                    ));
-                }
-                content.raw_fmt(format_args!(
-                    "        {member_name}.emplace({}(*root));\n",
-                    names.reader_function_name(&row_type)?
-                ));
-                content.raw("        root->EnsureExhausted();\n");
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => match table.kind {
+                    CodeTableKind::Collection => content.raw_fmt(format_args!(
+                        "        auto loaded = {}::Load(*loader_);\n",
+                        names.repository_type_name(&table.name)?
+                    )),
+                    CodeTableKind::Object => {
+                        let row_type = names.row_type_name(&table.name)?;
+                        content.raw_fmt(format_args!(
+                            "        auto root = loader_->Open({row_type}::DataFile);\n"
+                        ));
+                        if table.schema_revision.is_some() {
+                            content.raw_fmt(format_args!(
+                                concat!(
+                                    "        if (root->SchemaRevision() &&\n",
+                                    "            *root->SchemaRevision() != {row_type}::ExpectedSchemaRevision) {{\n",
+                                    "            throw std::runtime_error(\"schema revision mismatch for runtime data\");\n",
+                                    "        }}\n",
+                                ),
+                                row_type = row_type,
+                            ));
+                        }
+                        content.raw_fmt(format_args!(
+                            "        auto loaded = {}(*root);\n",
+                            names.reader_function_name(&row_type)?
+                        ));
+                        content.raw("        root->EnsureExhausted();\n");
+                    }
+                },
+                LazyLoadStep::Publish => content.raw_fmt(format_args!(
+                    "        {member_name}.emplace(std::move(loaded));\n"
+                )),
             }
         }
+
         content.raw("    }\n");
         content.raw_fmt(format_args!("    return *{member_name};\n"));
         content.raw("}\n\n");
     }
     content.raw("void LazyGameData::PreloadAll() const {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    (void){}();\n",
             names.type_name(&table.name)?
@@ -401,7 +411,7 @@ pub(super) fn render_lazy_game_data_source(
     content.raw("}\n");
     content.raw("\nvoid LazyGameData::LinkAll() const {\n");
     content.raw("    PreloadAll();\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    {}().Link(*this);\n",

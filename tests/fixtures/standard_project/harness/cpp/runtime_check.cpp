@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace cfg = reference::game::config;
 
@@ -56,6 +57,44 @@ std::unordered_map<std::string, std::string> LoadMoCatalog(const char* path) {
     }
     return catalog;
 }
+
+#if defined(CONFIG_FORGE_USE_BINARY_RUNTIME_READER)
+class RetryObjectLoader final : public cfg::IRuntimeDataLoader {
+public:
+    explicit RetryObjectLoader(const std::string& dir) {
+        std::ifstream input(dir + "/game_rules.bin", std::ios::binary);
+        if (!input) throw std::runtime_error("missing game_rules.bin");
+        bytes.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    }
+
+    std::unique_ptr<cfg::IRuntimeDataReader> Open(const std::string& path) override {
+        if (path != "game_rules") throw std::runtime_error("unexpected object load");
+        auto payload = bytes;
+        if (++opens == 1) payload.push_back(0);
+        return std::make_unique<config_forge_runtime::BinaryRuntimeDataReader>(std::move(payload));
+    }
+
+    int opens = 0;
+
+private:
+    std::vector<std::uint8_t> bytes;
+};
+
+void AssertLazyObjectRetry(const char* dir) {
+    auto loader = std::make_shared<RetryObjectLoader>(dir);
+    cfg::LazyGameData data(loader);
+    try {
+        (void)data.GameRules();
+        throw std::runtime_error("trailing data accepted");
+    } catch (const config_forge_runtime::RuntimeDataError& error) {
+        if (std::string(error.what()).find("trailing bytes") == std::string::npos) throw;
+    }
+    const auto& rules = data.GameRules();
+    if (rules.default_class_id != 1 || &rules != &data.GameRules() || loader->opens != 2) {
+        throw std::runtime_error("failed load must retry once and cache only the valid object");
+    }
+}
+#endif
 
 void AssertTranslatedText(const cfg::GameData& data) {
     const cfg::ItemsRow* item = data.Items().GetById(2001);
@@ -175,6 +214,7 @@ int main() {
     AssertTranslatedText(data);
 
 #if defined(CONFIG_FORGE_USE_BINARY_RUNTIME_READER)
+    AssertLazyObjectRetry(data_dir);
     auto lazy_loader = std::make_shared<config_forge_runtime::BinaryFsRuntimeDataLoader>(data_dir);
 #else
     auto lazy_loader = std::make_shared<config_forge_runtime::JsonFsRuntimeDataLoader>(data_dir);

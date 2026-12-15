@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::write_file_header;
+use crate::code_artifact::LazyLoadStep;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -416,7 +417,8 @@ fn render_rust_code(
     }
 
     content.raw("pub trait GameDataAccess {\n");
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    fn {}(&self) -> RuntimeDataResult<&{}>;\n",
             names.field_name(&table.name)?,
@@ -426,7 +428,7 @@ fn render_rust_code(
     content.raw("}\n\n");
 
     content.raw("pub struct GameData {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    pub {}: {},\n",
             names.field_name(&table.name)?,
@@ -437,7 +439,7 @@ fn render_rust_code(
     content.raw("impl GameData {\n");
     content.raw("    pub fn load(loader: &impl RuntimeDataLoader) -> RuntimeDataResult<Self> {\n");
     content.raw("        Ok(Self {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "            {}: {}::load(loader)?,\n",
             names.field_name(&table.name)?,
@@ -450,7 +452,7 @@ fn render_rust_code(
     content.raw("}\n");
 
     content.raw("\nimpl GameDataAccess for GameData {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    fn {}(&self) -> RuntimeDataResult<&{}> {{ Ok(&self.{}) }}\n",
             names.field_name(&table.name)?,
@@ -462,7 +464,7 @@ fn render_rust_code(
 
     content.raw("pub struct LazyGameData<L: RuntimeDataLoader> {\n");
     content.raw("    loader: L,\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    {}: OnceCell<{}>,\n",
             names.field_name(&table.name)?,
@@ -474,7 +476,7 @@ fn render_rust_code(
     content.raw("    pub fn new(loader: L) -> Self {\n");
     content.raw("        Self {\n");
     content.raw("            loader,\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "            {}: OnceCell::new(),\n",
             names.field_name(&table.name)?
@@ -482,7 +484,7 @@ fn render_rust_code(
     }
     content.raw("        }\n");
     content.raw("    }\n\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
                 "    pub fn {}(&self) -> RuntimeDataResult<&{}> {{ <Self as GameDataAccess>::{}(self) }}\n\n",
                 names.field_name(&table.name)?,
@@ -491,7 +493,7 @@ fn render_rust_code(
             ));
     }
     content.raw("    pub fn preload_all(&self) -> RuntimeDataResult<()> {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "        let _ = self.{}()?;\n",
             names.field_name(&table.name)?
@@ -501,7 +503,7 @@ fn render_rust_code(
     content.raw("    }\n");
     content.raw("\n    pub fn link_all(&self) -> RuntimeDataResult<()> {\n");
     content.raw("        self.preload_all()?;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         if table.has_relations() {
             content.raw_fmt(format_args!(
                 "        self.{}()?.link(self)?;\n",
@@ -514,23 +516,24 @@ fn render_rust_code(
     content.raw("}\n\n");
 
     content.raw("impl<L: RuntimeDataLoader> GameDataAccess for LazyGameData<L> {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
+        let field = names.field_name(&table.name)?;
+        let ty = names.table_data_type_name(table)?;
         content.raw_fmt(format_args!(
-            concat!(
-                "    fn {}(&self) -> RuntimeDataResult<&{}> {{\n",
-                "        if self.{}.get().is_none() {{\n",
-                "            let value = {}::load(&self.loader)?;\n",
-                "            let _ = self.{}.set(value);\n",
-                "        }}\n",
-                "        self.{}.get().ok_or_else(|| RuntimeDataError::decode({:?}.to_owned()))\n",
-                "    }}\n",
-            ),
-            names.field_name(&table.name)?,
-            names.table_data_type_name(table)?,
-            names.field_name(&table.name)?,
-            names.table_data_type_name(table)?,
-            names.field_name(&table.name)?,
-            names.field_name(&table.name)?,
+            "    fn {field}(&self) -> RuntimeDataResult<&{ty}> {{\n        if self.{field}.get().is_none() {{\n"
+        ));
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => content.raw_fmt(format_args!(
+                    "            let value = {ty}::load(&self.loader)?;\n"
+                )),
+                LazyLoadStep::Publish => content.raw_fmt(format_args!(
+                    "            let _ = self.{field}.set(value);\n"
+                )),
+            }
+        }
+        content.raw_fmt(format_args!(
+            "        }}\n        self.{field}.get().ok_or_else(|| RuntimeDataError::decode({:?}.to_owned()))\n    }}\n",
             format!("lazy table `{}` was not initialized", table.name)
         ));
     }

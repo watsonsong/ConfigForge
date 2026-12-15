@@ -96,7 +96,9 @@ fn emits_loader_and_repository_declarations() {
     assert!(
         source.contains("LazyGameData::LazyGameData(std::shared_ptr<IRuntimeDataLoader> loader)")
     );
-    assert!(source.contains("items_.emplace(ItemsTable::Load(*loader_));"));
+    assert!(source.contains(
+        "auto loaded = ItemsTable::Load(*loader_);\n        items_.emplace(std::move(loaded));"
+    ));
     assert!(source.contains("void LazyGameData::PreloadAll() const"));
 }
 
@@ -530,7 +532,7 @@ fn emits_object_table_as_typed_object_not_repository() {
     assert!(source.contains("auto root_game_config_ = loader.Open(GameConfigRow::DataFile);"));
     assert!(source.contains("data.game_config_ = ReadGameConfigRow(*root_game_config_);"));
     assert!(source.contains("auto root = loader_->Open(GameConfigRow::DataFile);"));
-    assert!(source.contains("game_config_.emplace(ReadGameConfigRow(*root));"));
+    assert!(source.contains("auto loaded = ReadGameConfigRow(*root);\n        root->EnsureExhausted();\n        game_config_.emplace(std::move(loaded));"));
 }
 
 #[test]

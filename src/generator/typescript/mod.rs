@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::write_file_header;
+use crate::code_artifact::LazyLoadStep;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -302,7 +303,8 @@ fn render_typescript_code(
     }
 
     content.raw("export class GameData {\n");
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "  readonly {}: {};\n",
             names.field_name(&table.name)?,
@@ -310,7 +312,7 @@ fn render_typescript_code(
         ));
     }
     content.raw("\n  private constructor(args: {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    {}: {};\n",
             names.field_name(&table.name)?,
@@ -318,7 +320,7 @@ fn render_typescript_code(
         ));
     }
     content.raw("  }) {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    this.{} = args.{};\n",
             names.field_name(&table.name)?,
@@ -328,7 +330,7 @@ fn render_typescript_code(
     content.raw("  }\n\n");
     content.raw("  static async load(loader: RuntimeDataLoader): Promise<GameData> {\n");
     content.raw("    return new GameData({\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         match table.kind {
             CodeTableKind::Collection => content.raw_fmt(format_args!(
                 "      {}: await {}.load(loader),\n",
@@ -369,7 +371,7 @@ fn render_typescript_code(
     content.raw("  }\n");
     content.raw("\n  static loadSync(loader: RuntimeDataLoader): GameData {\n");
     content.raw("    return new GameData({\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         match table.kind {
             CodeTableKind::Collection => content.raw_fmt(format_args!(
                 "      {}: {}.loadSync(loader),\n",
@@ -415,7 +417,7 @@ fn render_typescript_code(
 
     content.raw("\nexport class LazyGameData {\n");
     content.raw("  private readonly loader: RuntimeDataLoader;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "  private {}Promise?: Promise<{}>;\n",
             names.field_name(&table.name)?,
@@ -431,7 +433,7 @@ fn render_typescript_code(
     content.raw("    this.loader = loader;\n");
     content.raw("  }\n\n");
     content.raw("  static loadLazy(loader: RuntimeDataLoader): LazyGameData { return new LazyGameData(loader); }\n\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         let field_name = names.field_name(&table.name)?;
         let data_type = names.table_data_type_name(table)?;
         content.raw_fmt(format_args!(
@@ -488,44 +490,50 @@ fn render_typescript_code(
                 table.name
             )
         ));
-        match table.kind {
-            CodeTableKind::Collection => content.raw_fmt(format_args!(
-                "    const value = {}.loadSync(this.loader);\n",
-                names.repository_type_name(&table.name)?
-            )),
-            CodeTableKind::Object => {
-                content.raw_fmt(format_args!(
-                    "    const root = openRuntimeDataSync(this.loader, {:?});\n",
-                    table.data_file
-                ));
-                if let Some(revision) = table.schema_revision {
-                    content.raw_fmt(format_args!(
-                            concat!(
-                                "    const schemaRevision = root.schemaRevision?.();\n",
-                                "    if (schemaRevision !== undefined && BigInt(schemaRevision) !== {revision}n) {{\n",
-                                "      throw new Error(`schema revision mismatch for {}`);\n",
-                                "    }}\n",
-                            ),
-                            table.data_file,
-                            revision = revision
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => match table.kind {
+                    CodeTableKind::Collection => content.raw_fmt(format_args!(
+                        "    const value = {}.loadSync(this.loader);\n",
+                        names.repository_type_name(&table.name)?
+                    )),
+                    CodeTableKind::Object => {
+                        content.raw_fmt(format_args!(
+                            "    const root = openRuntimeDataSync(this.loader, {:?});\n",
+                            table.data_file
                         ));
+                        if let Some(revision) = table.schema_revision {
+                            content.raw_fmt(format_args!(
+                                concat!(
+                                    "    const schemaRevision = root.schemaRevision?.();\n",
+                                    "    if (schemaRevision !== undefined && BigInt(schemaRevision) !== {revision}n) {{\n",
+                                    "      throw new Error(`schema revision mismatch for {}`);\n",
+                                    "    }}\n",
+                                ),
+                                table.data_file,
+                                revision = revision
+                            ));
+                        }
+                        content.raw_fmt(format_args!(
+                            "    const value = {}(root);\n",
+                            names.reader_function_name(&names.row_type_name(&table.name)?)?
+                        ));
+                        content.raw("    root.ensureExhausted?.();\n");
+                    }
+                },
+                LazyLoadStep::Publish => {
+                    content.raw_fmt(format_args!("    this.{field_name}Value = value;\n"));
+                    content.raw_fmt(format_args!(
+                        "    this.{field_name}Promise = Promise.resolve(value);\n"
+                    ));
                 }
-                content.raw_fmt(format_args!(
-                    "    const value = {}(root);\n",
-                    names.reader_function_name(&names.row_type_name(&table.name)?)?
-                ));
-                content.raw("    root.ensureExhausted?.();\n");
             }
         }
-        content.raw_fmt(format_args!("    this.{field_name}Value = value;\n"));
-        content.raw_fmt(format_args!(
-            "    this.{field_name}Promise = Promise.resolve(value);\n"
-        ));
         content.raw("    return value;\n");
         content.raw("  }\n\n");
     }
     content.raw("  async preloadAll(): Promise<void> {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    await this.{}();\n",
             names.field_name(&table.name)?
@@ -535,7 +543,7 @@ fn render_typescript_code(
     content.raw("  async linkAll(): Promise<void> {\n");
     content.raw("    await this.preloadAll();\n");
     content.raw("    const data = {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "      {}: await this.{}(),\n",
             names.field_name(&table.name)?,
@@ -543,7 +551,7 @@ fn render_typescript_code(
         ));
     }
     content.raw("    } as GameData;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    data.{}.link(data);\n",
@@ -553,7 +561,7 @@ fn render_typescript_code(
     }
     content.raw("  }\n");
     content.raw("\n  preloadAllSync(): void {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    this.{}Sync();\n",
             names.field_name(&table.name)?
@@ -563,7 +571,7 @@ fn render_typescript_code(
     content.raw("  linkAllSync(): void {\n");
     content.raw("    this.preloadAllSync();\n");
     content.raw("    const data = {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "      {}: this.{}Sync(),\n",
             names.field_name(&table.name)?,

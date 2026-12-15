@@ -3,6 +3,7 @@
 
 mod index_plan;
 pub(crate) mod ir;
+mod loading_plan;
 pub(crate) mod naming;
 mod output;
 mod reader_plan;
@@ -18,6 +19,7 @@ pub(crate) use self::ir::{
     build_code_model,
 };
 pub(crate) use index_plan::{IndexBuildPlan, grouped_builds, ordered_builds};
+pub(crate) use loading_plan::LazyLoadStep;
 pub(crate) use output::{write_code_to_sink, write_file_header};
 pub(crate) use reader_plan::{FieldReadPlan, ReadOperation, ReaderShapePlan};
 #[cfg(test)]

@@ -3,6 +3,7 @@
 
 use super::write_file_header;
 use crate::code_artifact::IndexBuildPlan;
+use crate::code_artifact::LazyLoadStep;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -1721,7 +1722,8 @@ fn render_game_data_class(
         final_modifier,
         names.game_data_class_name()
     ));
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "        private final {} {};\n",
             java_table_data_type(table, names)?,
@@ -1732,12 +1734,8 @@ fn render_game_data_class(
         "\n        private {}(\n",
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "            {} {}{}\n",
             java_table_data_type(table, names)?,
@@ -1746,7 +1744,7 @@ fn render_game_data_class(
         ));
     }
     content.raw("        ) {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "            this.{} = {};\n",
             names.field_name(&table.name)?,
@@ -1754,7 +1752,7 @@ fn render_game_data_class(
         ));
     }
     content.raw("        }\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "\n        @Override\n        public {} {}() {{ return {}; }}\n",
             java_table_data_type(table, names)?,
@@ -1786,12 +1784,8 @@ fn render_game_data_class(
         "\n        private static {} fromLoaded(\n",
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "            {} {}{}\n",
             java_table_data_type(table, names)?,
@@ -1804,12 +1798,8 @@ fn render_game_data_class(
         names.game_data_class_name(),
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "                {}{}\n",
             names.local_name(&table.name)?,
@@ -1823,18 +1813,9 @@ fn render_game_data_class(
         names.game_data_class_name()
     ));
     content.raw("            return fromLoaded(\n");
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
-        let load_expr = match table.kind {
-            CodeTableKind::Collection => {
-                format!("{}.load(loader)", names.repository_type_name(&table.name)?)
-            }
-            CodeTableKind::Object => format!("load{}(loader)", names.type_name(&table.name)?),
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
+        let load_expr = java_table_load_expression(table, names, "loader")?;
         content.raw_fmt(format_args!("                {load_expr}{comma}\n"));
     }
     content.raw("            );\n");
@@ -1861,7 +1842,8 @@ fn render_lazy_game_data_class(
         names.lazy_game_data_class_name()
     ));
     content.raw("        private final ConfigForgeRuntimeDataLoader loader;\n");
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "        private {} {};\n",
             java_table_data_type(table, names)?,
@@ -1872,26 +1854,31 @@ fn render_lazy_game_data_class(
         "\n        public {}(ConfigForgeRuntimeDataLoader loader) {{\n            if (loader == null) {{\n                throw new ConfigForgeRuntimeException(\"LazyGameData requires a runtime data loader\");\n            }}\n            this.loader = loader;\n        }}\n",
         names.lazy_game_data_class_name()
     ));
-    for table in &model.tables {
+    for table in loading.tables() {
         let data_type = java_table_data_type(table, names)?;
         let field_name = names.field_name(&table.name)?;
         let getter = names.getter_name(&table.name)?;
         let load_expr = java_table_load_expression(table, names, "loader")?;
-        content.raw_fmt(format_args!(
-            "\n        @Override\n        public {data_type} {getter}() {{\n            if ({field_name} != null) {{\n                return {field_name};\n            }}\n            {data_type} loaded = {load_expr};\n            {field_name} = loaded;\n            return loaded;\n        }}\n"
-        ));
+        content.raw_fmt(format_args!("\n        @Override\n        public {data_type} {getter}() {{\n            if ({field_name} != null) {{\n                return {field_name};\n            }}\n"));
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => content.raw_fmt(format_args!(
+                    "            {data_type} loaded = {load_expr};\n"
+                )),
+                LazyLoadStep::Publish => {
+                    content.raw_fmt(format_args!("            {field_name} = loaded;\n"))
+                }
+            }
+        }
+        content.raw("            return loaded;\n        }\n");
     }
     content.raw_fmt(format_args!(
         "\n        public {} preloadAll() {{\n            return {}.fromLoaded(\n",
         names.game_data_class_name(),
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "                {}(){}\n",
             names.getter_name(&table.name)?,

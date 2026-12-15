@@ -213,7 +213,35 @@ async function main(): Promise<void> {
     throw new Error("DATA_DIR should point to exported JSON data");
   }
 
-  const data = await GameData.load(loader);
+  // A failed preload keeps earlier successes and retries only the missing suffix.
+  const backing = loader;
+  const eagerOrder: string[] = [];
+  const data = await GameData.load({
+    open(path) {
+      eagerOrder.push(path);
+      return backing.open(path);
+    },
+  });
+  if (eagerOrder.length < 3) throw new Error("expected multiple tables in the standard project");
+  const attempts: string[] = [];
+  const failure = new Error("transient loader failure");
+  const retrying = new LazyGameData({
+    open(path) {
+      attempts.push(path);
+      if (attempts.length === 2) return Promise.reject(failure);
+      return backing.open(path);
+    },
+  });
+  const failed = await retrying.preloadAll().then(() => undefined, error => error);
+  if (failed !== failure || attempts.join(",") !== eagerOrder.slice(0, 2).join(",")) {
+    throw new Error("preload did not stop at the first failure in eager order");
+  }
+  await Promise.all([retrying.preloadAll(), retrying.preloadAll()]);
+  retrying.preloadAllSync();
+  const expected = [...eagerOrder.slice(0, 2), ...eagerOrder.slice(1)];
+  if (attempts.join(",") !== expected.join(",")) {
+    throw new Error("retry must reuse loaded tables and share in-flight loads");
+  }
 
   const item = data.items.getById(2001);
   if (!item || item.name !== "Iron Ore" || item.rarityId !== 2 || item.stack?.maxStack !== 999) {

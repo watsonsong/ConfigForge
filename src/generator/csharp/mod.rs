@@ -3,6 +3,7 @@
 
 use super::write_file_header;
 use crate::code_artifact::IndexBuildPlan;
+use crate::code_artifact::LazyLoadStep;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -328,7 +329,8 @@ fn render_csharp_code(
         partial,
         names.game_data_class_name()
     ));
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "        public {} {} {{ get; }}\n",
             match table.kind {
@@ -349,12 +351,8 @@ fn render_csharp_code(
     }
     content.raw("        }\n");
     content.raw("\n        private GameData(\n");
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "            {} {}{}\n",
             match table.kind {
@@ -366,7 +364,7 @@ fn render_csharp_code(
         ));
     }
     content.raw("        )\n        {\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "            {} = {};\n",
             names.property_name(&table.name)?,
@@ -378,12 +376,8 @@ fn render_csharp_code(
         "        internal static {} FromLoaded(\n",
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "            {} {}{}\n",
             csharp_table_data_type(table, &names)?,
@@ -395,12 +389,8 @@ fn render_csharp_code(
         "        )\n        {{\n            var data = new {}(\n",
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "                {}{}\n",
             names.local_name(&table.name)?,
@@ -414,24 +404,13 @@ fn render_csharp_code(
         "        public static {} Load(IConfigForgeRuntimeDataLoader loader)\n        {{\n            return FromLoaded(\n",
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
-        match table.kind {
-            CodeTableKind::Object => content.raw_fmt(format_args!(
-                "                {}.Load(loader){}\n",
-                names.row_type_name(&table.name)?,
-                comma
-            )),
-            CodeTableKind::Collection => content.raw_fmt(format_args!(
-                "                {}.Load(loader){}\n",
-                names.repository_type_name(&table.name)?,
-                comma
-            )),
-        }
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
+        content.raw_fmt(format_args!(
+            "                {}.Load(loader){}\n",
+            csharp_table_data_type(table, &names)?,
+            comma
+        ));
     }
     content.raw("            );\n        }\n    }\n\n");
     render_lazy_game_data_class(content, &model, names.access_modifier(), partial, &names)?;
@@ -520,7 +499,8 @@ fn render_lazy_game_data_class(
         "    {access_modifier}{partial} class {} : IGameDataAccess\n    {{\n        private readonly IConfigForgeRuntimeDataLoader _loader;\n",
         names.lazy_game_data_class_name()
     ));
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "        private {}? _{};\n",
             csharp_table_data_type(table, names)?,
@@ -531,31 +511,31 @@ fn render_lazy_game_data_class(
         "\n        public {}(IConfigForgeRuntimeDataLoader loader)\n        {{\n            _loader = loader;\n        }}\n",
         names.lazy_game_data_class_name()
     ));
-    for table in &model.tables {
+    for table in loading.tables() {
         let data_type = csharp_table_data_type(table, names)?;
         let property = names.property_name(&table.name)?;
         let cache = format!("_{}", names.local_name(&table.name)?);
-        let load_expr = match table.kind {
-            CodeTableKind::Object => format!("{}.Load(_loader)", names.row_type_name(&table.name)?),
-            CodeTableKind::Collection => {
-                format!("{}.Load(_loader)", names.repository_type_name(&table.name)?)
+        let load_expr = format!("{data_type}.Load(_loader)");
+        content.raw_fmt(format_args!("\n        public {data_type} {property}\n        {{\n            get\n            {{\n                if ({cache} is not null)\n                {{\n                    return {cache};\n                }}\n"));
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => {
+                    content.raw_fmt(format_args!("                var loaded = {load_expr};\n"))
+                }
+                LazyLoadStep::Publish => {
+                    content.raw_fmt(format_args!("                {cache} = loaded;\n"))
+                }
             }
-        };
-        content.raw_fmt(format_args!(
-            "\n        public {data_type} {property}\n        {{\n            get\n            {{\n                if ({cache} is not null)\n                {{\n                    return {cache};\n                }}\n                var loaded = {load_expr};\n                {cache} = loaded;\n                return loaded;\n            }}\n        }}\n"
-        ));
+        }
+        content.raw("                return loaded;\n            }\n        }\n");
     }
     content.raw_fmt(format_args!(
         "\n        public {} PreloadAll()\n        {{\n            return {}.FromLoaded(\n",
         names.game_data_class_name(),
         names.game_data_class_name()
     ));
-    for (index, table) in model.tables.iter().enumerate() {
-        let comma = if index + 1 == model.tables.len() {
-            ""
-        } else {
-            ","
-        };
+    for (table, last) in loading.arguments() {
+        let comma = if last { "" } else { "," };
         content.raw_fmt(format_args!(
             "                {}{}\n",
             names.property_name(&table.name)?,

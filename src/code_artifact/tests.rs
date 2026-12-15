@@ -519,6 +519,13 @@ fn code_model_classifies_linked_field_relation_cardinality() {
         .find(|table| table.name == "game_config")
         .expect("object table should exist");
 
+    let plan = model.loading_plan();
+    let ordered: Vec<_> = plan
+        .arguments()
+        .map(|(table, last)| (table.name.as_str(), last))
+        .collect();
+    assert_eq!(ordered, [("items", false), ("game_config", true)]);
+    assert_eq!(plan.tables(), model.tables.as_slice());
     assert!(game_config.has_relations());
     let plans = game_config.relations().collect::<Vec<_>>();
     assert_eq!(

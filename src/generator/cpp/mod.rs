@@ -562,9 +562,10 @@ fn render_header_file(
         }
     }
 
+    let loading = model.loading_plan();
     header.raw("class GameDataAccess {\npublic:\n");
     header.raw("    virtual ~GameDataAccess() = default;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         header.raw_fmt(format_args!(
             "    virtual const {}& {}() const = 0;\n",
             names.table_data_type_name(table)?,
@@ -576,7 +577,7 @@ fn render_header_file(
     header.raw("class GameData : public GameDataAccess {\npublic:\n");
     header.raw("    static GameData Load(IRuntimeDataLoader& loader);\n");
     header.raw("    void LinkAll() const;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         header.raw_fmt(format_args!(
             "    const {}& {}() const override {{ return {}; }}\n",
             names.table_data_type_name(table)?,
@@ -585,7 +586,7 @@ fn render_header_file(
         ));
     }
     header.raw("private:\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         header.raw_fmt(format_args!(
             "    {} {};\n",
             names.table_data_type_name(table)?,
@@ -598,7 +599,7 @@ fn render_header_file(
     header.raw("    explicit LazyGameData(std::shared_ptr<IRuntimeDataLoader> loader);\n");
     header.raw("    void PreloadAll() const;\n");
     header.raw("    void LinkAll() const;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         header.raw_fmt(format_args!(
             "    const {}& {}() const override;\n",
             names.table_data_type_name(table)?,
@@ -607,7 +608,7 @@ fn render_header_file(
     }
     header.raw("private:\n");
     header.raw("    std::shared_ptr<IRuntimeDataLoader> loader_;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         header.raw_fmt(format_args!(
             "    mutable std::optional<{}> {};\n",
             names.table_data_type_name(table)?,

@@ -16,6 +16,12 @@
 - Generated code 使用逻辑 table name；真实 artifact path、后缀和格式由 loader / reader 映射。
 - Generated code 声明 reader contract version 和 required contract range（当前 `1.0` / `^1.0`）；external runtime interface 模式引用稳定 core crate/header 时仍保留 generated required range，供 manifest、构建脚本或业务启动检查使用。
 
+## LoadingPlan 与缓存发布顺序
+
+`src/code_artifact/loading_plan.rs` 从当前 target 的 CodeModel 借用表序列。eager 加载、lazy 访问器及 preload 按同一序列生成，ObjectTable 与 CollectionTable 保持原有相对位置。Java / C# 的构造函数、工厂和预加载实参共享 `arguments()` 的位置与末项标记。关联解析仍独立执行，不按外键重排加载顺序。
+
+同步访问命中缓存时直接返回。未命中时，六个后端按 `LazyLoadStep::ON_MISS` 依次生成加载校验和成功发布。前一步的异常、错误返回或 Rust `?` 会跳过发布。C++ 对象表先解码到局部变量，完成 `EnsureExhausted()` 后才移入缓存。TypeScript 异步分支由 Promise 管理并发，失败清理 in-flight Promise。预加载顺序调用访问器，遇错停止，已成功的表保留缓存，下一次预加载从头访问并复用成功结果。不同语言仍保留各自的所有权、同步方式、预加载返回类型和链接时机。
+
 ## Lazy loading state machine
 
 每个 generated table/object member 在 lazy facade 中拥有独立状态：

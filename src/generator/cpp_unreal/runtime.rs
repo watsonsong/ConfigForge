@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::code_artifact::LazyLoadStep;
 use crate::{Result, code_artifact::CodeTableKind};
 
 use super::{
@@ -74,7 +75,8 @@ pub(super) fn render_lazy_game_data_declaration(
     content.raw_fmt(format_args!(
         "    explicit {lazy_type}(IConfigForgeRuntimeDataLoader& InLoader) : Loader(InLoader) {{}}\n"
     ));
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    TConfigForgeResult<const {}*> {}() const override;\n",
             names.table_data_type_name(table)?,
@@ -86,7 +88,7 @@ pub(super) fn render_lazy_game_data_declaration(
     ));
     content.raw("private:\n");
     content.raw("    IConfigForgeRuntimeDataLoader& Loader;\n");
-    for table in &model.tables {
+    for table in loading.tables() {
         content.raw_fmt(format_args!(
             "    mutable TOptional<{}> {};\n",
             names.table_data_type_name(table)?,
@@ -106,7 +108,7 @@ pub(super) fn render_game_data_access_interface(
     content.raw_fmt(format_args!("class {access_type} {{\n"));
     content.raw("public:\n");
     content.raw_fmt(format_args!("    virtual ~{access_type}() = default;\n"));
-    for table in &model.tables {
+    for table in model.loading_plan().tables() {
         content.raw_fmt(format_args!(
             "    virtual TConfigForgeResult<const {}*> {}() const = 0;\n",
             names.table_data_type_name(table)?,
@@ -128,7 +130,7 @@ pub(super) fn render_game_data_load_source(
         "TConfigForgeResult<{game_data_type}> {game_data_type}::{load_name}(IConfigForgeRuntimeDataLoader& Loader) {{\n"
     ));
     content.raw_fmt(format_args!("    {game_data_type} Data;\n"));
-    for table in &model.tables {
+    for table in model.loading_plan().tables() {
         let member_name = names.member_name(&table.name)?;
         match table.kind {
             CodeTableKind::Collection => {
@@ -197,7 +199,7 @@ fn render_game_data_link_all_source(
 ) -> Result<()> {
     let game_data_type = names.struct_type_name("game_data")?;
     content.raw_fmt(format_args!("void {game_data_type}::LinkAll() const {{\n"));
-    for table in &model.tables {
+    for table in model.loading_plan().tables() {
         if table.has_relations() {
             content.raw_fmt(format_args!(
                 "    {}.Link(*this);\n",
@@ -215,7 +217,7 @@ fn render_game_data_access_source(
     names: &CppUnrealNames<'_>,
 ) -> Result<()> {
     let game_data_type = names.struct_type_name("game_data")?;
-    for table in &model.tables {
+    for table in model.loading_plan().tables() {
         let table_type = names.table_data_type_name(table)?;
         let accessor_name = names.table_accessor_name(&table.name)?;
         let member_name = names.member_name(&table.name)?;
@@ -237,7 +239,8 @@ pub(super) fn render_lazy_game_data_source(
 ) -> Result<()> {
     let lazy_type = names.lazy_game_data_type_name()?;
     let game_data_type = names.struct_type_name("game_data")?;
-    for table in &model.tables {
+    let loading = model.loading_plan();
+    for table in loading.tables() {
         let table_type = names.table_data_type_name(table)?;
         let accessor_name = names.table_accessor_name(&table.name)?;
         let member_name = names.member_name(&table.name)?;
@@ -245,37 +248,42 @@ pub(super) fn render_lazy_game_data_source(
             "TConfigForgeResult<const {table_type}*> {lazy_type}::{accessor_name}() const {{\n"
         ));
         content.raw_fmt(format_args!("    if (!{member_name}.IsSet()) {{\n"));
-        match table.kind {
-            CodeTableKind::Collection => {
-                let repo_type = names.repository_type_name(&table.name)?;
-                content.raw_fmt(format_args!(
-                    "        auto LoadResult = {repo_type}::{}(Loader);\n",
-                    names.load_function_name()?
-                ));
-                content.raw_fmt(format_args!(
-                    "        if (!LoadResult.IsOk()) {{ return TConfigForgeResult<const {table_type}*>::Failure(LoadResult.Error.Message); }}\n"
-                ));
-                content.raw_fmt(format_args!("        {member_name} = LoadResult.Value;\n"));
-            }
-            CodeTableKind::Object => {
-                let row_type = names.row_type_name(&table.name)?;
-                content.raw_fmt(format_args!(
-                    "        auto ReaderResult = Loader.Open({row_type}::{});\n",
-                    names.data_file_constant_name()?
-                ));
-                content.raw_fmt(format_args!(
-                    "        if (!ReaderResult.IsOk()) {{ return TConfigForgeResult<const {table_type}*>::Failure(ReaderResult.Error.Message); }}\n"
-                ));
-                content.raw_fmt(format_args!(
-                    "        auto RowResult = {row_type}::{}(*ReaderResult.Value);\n",
-                    names.read_row_function_name(&table.name)?
-                ));
-                content.raw_fmt(format_args!(
-                    "        if (!RowResult.IsOk()) {{ return TConfigForgeResult<const {table_type}*>::Failure(RowResult.Error.Message); }}\n"
-                ));
-                content.raw_fmt(format_args!("        {member_name} = RowResult.Value;\n"));
+        for step in LazyLoadStep::ON_MISS {
+            match step {
+                LazyLoadStep::LoadAndValidate => {
+                    match table.kind {
+                        CodeTableKind::Collection => {
+                            let repo_type = names.repository_type_name(&table.name)?;
+                            content.raw_fmt(format_args!(
+                                "        auto LoadResult = {repo_type}::{}(Loader);\n",
+                                names.load_function_name()?
+                            ));
+                        }
+                        CodeTableKind::Object => {
+                            let row_type = names.row_type_name(&table.name)?;
+                            content.raw_fmt(format_args!(
+                                "        auto ReaderResult = Loader.Open({row_type}::{});\n",
+                                names.data_file_constant_name()?
+                            ));
+                            content.raw_fmt(format_args!(
+                                "        if (!ReaderResult.IsOk()) {{ return TConfigForgeResult<const {table_type}*>::Failure(ReaderResult.Error.Message); }}\n"
+                            ));
+                            content.raw_fmt(format_args!(
+                                "        auto LoadResult = {row_type}::{}(*ReaderResult.Value);\n",
+                                names.read_row_function_name(&table.name)?
+                            ));
+                        }
+                    }
+                    content.raw_fmt(format_args!(
+                        "        if (!LoadResult.IsOk()) {{ return TConfigForgeResult<const {table_type}*>::Failure(LoadResult.Error.Message); }}\n"
+                    ));
+                }
+                LazyLoadStep::Publish => {
+                    content.raw_fmt(format_args!("        {member_name} = LoadResult.Value;\n"))
+                }
             }
         }
+
         content.raw("    }\n");
         content.raw_fmt(format_args!(
             "    return TConfigForgeResult<const {table_type}*>::Success(&{member_name}.GetValue());\n"
@@ -286,7 +294,7 @@ pub(super) fn render_lazy_game_data_source(
         "TConfigForgeResult<{game_data_type}> {lazy_type}::PreloadAll() const {{\n"
     ));
     content.raw_fmt(format_args!("    {game_data_type} Data;\n"));
-    for table in &model.tables {
+    for table in loading.tables() {
         let table_type = names.table_data_type_name(table)?;
         let accessor_name = names.table_accessor_name(&table.name)?;
         let member_name = names.member_name(&table.name)?;
