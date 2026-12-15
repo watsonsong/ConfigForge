@@ -166,9 +166,10 @@ fn diagnostic_report_failure_preserves_validation_and_attempts_other_reports() {
             .iter()
             .any(|issue| issue["code"] == "CF_IO_WRITE_FAILED")
     );
-    let report: serde_json::Value =
-        serde_json::from_slice(&fs::read(temp.path().join("report/validation.json")).unwrap())
-            .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(
+        &fs::read(temp.path().join("report/validation-report.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(report["issues"][0]["code"], "field.range_violation");
     assert_eq!(issues.len(), 2);
 }
