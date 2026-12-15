@@ -10,6 +10,7 @@
 - [6.6 CLI 总体形式](#66-cli-总体形式)
 - [6.7 退出码](#67-退出码)
 - [6.8 项目环境检查](#68-项目环境检查)
+- [6.9 反向引用查询](#69-反向引用查询)
 
 ## 6.1 Export Target
 
@@ -758,3 +759,17 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 - `client` 缺 Lua 时只在 runtime 范围提示。移除 Lua 导出后，断言探测调用和输出中均无 Lua。
 - 二级导入新增任务会改变检查集合。深层 Meta 缺失或循环时定位引用链。标签排除的数据源不触发缺失告警。
 - 多目标共用工具时保留全部原因。SDK 7 与 8 并存但实际选中 7 时指出版本选择问题。所有场景均验证无导出写入和自动安装。
+
+## 6.9 反向引用查询
+
+在仓库根目录执行以下示例，查询职业 1 的直接引用。标准工程返回两条 class_levels、一条 quests 和一条 game_rules 记录。
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
+```
+
+- 默认工程为当前目录的 `ConfigForge.toml`。必须指定目标、表和主键。复合主键按索引顺序重复传参，例如 `--key 7 --key 2`。键按源数据中的写法传入。支持 `--tag`、`--jobs` 和 `--serial`。
+- 按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。
+- JSON 成功结果写入 stdout，包含 `schema_version`、`status`、`target`、`table`、`key` 和 `references`。每条结果含引用方的 `record_key`、`relation` 和 `location`。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。
+- 查询只读取源数据，不写报告、生成文件或发布清单。无需配置图规则。该命令不运行完整业务校验，空结果仅表示所选目标中没有已声明的直接 FK 引用。

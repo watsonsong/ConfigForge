@@ -36,6 +36,17 @@ pub const CF_DATA_SOURCE_SCHEMA_INVALID: &str = "CF_DATA_SOURCE_SCHEMA_INVALID";
 pub const CF_DATA_SOURCE_PATH_ESCAPE: &str = "CF_DATA_SOURCE_PATH_ESCAPE";
 pub const CF_DATA_DUPLICATE_HEADER: &str = "CF_DATA_DUPLICATE_HEADER";
 
+pub const CF_VALIDATION_DUPLICATE_LIST_ELEMENT: &str = "CF_VALIDATION_DUPLICATE_LIST_ELEMENT";
+pub const CF_VALIDATION_LIST_LENGTH: &str = "CF_VALIDATION_LIST_LENGTH";
+pub const CF_VALIDATION_MUTUALLY_EXCLUSIVE: &str = "CF_VALIDATION_MUTUALLY_EXCLUSIVE";
+pub const CF_VALIDATION_AT_LEAST_ONE: &str = "CF_VALIDATION_AT_LEAST_ONE";
+pub const CF_VALIDATION_EXACTLY_ONE: &str = "CF_VALIDATION_EXACTLY_ONE";
+pub const CF_VALIDATION_CONTINUOUS: &str = "CF_VALIDATION_CONTINUOUS";
+pub const CF_VALIDATION_MAX_DEPTH: &str = "CF_VALIDATION_MAX_DEPTH";
+pub const CF_VALIDATION_ISOLATED: &str = "CF_VALIDATION_ISOLATED";
+pub const CF_VALIDATION_UNREACHABLE: &str = "CF_VALIDATION_UNREACHABLE";
+pub const CF_VALIDATION_MISSING_ROOT: &str = "CF_VALIDATION_MISSING_ROOT";
+pub const CF_VALIDATION_REFERENCE_QUERY: &str = "CF_VALIDATION_REFERENCE_QUERY";
 pub const CF_VALIDATION_INVALID_CONFIG: &str = "CF_VALIDATION_INVALID_CONFIG";
 
 pub const CF_META_DUPLICATE_TABLE_NAME: &str = "CF_META_DUPLICATE_TABLE_NAME";
@@ -407,6 +418,94 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "项目配置无效",
         "Project Config 中存在重复声明、未知引用或当前不支持的配置值。",
         Some("检查 ConfigForge.toml 中 targets、assets.search_paths 和 asset_kinds 等声明。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_DUPLICATE_LIST_ELEMENT,
+        "validation",
+        "列表元素重复",
+        "同一列表中的两个元素解析后取值相同。",
+        Some("核对重复下标及首次出现的位置。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_LIST_LENGTH,
+        "validation",
+        "列表长度超出限制",
+        "列表元素数量不在规定范围内。",
+        Some("按 min 和 max 调整元素数量。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_MUTUALLY_EXCLUSIVE,
+        "validation",
+        "互斥字段同时填写",
+        "同一行有多个互斥字段已填写。",
+        Some("只保留一种配置，并检查默认值。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_AT_LEAST_ONE,
+        "validation",
+        "缺少备选字段",
+        "同一行的备选字段都为空。",
+        Some("至少填写其中一项。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_EXACTLY_ONE,
+        "validation",
+        "需要恰好填写一项",
+        "同一行的备选字段应当恰好有一项已填写。",
+        Some("检查已填字段及默认值，只填写其中一项。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_CONTINUOUS,
+        "validation",
+        "序列不连续",
+        "组内整数序列重复、步长不符或首尾值不符。",
+        Some("检查对应组的等级、步长、起止值和行过滤条件。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_MAX_DEPTH,
+        "validation",
+        "依赖链过深",
+        "从当前记录沿指定外键形成的最长路径超过允许边数。",
+        Some("按路径核对依赖，叶子节点深度为 0。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_ISOLATED,
+        "validation",
+        "孤立记录",
+        "在所选关系中没有入边或出边。",
+        Some("检查记录是否遗漏了前置或后续引用。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_UNREACHABLE,
+        "validation",
+        "根节点无法到达该记录",
+        "从给定的根沿指定方向无法访问该记录。",
+        Some("核对根、方向、前置关系和行过滤。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_MISSING_ROOT,
+        "validation",
+        "起点不存在",
+        "起点不在当前目标的可见记录中。",
+        Some("核对根主键和目标过滤条件。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_REFERENCE_QUERY,
+        "validation",
+        "反向引用查询失败",
+        "查询无法唯一定位记录或完整读取引用。",
+        Some("检查可见性、主键及引用字段。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

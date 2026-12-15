@@ -428,7 +428,12 @@ fn visibility_for_issue(
         return "table_filtered".to_owned();
     }
     if let Some(path) = issue.location.field.as_deref() {
-        let mut segments = path.split('.');
+        // Element diagnostics retain their index, but visibility belongs to the list.
+        let indexed = path
+            .strip_suffix(']')
+            .and_then(|p| p.rsplit_once('['))
+            .filter(|(_, index)| index.parse::<usize>().is_ok());
+        let mut segments = indexed.map_or(path, |(base, _)| base).split('.');
         let name = segments.next().unwrap_or(path);
         let mut field = table.field(name);
         if field.is_none()
@@ -460,6 +465,9 @@ fn visibility_for_issue(
                 return "not_applicable".to_owned();
             };
             field = child;
+        }
+        if indexed.is_some() && !matches!(field.linked_field, crate::meta::LinkedField::List(_)) {
+            return "not_applicable".to_owned();
         }
     }
     "visible".to_owned()

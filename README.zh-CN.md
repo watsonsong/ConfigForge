@@ -54,6 +54,14 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
 ```
 
+## 反向引用查询
+
+使用 [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被两条职业等级记录、一条任务记录和一条全局规则引用。
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+```
+
 ## 文档与开发
 
 - [用户工作流与 QA](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。

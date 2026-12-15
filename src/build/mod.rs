@@ -70,6 +70,52 @@ pub(crate) fn build_target_with_trace(
     }
 }
 
+fn cpu_pool(jobs: usize) -> Result<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(jobs)
+        .thread_name(|index| format!("config-forge-cpu-{index}"))
+        .build()
+        .map_err(|source| {
+            build_diagnostic_error(
+                CF_BUILD_INVALID_OPTION,
+                "build.execution.cpu_pool",
+                format!("failed to create CPU worker pool: {source}"),
+                jobs.to_string(),
+                "valid CPU worker pool configuration",
+                "Check --jobs and local thread pool resource limits.",
+            )
+        })
+}
+
+pub(crate) fn query_references(
+    project_path: &Path,
+    target_name: &str,
+    extra_tags: &[String],
+    jobs: usize,
+    table: &str,
+    key: &[String],
+) -> Result<Vec<crate::validation::Reference>> {
+    let project = ProjectConfig::from_path(project_path)?;
+    let tags = project
+        .target(target_name)?
+        .normalize()?
+        .effective_target_tags(extra_tags);
+    let meta = project.raw_meta_model();
+    let linked = meta
+        .link()
+        .map_err(crate::meta::meta_diagnostics_to_report)
+        .map_err(ConfigForgeError::MetaValidation)?;
+    let pool = cpu_pool(jobs)?;
+    let read_sources =
+        pipeline::source_reader_for_target(&meta, project.project.input.as_deref(), &tags, &pool)?;
+    let raw = read_sources()?;
+    let data = crate::validation::normalize_data_set_with_pool(&linked, raw.as_data_set(), &pool)?;
+    let view = crate::validation::ExportValidationView::for_target_with_pool(
+        &linked, &data, &tags, &pool,
+    )?;
+    crate::validation::references(&view, &tags, table, key)
+}
+
 fn build_target_inner(
     options: BuildOptions<'_>,
     trace: &mut BuildTraceRecorder,
@@ -77,22 +123,7 @@ fn build_target_inner(
     trace_write: &mut TraceWrite,
     lock: &mut Option<fs::File>,
 ) -> Result<BuildOutputWithoutTrace> {
-    let cpu_pool = trace.record("create_cpu_pool", None, || {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(options.execution.jobs)
-            .thread_name(|index| format!("config-forge-cpu-{index}"))
-            .build()
-            .map_err(|source| {
-                build_diagnostic_error(
-                    CF_BUILD_INVALID_OPTION,
-                    "build.execution.cpu_pool",
-                    format!("failed to create CPU worker pool: {source}"),
-                    options.execution.jobs.to_string(),
-                    "valid CPU worker pool configuration",
-                    "Check --jobs and local thread pool resource limits.",
-                )
-            })
-    })?;
+    let cpu_pool = trace.record("create_cpu_pool", None, || cpu_pool(options.execution.jobs))?;
     let (project, inputs) = trace.record("load_project", None, || {
         ProjectConfig::load_with_inputs(options.project_path)
     })?;

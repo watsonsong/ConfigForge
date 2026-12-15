@@ -285,6 +285,8 @@ FK 上的 `linked_field` 不引入新的数据校验规则；它只是要求生�
 
 生成代码的 lazy relation getter 可以在运行时做防御性检查，但不替代导出前 validation：如果 validated artifact 中 relation lookup 失败，通常表示 runtime data 与 generated code 版本不匹配、手工篡改了数据文件，或业务跳过了 validation。此时 generated helper 应返回错误 / throw，而不是把缺失目标当成 optional empty。只有 `allow_empty = true` 且 source key 全空时才是合法空关系。
 
+引用存在后还可显式启用[记录级关系图校验](09-builtin-validators.md#917-策划增强校验)。图按所选目标过滤后的实际引用构造，环、最大深度、可达性与孤立规则独立配置。
+
 ## 5.9 Asset 与 Text 校验
 
 ### Asset

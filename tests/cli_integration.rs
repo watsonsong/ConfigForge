@@ -36,3 +36,6 @@ mod xlsx;
 
 #[path = "cli_integration/integrity.rs"]
 mod integrity;
+
+#[path = "cli_integration/relations.rs"]
+mod relations;

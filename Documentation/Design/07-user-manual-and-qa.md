@@ -228,6 +228,20 @@ config-forge --project ConfigForge.toml --target client_json_shipping
 - optional FK 空值跳过。
 - composite FK 部分为空报错。
 
+### 策划校验与关系图回归
+
+配置示例见 [增强校验](09-builtin-validators.md#917-策划增强校验)。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。
+
+| 输入 | 验收条件 |
+| --- | --- |
+| 整数列表 7、007、7 | `unique_within_list` 报两处重复，均关联下标 0。检查 JSON、展开列和 Struct 子列表。 |
+| 可选列表缺失、空数组、长度刚好等于上下界 | `list_length` 跳过缺失值，空数组长度为 0，边界允许。 |
+| 备选字段分别填 0、1、2 项 | `mutually_exclusive` 仅拒绝 2 项，`at_least_one` 仅拒绝 0 项，`exactly_one` 仅允许 1 项。数字零、false 和非空默认值计入，空白和空数组不计入。 |
+| 同一英雄等级乱序、重复、过滤后缺级 | `continuous` 按组排序，检查首尾、步长和重复值，关联实际来源行。 |
+| A→B、A→C、B→D、C→D，另有 E | `max_depth` 设为 2 时通过，设为 1 时给出两条边的路径。从 A 正向或 D 反向遍历均只有 E 不可达，孤立记录只有 E。 |
+| 根缺失、悬空 FK、自环 | 根缺失时不批量报告不可达。悬空引用保留 FK 错误。环与深度规则共同启用时同一闭环只报一次。 |
+| [反查](06-export-cli.md#69-反向引用查询) D | 返回 B、C 的来源；另测列表重复、复合键、跨表唯一索引、无引用与目标过滤。工程中不产生输出文件。 |
+
 ### Export Filtering
 
 - shipping tag 排除 `exclude_tags` 包含 `shipping` 的行。

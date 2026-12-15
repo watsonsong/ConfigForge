@@ -895,3 +895,107 @@ fn cycle_and_struct_issues_block_export_and_identify_source_fields() {
     );
     assert!(!dir.path().join("artifacts/items.json").exists());
 }
+
+#[test]
+fn designer_constraints_keep_list_sources_and_group_context_in_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"
+        [project]
+        input="."
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="level"
+        type="int"
+        [[tables.fields]]
+        name="coins"
+        type="int"
+        [[tables.fields]]
+        name="ids"
+        type="int[]"
+        [[tables.fields.validators]]
+        kind="unique_within_list"
+        [[tables.fields.validators]]
+        kind="list_length"
+        max=1
+        severity="warning"
+        message="too many rewards"
+        [[tables.validators]]
+        kind="exactly_one"
+        fields=["coins","ids"]
+        [[tables.validators]]
+        kind="continuous"
+        field="level"
+        [[targets]]
+        name="client"
+        tags=["client"]
+        [[targets.exports]]
+        type="json"
+        output="out"
+    "#,
+    )
+    .unwrap();
+    let csv = root.join("items.csv");
+    fs::write(
+        &csv,
+        "level,coins,ids[0],ids[1]\nLevel,Coins,First,Second\n1,0,7,7\n3,,8,9\n",
+    )
+    .unwrap();
+    let report = root.join("issues.json");
+    let mut previous = None;
+    for args in [&["--serial"][..], &["--jobs", "2"][..]] {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report)
+            .args(args);
+        cmd.assert().failure();
+        assert!(!root.join("out/items.json").exists());
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        let issues = json["issues"].as_array().unwrap();
+        assert_eq!(issues.len(), 5, "{issues:?}");
+        let find = |code: &str| issues.iter().find(|i| i["code"] == code).unwrap();
+        let duplicate = find("CF_VALIDATION_DUPLICATE_LIST_ELEMENT");
+        assert_eq!(duplicate["field"], "ids[1]");
+        assert_eq!(duplicate["source_row_number"], 3);
+        assert_eq!(duplicate["source_column"], "ids[1]");
+        assert_eq!(duplicate["export_visibility"], "visible");
+        assert_eq!(
+            duplicate["related_locations"][0]["source_column_name"],
+            "ids[0]"
+        );
+        assert_eq!(
+            find("CF_VALIDATION_LIST_LENGTH")["message"],
+            "too many rewards"
+        );
+        assert_eq!(find("CF_VALIDATION_LIST_LENGTH")["severity"], "warning");
+        assert_eq!(find("CF_VALIDATION_EXACTLY_ONE")["blocking"], true);
+        assert_eq!(
+            find("CF_VALIDATION_CONTINUOUS")["related_locations"][0]["source_row_number"],
+            3
+        );
+        if let Some(first) = previous {
+            assert_eq!(first, *issues);
+        }
+        previous = Some(issues.clone());
+    }
+    fs::write(
+        &csv,
+        "level,coins,ids[0],ids[1]\nLevel,Coins,First,Second\n1,,7,8\n2,,8,9\n",
+    )
+    .unwrap();
+    Command::cargo_bin("config-forge")
+        .unwrap()
+        .arg("--project")
+        .arg(project)
+        .args(["--target", "client"])
+        .assert()
+        .success();
+    assert!(root.join("out/items.json").exists());
+}

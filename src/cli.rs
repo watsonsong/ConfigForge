@@ -18,7 +18,7 @@ use crate::{
 #[derive(Debug, Parser)]
 #[command(
     name = "config-forge",
-    after_help = "Check project prerequisites with config-forge doctor --help."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -130,13 +130,82 @@ enum Scope {
     Runtime,
 }
 
+#[derive(Debug, Parser)]
+#[command(
+    name = "config-forge refs",
+    bin_name = "config-forge refs",
+    about = "Find direct incoming foreign keys without writing artifacts"
+)]
+struct Refs {
+    #[arg(long, default_value = "ConfigForge.toml")]
+    project: PathBuf,
+    #[arg(long)]
+    target: String,
+    #[arg(long = "tag")]
+    tags: Vec<String>,
+    #[arg(long)]
+    table: String,
+    /// Primary key component. Repeat in index order for composite keys.
+    #[arg(long, required = true, allow_negative_numbers = true)]
+    key: Vec<String>,
+    #[arg(long)]
+    jobs: Option<usize>,
+    #[arg(long)]
+    serial: bool,
+    #[arg(long, value_enum, default_value = "human")]
+    diagnostic_format: CliDiagnosticFormat,
+}
+
+impl Refs {
+    fn execute(self) -> anyhow::Result<bool> {
+        let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
+        let hits = crate::build::query_references(
+            &self.project,
+            &self.target,
+            &self.tags,
+            execution.jobs,
+            &self.table,
+            &self.key,
+        )?;
+        if self.diagnostic_format == CliDiagnosticFormat::Json {
+            println!(
+                "{}",
+                serde_json::json!({"schema_version":1,"status":"success","target":self.target,"table":self.table,"key":self.key,"references":hits})
+            );
+        } else {
+            println!(
+                "{} {:?}: {} incoming references",
+                self.table,
+                self.key,
+                hits.len()
+            );
+            for hit in hits {
+                let loc = hit.location;
+                println!(
+                    "{} [{}] {} via {} ({}:{})",
+                    loc.table.as_deref().unwrap_or_default(),
+                    hit.record_key,
+                    loc.field.as_deref().unwrap_or_default(),
+                    hit.relation,
+                    loc.source_path.unwrap_or_default().display(),
+                    loc.source_row_number.unwrap_or_default()
+                );
+            }
+        }
+        Ok(true)
+    }
+}
+
 enum Request {
+    Refs(Refs),
     Build(Cli),
     Doctor(Doctor),
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "doctor") {
+        if args.get(1).is_some_and(|s| s == "refs") {
+            Refs::try_parse_from(&args[1..]).map(Self::Refs)
+        } else if args.get(1).is_some_and(|s| s == "doctor") {
             Doctor::try_parse_from(&args[1..]).map(Self::Doctor)
         } else {
             Cli::try_parse_from(args).map(Self::Build)
@@ -145,6 +214,7 @@ impl Request {
     fn execute(self) -> anyhow::Result<bool> {
         match self {
             Self::Build(cli) => run_with_args(cli).map(|_| true),
+            Self::Refs(cli) => cli.execute(),
             Self::Doctor(cli) => cli.execute(),
         }
     }
@@ -258,6 +328,7 @@ pub fn run_main() -> ExitCode {
     };
     let diagnostic_format = match &cli {
         Request::Build(c) => c.diagnostic_format,
+        Request::Refs(c) => c.diagnostic_format,
         Request::Doctor(c) => c.diagnostic_format,
     };
     match cli.execute() {

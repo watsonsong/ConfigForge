@@ -62,7 +62,11 @@ ValidatorMeta 使用公共 kind、name、desc、severity、message、export_when
 - Field 使用 `[[tables.fields.validators]]`，Record/Table 使用 `[[tables.validators]]`。DataSet scope 是内部扩展形状，尚无通用 dataset validator 配置入口。
 - Registry register 当前按 kind 替换 factory，不能把未来插件的冲突拒绝策略写成当前行为。
 
-当前注册 range、regex、string_length、required_when、compare、sum、monotonic，以及 color/vector factory。具体参数、默认值和 support field 见 [规则设计](../Design/09-builtin-validators.md)与 builtins 实现。
+已注册规则见 [规则设计](../Design/09-builtin-validators.md#94-当前规则分层)。[constraints](../../src/validation/builtins/constraints/mod.rs) 统一注册六条规则，编译为三类参数，共用可见行定位、诊断 code、严重度和报告输出。
+
+- [列表](../../src/validation/builtins/constraints/lists.rs) 从 resolved 路径读取数组，复用 unique key 的标量规范化，在每行保存首次出现的下标。列表长度按元素数计算，缺失和空数组分开处理。
+- [字段组合](../../src/validation/builtins/constraints/presence.rs) 复用 RowCondition，按已填数量上下界判断，关联冲突项或所有缺失候选项。解析失败时跳过对应组合。
+- [连续性](../../src/validation/builtins/constraints/continuous.rs) 复用 GroupByConfig 和 GroupedRows，按整数和可见行号排序。用 i128 计算下一项及首尾跨度，避免 i64 边界溢出。重复值关联首次出现行，缺口关联前一等级行。
 
 required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是从便捷字段生成的 registry implicit validators。`kind = "unique"`、`kind = "foreign_key"` 不是当前有效的显式配置。
 
@@ -92,33 +96,27 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 
 是否把基础检查迁入 registry 按实际复用需求评估，不作为尚未完成的用户功能。跨表 normalize、nested validator、新 scope 或远端资源引入前，先更新产品语义与 Build 依赖。测试/coverage 以 [代码规范](../code-style.md)为准。
 
-## 6.8 增强校验实现提案
+## 6.8 共享关系图
 
-对应[策划增强校验](../Design/09-builtin-validators.md#917-策划增强校验)，当前实现见 [no_cycle.rs](../../src/validation/builtins/no_cycle.rs)。首版在 registry 阶段按规则从同一视图独立建图，使用 raw_cell_key 匹配 FK、unique_key 排除歧义节点、resolved 数组读取列表。非递归 Kosaraju 的反向遍历记录指向分量根的父边，由此还原真实闭环。主位置和关联位置均按原始行与字段路径补齐来源。
+### 6.8.1 声明和视图
 
-LinkedTableMeta 在 link 时保存普通 Struct 子字段的实例路径与声明，registry 按实例编译，Field 执行时检查祖先可见性和父对象，复用 resolved_path_value。下列共享缓存、BFS 等为后续扩展方案。
+[图规则](../../src/validation/builtins/graph.rs) 在编译时解析命名 FK，按 Meta 声明顺序规范化选择。每次 CompiledValidationPlan::run 创建一个 ValidationCache，按表名和关系集合惰性建图。不同 target 或数据集不共享缓存。普通 validator 的 validate_cached 默认转发到 validate。
 
-### 6.8.1 计划和数据依赖
+[relation_graph](../../src/validation/relation_graph/mod.rs) 读取已过滤的 ExportTableView。节点用可见行下标表示，定位通过原始行号和单元格 trace 还原。unique_targets 用 raw_cell_key 匹配 FK，用 unique_key 排除类型化后重复的身份。visit_keys 统一读取标量、复合键和 resolved 数组。可选空引用不产生边。FK 完整性检查仍先独立执行；不完整图只能用于已证实的环，避免推导出错误的孤立、深度和可达性结论。
 
-- 继续使用 Field、Record、Table factory。图规则挂在表上，compile 将关系名解析为 linked FK，检查关系集合非空、无重复、主索引及方向合法。将计划编译提前至 FK 扫描前，以便汇总所需关系。保持原有数据诊断收集顺序。
-- full 和每个 target 分别创建本次校验专用缓存。复用 FK 的可见性、空键、复合键和列表元素解析策略。规则 active 但 FK 或所需表不可见时返回配置错误，不从 full 补边。先过滤行再建图。显式允许的空引用不建边。
-- 在 `foreign_key.rs` 中为选中的目标索引增加按键查找原始行号的能力，区分唯一命中、缺失和重复。无消费者的索引保留现有存在性检查。FK 扫描命中时记录源行、目标行、关系、字段路径和可选元素下标，供图规则和跨表比较共用。禁止从 schema_doc、CodeModel 或生成的运行时 helper 回读数据。
-- 主键重复、键解析失败、悬空引用会使所选图不完整。保留原始错误，对受影响的图标记检查未完成，跳过依赖完整图的结论。成功解析的边仍可证明环存在，但排除身份有歧义的节点。其他关系和表照常执行。
+### 6.8.2 遍历和诊断
 
-### 6.8.2 图的构造与遍历
+[图算法](../../src/validation/relation_graph/algorithms.rs) 共用正向邻接表和反向边索引，每次遍历的时间和空间均为 O(V + E)。相同图缓存环和最长路径。
 
-建议在 `src/validation/` 下增加独立图模块。以表和原始行号作为视图内节点标识，以类型化主键作为业务标识。先登记所有可见行，再加入选中关系的边。按规范化关系集合复用图，正反邻接表共享边编号。重复边保留每个来源，遍历时用 visited 防止重复入队。
+- 非递归 Kosaraju 在反图遍历时保留指向分量根的父边，将根的一条分量内出边和返回路径组合成真实闭环。深度规则也检查环。每个分量保留一个样例，错误优先于警告，同级优先显式 no_cycle。
+- 最大深度从叶子反向剥离，按最长后继加一计算。相同深度取最早的可见行和声明顺序最早的边。context.depth 保存边数，current_value 保存路径。
+- 多源 BFS 支持两种方向。根不存在时终止该次遍历。孤立检查要求两个方向的邻接表均为空。定位到主键列，路径错误指向第一条边并关联后续边。
 
-1. 按 Meta 表顺序、原始行序、FK 声明序和列表下标建立稳定遍历顺序，避免依赖哈希迭代次序。
-2. 用非递归 Kosaraju 求强连通分量。每个有环分量从首个节点选一条分量内出边，在分量内 BFS 找回起点，按父边还原路径。自环直接输出。不得将分量排序后直接拼接成路径。
-3. DAG 用拓扑序逆序计算 `depth[u] = max(1 + depth[v])`，无出边取 0。保存达到最大值的首条边，输出全图最长的一个超限样例。仅启用深度检查时也要检测环。
-4. 可达性用多源 BFS，孤立检查读取两侧邻接表，反查按入边返回全部来源。建图和各项全图遍历时间、空间均为 O(V + E)，反查单节点耗时与入度成正比，不枚举全部环或路径。
+### 6.8.3 只读反向查询
 
-### 6.8.3 子字段和聚合
+[refs 查询](../../src/validation/relation_graph/references.rs) 与图校验共享键解析和位置恢复。CLI 每次查一条记录，按涉及的目标索引定位唯一记录，再顺序扫描引用方的可见 FK，保留各次命中，不持久化跨表图。单次查询需要加载当前目标数据，并扫描相关索引及引用，不能按已有索引的入度估算整条 CLI 的成本。业务规则不阻止反查。查询入口见 [Build](10-build-module-detail-design.md#109-只读反向查询)。
 
-- 同步调整 `src/meta/validate.rs` 的子字段禁用检查和 registry 顶层遍历。按 Struct 定义编译 Field 参数，按使用位置绑定完整路径。仅放开执行器支持的 scope，保留旧的 fragment 限制。沿祖先到叶子逐层判断 target 可见性。通过 resolved_path_value 和 field_source 取值与来源，避免重复解析 JSON。
-- 抽取分组、类型化比较、空值判断和区间端点解析助手。时间规则共用解析结果，非法区间只报一次并排除出重叠扫描。按起点和原始行号稳定排序，保留最大终点及所属行。连续性和区间扫描含排序为 O(n log n)。
-- 诊断沿用 ValidationIssue、code catalog 与 Designer Report。主位置指向首个问题单元格，保留关联行和字段路径，扩展结构化路径明细时同步检查机器可读输出。串行与 pool 输出必须一致。
+[规则单测](../../src/validation/tests/graph.rs) 和 [CLI 测试](../../tests/cli_integration/relations.rs) 覆盖缓存、目标隔离、图遍历、报告和反查。上一批规则的边界用例见 [constraints 测试](../../src/validation/tests/constraints.rs)。
 
 ### 6.8.4 最小回归集
 
@@ -129,6 +127,6 @@ LinkedTableMeta 在 link 时保存普通 Struct 子字段的实例路径与声�
 | target 排除 D，B、C 仍引用 D | FK 报缺失，避免误报孤立和深度通过 |
 | 十万节点长链、空图、多个互不相交的环 | 无递归栈溢出，空图无环，各环分量分别报错 |
 | 同类型双实例、空父对象、隐藏祖先、JSON 与展开列 | 独立定位，跳过缺失或隐藏父对象 |
-| 列表重复、空列表、0 和 false、分组缺级、乘加溢出 | 验证下标、计数、缺口和数值边界 |
-| [1,10)、[2,3)、[4,5)、[10,11) | 中间两行均与第一行冲突，末行合法 |
-| 等价时区、闰日、占位符换序和重复、跨表缺键 | 按 UTC 比较，保留占位符次数，缺键无重复业务错误 |
+| 列表重复、空列表、0 和 false、分组缺级、整数边界 | 验证下标、计数、缺口和数值边界 |
+| 计划：[1,10)、[2,3)、[4,5)、[10,11) | 中间两行均与第一行冲突，末行合法 |
+| 计划：等价时区、闰日、占位符换序和重复、跨表缺键 | 按 UTC 比较，保留占位符次数，缺键无重复业务错误 |

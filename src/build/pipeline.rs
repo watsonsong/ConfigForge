@@ -246,7 +246,7 @@ where
     }
 }
 
-fn source_reader_for_target<'a>(
+pub(super) fn source_reader_for_target<'a>(
     raw_meta: &MetaModel,
     data_root: Option<&Path>,
     target_tags: &TargetTags,

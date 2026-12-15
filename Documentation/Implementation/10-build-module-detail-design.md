@@ -305,3 +305,7 @@ Build 模块测试应覆盖：
 [命令契约](../Design/06-export-cli.md#68-项目环境检查)由 CLI 的 Doctor 请求转交给 `src/build/doctor/`。Project 的 `inspect_imports` 复用构建加载器，额外记录递归栈、文件和目标来源。普通构建保留原有导入去重行为。Doctor 依次执行 Meta link、target normalize、按标签创建 SourceReadPlan 和生成器 plan_artifacts。检查期间不开 Publication、不创建 ArtifactSink、不执行 generate。
 
 所有选中目标规划完成后，按注册生成器的规范 type ID 和 C# profile 汇总需要调用的工具。一次检查共用一个 project root，缓存按工具复用结果，每个使用者单独输出记录。工具探测使用固定参数、5 秒超时和临时文件捕获 stdout/stderr，最多读取 64 KiB。Lua 使用 `-v`，.NET 在工程目录检查选中的 SDK 和运行时列表。
+
+## 10.9 只读反向查询
+
+[query_references](../../src/build/mod.rs) 加载工程、归一化目标并合并 tags，复用 source_reader_for_target、CPU pool 和默认值归一化流程。构造目标视图后交给 [Validation](06-validation-module-detail-design.md#683-只读反向查询) 查找直接引用。该路径独立于常规发布，不打开 ArtifactSink、Publication 或项目写锁。用户入口见 [refs](../Design/06-export-cli.md#69-反向引用查询)。

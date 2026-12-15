@@ -18,7 +18,7 @@
 6. `06-export-cli.md` — Data export format、artifact、CLI 命令和参数设计。
 7. `07-user-manual-and-qa.md` — 用户工作流、错误处理期望和 QA 测试用例输入维度。
 8. `08-asset-validation-and-manifest.md` — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。
-9. `09-builtin-validators.md` — 游戏常用内置 validators 设计，包括 regex、string_length、sum、monotonic、required_when、compare 与 range 增强方向。
+9. `09-builtin-validators.md` — 字段、记录、列表、分组、依赖图校验及配置示例。
 10. `10-designer-validation-report.md` — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。
 11. `11-schema-doc-generator.md` — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 `schema_doc` export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。
 
@@ -73,8 +73,8 @@
 | scalar/list default | Stable | 支持 primitive / enum scalar default；支持 primitive / enum list default。复杂 struct/table default 当前不支持。 |
 | target tags / export_when / row_export | Stable | 已接入 validation、runtime export 和 codegen target-aware 视图。 |
 | asset validation / completion / manifest | Implemented MVP | 已实现 `asset` 字段强制声明 `asset_kind`、Project `[assets]` / `[[assets.search_paths]]`、Meta `[[asset_kinds]]` + `extends`、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 `type = "asset_manifest"` 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 `CF_DATA_INVALID_ASSET_REF`，regex 支持 error/warning 收集；普通 struct 和 typed / inline fragment 内嵌套 Asset 已共用校验、补齐和 Manifest 字段路径遍历，见 [Asset 当前状态](08-asset-validation-and-manifest.md#82-当前状态)；单次校验内按 kind 与输入缓存解析结果，provider 扩展后续推进。 |
-| validators | Implemented MVP | 已有 validator registry 和显式 built-in validators：`range`、`regex`、`string_length`、`required_when`、`compare`、`sum`、`monotonic`；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 [`09-builtin-validators.md`](09-builtin-validators.md)。 |
-| 策划增强校验 | Partial | 已接入 [Struct 子字段与 no_cycle](09-builtin-validators.md#917-策划增强校验)，其余增强规则待实现。 |
+| validators | Implemented MVP | 已注册规则见 [按作用域分类的清单](09-builtin-validators.md#94-当前规则分层)；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 [`09-builtin-validators.md`](09-builtin-validators.md)。 |
+| 策划增强校验 | Partial | 已接入 [Struct 子字段、列表、字段组合、连续性、环、深度、可达性、孤立校验和反向查询](09-builtin-validators.md#917-策划增强校验)，其余增强规则待实现。 |
 | fragments | Stable | 已稳定支持 polymorphic variant source mode，包括 source `fragments` 声明、fragment scoped required/default/type 校验、target-aware validation、runtime nested object export 和 code artifact 类型生成；fragment join mode 不实现。 |
 | foreign keys | Stable | 支持 field-level/table-level FK、link/meta validate、target-aware referential integrity 和 CodeModel IR；source table 可为 CollectionTable 或 ObjectTable，target table 必须是 CollectionTable unique/primary index；标量数组字段可作为单字段 FK，逐元素引用单字段 unique/primary index。FK 可声明 `linked_field`；各 codegen backend 的 relation helper 覆盖范围见 [`Codegen backend capability matrix`](../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。 |
 | runtime data export | Stable | 当前内置 JSON、MessagePack 与 `bin` artifact generator 可作为稳定 runtime table export 契约；`bin` 私有紧密二进制格式已实现 CFGB header、schema revision 与 positional typed payload；`gettext_pot` / `pot`、`lua_table` / `lua`、`asset_manifest` / `assets` 作为 data-backed / mixed generator 已接入同一 `GeneratorRegistry` 与 shared `ArtifactSink`。正常大表按“Meta/Data 内存驻留 + artifact 流式写出”处理；新增格式仍可作为扩展 generator 接入。 |

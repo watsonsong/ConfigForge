@@ -76,7 +76,7 @@ pub(super) fn unique_key(
         .collect()
 }
 
-fn canonical_scalar(value: &crate::data::ScalarValue) -> String {
+pub(super) fn canonical_scalar(value: &crate::data::ScalarValue) -> String {
     match value {
         crate::data::ScalarValue::Float(n) if *n == 0.0 => "0".to_owned(),
         _ => value.to_export_string(),

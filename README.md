@@ -54,6 +54,14 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
 ```
 
+## Find incoming references
+
+Use [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds two class levels, a quest and a game rule that reference class 1.
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+```
+
 ## Documentation and development
 
 - [User workflows and QA](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).

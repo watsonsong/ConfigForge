@@ -29,7 +29,7 @@ Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-mode
 当前代码与设计基线：
 
 - validator registry、`ValidatorMeta`、field/table validator TOML 承载方式已实现。
-- registry 已注册游戏常用内置 validators：field-scope `range`、`regex`、`string_length`；record-scope `required_when`、`compare`；table-scope `sum`、`monotonic`、`no_cycle`。
+- 当前支持的规则按声明位置列于 9.4，列表、字段组合和连续性校验的配置见 9.17.2。
 - required / type / enum / unique / foreign key integrity 仍主要由 validation 主流程或专门模块承担，不是完整的 registry built-in 集合。
 - 因此 validator 能力的当前状态是 **Implemented MVP**：显式 built-in validator 已覆盖 常见规则，基础 required/type/enum/unique/FK 仍保留在原有校验路径中。
 
@@ -124,9 +124,9 @@ kind = "range"
 
 | 作用域 | 已注册规则 |
 | --- | --- |
-| Field | `range`、`regex`、`string_length` |
-| Record | `required_when`、`compare` |
-| Table | `sum`、`monotonic` |
+| Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length` |
+| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one` |
+| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated` |
 
 后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。
 
@@ -715,7 +715,7 @@ range 当前支持边界和空值检查；后续扩展须保持以下规则：
 
 ## 9.17 策划增强校验
 
-**已接入 `no_cycle` 和普通 Struct 子字段校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
+**已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合与连续性校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
 
 ### 9.17.1 先选择业务关系
 
@@ -734,7 +734,25 @@ allow_empty = true
 [[tables.validators]]
 kind = "no_cycle"
 relations = ["ingredients"]
+
+[[tables.validators]]
+kind = "max_depth"
+relations = ["ingredients"]
+max = 5
+
+[[tables.validators]]
+kind = "reachable"
+relations = ["ingredients"]
+roots = [30, 40]
+direction = "forward"
+
+[[tables.validators]]
+kind = "no_isolated"
+relations = ["ingredients"]
+severity = "warning"
 ```
+
+以上四条可独立启用。示例从成品 30、40 出发寻找所需材料。若从原材料出发找能沿引用链到达的成品，改用 `direction = "reverse"` 并换成原材料的主键。根列表不可重复，默认方向为正向。按 FK 原始键匹配，带前导零的键请用字符串保留原文。
 
 按产品指向材料建边。若木材需要木板、木板需要木箱、木箱又需要木材，三条 FK 都能命中。报告应给出一条可复查的闭环，例如：
 
@@ -754,19 +772,67 @@ items.csv 第 8 行 ingredient_ids[0] · 木材(10) → 木板(20) → 木箱(30
 | `max_depth` | 对全图计算最长依赖链的边数，叶子为 0。严格大于非负整数 `max` 才失败，附最长路径。有环时报告无法计算及闭环，与同图的环错误去重。 |
 | 反向引用查询 | 输入表和记录键，列出直接引用者、FK、字段、元素下标及来源。默认只读，无引用返回空列表，不触发导出失败。 |
 
-首版限定 CollectionTable 主键和本表自引用 FK，可选多条，目标均为该主索引。多列键按索引顺序匹配，列表沿用单列 FK 限制。跨表图后续显式声明参与表与有向关系，节点身份始终包含表。可达性只说明存在路径，无法证明所有前置条件均满足或材料可实际生产。
+四条校验规则限定 CollectionTable 主键和本表自引用 FK，可选多条，目标均为该主索引。多列键按索引顺序匹配，列表沿用单列 FK 限制。跨表图后续显式声明参与表与有向关系，节点身份始终包含表。可达性只说明存在路径，无法证明所有前置条件均满足或材料可实际生产。
 
-### 9.17.2 其他规则如何判定（计划）
+同一组关系在当前目标内共享图数据。若主键不唯一、依赖字段解析失败或有悬空引用，保留基础错误与可证明的环，跳过依赖完整图的三项结论。规则启用时对应 FK 也必须可见。多个规则遇到相同的环时，优先保留错误级别的诊断，同级优先保留 `no_cycle`。
+
+反查命令 [config-forge refs](06-export-cli.md#69-反向引用查询) 支持跨表直接引用，不要求事先配置上述规则。
+
+### 9.17.2 列表、字段组合和连续性校验
 
 以下规则使用当前视图中完成默认值处理的类型化值。缺失的可选操作数跳过，必填交给 required。显式空列表长度为 0。字段组规则单独判断有无值，解析失败不得当成空值。非法参数、未知字段、类型不兼容在编译时拒绝。
 
 | 规则与位置 | 建议参数与判定 |
 | --- | --- |
-| `unique_within_list` · 字段 | 每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。首版限定可作索引键的元素类型。 |
+| `unique_within_list` · 字段 | 每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。例如整数列表的 `007` 与 `7` 等价，字符串列表保留原文。 |
 | `list_length` · 字段 | `min`、`max` 至少一个，非负整数闭区间，按实际元素数计，保留重复项。 |
 | `mutually_exclusive` · 记录 | `fields` 至少两个不同字段，已填数量 ≤ 1。缺失、空串、空列表算未填，0、false 和非空默认值算已填。 |
-| `at_least_one` · 记录 | 同一计数规则，已填数量 ≥ 1。与上一条组合得到恰好一种。 |
+| `at_least_one` · 记录 | 同一计数规则，已填数量 ≥ 1。 |
+| `exactly_one` · 记录 | 同一计数规则，已填数量必须为 1。 |
 | `continuous` · 表 | 按可选 `group_by` 分组，整数 `field` 升序，相邻差必须等于正整数 `step`（默认 1）。可指定 `start`、`end` 校验首尾。重复值单报，缺段报告相邻行和期望值。空组不推断缺失等级。 |
+
+以下是独立的声明片段。前两条紧跟 `ids` 列表字段，也可以写在普通 Struct 的列表子字段下。每个重复元素关联到首次出现的下标，展开列和 JSON 单元格均保留逻辑路径。
+
+```toml
+[[tables.fields.validators]]
+kind = "unique_within_list"
+
+[[tables.fields.validators]]
+kind = "list_length"
+min = 1
+max = 10
+```
+
+例如奖励行在物品列表和金币之间二选一。将 kind 改成 `mutually_exclusive` 可允许两项都空，改成 `at_least_one` 可允许同时填写。
+
+```toml
+[[tables.validators]]
+kind = "exactly_one"
+fields = ["ids", "coins"]
+when = { field = "enabled", equals = true }
+message = "启用奖励时请在物品和金币中选择一项"
+```
+
+三种字段组合规则共用可选 `when`。只含空白的字符串算空。显式提供的对象按解析结果是否存在计数。操作数解析失败时保留原始错误，跳过该行组合判断。
+
+```toml
+[[tables.validators]]
+kind = "continuous"
+field = "level"
+group_by = ["hero_id"]
+start = 1
+end = 60
+step = 1
+```
+
+等级无需按文件顺序排列。若同时指定两端，终点必须能从起点按步长到达。缺失的可选等级跳过，等级解析失败的组不推断缺口，其他组继续检查。若每行都必须填写等级，给字段设置 `required = true`。
+
+所有规则仅检查当前视图的行。列表字段隐藏时跳过。字段组合的 `fields` 和连续性的 `field` 必须是当前目标可见的顶层字段，隐藏时应通过 `export_when` 同步关闭规则，否则报配置错误。`when` 和 `group_by` 可引用隐藏辅助字段。六条规则均支持 `name`、`message` 和 `severity`，自定义消息不覆盖结构化实际值、期望值和关联位置。
+
+#### 待实现规则
+
+| 规则与位置 | 建议参数与判定 |
+| --- | --- |
 | `weighted_sum` · 表 | 单纯权重和继续用 `sum`。仅当需要按组计算 Σ(`value` × `weight`) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，`abs(actual - equals) <= tolerance`，容差非负，默认 0。 |
 | `date_range` · 记录 | `start`、`end` 为带明确偏移的 RFC 3339 字符串，转 UTC 后要求开始早于结束。拒绝无时区、无效日期，拒绝混用时间戳。整数时间戳可使用现有 `compare`。 |
 | `no_overlap` · 表 | 按 `group_by` 分组，`start`、`end` 同型数值或显式 `mode = "datetime"`。默认左闭右开，要求 start < end。按起点排序，若当前起点小于此前最大终点，报告对应两行。闭区间模式允许单点，相接也冲突。 |
@@ -784,12 +850,12 @@ kind = "range"
 min = 1
 ```
 
-当前支持 `range`、`regex`、`string_length`、`vector`、`color`。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。
+当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。
 
 ### 9.17.4 交付顺序
 
 1. 已接入 `no_cycle` 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。
-2. 增加列表、互斥、至少一个和连续性规则，复用图数据实现深度、孤立、可达与反向查询。
+2. 已接入列表、互斥、至少一个、恰好一个和连续性规则。共享关系图已支持深度、孤立、可达与反向引用查询。
 3. 增加时间、区间和占位符规则。确认实际数据布局后引入加权乘积和跨表比较。
 
-实现与测试见 [Validation 模块](../Implementation/06-validation-module-detail-design.md#68-增强校验实现提案)。
+实现与测试见 [Validation 模块](../Implementation/06-validation-module-detail-design.md#68-共享关系图)。

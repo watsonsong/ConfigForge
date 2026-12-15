@@ -10,6 +10,8 @@ mod entry;
 mod foreign_key;
 pub(crate) mod key_policy;
 mod registry;
+mod relation_graph;
+pub(crate) use relation_graph::{Reference, references};
 mod report;
 mod struct_value;
 mod table;

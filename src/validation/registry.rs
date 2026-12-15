@@ -50,6 +50,12 @@ pub trait ValidatorFactory: Send + Sync {
     ) -> Result<Box<dyn CompiledValidator<'meta> + 'meta>>;
 }
 
+/// Scratch data scoped to a single plan run, never reused across targets.
+#[derive(Default)]
+pub struct ValidationCache {
+    pub(super) graphs: super::relation_graph::GraphCache,
+}
+
 pub trait CompiledValidator<'meta>: Send + Sync {
     fn kind(&self) -> &'static str;
     fn validate<'data>(
@@ -57,6 +63,15 @@ pub trait CompiledValidator<'meta>: Send + Sync {
         ctx: &ValidationContext<'meta, 'data>,
         issues: &mut Vec<ValidationIssue>,
     );
+
+    fn validate_cached<'data>(
+        &self,
+        ctx: &ValidationContext<'meta, 'data>,
+        issues: &mut Vec<ValidationIssue>,
+        _cache: &mut ValidationCache,
+    ) {
+        self.validate(ctx, issues);
+    }
 }
 
 pub struct ValidatorRegistry {
@@ -73,13 +88,14 @@ impl ValidatorRegistry {
     pub fn with_builtin_validators() -> Self {
         let mut registry = Self::new();
         registry.register(RangeValidatorFactory);
+        super::builtins::constraints::register(&mut registry);
         registry.register(ColorValidatorFactory);
         registry.register(VectorValidatorFactory);
         registry.register(RegexValidatorFactory);
         registry.register(StringLengthValidatorFactory);
         registry.register(RequiredWhenValidatorFactory);
         registry.register(CompareValidatorFactory);
-        registry.register(super::builtins::no_cycle::NoCycleFactory);
+        super::builtins::graph::register(&mut registry);
         registry.register(SumValidatorFactory);
         registry.register(MonotonicValidatorFactory);
         registry
@@ -156,8 +172,9 @@ impl<'meta> CompiledValidationPlan<'meta> {
 
     pub fn run<'data>(&self, ctx: &ValidationContext<'meta, 'data>) -> ValidationReport {
         let mut report = ValidationReport::new();
+        let mut cache = ValidationCache::default();
         for validator in &self.validators {
-            validator.validate(ctx, &mut report.issues);
+            validator.validate_cached(ctx, &mut report.issues, &mut cache);
         }
         report
     }
