@@ -595,21 +595,45 @@ Artifact 内容类型：
 要求：
 
 - 导出前发现路径冲突。
-- 路径冲突检查当前使用 lexical-normalized artifact path；两个 export task 如果规划出同 output + 同 type + 同 table 文件名，必须报错。大小写不敏感 alias 与 symlink alias 属于中期平台增强范围。
+- Artifact Writer 在写入前检查各 export task 规划的产物路径，包括附加验证报告。检查覆盖词法归一化和部分文件系统别名，具体范围见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
+- 写入前保护工程文件、递归 imports、已声明的本地源表与 override，包括未选中的表和未启用的 override。报告和其他产物不得覆盖这些输入。显式 trace 路径相对进程工作目录解析，参与同一冲突检查，dry-run 同样检查。规划冲突时不写 trace。路径校验通过后，构建成功或失败均可更新 trace。工程加载或 target 选择失败时，trace 只允许新建文件。
 - 产物写入通过 Artifact Writer。
-- Artifact Writer 支持 `direct` 和 `temp-commit` 写入策略；CLI 默认 `direct`，可通过 `--write-mode temp-commit` 选择临时提交写入。
+- CLI 默认使用 `temp-commit`。可显式指定 `--write-mode direct`，或使用优先级更高的 `--dry-run`。
 - 并行生成不影响 artifact write result 顺序。
-- `temp-commit` 模式先完成所有临时文件写入，再按稳定顺序提交到最终路径；如果最终文件已存在，应与 `direct` 一样由新 artifact 覆盖旧内容。临时文件写入失败时不提交最终产物并清理已创建的临时文件，提交阶段失败可能保留已经 replace 成功的最终文件。
+- 默认模式成功时 CLI 输出新增、替换、未变、撤下和独立报告的文件数量，对应 `added`、`updated`、`unchanged`、`removed` 和 `reports`。
 - 未来 summary manifest 可作为 `targets.exports` 的聚合导出格式产物；记录 runtime data artifact 时，应以 `(target_name, export_name, table_name)` 作为稳定 key，并额外记录 `type`、相对 data artifact root 的 `path` 和最终写入 path，避免同一 table 的多格式产物互相覆盖。POT / manifest 这类聚合 export task 应使用 `(target_name, export_name, type, artifact_name)` 作为稳定 key。
 
 写入策略：
 
 | 策略 | 说明 |
 | --- | --- |
-| `temp-commit` | 先写入同目录临时文件；所有临时文件成功写入后，按稳定顺序 replace 到最终路径，覆盖已有最终文件。 |
-| `direct` | 直接写入最终路径；最终文件已存在时截断并覆盖，适合本地调试或项目明确选择该行为的场景。 |
+| `temp-commit` | 默认。正式产物全部暂存成功后才按清单提交，失败时回滚。 |
+| `direct` | 直接截断并覆盖本次计划中的文件，可能留下部分结果。成功后登记本次写入，保留以前的记录，不撤下旧文件。仍检查输入、路径冲突和其他 target 的归属。 |
 
 无论使用哪种策略，都必须在写入前完成 export plan 和路径冲突检查。
+
+### 6.5.1 按 target 暂存与差异提交
+
+一次提交覆盖同一 target 的全部正式产物，包括数据、代码、文档和附属文件。每份校验报告独立替换，trace 单独写入，校验失败时仍可获取本次诊断。`--dry-run` 执行规划与生成，不创建状态目录、不恢复事务、不写报告或正式文件。显式 trace 沿用路径检查规则。内容差异与人工修改检查在实际提交时执行。
+
+1. 实际构建在工程配置所在目录的 `.configforge/publish.lock` 上持有独占锁，直到写完 trace。同一根目录的不同 target 也会串行发布。默认模式独占创建 `.configforge/staging/build-<随机标识>/`，只读取本次预留并写完的文件。锁内先恢复中断提交，再回收有工具标记的遗留构建目录。其他临时内容原样保留。
+2. `.configforge/manifests/` 按工程配置文件名和 target 保存上次成功的相对路径、SHA-256 和导出任务名。多个任务可以共享目录。按完整 target 比较，覆盖表改名、tag 变化和任务移除。需要同时保留的版本应使用不同的 target 和输出路径。
+3. 锁内读取清单，全部校验和生成成功后重新核对清单摘要、正式文件、输入保护、路径别名、其他 target 归属和文件与目录冲突。先算出完整差异再修改正式文件。
+
+| 正式目录与本次计划的关系 | 提交行为 |
+| --- | --- |
+| 计划中有，正式文件缺失 | 新建或补回文件。 |
+| 内容一致 | 保留现有文件和修改时间。 |
+| 内容变化且旧文件仍与成功清单一致 | 备份旧文件后替换。 |
+| 旧清单有，本次未生成 | 仅撤下仍属于本 target 且内容未被修改的旧产物。不得递归清空输出目录。 |
+| 计划外且无归属记录 | 原样保留。首次构建或清单缺失时不推断历史文件归属。 |
+| 待覆盖或删除的文件被人工修改、与其他 target 冲突或归属不明 | 提交前报告冲突，保留原文件。首次接管已有目录时，只自动接管与本次内容一致且无其他归属的同路径文件。 |
+
+提交前持久化 `.configforge/pending.json`。各正式文件旁准备替换副本，原文件就地改名备份，最后更新成功清单。提交失败按相反顺序恢复，进程中断后下次实际构建先恢复。发现备份损坏或人工修改时保留日志和备份并报错。日志改名为 `committed.json` 后发布已完成，后续只清理备份和日志。
+
+迁移旧工程时请保留 `.configforge/`，不要把它用作输入或导出目录。已有文件若与新产物不符，先确认归属并移走或备份。只有确认整份计划可覆盖时才显式使用 `--write-mode direct` 登记现有输出。未登记过的历史文件需要自行核对。
+
+上述方案保证正常回滚完成后的文件集一致。逐文件提交期间，并发读取者仍可能看到新旧版本混合。要求读取者始终看到同一版本时，应通过版本目录和一次切换的版本入口发布，由读取者固定一次加载使用的版本。
 
 ## 6.6 CLI 总体形式
 
@@ -629,7 +653,7 @@ config-forge --project ConfigForge.toml --target client
 | `--jobs <N>` | 本次运行的局部 Rayon worker 数；范围 1..=128。 |
 | `--serial` | 使用一个局部 worker；覆盖显式 jobs 数值。 |
 | `--dry-run` | 执行完整构建计划和路径冲突检查，返回 artifact plan，但不写 artifact。显式指定的 trace 文件仍会写出。 |
-| `--write-mode <direct\|temp-commit>` | 非 dry-run 构建使用的写入模式，默认 direct；同时传入 dry-run 时，以 dry-run 为准。 |
+| `--write-mode <direct\|temp-commit>` | 非 dry-run 构建使用的写入模式，默认 `temp-commit`。同时传入 dry-run 时，以 dry-run 为准。 |
 | `--trace-tasks <FILE>` | 将阶段级 BuildTrace 以 JSON 写入文件；成功或进入阶段式 build 后失败时均尽量写出。 |
 | `--report <html\|markdown\|json\|csv>` | 启用额外的 Designer Validation Report，并显式选择格式。 |
 | `--report-output <FILE>` | 仅指定上述额外验证报告的文件路径，必须与 report 配套；不是工程产物目录覆盖。当前 CSV 也生成单个文件。 |

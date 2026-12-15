@@ -458,7 +458,7 @@
 <ul>
 <li>Meta link 后必须规划所有 export task 的完整输出路径，通过共享 ArtifactSink 统一检查并预留；输出路径冲突必须在任何 generator 写文件前发现，覆盖 MetaOnly / MetaAndData 跨分支及附属文件。</li>
 <li>独立 artifact 可并行生成。</li>
-<li>写文件应通过统一 Artifact Writer，支持临时文件和确定性 commit。</li>
+<li>写文件通过统一 Artifact Writer。默认 <code>temp-commit</code> 完成整个 target 后提交差异，显式 <code>direct</code> 允许直接写入。校验报告和 trace 单独写出，详见<a href="#design-6-651-按-target-暂存与差异提交">提交规则</a>。</li>
 <li>最终 manifest 按路径稳定排序。</li>
 </ul>
 <h2 id="design-2-210-诊断输出阶段">2.10 诊断输出阶段</h2>
@@ -3435,7 +3435,7 @@ default = 1
 </ul>
 <h3 id="design-5-当前能力与待补齐边界">当前能力与待补齐边界</h3>
 <p>共享 severity、code catalog、source path/sheet/row/column、enrichment 和稳定排序已实现。<code>Diagnostic</code> / <code>ValidationIssue</code> 保留 <code>record_key</code>、<code>related_locations</code> 和有序 <code>context</code>；record key 沿用 raw key policy。同一字段或索引的每个重复项都会关联该键首次出现的记录。字段值、嵌套子字段、fragment、外键与列表外键的独立错误可在同一次校验中收集。源文件无法读取、结构损坏或单元格无法解析时，依赖该输入的检查可能无法继续。FK 关联 source 字段与 target 表声明，sum 关联参与该组的记录，group label 不混入 field path。</p>
-<p>validation 失败后 report / trace 写入失败同时保留主错误和附加错误；后续 export / finish 失败携带已收集 warning。失败报告逐个尝试，但共享 ArtifactSink 的失败状态仍可能拒绝后续报告。CLI JSON 的成功、业务失败和参数错误统一使用 schema version 1，文件与 TOML/CSV parse 错误也提供稳定 code 和可提取位置。Asset regex warning 正常进入 validation；regex/sum 补充 current/expected。</p>
+<p>validation 失败后 report / trace 写入失败同时保留主错误和附加错误；后续 export / finish 失败携带已收集 warning。失败报告逐个尝试，一份报告的 I/O 错误不阻止其他已规划报告写出。CLI JSON 的成功、业务失败和参数错误统一使用 schema version 1，文件与 TOML/CSV parse 错误也提供稳定 code 和可提取位置。Asset regex warning 正常进入 validation；regex/sum 补充 current/expected。</p>
 <p>Project imports 和 standalone Meta 合并保留 table/field、struct/field、enum、asset kind 的 name 声明来源。当前只提供声明起始行列，不保存完整配置 token span；部分 index / validator / fragment 问题回退到所属声明。Designer report 从 linked schema 与 target tags 推导 table/field 可见性，无法判定的路径标记 <code>not_applicable</code>；尚不统计被过滤行总数。详细契约和剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 设计</a>。</p>
 </article>
 <article id="design-6"><p class="source"><a href="../06-export-cli.md">Markdown 源文档：06-export-cli.md</a></p><h1 id="design-6-06-导出与-cli-设计">06. 导出与 CLI 设计</h1>
@@ -4239,11 +4239,12 @@ msgstr &quot;&quot;
 <p>要求：</p>
 <ul>
 <li>导出前发现路径冲突。</li>
-<li>路径冲突检查当前使用 lexical-normalized artifact path；两个 export task 如果规划出同 output + 同 type + 同 table 文件名，必须报错。大小写不敏感 alias 与 symlink alias 属于中期平台增强范围。</li>
+<li>Artifact Writer 在写入前检查各 export task 规划的产物路径，包括附加验证报告。检查覆盖词法归一化和部分文件系统别名，具体范围见<a href="../../Tech/platform-filesystem-semantics.md">平台文件系统语义</a>。</li>
+<li>写入前保护工程文件、递归 imports、已声明的本地源表与 override，包括未选中的表和未启用的 override。报告和其他产物不得覆盖这些输入。显式 trace 路径相对进程工作目录解析，参与同一冲突检查，dry-run 同样检查。规划冲突时不写 trace。路径校验通过后，构建成功或失败均可更新 trace。工程加载或 target 选择失败时，trace 只允许新建文件。</li>
 <li>产物写入通过 Artifact Writer。</li>
-<li>Artifact Writer 支持 <code>direct</code> 和 <code>temp-commit</code> 写入策略；CLI 默认 <code>direct</code>，可通过 <code>--write-mode temp-commit</code> 选择临时提交写入。</li>
+<li>CLI 默认使用 <code>temp-commit</code>。可显式指定 <code>--write-mode direct</code>，或使用优先级更高的 <code>--dry-run</code>。</li>
 <li>并行生成不影响 artifact write result 顺序。</li>
-<li><code>temp-commit</code> 模式先完成所有临时文件写入，再按稳定顺序提交到最终路径；如果最终文件已存在，应与 <code>direct</code> 一样由新 artifact 覆盖旧内容。临时文件写入失败时不提交最终产物并清理已创建的临时文件，提交阶段失败可能保留已经 replace 成功的最终文件。</li>
+<li>默认模式成功时 CLI 输出新增、替换、未变、撤下和独立报告的文件数量，对应 <code>added</code>、<code>updated</code>、<code>unchanged</code>、<code>removed</code> 和 <code>reports</code>。</li>
 <li>未来 summary manifest 可作为 <code>targets.exports</code> 的聚合导出格式产物；记录 runtime data artifact 时，应以 <code>(target_name, export_name, table_name)</code> 作为稳定 key，并额外记录 <code>type</code>、相对 data artifact root 的 <code>path</code> 和最终写入 path，避免同一 table 的多格式产物互相覆盖。POT / manifest 这类聚合 export task 应使用 <code>(target_name, export_name, type, artifact_name)</code> 作为稳定 key。</li>
 </ul>
 <p>写入策略：</p>
@@ -4256,14 +4257,56 @@ msgstr &quot;&quot;
 </thead>
 <tbody><tr>
 <td><code>temp-commit</code></td>
-<td>先写入同目录临时文件；所有临时文件成功写入后，按稳定顺序 replace 到最终路径，覆盖已有最终文件。</td>
+<td>默认。正式产物全部暂存成功后才按清单提交，失败时回滚。</td>
 </tr>
 <tr>
 <td><code>direct</code></td>
-<td>直接写入最终路径；最终文件已存在时截断并覆盖，适合本地调试或项目明确选择该行为的场景。</td>
+<td>直接截断并覆盖本次计划中的文件，可能留下部分结果。成功后登记本次写入，保留以前的记录，不撤下旧文件。仍检查输入、路径冲突和其他 target 的归属。</td>
 </tr>
 </tbody></table>
 <p>无论使用哪种策略，都必须在写入前完成 export plan 和路径冲突检查。</p>
+<h3 id="design-6-651-按-target-暂存与差异提交">6.5.1 按 target 暂存与差异提交</h3>
+<p>一次提交覆盖同一 target 的全部正式产物，包括数据、代码、文档和附属文件。每份校验报告独立替换，trace 单独写入，校验失败时仍可获取本次诊断。<code>--dry-run</code> 执行规划与生成，不创建状态目录、不恢复事务、不写报告或正式文件。显式 trace 沿用路径检查规则。内容差异与人工修改检查在实际提交时执行。</p>
+<ol>
+<li>实际构建在工程配置所在目录的 <code>.configforge/publish.lock</code> 上持有独占锁，直到写完 trace。同一根目录的不同 target 也会串行发布。默认模式独占创建 <code>.configforge/staging/build-&lt;随机标识&gt;/</code>，只读取本次预留并写完的文件。锁内先恢复中断提交，再回收有工具标记的遗留构建目录。其他临时内容原样保留。</li>
+<li><code>.configforge/manifests/</code> 按工程配置文件名和 target 保存上次成功的相对路径、SHA-256 和导出任务名。多个任务可以共享目录。按完整 target 比较，覆盖表改名、tag 变化和任务移除。需要同时保留的版本应使用不同的 target 和输出路径。</li>
+<li>锁内读取清单，全部校验和生成成功后重新核对清单摘要、正式文件、输入保护、路径别名、其他 target 归属和文件与目录冲突。先算出完整差异再修改正式文件。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>正式目录与本次计划的关系</th>
+<th>提交行为</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>计划中有，正式文件缺失</td>
+<td>新建或补回文件。</td>
+</tr>
+<tr>
+<td>内容一致</td>
+<td>保留现有文件和修改时间。</td>
+</tr>
+<tr>
+<td>内容变化且旧文件仍与成功清单一致</td>
+<td>备份旧文件后替换。</td>
+</tr>
+<tr>
+<td>旧清单有，本次未生成</td>
+<td>仅撤下仍属于本 target 且内容未被修改的旧产物。不得递归清空输出目录。</td>
+</tr>
+<tr>
+<td>计划外且无归属记录</td>
+<td>原样保留。首次构建或清单缺失时不推断历史文件归属。</td>
+</tr>
+<tr>
+<td>待覆盖或删除的文件被人工修改、与其他 target 冲突或归属不明</td>
+<td>提交前报告冲突，保留原文件。首次接管已有目录时，只自动接管与本次内容一致且无其他归属的同路径文件。</td>
+</tr>
+</tbody></table>
+<p>提交前持久化 <code>.configforge/pending.json</code>。各正式文件旁准备替换副本，原文件就地改名备份，最后更新成功清单。提交失败按相反顺序恢复，进程中断后下次实际构建先恢复。发现备份损坏或人工修改时保留日志和备份并报错。日志改名为 <code>committed.json</code> 后发布已完成，后续只清理备份和日志。</p>
+<p>迁移旧工程时请保留 <code>.configforge/</code>，不要把它用作输入或导出目录。已有文件若与新产物不符，先确认归属并移走或备份。只有确认整份计划可覆盖时才显式使用 <code>--write-mode direct</code> 登记现有输出。未登记过的历史文件需要自行核对。</p>
+<p>上述方案保证正常回滚完成后的文件集一致。逐文件提交期间，并发读取者仍可能看到新旧版本混合。要求读取者始终看到同一版本时，应通过版本目录和一次切换的版本入口发布，由读取者固定一次加载使用的版本。</p>
 <h2 id="design-6-66-cli-总体形式">6.6 CLI 总体形式</h2>
 <p>当前 CLI 构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 <code>--report-output</code> 专指额外验证报告的文件路径，不覆盖工程产物目录。</p>
 <pre><code class="language-bash">config-forge --project ConfigForge.toml --target client
@@ -4302,7 +4345,7 @@ msgstr &quot;&quot;
 </tr>
 <tr>
 <td><code>--write-mode &lt;direct|temp-commit&gt;</code></td>
-<td>非 dry-run 构建使用的写入模式，默认 direct；同时传入 dry-run 时，以 dry-run 为准。</td>
+<td>非 dry-run 构建使用的写入模式，默认 <code>temp-commit</code>。同时传入 dry-run 时，以 dry-run 为准。</td>
 </tr>
 <tr>
 <td><code>--trace-tasks &lt;FILE&gt;</code></td>
@@ -4591,7 +4634,7 @@ output = &quot;Generated/Client&quot;
 </ul>
 <h3 id="design-7-artifact-writer">Artifact Writer</h3>
 <ul>
-<li><code>temp-commit</code> 模式下先写临时文件再提交；已有最终文件应被新 artifact 覆盖，写临时文件失败不提交最终产物，提交阶段失败可能保留已提交文件。</li>
+<li>默认 <code>temp-commit</code>。验证人工修改冲突、未变化文件时间戳、撤下旧产物、失败回滚和下次启动恢复。显式 <code>--write-mode direct</code> 会直接覆盖计划文件且不清理旧产物。</li>
 <li><code>direct</code> 模式下按项目配置直接写目标路径；已有最终文件会被截断并覆盖。</li>
 <li>路径冲突在任何写入前报错。</li>
 <li>并行 artifact 生成不影响 manifest 稳定排序。</li>
@@ -6575,7 +6618,8 @@ file_name = &quot;client-validation.html&quot;
 <ul>
 <li><code>validation_report</code> 不应绕过 validation 阶段；它消费 validation 阶段产生的结构化 report。</li>
 <li>如果同一 target 有多个 export task，且 validation 出现 error，则 runtime 和其他 data-backed generator 阻塞；MetaOnly codegen/docs 可能已经生成，不回滚；<code>validation_report</code> 应尽量作为失败产物写出，便于用户定位问题。</li>
-<li>失败报告逐个尝试；report 写入失败附加到原始 validation 错误，不替换主错误。所有报告仍通过共享 ArtifactSink，sink 进入失败状态后可能拒绝后续写入。</li>
+<li>默认 <code>temp-commit</code> 和显式 <code>direct</code> 都会尝试写出校验失败报告。报告使用同目录临时文件单独替换，不随正式产物回滚，也不纳入旧产物清理。<code>--dry-run</code> 不写报告。CI 应检查本次进程退出码，可通过 <code>--diagnostic-format json</code> 获取本次 stderr 诊断。</li>
+<li>失败报告逐个尝试，单份报告写入失败不阻止下一份。报告写入错误附加到校验错误。报告与正式产物共享路径预留，任何规划冲突都会阻止写出。</li>
 <li>如果 build 还没进入 Data validation（例如 Project/Meta parse 失败），后续可以扩展为 “diagnostic report exporter” 覆盖 Meta/Data/Build diagnostics；当前报告聚焦 Validation Report，Meta parse 失败可先保持 CLI 输出。</li>
 </ul>
 <h2 id="design-10-104-报告数据模型">10.4 报告数据模型</h2>
@@ -7070,7 +7114,7 @@ Generated at: 2026-06-07T12:34:56Z
 <li><code>current_value</code>、<code>expected</code>、<code>source_column</code> 已在核心 data validation、generator/artifact 结构化诊断和 report renderer 中贯通；asset、部分 builtin validator、code artifact 等尚未迁移 producer 仍可能为空字段。</li>
 <li>Build export task 当前支持 <code>format</code>、<code>file_name</code>、<code>title</code>；<code>include_warnings</code>、<code>include_errors</code>、<code>group_by</code> 尚未实现，当前始终输出全部 issue 并使用固定分组。</li>
 <li><code>export_visibility</code> 基于 schema + target tags 判断；未统计 row_filtered、已检查数量和全部未参与检查的记录，无法解析的路径为 not_applicable。issue ID 只在单份报告内稳定。</li>
-<li>validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；共享 sink 失败约束、声明定位和 producer 的剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 契约</a>。</li>
+<li>validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；声明定位和 producer 的剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 契约</a>。</li>
 </ul>
 </article>
 <article id="design-11"><p class="source"><a href="../11-schema-doc-generator.md">Markdown 源文档：11-schema-doc-generator.md</a></p><h1 id="design-11-11-schema--table-文档生成器设计">11. Schema / Table 文档生成器设计</h1>

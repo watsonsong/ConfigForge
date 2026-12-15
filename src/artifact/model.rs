@@ -55,10 +55,11 @@ impl ArtifactContent {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ArtifactWriteMode {
     DryRun,
     Direct,
+    #[default]
     TempCommit,
 }
 
@@ -66,6 +67,17 @@ pub enum ArtifactWriteMode {
 pub struct ArtifactWriteResult {
     pub mode: ArtifactWriteMode,
     pub entries: Vec<ArtifactWriteEntry>,
+    /// Counts for a successful target-level temp-commit.
+    pub publication: Option<PublicationSummary>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PublicationSummary {
+    pub added: usize,
+    pub updated: usize,
+    pub unchanged: usize,
+    pub removed: usize,
+    pub reports: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

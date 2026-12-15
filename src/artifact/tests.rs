@@ -855,3 +855,16 @@ fn temp_commit_reports_rename_failure_and_cleans_temp_file() {
         .expect("collect out dir");
     assert!(temp_files.iter().all(|entry| entry.path() == path));
 }
+
+#[test]
+fn temp_commit_never_truncates_or_removes_existing_temp_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("items.json");
+    let temporary = temp_path_for(&output, 0);
+    fs::write(&temporary, "existing input").unwrap();
+    let sink = ArtifactWriter::new(ArtifactWriteMode::TempCommit).open_sink();
+    assert!(sink.write_text(&output, "new data").is_err());
+    drop(sink);
+    assert_eq!(fs::read_to_string(temporary).unwrap(), "existing input");
+    assert!(!output.exists());
+}

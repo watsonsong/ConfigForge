@@ -81,7 +81,7 @@ pub enum ArtifactWriteMode {
 
 - `DryRun`：检查路径冲突并返回写入计划，不创建目录、不写临时文件、不覆盖最终文件。
 - `Direct`：创建父目录并直接写最终路径。
-- `TempCommit`：先写入同目录临时文件，全部临时文件写入成功后再按稳定顺序 replace/commit 到最终路径；它与 `Direct` 一样允许覆盖已有最终文件。临时文件写入失败时清理已创建的临时文件，提交阶段失败可能保留已提交的最终文件。
+- `TempCommit` 为默认值。Build 使用下述工程级事务。独立调用 `ArtifactWriter` 没有 target 身份，沿用同目录暂存、逐文件替换的语义，不清理旧产物。
 
 ### 7.3.4 `ArtifactWriteResult`
 
@@ -89,6 +89,7 @@ pub enum ArtifactWriteMode {
 pub struct ArtifactWriteResult {
     pub mode: ArtifactWriteMode,
     pub entries: Vec<ArtifactWriteEntry>,
+    pub publication: Option<PublicationSummary>,
 }
 ```
 
@@ -120,7 +121,7 @@ impl ArtifactWriteStream {
 
 语义：
 
-- Build 在任何 generator 执行前调用 `reserve_paths(paths)`，一次性检查并预留整个 target 的输出路径；只读取文件系统 metadata，不创建目录或文件。预留成功后 sink 进入严格计划模式。
+- Build 先通过 `protect_paths` 登记 Project 递归加载的文件、声明的源表和显式 trace，再调用 `reserve_task_paths(paths)` 预留整个 target 的产物。保护路径只参与冲突检查，不计入待完成的产物。成功预留后才允许覆盖已有 trace。TempCommit 以独占新建方式打开临时文件，避免截断同名文件。
 - `create(path)` 是唯一打开 artifact 写入流的入口。严格计划模式下只允许打开 `Reserved` 路径一次，并再次检查 filesystem conflict key；未声明路径或重复打开都会失败。独立调用 `open_sink()` 的低层调用方仍可使用动态路径模式。
 - `write_text()` / `write_binary()` 是 convenience API，内部等价于 `create(path) -> write_all(...) -> finish()`；它们不是另一套写入机制。
 - `ArtifactWriteStream` 实现 `std::io::Write`，使 JSON / MessagePack / bin / Lua / codegen 都可以使用同一套 `write_all()` / serializer-to-writer 接口。
@@ -160,10 +161,10 @@ Build creates ArtifactSink
   -> sink.finish returns stable ArtifactWriteResult
      -> if DryRun: no directories/files are created
      -> if Direct: files have been written to final paths
-     -> if TempCommit: all temp files replace final paths in stable order
+     -> if TempCommit: publish target diff after streams finish
 ```
 
-Build 必须在生成开始前收集所有 export task 的完整输出清单，包括 MetaOnly、MetaAndData、report/doc 与附属 manifest。`ArtifactGenerator::plan_artifacts()` 是必需方法，没有默认空清单；具体 generator 负责根据 Meta、target tags 与 options 计算路径，不依赖 Data 内容或执行 serialization。Build 按 export task 声明顺序把所有路径交给同一个 `ArtifactSink::reserve_paths()`，存在冲突时任何 generator 都不得写文件，Direct 模式下已有文件内容也必须保留。
+Build 必须在生成开始前收集所有 export task 的完整输出清单，包括 MetaOnly、MetaAndData、report/doc 与附属 manifest。`ArtifactGenerator::plan_artifacts()` 是必需方法，没有默认空清单；具体 generator 负责根据 Meta、target tags 与 options 计算路径，不依赖 Data 内容或执行 serialization。Build 按 export task 声明顺序把所有路径交给同一个 `ArtifactSink::reserve_task_paths()`，存在冲突时任何 generator 都不得写文件，Direct 模式下已有文件内容也必须保留。
 
 `reserve_paths()` 与 `create()` 共用 artifact 模块的 path normalization、output-root containment 与 filesystem-aware conflict key：解析已存在 ancestor 的 symlink / junction，macOS / Windows 使用 ASCII case-fold，Unix 对已存在文件使用 inode identity 检测 hardlink alias。不存在的 suffix 保留 lexical fallback，避免要求输出目录预先存在。`create()` 重新计算 conflict key，保留预留时的 key，并检查路径是否已被其他制品占用；路径从 `Reserved` 转为 `Open` 后不能再次打开。平台细节见 [`../Tech/platform-filesystem-semantics.md`](../Tech/platform-filesystem-semantics.md)。
 
@@ -265,8 +266,8 @@ Build / generators
 
 - `DryRun`：仍执行 full build、validation 和内容生成，以获得准确 bytes；`ArtifactSink::create()` 返回 `CountingWriter`，`write()` 只累计 bytes，不创建目录、不写文件。若后续需要纯 path-only dry-run，可另加 `--dry-run=plan-only`，不能改变现有 dry-run 语义。
 - `Direct`：`ArtifactSink::create()` 创建父目录并打开最终路径文件；`write()` 同步写入最终文件并统计 bytes。Direct 模式失败时可能已经留下部分最终文件，这是该模式的既有弱语义；需要“全部成功后再可见”时应使用 `TempCommit`。
-- `TempCommit`：`ArtifactSink::create()` 创建同目录 temp file，stream 写入 temp file；所有 stream 都 `finish()` 且无错误后，`ArtifactSink::finish()` 按 normalized final path 稳定顺序 replace 到最终路径。commit 阶段不再持有 artifact content bytes，因此内存峰值只与打开 stream 的 buffer / temp file writer 有关。replace 语义必须跨平台保持一致：Unix/macOS 可以直接 `rename` 覆盖已有最终文件；Windows 下因 `fs::rename` 不能替换已有文件，需要先删除已有最终文件再 rename 临时文件。
-- `TempCommit` 清理：任一 stream 写 temp 阶段失败时，`ArtifactSink::finish()` 清理已创建 temp files；如果 build / 调用方在 `finish()` 前因其它错误提前返回，sink drop 也会兜底删除已记录的 temp files；成功 commit 或失败清理后必须清空 sink 内部 temp registry，避免 `ArtifactSink` clone 延迟 drop 时误删后续同进程同路径的新 temp file；commit 阶段失败时沿用当前语义，可能已有部分最终文件被 rename 成功，但错误路径必须稳定。
+- `TempCommit` 在工程级 `Publication` 中按相对路径创建独立暂存文件。只在完整计划全部完成且没有错误时，对照成功清单与正式文件执行差异提交。内容相同的 entry 保留原时间戳，`written=false`。报告路径独立使用 `NamedTempFile::persist`，即使某份失败也继续尝试其余报告。
+- `TempDir` 负责本次暂存的生命周期。实际构建持有 `File::lock`，先恢复未完成事务，再清理带所有权标记的失效暂存。状态目录拒绝符号链接。清单使用 SHA-256 校验文件内容，按工程文件名和 target 区分所有者。
 - 失败持久化：duplicate path、final/temp file open 失败、stream write/flush 失败、stream drop 未 finish 都会记录 `first_error`；即使调用方忽略即时返回的错误，后续 `ArtifactSink::finish()` 仍必须失败，并优先保留最早的真实根因。若存在 `Failed` path 但没有 `first_error`，`finish()` 会返回 fallback validation error。
 
 #### Stream 生命周期与并发安全
@@ -394,7 +395,7 @@ Artifact 模块单元测试应覆盖：
 - 旧 dedicated bounded queue 和 sink 级资源限流实现已移除；ArtifactSink 只负责标准写入流与生命周期。
 - runtime table generator、aggregate data-backed generator 与 generated code 在 Build 主流程中已通过 direct `ArtifactGenerator` 接入共享 `ArtifactSink`；runtime table generator 通过 stream API 写入 sink，JSON / MessagePack / binary 使用 writer-style serializer；aggregate data-backed generator 通过 required `export_to_sink()` 写入 sink；[`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator 通过 `generate_to_sink()` 与 streaming writer 写入 sink。
 - CLI 支持 `--dry-run`、`--write-mode direct|temp-commit`；artifact 写入资源控制不再暴露独立参数。
-- temp-commit 当前提供临时文件阶段保护；提交阶段失败按 `ConfigForgeError::WriteFile` 报错，并可能保留已提交的最终文件。
+- `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。先同步 pending 日志，再在各正式文件旁准备独占副本，全部准备成功才逐个备份与替换。成功清单最后更新。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
 
 下一阶段规划：
 

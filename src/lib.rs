@@ -23,7 +23,7 @@ pub mod error {
 
 pub use artifact::{
     Artifact, ArtifactContent, ArtifactWriteEntry, ArtifactWriteMode, ArtifactWriteResult,
-    ArtifactWriter,
+    ArtifactWriter, PublicationSummary,
 };
 pub use artifact_info::ArtifactProjectInfo;
 pub use asset::{AssetResolver, EffectiveAssetKind, ResolvedAssetRef};

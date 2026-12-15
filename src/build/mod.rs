@@ -23,13 +23,14 @@ pub use options::{
 use crate::{
     ArtifactProjectInfo, ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity,
     Result,
-    artifact::ArtifactWriter,
+    artifact::{ArtifactWriter, Publication, Reservation},
     diagnostic::code::{CF_BUILD_INPUT_REQUIRED, CF_BUILD_INVALID_CONFIG, CF_BUILD_INVALID_OPTION},
     generator::GeneratorRequirements,
     meta::TargetTags,
     project::ProjectConfig,
 };
 
+pub(crate) use options::TraceWrite;
 use pipeline::{TargetPipelineExecutionContext, execute_target_pipeline};
 use target::{NormalizedExportTask, NormalizedTargetConfig};
 use trace::BuildTraceRecorder;
@@ -37,28 +38,43 @@ use trace::BuildTraceRecorder;
 use trace::generated_at;
 
 pub fn build_target(options: BuildOptions<'_>) -> Result<BuildOutput> {
-    build_target_with_trace(options).map_err(|error| error.error)
+    build_target_with_trace(options, None, &mut None).map_err(|error| error.error)
 }
 
-pub fn build_target_with_trace(
+pub(crate) fn build_target_with_trace(
     options: BuildOptions<'_>,
+    trace_path: Option<&Path>,
+    lock: &mut Option<fs::File>,
 ) -> std::result::Result<BuildOutput, Box<BuildErrorWithTrace>> {
     let mut trace = BuildTraceRecorder::new();
     let execution = options.execution;
     let target_name = options.target_name.to_owned();
 
-    let result = build_target_inner(options, &mut trace);
+    // Before the output plan is known a failure trace may only create a new file.
+    let mut trace_write = if trace_path.is_some_and(Publication::reserved_trace) {
+        TraceWrite::Suppress
+    } else {
+        TraceWrite::CreateNew
+    };
+    let result = build_target_inner(options, &mut trace, trace_path, &mut trace_write, lock);
     let trace = trace.finish(BuildTrace::new(&target_name, execution));
 
     match result {
         Ok(output) => Ok(output.with_trace(trace)),
-        Err(error) => Err(Box::new(BuildErrorWithTrace { error, trace })),
+        Err(error) => Err(Box::new(BuildErrorWithTrace {
+            error,
+            trace,
+            trace_write,
+        })),
     }
 }
 
 fn build_target_inner(
     options: BuildOptions<'_>,
     trace: &mut BuildTraceRecorder,
+    trace_path: Option<&Path>,
+    trace_write: &mut TraceWrite,
+    lock: &mut Option<fs::File>,
 ) -> Result<BuildOutputWithoutTrace> {
     let cpu_pool = trace.record("create_cpu_pool", None, || {
         rayon::ThreadPoolBuilder::new()
@@ -76,14 +92,19 @@ fn build_target_inner(
                 )
             })
     })?;
-    let project = trace.record("load_project", None, || {
-        ProjectConfig::from_path(options.project_path)
+    let (project, inputs) = trace.record("load_project", None, || {
+        ProjectConfig::load_with_inputs(options.project_path)
     })?;
     let project_root = options
         .project_path
         .parent()
         .unwrap_or_else(|| Path::new("."));
-    let artifact_output_root = artifact_output_root(options.project_path)?;
+    let project_file =
+        fs::canonicalize(options.project_path).map_err(|source| ConfigForgeError::ReadFile {
+            path: options.project_path.to_owned(),
+            source,
+        })?;
+    let artifact_output_root = project_file.parent().unwrap_or_else(|| Path::new("."));
     let mut target = trace.record("normalize_target", None, || {
         project.target(options.target_name)?.normalize()
     })?;
@@ -96,6 +117,16 @@ fn build_target_inner(
     let sink = ArtifactWriter::new(options.artifact_write_mode)
         .with_output_root(artifact_output_root)
         .open_sink();
+    *trace_write = TraceWrite::Suppress;
+    sink.protect_paths(inputs.iter().cloned(), trace_path)?;
+    sink.set_publication(Publication::open(
+        &project_file,
+        &target.name,
+        options.artifact_write_mode,
+        inputs,
+        trace_path,
+        lock,
+    )?);
     let project_info = ArtifactProjectInfo::from(&project.project);
 
     let pipeline_output = execute_target_pipeline(TargetPipelineExecutionContext {
@@ -109,7 +140,13 @@ fn build_target_inner(
         pool: &cpu_pool,
         sink: &sink,
         trace,
-    })?;
+    });
+    *trace_write = match sink.reservation() {
+        Reservation::Unplanned => TraceWrite::CreateNew,
+        Reservation::Rejected => TraceWrite::Suppress,
+        Reservation::Reserved => TraceWrite::Replace,
+    };
+    let pipeline_output = pipeline_output?;
 
     let artifacts = trace
         .record("finish_artifacts", None, || sink.finish())
@@ -120,18 +157,6 @@ fn build_target_inner(
         diagnostics: pipeline_output.diagnostics,
         artifacts,
     })
-}
-
-fn artifact_output_root(project_path: &Path) -> Result<PathBuf> {
-    let canonical_project_path =
-        fs::canonicalize(project_path).map_err(|source| ConfigForgeError::ReadFile {
-            path: project_path.to_path_buf(),
-            source,
-        })?;
-    Ok(canonical_project_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .to_path_buf())
 }
 
 fn add_cli_validation_report_task(

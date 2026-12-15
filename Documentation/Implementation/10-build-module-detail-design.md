@@ -15,7 +15,7 @@ Build 模块需要解决：
 5. 在导出前加载、归一化、校验数据。
 6. 支持一个 target 内多个 export task，并按 generator 声明的 requirements 复用 Meta / Data / Validation 节点。
 7. 运行时数据格式选择停留在具体 data-backed generator / runtime loader 层，不进入 MetaOnly code-like generator 绑定。
-8. 创建共享 `ArtifactSink` 并传给 generator，由 artifact 模块统一协调路径占用、dry-run、direct/temp-commit 和写出文件。
+8. 创建共享 `ArtifactSink`，按工程配置文件名与 target 打开 `Publication`。锁在 CLI 写完 trace 后释放。按任务预留路径，并将支持 report-only 的任务标记为独立报告，详见 [Artifact](07-artifact-module-detail-design.md)。
 
 非目标：
 

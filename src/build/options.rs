@@ -42,6 +42,7 @@ pub struct BuildOutput {
 
 #[derive(Debug)]
 pub struct BuildErrorWithTrace {
+    pub(crate) trace_write: TraceWrite,
     pub error: ConfigForgeError,
     pub trace: BuildTrace,
 }
@@ -280,4 +281,11 @@ mod tests {
             Some(format!("integer in 1..={MAX_JOBS}").as_str())
         );
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TraceWrite {
+    CreateNew,
+    Suppress,
+    Replace,
 }

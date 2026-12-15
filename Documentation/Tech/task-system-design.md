@@ -90,7 +90,7 @@ AsyncSourceReadShell 当前是 blocking scoped-thread 兼容 shell，未接入�
 
 - dry-run 执行完整业务流程并统计 bytes，不写最终文件。
 - direct 直接写最终文件，后续失败可能留下已经写出的内容。
-- temp-commit 先写临时文件，再逐文件提交；提交失败可能留下已成功提交的文件，并非全工程事务。
+- 默认 temp-commit 在工程根目录锁内并行生成，按 target 成功清单提交差异，失败时逆序回滚。跨多个文件的读取仍可能看见中间状态。
 
 不能为了减少分层而移除 stream finish、错误状态记录、临时文件清理或严格计划完成检查。
 

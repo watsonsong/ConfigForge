@@ -1,0 +1,289 @@
+// Copyright (c) 2026 ConfigForge contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! One journal per locked root. A rename from pending to committed is the
+//! decision point. Before it we undo, afterwards we only reclaim backups.
+use std::io::Write;
+
+use super::{
+    BTreeMap, BTreeSet, Deserialize, File, MANIFESTS, Path, PathBuf, Result, STATE, Serialize,
+    TempDir, check_output, check_protected, checksum, conflict, directory, fs, internal, io,
+    io_error, metadata, protected_keys, read_state, regular, valid_digest,
+};
+
+const PENDING: &str = ".configforge/pending.json";
+const COMMITTED: &str = ".configforge/committed.json";
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Change {
+    path: PathBuf,
+    before: Option<String>,
+    after: Option<String>,
+}
+
+impl Change {
+    pub(super) fn new(path: &Path, before: Option<String>, after: Option<String>) -> Self {
+        Self {
+            path: path.into(),
+            before,
+            after,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Journal {
+    version: u32,
+    id: String,
+    changes: Vec<Change>,
+}
+
+struct Paths {
+    dest: PathBuf,
+    old: PathBuf,
+    new: PathBuf,
+}
+
+impl Journal {
+    fn paths(&self, root: &Path, index: usize) -> Paths {
+        let dest = root.join(&self.changes[index].path);
+        let prefix = format!(".configforge-{}-{index}", self.id);
+        Paths {
+            old: dest.with_file_name(format!("{prefix}.old")),
+            new: dest.with_file_name(format!("{prefix}.new")),
+            dest,
+        }
+    }
+
+    fn validate(&self, root: &Path, protected: &BTreeSet<PathBuf>, starting: bool) -> Result<()> {
+        if self.version != 1 || !super::valid_id(&self.id) {
+            return Err(conflict(&root.join(STATE), "invalid transaction identity"));
+        }
+        let protected = protected_keys(protected)?;
+        let mut seen = BTreeSet::new();
+        for (i, change) in self.changes.iter().enumerate() {
+            let path = &change.path;
+            if internal(path) {
+                if i + 1 != self.changes.len()
+                    || path.parent() != Some(Path::new(MANIFESTS))
+                    || path.extension().is_none_or(|s| s != "json")
+                    || !path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(valid_digest)
+                    || change.after.is_none()
+                {
+                    return Err(conflict(path, "invalid manifest in journal"));
+                }
+            } else {
+                check_output(root, path)?;
+            }
+            if change.before == change.after
+                || !change
+                    .before
+                    .iter()
+                    .chain(&change.after)
+                    .all(|s| valid_digest(s))
+            {
+                return Err(conflict(path, "invalid journal checksums"));
+            }
+            let paths = self.paths(root, i);
+            for candidate in [&paths.dest, &paths.old, &paths.new] {
+                check_protected(candidate, &protected)?;
+                if !seen.insert(super::case_fold_conflict_key(candidate.clone())) {
+                    return Err(conflict(candidate, "duplicate transaction path"));
+                }
+            }
+            if starting
+                && (metadata(&paths.old)?.is_some()
+                    || metadata(&paths.new)?.is_some()
+                    || checksum(&paths.dest)? != change.before)
+            {
+                return Err(conflict(path, "destination changed during preflight"));
+            }
+        }
+        Ok(())
+    }
+
+    // All replacement copies finish before the first published file moves.
+    fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, PathBuf>) -> Result<()> {
+        for (i, change) in self.changes.iter().enumerate() {
+            if change.after.is_none() {
+                continue;
+            }
+            let paths = self.paths(root, i);
+            directory(paths.dest.parent().unwrap(), true)?;
+            let source = &sources[&change.path];
+            let mut input = File::open(source).map_err(io_error(source))?;
+            let mut output = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
+            io::copy(&mut input, &mut output).map_err(io_error(&paths.new))?;
+            output.sync_all().map_err(io_error(&paths.new))?;
+            if checksum(&paths.new)? != change.after {
+                return Err(conflict(source, "staged content changed"));
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(&self, root: &Path, index: usize) -> Result<()> {
+        let paths = self.paths(root, index);
+        let change = &self.changes[index];
+        if checksum(&paths.dest)? != change.before || metadata(&paths.old)?.is_some() {
+            return Err(conflict(&paths.dest, "destination changed during commit"));
+        }
+        if change.before.is_some() {
+            fs::rename(&paths.dest, &paths.old).map_err(io_error(&paths.dest))?;
+        }
+        if change.after.is_some() {
+            fs::rename(&paths.new, &paths.dest).map_err(io_error(&paths.dest))?;
+        }
+        Ok(())
+    }
+
+    fn undo(&self, root: &Path, index: usize) -> Result<()> {
+        let paths = self.paths(root, index);
+        let change = &self.changes[index];
+        let backup = checksum(&paths.old)?;
+        let current = checksum(&paths.dest)?;
+        if backup.is_some() && backup != change.before {
+            return Err(conflict(&paths.old, "backup checksum mismatch"));
+        }
+        if current != change.before {
+            if current.is_some() && current != change.after {
+                return Err(conflict(
+                    &paths.dest,
+                    "recovery stopped to protect external changes",
+                ));
+            }
+            if backup != change.before {
+                return Err(conflict(&paths.dest, "required backup missing"));
+            }
+            if current.is_some() {
+                fs::remove_file(&paths.dest).map_err(io_error(&paths.dest))?;
+            }
+            if backup.is_some() {
+                fs::rename(&paths.old, &paths.dest).map_err(io_error(&paths.dest))?;
+            }
+        } else if backup.is_some() {
+            fs::remove_file(&paths.old).map_err(io_error(&paths.old))?;
+        }
+        if regular(&paths.new)? {
+            fs::remove_file(&paths.new).map_err(io_error(&paths.new))?;
+        }
+        Ok(())
+    }
+
+    fn rollback(&self, root: &Path) -> Result<()> {
+        let mut error = None;
+        for index in (0..self.changes.len()).rev() {
+            if let Err(err) = self.undo(root, index) {
+                error.get_or_insert(err);
+            }
+        }
+        if let Some(err) = error {
+            return Err(err);
+        }
+        remove_journal(root, PENDING)
+    }
+
+    fn clean(&self, root: &Path) -> Result<()> {
+        for (index, change) in self.changes.iter().enumerate() {
+            let paths = self.paths(root, index);
+            if let Some(hash) = checksum(&paths.old)? {
+                if Some(&hash) != change.before.as_ref() {
+                    return Err(conflict(&paths.old, "refusing to delete modified backup"));
+                }
+                fs::remove_file(&paths.old).map_err(io_error(&paths.old))?;
+            }
+        }
+        remove_journal(root, COMMITTED)
+    }
+}
+
+fn remove_journal(root: &Path, name: &str) -> Result<()> {
+    let path = root.join(name);
+    fs::remove_file(&path).map_err(io_error(&path))
+}
+
+pub(super) fn save(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file =
+        tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io_error(path))?;
+    file.write_all(bytes).map_err(io_error(path))?;
+    file.as_file().sync_all().map_err(io_error(path))?;
+    file.persist(path).map_err(|e| io_error(path)(e.error))?;
+    Ok(())
+}
+
+pub(super) fn recover(root: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
+    let pending = root.join(PENDING);
+    let committed = root.join(COMMITTED);
+    match (regular(&pending)?, regular(&committed)?) {
+        (true, true) => Err(conflict(root, "ambiguous publication journals")),
+        (false, false) => Ok(()),
+        (true, false) => {
+            let journal: Journal = read_state(&pending)?;
+            journal.validate(root, protected, false)?;
+            journal.rollback(root)
+        }
+        (false, true) => {
+            let journal: Journal = read_state(&committed)?;
+            journal.validate(root, protected, false)?;
+            journal.clean(root)
+        }
+    }
+}
+
+pub(super) fn commit(
+    root: &Path,
+    stage: &TempDir,
+    changes: Vec<Change>,
+    sources: &BTreeMap<PathBuf, PathBuf>,
+    protected: &BTreeSet<PathBuf>,
+) -> Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let journal = Journal {
+        version: 1,
+        id: stage
+            .path()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+        changes,
+    };
+    journal.validate(root, protected, true)?;
+    save(&root.join(PENDING), &serde_json::to_vec(&journal)?)?;
+    publish(root, &journal, journal.prepare(root, sources))
+}
+
+fn publish(root: &Path, journal: &Journal, prepared: Result<()>) -> Result<()> {
+    let pending = root.join(PENDING);
+    let committed = root.join(COMMITTED);
+    let result = prepared.and_then(|()| {
+        for index in 0..journal.changes.len() {
+            journal.apply(root, index)?;
+        }
+        fs::rename(&pending, &committed).map_err(io_error(&pending))
+    });
+    if let Err(error) = result {
+        return Err(match journal.rollback(root) {
+            Ok(()) => error,
+            Err(recovery) => error.with_diagnostics(recovery.diagnostics()),
+        });
+    }
+    journal.clean(root).map_err(|error| {
+        super::artifact_path_error(
+            crate::diagnostic::code::CF_ARTIFACT_WRITE_STATE,
+            format!("target committed but backup cleanup failed ({error})"),
+            &committed,
+            "keep the journal and retry cleanup on the next build",
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests;

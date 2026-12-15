@@ -3,7 +3,9 @@
 
 mod model;
 mod path;
+mod publication;
 mod writer;
+pub(crate) use publication::Publication;
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +13,8 @@ mod tests;
 #[allow(unused_imports)]
 pub use model::{
     Artifact, ArtifactContent, ArtifactPlan, ArtifactWriteEntry, ArtifactWriteMode,
-    ArtifactWriteResult, ArtifactWriter,
+    ArtifactWriteResult, ArtifactWriter, PublicationSummary,
 };
+pub(crate) use writer::Reservation;
 #[allow(unused_imports)]
 pub use writer::{ArtifactProducer, ArtifactSink, ArtifactWriteStream};

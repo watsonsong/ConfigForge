@@ -125,7 +125,8 @@ Build 语义：
 
 - `validation_report` 不应绕过 validation 阶段；它消费 validation 阶段产生的结构化 report。
 - 如果同一 target 有多个 export task，且 validation 出现 error，则 runtime 和其他 data-backed generator 阻塞；MetaOnly codegen/docs 可能已经生成，不回滚；`validation_report` 应尽量作为失败产物写出，便于用户定位问题。
-- 失败报告逐个尝试；report 写入失败附加到原始 validation 错误，不替换主错误。所有报告仍通过共享 ArtifactSink，sink 进入失败状态后可能拒绝后续写入。
+- 默认 `temp-commit` 和显式 `direct` 都会尝试写出校验失败报告。报告使用同目录临时文件单独替换，不随正式产物回滚，也不纳入旧产物清理。`--dry-run` 不写报告。CI 应检查本次进程退出码，可通过 `--diagnostic-format json` 获取本次 stderr 诊断。
+- 失败报告逐个尝试，单份报告写入失败不阻止下一份。报告写入错误附加到校验错误。报告与正式产物共享路径预留，任何规划冲突都会阻止写出。
 - 如果 build 还没进入 Data validation（例如 Project/Meta parse 失败），后续可以扩展为 “diagnostic report exporter” 覆盖 Meta/Data/Build diagnostics；当前报告聚焦 Validation Report，Meta parse 失败可先保持 CLI 输出。
 
 ## 10.4 报告数据模型
@@ -495,4 +496,4 @@ Owner/domain 的项目映射、剩余 producer enrichment 和可配置分组仍�
 - `current_value`、`expected`、`source_column` 已在核心 data validation、generator/artifact 结构化诊断和 report renderer 中贯通；asset、部分 builtin validator、code artifact 等尚未迁移 producer 仍可能为空字段。
 - Build export task 当前支持 `format`、`file_name`、`title`；`include_warnings`、`include_errors`、`group_by` 尚未实现，当前始终输出全部 issue 并使用固定分组。
 - `export_visibility` 基于 schema + target tags 判断；未统计 row_filtered、已检查数量和全部未参与检查的记录，无法解析的路径为 not_applicable。issue ID 只在单份报告内稳定。
-- validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；共享 sink 失败约束、声明定位和 producer 的剩余边界见 [Diagnostic 契约](../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束)。
+- validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；声明定位和 producer 的剩余边界见 [Diagnostic 契约](../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束)。

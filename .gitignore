@@ -11,3 +11,5 @@ cobertura.xml
 lcov.info
 *.log
 .DS_Store
+
+.configforge/

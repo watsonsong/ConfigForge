@@ -29,6 +29,8 @@ cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 `client` target 将其配置的数据、代码、报告、文档、资源清单和 POT 写入 `tests/fixtures/standard_project/out/`。产物目录由 `[[targets.exports]].output` 声明，相对工程配置解析；`--report-output` 仅指定附加验证报告的文件。`--dry-run` 执行校验和生成，但不写产物。
 
+默认使用 `temp-commit`，请保留工程本地的 `.configforge/` 清单和恢复日志。每个 target 只替换或撤下摘要仍符合上次记录的文件。未登记的同名文件内容不同时会阻止提交。校验报告单独写出。仅在确认计划中的全部文件都可以覆盖时使用 `--write-mode direct`，该模式不清理旧产物，失败时可能留下部分输出。
+
 仅生成 schema 文档，无需读取数据源：
 
 ```bash

@@ -35,8 +35,9 @@ pub(super) fn plan_target_artifacts(
             .collect::<Vec<_>>()
     });
     let mut paths = Vec::new();
-    for task_paths in planned_by_task {
-        paths.extend(task_paths?);
+    for (task, task_paths) in export_tasks.iter().zip(planned_by_task) {
+        let owner = (!task.requirements.supports_report_only).then_some(&task.name);
+        paths.extend(task_paths?.into_iter().map(|path| (path, owner.cloned())));
     }
-    sink.reserve_paths(paths)
+    sink.reserve_task_paths(paths)
 }

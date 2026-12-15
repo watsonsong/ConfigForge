@@ -117,19 +117,17 @@ pub(super) fn artifact_collision_code(
     existing: &Path,
     conflict_key: &Path,
 ) -> &'static str {
+    if path == existing {
+        return CF_ARTIFACT_PATH_COLLISION;
+    }
     if existing_file_identity_key(path).is_some_and(|key| key == conflict_key) {
         return CF_ARTIFACT_HARDLINK_ALIAS_COLLISION;
     }
-    if path != existing
-        && case_fold_conflict_key(path.to_path_buf())
-            == case_fold_conflict_key(existing.to_path_buf())
+    if case_fold_conflict_key(path.to_path_buf()) == case_fold_conflict_key(existing.to_path_buf())
     {
         return CF_ARTIFACT_CASE_INSENSITIVE_COLLISION;
     }
-    if path != existing {
-        return CF_ARTIFACT_SYMLINK_ALIAS_COLLISION;
-    }
-    CF_ARTIFACT_PATH_COLLISION
+    CF_ARTIFACT_SYMLINK_ALIAS_COLLISION
 }
 
 pub(super) fn artifact_collision_error(
@@ -216,14 +214,19 @@ pub(super) fn case_fold_conflict_key(path: PathBuf) -> PathBuf {
     path
 }
 
-pub(super) fn open_file_for_write(path: &Path) -> Result<File> {
+pub(super) fn open_file_for_write(path: &Path, exclusive: bool) -> Result<File> {
     if let Some(parent) = parent_dir_to_create(path) {
         fs::create_dir_all(parent).map_err(|source| ConfigForgeError::WriteFile {
             path: parent.to_path_buf(),
             source,
         })?;
     }
-    File::create(path).map_err(|source| ConfigForgeError::WriteFile {
+    if exclusive {
+        File::create_new(path)
+    } else {
+        File::create(path)
+    }
+    .map_err(|source| ConfigForgeError::WriteFile {
         path: path.to_path_buf(),
         source,
     })

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{fs, path::PathBuf, process::ExitCode};
+use std::{fs, io::Write, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
 use serde::Serialize;
@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity,
     build::{
-        ArtifactWriteMode, BuildOptions, DesignerReportFormat, ExecutionOptions,
+        ArtifactWriteMode, BuildOptions, DesignerReportFormat, ExecutionOptions, TraceWrite,
         ValidationReportExportConfig, build_target_with_trace,
     },
     diagnostic::code::CF_BUILD_INVALID_OPTION,
@@ -38,7 +38,7 @@ struct Cli {
     /// Explicit trace output is still written.
     #[arg(long)]
     dry_run: bool,
-    /// Artifact write mode to use when not running with --dry-run.
+    /// Artifact write mode (default temp-commit). Direct writes may leave partial output.
     #[arg(long, value_enum)]
     write_mode: Option<CliWriteMode>,
     /// Write build tracing / metrics as JSON to this path.
@@ -139,7 +139,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
     let artifact_write_mode = if cli.dry_run {
         ArtifactWriteMode::DryRun
     } else {
-        cli.write_mode.unwrap_or(CliWriteMode::Direct).into()
+        cli.write_mode.unwrap_or(CliWriteMode::TempCommit).into()
     };
     let validation_report = match cli.report {
         Some(format) => Some(ValidationReportExportConfig {
@@ -165,18 +165,25 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
             None
         }
     };
-    let build_result = build_target_with_trace(BuildOptions {
-        project_path: &cli.project,
-        target_name: &cli.target,
-        extra_tags: &cli.extra_tags,
-        execution,
-        artifact_write_mode,
-        validation_report,
-    });
+    // Hold the project lock until the optional trace has also been written.
+    let mut publication_lock = None;
+    let build_result = build_target_with_trace(
+        BuildOptions {
+            project_path: &cli.project,
+            target_name: &cli.target,
+            extra_tags: &cli.extra_tags,
+            execution,
+            artifact_write_mode,
+            validation_report,
+        },
+        cli.trace_tasks.as_deref(),
+        &mut publication_lock,
+    );
     let output = match build_result {
         Ok(output) => output,
         Err(error) => {
-            let trace_result = write_trace_if_requested(cli.trace_tasks.as_ref(), &error.trace);
+            let trace_result =
+                write_trace_if_requested(cli.trace_tasks.as_ref(), &error.trace, error.trace_write);
             return Err(match trace_result {
                 Ok(()) => error.error,
                 Err(trace_error) => error.error.with_diagnostics(trace_error.diagnostics()),
@@ -184,7 +191,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
             .into());
         }
     };
-    write_trace_if_requested(cli.trace_tasks.as_ref(), &output.trace)
+    write_trace_if_requested(cli.trace_tasks.as_ref(), &output.trace, TraceWrite::Replace)
         .map_err(|error| error.with_diagnostics(output.diagnostics.clone()))?;
     if cli.diagnostic_format == CliDiagnosticFormat::Json {
         eprintln!(
@@ -216,6 +223,12 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
         }
         println!("target `{}` dry-run succeeded", cli.target);
     } else {
+        if let Some(summary) = output.artifacts.publication {
+            println!(
+                "temp-commit added={} updated={} unchanged={} removed={} reports={}",
+                summary.added, summary.updated, summary.unchanged, summary.removed, summary.reports
+            );
+        }
         println!("target `{}` built", cli.target);
     }
     Ok(())
@@ -244,10 +257,17 @@ fn cli_option_error(
 fn write_trace_if_requested(
     trace_path: Option<&PathBuf>,
     trace: &crate::BuildTrace,
+    mode: TraceWrite,
 ) -> crate::Result<()> {
     if let Some(trace_path) = trace_path {
         let trace_json = serde_json::to_string_pretty(trace)?;
-        fs::write(trace_path, trace_json).map_err(|source| ConfigForgeError::WriteFile {
+        match mode {
+            TraceWrite::Suppress => return Ok(()),
+            TraceWrite::CreateNew => fs::File::create_new(trace_path)
+                .and_then(|mut f| f.write_all(trace_json.as_bytes())),
+            TraceWrite::Replace => fs::write(trace_path, trace_json),
+        }
+        .map_err(|source| ConfigForgeError::WriteFile {
             path: trace_path.clone(),
             source,
         })?;

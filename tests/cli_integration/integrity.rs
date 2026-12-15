@@ -58,6 +58,46 @@ fn failure(cmd: &mut Command) -> Value {
 }
 
 #[test]
+fn protects_inputs_and_trace_in_all_write_modes() {
+    for mode in [
+        &["--write-mode", "direct"][..],
+        &["--write-mode", "temp-commit"],
+        &["--dry-run"],
+    ] {
+        for path in ["items.csv", "meta.toml", "project.toml", "out/items.json"] {
+            for trace in [false, true] {
+                let tmp = tempfile::tempdir().unwrap();
+                let root = tmp.path();
+                project(root, META, "id\nID\n1\n");
+                fs::create_dir(root.join("out")).unwrap();
+                fs::write(root.join("out/items.json"), "previous").unwrap();
+                let before = fs::read(root.join(path)).unwrap();
+                let mut cmd = run(root);
+                cmd.args(mode);
+                if trace {
+                    cmd.args(["--trace-tasks", path]);
+                } else {
+                    cmd.args(["--report", "json", "--report-output", path]);
+                }
+                let error = failure(&mut cmd);
+                assert!(
+                    error["diagnostics"][0]["code"]
+                        .as_str()
+                        .unwrap()
+                        .contains("COLLISION"),
+                    "{error}"
+                );
+                assert_eq!(fs::read(root.join(path)).unwrap(), before);
+                assert_eq!(
+                    fs::read_to_string(root.join("out/items.json")).unwrap(),
+                    "previous"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn rejects_typed_collisions_and_reports_every_duplicate_with_original_location() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -114,6 +154,75 @@ fn rejects_unsafe_integer_vectors_and_collects_bad_cells() {
 }
 
 #[test]
+fn protects_inactive_sources_imports_and_aliased_inputs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let meta = META
+        .replace(
+            "source = \"items.csv\"",
+            r#"source = "items.csv"
+        override_sources = [{path="patch.csv", export_when={any=["server"]}}]"#,
+        )
+        .replace("unique = true", "unique = true\nprimary = true");
+    project(root, &meta, "id\nID\n1\n");
+    fs::write(root.join("patch.csv"), "preserve").unwrap();
+    fs::hard_link(root.join("items.csv"), root.join("alias.csv")).unwrap();
+    let mut paths = vec!["patch.csv"];
+    if cfg!(unix) {
+        paths.push("alias.csv");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("items.csv", root.join("linked.csv")).unwrap();
+        paths.push("linked.csv");
+    }
+    for path in paths {
+        let errors = failure(run(root).args(["--report", "json", "--report-output", path]));
+        assert!(
+            errors["diagnostics"][0]["code"]
+                .as_str()
+                .unwrap()
+                .contains("COLLISION"),
+            "{errors}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("patch.csv")).unwrap(),
+        "preserve"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("items.csv")).unwrap(),
+        "id\nID\n1\n"
+    );
+    assert!(!root.join("out").exists());
+}
+
+#[test]
+fn early_failure_trace_never_truncates_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("project.toml"), "broken = [").unwrap();
+    failure(run(root).args(["--trace-tasks", "project.toml"]));
+    assert_eq!(
+        fs::read_to_string(root.join("project.toml")).unwrap(),
+        "broken = ["
+    );
+}
+
+#[test]
+fn trace_must_not_occupy_a_planned_output_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, META, "id\nID\n1\n");
+    let errors = failure(run(root).args(["--trace-tasks", "out"]));
+    assert_eq!(
+        errors["diagnostics"][0]["code"],
+        "CF_ARTIFACT_PATH_COLLISION"
+    );
+    assert!(!root.join("out").exists());
+}
+
+#[test]
 fn reports_all_invalid_and_empty_cells_without_duplicate_resolution_errors() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -131,4 +240,200 @@ fn reports_all_invalid_and_empty_cells_without_duplicate_resolution_errors() {
         assert_eq!(issue["location"]["source_row_number"], i + 3);
         assert_eq!(issue["location"]["source_column_name"], "id");
     }
+}
+
+#[test]
+fn meta_failure_before_reservation_can_still_create_an_independent_trace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(
+        root,
+        &META.replace("\"int\"", "\"UnknownType\""),
+        "id\nID\n1\n",
+    );
+    failure(run(root).args(["--trace-tasks", "trace.json"]));
+    let trace: Value = serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+    assert_eq!(trace["target"], "client");
+    assert_eq!(
+        trace["stages"].as_array().unwrap().last().unwrap()["status"],
+        "failed"
+    );
+}
+
+#[test]
+fn default_publication_is_isolated_incremental_and_prunes_only_owned_files() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, META, "id\nID\n1\n");
+    run(root).arg("--dry-run").assert().success();
+    assert!(!root.join(".configforge").exists());
+
+    let staging = root.join(".configforge/staging");
+    fs::create_dir_all(staging.join("build-unrelated/files/out")).unwrap();
+    let unrelated = staging.join("build-unrelated/files/out/residue.json");
+    fs::write(&unrelated, "unrelated").unwrap();
+    let old = root.join("out/items.json");
+    let custom = root.join("out/notes.txt");
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("temp-commit added=1"));
+    assert!(!root.join("out/residue.json").exists());
+    fs::write(&custom, "notes").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + Duration::from_secs(1_600_000_000))
+        .unwrap();
+    let time = old.metadata().unwrap().modified().unwrap();
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("unchanged=1"));
+    assert_eq!(old.metadata().unwrap().modified().unwrap(), time);
+
+    let before = fs::read(&old).unwrap();
+    project(root, META, "id\nID\n2\n");
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("updated=1"));
+    assert_ne!(fs::read(&old).unwrap(), before);
+    fs::remove_file(&old).unwrap();
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("added=1"));
+
+    let extra = META.replacen("items", "bonus", 1);
+    project(root, &format!("{META}\n{extra}"), "id\nID\n2\n");
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("added=1 updated=0 unchanged=1"));
+    project(root, &extra, "id\nID\n2\n");
+    run(root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("removed=1"));
+    assert!(!old.exists());
+    assert!(root.join("out/bonus.json").is_file());
+    assert_eq!(fs::read_to_string(custom).unwrap(), "notes");
+    assert_eq!(fs::read_to_string(unrelated).unwrap(), "unrelated");
+    assert_eq!(fs::read_dir(staging).unwrap().count(), 1);
+}
+
+#[test]
+fn publication_conflicts_preserve_entire_target_and_explicit_direct_can_adopt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let old = root.join("out/items.json");
+    project(root, META, "id\nID\n1\n");
+    fs::create_dir(root.join("out")).unwrap();
+    fs::write(&old, "manual").unwrap();
+    assert!(
+        failure(&mut run(root))["message"]
+            .as_str()
+            .unwrap()
+            .contains("unmanaged")
+    );
+    assert_eq!(fs::read_to_string(&old).unwrap(), "manual");
+    run(root)
+        .args(["--write-mode", "direct"])
+        .assert()
+        .success();
+    assert_ne!(fs::read_to_string(&old).unwrap(), "manual");
+    let generated = fs::read(&old).unwrap();
+    fs::write(&old, "edited").unwrap();
+    let renamed = META.replacen("items", "bonus", 1);
+    for meta in [META, &renamed] {
+        project(root, meta, "id\nID\n2\n");
+        failure(&mut run(root));
+        assert_eq!(fs::read_to_string(&old).unwrap(), "edited");
+        assert!(!root.join("out/bonus.json").exists());
+    }
+    fs::write(&old, &generated).unwrap();
+    for args in [
+        &["--trace-tasks", "out/items.json"][..],
+        &["--report", "json", "--report-output", "out/items.json"],
+        &["--trace-tasks", ".configforge/pending.json"],
+        &[
+            "--report",
+            "json",
+            "--report-output",
+            ".configforge/publish.lock",
+        ],
+    ] {
+        failure(run(root).args(args));
+        assert_eq!(fs::read(&old).unwrap(), generated);
+    }
+    project(root, META, "id\nID\n1\n");
+    let config = root.join("project.toml");
+    fs::write(
+        &config,
+        fs::read_to_string(&config)
+            .unwrap()
+            .replace("client", "server"),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("config-forge").unwrap();
+    cmd.current_dir(root)
+        .args(["--project", "project.toml", "--target", "server"])
+        .assert()
+        .failure();
+    assert_eq!(fs::read(old).unwrap(), generated);
+}
+
+#[test]
+fn invalid_rebuild_updates_only_diagnostics_and_keeps_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    project(root, META, "id\nID\n1\n");
+    let args = [
+        "--report",
+        "json",
+        "--report-output",
+        "report.json",
+        "--trace-tasks",
+        "trace.json",
+    ];
+    run(root).args(args).assert().success();
+    let manifest = fs::read_dir(root.join(".configforge/manifests"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let output = root.join("out/items.json");
+    let before = (fs::read(&manifest).unwrap(), fs::read(&output).unwrap());
+    project(root, META, "id\nID\n1\n1\n1\n");
+    failure(run(root).args(args));
+    let report: Value =
+        serde_json::from_slice(&fs::read(root.join("report.json")).unwrap()).unwrap();
+    assert_eq!(report["summary"]["error_count"], 2);
+    assert_eq!(
+        before,
+        (fs::read(&manifest).unwrap(), fs::read(&output).unwrap())
+    );
+    assert_eq!(
+        fs::read_dir(root.join(".configforge/staging"))
+            .unwrap()
+            .count(),
+        0
+    );
+    fs::write(&manifest, b"broken").unwrap();
+    project(root, META, "id\nID\n2\n");
+    failure(&mut run(root));
+    assert_eq!(fs::read(output).unwrap(), before.1);
+}
+
+#[test]
+fn early_failure_cannot_create_a_false_recovery_journal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir(root.join(".configforge")).unwrap();
+    failure(run(root).args(["--trace-tasks", ".configforge/pending.json"]));
+    assert!(!root.join(".configforge/pending.json").exists());
 }

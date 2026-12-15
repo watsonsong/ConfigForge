@@ -19,6 +19,7 @@ pub const CF_GENERATOR_RUNTIME_CONTRACT_MISMATCH: &str = "CF_GENERATOR_RUNTIME_C
 
 pub const CF_ARTIFACT_PATH_ESCAPE: &str = "CF_ARTIFACT_PATH_ESCAPE";
 pub const CF_ARTIFACT_PATH_COLLISION: &str = "CF_ARTIFACT_PATH_COLLISION";
+pub const CF_ARTIFACT_PUBLICATION_CONFLICT: &str = "CF_ARTIFACT_PUBLICATION_CONFLICT";
 pub const CF_ARTIFACT_WRITE_STATE: &str = "CF_ARTIFACT_WRITE_STATE";
 pub const CF_ARTIFACT_CASE_INSENSITIVE_COLLISION: &str = "CF_ARTIFACT_CASE_INSENSITIVE_COLLISION";
 pub const CF_ARTIFACT_SYMLINK_ALIAS_COLLISION: &str = "CF_ARTIFACT_SYMLINK_ALIAS_COLLISION";
@@ -225,6 +226,14 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "产物路径冲突",
         "多个 artifact 解析到相同的 normalized 输出路径。",
         Some("调整 export output/file_name，确保每个 artifact 目标路径唯一。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_ARTIFACT_PUBLICATION_CONFLICT,
+        "artifact",
+        "产物提交冲突",
+        "清单、文件归属或磁盘状态无法满足安全提交或恢复条件。",
+        Some("核对冲突路径和文件修改，保留 .configforge 下的清单、日志和备份后重试。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

@@ -78,14 +78,29 @@ pub struct TargetExportConfig {
 
 impl ProjectConfig {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self> {
+        Self::load_with_inputs(path.as_ref()).map(|(project, _)| project)
+    }
+
+    pub(crate) fn load_with_inputs(path: &Path) -> Result<(Self, BTreeSet<PathBuf>)> {
         let mut visited = BTreeSet::new();
         let mut fragments = Vec::new();
-        load_project_config_recursive(path.as_ref(), &mut visited, &mut fragments)?;
+        load_project_config_recursive(path, &mut visited, &mut fragments)?;
         let merged = merge_project_configs(fragments);
         validate_unique_target_names(&merged.targets)?;
         validate_asset_search_paths(&merged.assets.search_paths)?;
         validate_asset_kind_search_path_refs(&merged)?;
-        Ok(merged)
+        if let Some(root) = &merged.project.input {
+            for table in &merged.tables {
+                // Also protect inactive overrides and sources of other targets.
+                for source in table
+                    .source_paths()
+                    .chain(table.override_sources.iter().map(|s| s.path.as_str()))
+                {
+                    visited.insert(lexical_normalize_path(&root.join(source)));
+                }
+            }
+        }
+        Ok((merged, visited))
     }
 
     pub(crate) fn target(&self, target_name: &str) -> Result<&TargetConfig> {

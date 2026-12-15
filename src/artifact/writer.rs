@@ -13,6 +13,7 @@ use crate::path_util::lexical_normalize_path;
 use crate::{ConfigForgeError, Result};
 
 use super::{
+    Publication,
     model::{
         Artifact, ArtifactContent, ArtifactPlan, ArtifactWriteEntry, ArtifactWriteMode,
         ArtifactWriteResult, ArtifactWriter,
@@ -85,47 +86,131 @@ impl ArtifactSink {
         }
     }
 
-    pub(crate) fn reserve_paths(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+    pub(crate) fn protect_paths(
+        &self,
+        inputs: impl IntoIterator<Item = PathBuf>,
+        trace: Option<&Path>,
+    ) -> Result<()> {
         let mut state = self.inner.lock_state();
-        if state.closed || state.planned || !state.paths.is_empty() || state.first_error.is_some() {
+        for path in inputs {
+            let key = artifact_conflict_key(None, &path)?;
+            state.conflict_keys.insert(key, path);
+        }
+        if let Some(trace) = trace {
+            // CLI trace paths are relative to the process working directory.
+            let path =
+                std::path::absolute(trace).map_err(|source| ConfigForgeError::WriteFile {
+                    path: trace.to_owned(),
+                    source,
+                })?;
+            let key = artifact_conflict_key(None, &path)?;
+            if let Some(input) = state.conflict_keys.get(&key) {
+                return Err(artifact_collision_error(
+                    artifact_collision_code(&path, input, &key),
+                    &format!(
+                        "trace `{}` conflicts with protected input `{}`",
+                        path.display(),
+                        input.display()
+                    ),
+                    &path,
+                    input,
+                ));
+            }
+            state.conflict_keys.insert(key, path.clone());
+            state.trace_path = Some(path);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_publication(&self, publication: Publication) {
+        self.inner.lock_state().publication = Some(publication);
+    }
+
+    pub(crate) fn reservation(&self) -> Reservation {
+        self.inner.lock_state().reservation
+    }
+
+    pub(crate) fn reserve_paths(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+        self.reserve_task_paths(paths.into_iter().map(|path| (path, Some(String::new()))))
+    }
+
+    pub(crate) fn reserve_task_paths(
+        &self,
+        paths: impl IntoIterator<Item = (PathBuf, Option<String>)>,
+    ) -> Result<()> {
+        let mut state = self.inner.lock_state();
+        if state.closed
+            || state.reservation != Reservation::Unplanned
+            || !state.paths.is_empty()
+            || state.first_error.is_some()
+        {
             return Err(artifact_state_error(
                 "artifact paths must be reserved before writing".to_owned(),
                 "artifact sink already used",
                 "unused artifact sink",
             ));
         }
-        state.planned = true;
+        state.reservation = Reservation::Rejected;
         state.first_error = Some(artifact_state_error(
             "artifact path reservation did not complete".to_owned(),
             "incomplete artifact plan",
             "all artifact paths successfully reserved",
         ));
         let mut reserved = BTreeMap::<PathBuf, ArtifactPathState>::new();
-        let mut conflict_keys = BTreeMap::<PathBuf, PathBuf>::new();
-        for path in paths {
+        let mut conflict_keys = std::mem::take(&mut state.conflict_keys);
+        for (path, task) in paths {
             let path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
             let key = artifact_conflict_key(self.output_root.as_deref(), &path)?;
             if let Some(existing) = conflict_keys
                 .get(&key)
                 .or_else(|| reserved.get_key_value(&path).map(|(path, _)| path))
             {
-                let error = artifact_collision_error(
-                    artifact_collision_code(&path, existing, &key),
-                    &artifact_collision_message(&path, existing),
-                    &path,
-                    existing,
-                );
-                state.first_error = Some(artifact_collision_error(
-                    artifact_collision_code(&path, existing, &key),
-                    &artifact_collision_message(&path, existing),
-                    &path,
-                    existing,
-                ));
+                let message = if reserved.contains_key(existing) {
+                    artifact_collision_message(&path, existing)
+                } else {
+                    let role = if state.trace_path.as_ref() == Some(existing) {
+                        "trace"
+                    } else {
+                        "protected input"
+                    };
+                    format!(
+                        "artifact `{}` conflicts with {role} `{}`",
+                        path.display(),
+                        existing.display()
+                    )
+                };
+                let code = artifact_collision_code(&path, existing, &key);
+                let error = artifact_collision_error(code, &message, &path, existing);
+                state.first_error = Some(ConfigForgeError::from_diagnostics(error.diagnostics()));
                 return Err(error);
             }
+            state.tasks.insert(path.clone(), task);
             reserved.insert(path.clone(), ArtifactPathState::Reserved);
             conflict_keys.insert(key, path);
         }
+        // A file cannot also be an output directory. Detect this before Direct writes.
+        for file in reserved.keys().chain(state.trace_path.iter()) {
+            for parent in file.ancestors().skip(1) {
+                if reserved.contains_key(parent) || state.trace_path.as_deref() == Some(parent) {
+                    return Err(artifact_collision_error(
+                        crate::diagnostic::code::CF_ARTIFACT_PATH_COLLISION,
+                        &format!(
+                            "output file `{}` is also a directory of `{}`",
+                            parent.display(),
+                            file.display()
+                        ),
+                        file,
+                        parent,
+                    ));
+                }
+            }
+        }
+        if let Some(publication) = &state.publication {
+            for (path, task) in &state.tasks {
+                publication.check_plan(path, task.is_none())?;
+            }
+        }
+        state.reservation = Reservation::Reserved;
         state.paths = reserved;
         state.conflict_keys = conflict_keys;
         state.first_error = None;
@@ -136,7 +221,7 @@ impl ArtifactSink {
         let path = path.into();
         let normalized_path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
         let conflict_key = artifact_conflict_key(self.output_root.as_deref(), &normalized_path)?;
-        let (index, temp_path) = {
+        let (index, temp_path, report) = {
             let mut state = self.inner.lock_state();
             if state.closed {
                 return Err(artifact_state_error(
@@ -174,7 +259,11 @@ impl ArtifactSink {
                     &existing,
                 ));
             }
-            if state.first_error.is_some() {
+            let report = state
+                .tasks
+                .get(&normalized_path)
+                .is_some_and(Option::is_none);
+            if state.first_error.is_some() && !report {
                 return Err(artifact_state_error(
                     "artifact sink is already failed".to_owned(),
                     normalized_path.display().to_string(),
@@ -182,7 +271,7 @@ impl ArtifactSink {
                 ));
             }
 
-            if state.planned && !reserved {
+            if state.reservation != Reservation::Unplanned && !reserved {
                 let error = artifact_state_error(
                     "generator attempted to write an unplanned artifact".to_owned(),
                     normalized_path.display().to_string(),
@@ -204,14 +293,37 @@ impl ArtifactSink {
             state
                 .conflict_keys
                 .insert(conflict_key, normalized_path.clone());
-            let temp_path = (self.mode == ArtifactWriteMode::TempCommit)
-                .then(|| temp_path_for(&normalized_path, index));
-            (index, temp_path)
+            let temp_path = match (&state.publication, self.mode, report) {
+                (Some(publication), ArtifactWriteMode::TempCommit, false) => {
+                    Some(publication.staged_path(&normalized_path)?)
+                }
+                (None, ArtifactWriteMode::TempCommit, false) => {
+                    Some(temp_path_for(&normalized_path, index))
+                }
+                _ => None,
+            };
+            (index, temp_path, report)
         };
 
         let target = match self.mode {
             ArtifactWriteMode::DryRun => ArtifactWriteTarget::Count,
-            ArtifactWriteMode::Direct => match open_file_for_write(&normalized_path) {
+            _ if report => {
+                let parent = normalized_path.parent().unwrap_or_else(|| Path::new("."));
+                let file = fs::create_dir_all(parent)
+                    .and_then(|()| tempfile::NamedTempFile::new_in(parent))
+                    .map_err(|source| {
+                        self.inner.record_path_error(
+                            &normalized_path,
+                            format!("failed to open report `{}`", normalized_path.display()),
+                        );
+                        ConfigForgeError::WriteFile {
+                            path: normalized_path.clone(),
+                            source,
+                        }
+                    })?;
+                ArtifactWriteTarget::Report(file)
+            }
+            ArtifactWriteMode::Direct => match open_file_for_write(&normalized_path, false) {
                 Ok(file) => ArtifactWriteTarget::File(file),
                 Err(error) => {
                     self.inner.record_path_error(
@@ -232,7 +344,7 @@ impl ArtifactSink {
                         "temp-commit artifact streams must have an allocated temporary path",
                     ));
                 };
-                match open_file_for_write(&temp_path) {
+                match open_file_for_write(&temp_path, true) {
                     Ok(file) => ArtifactWriteTarget::File(file),
                     Err(error) => {
                         self.inner.record_path_error(
@@ -280,7 +392,7 @@ impl ArtifactSink {
     }
 
     pub fn finish(self) -> Result<ArtifactWriteResult> {
-        let (entries, temp_files, first_error) = {
+        let (mut entries, temp_files, first_error, publication, tasks) = {
             let mut state = self.inner.lock_state();
             state.closed = true;
             let open_paths = state
@@ -318,6 +430,8 @@ impl ArtifactSink {
                 state.entries.values().cloned().collect::<Vec<_>>(),
                 state.temp_files.clone(),
                 state.first_error.take(),
+                state.publication.take(),
+                std::mem::take(&mut state.tasks),
             )
         };
 
@@ -327,7 +441,13 @@ impl ArtifactSink {
             return Err(error);
         }
 
-        if self.mode == ArtifactWriteMode::TempCommit {
+        let mut summary = None;
+        if let Some(publication) = publication {
+            if self.mode != ArtifactWriteMode::DryRun {
+                self.inner.clear_temp_files();
+                summary = publication.finish(&mut entries, &tasks, &temp_files)?;
+            }
+        } else if self.mode == ArtifactWriteMode::TempCommit {
             let result = commit_temp_files(&temp_files);
             if result.is_err() {
                 cleanup_temp_files(temp_files.values());
@@ -340,6 +460,7 @@ impl ArtifactSink {
         Ok(ArtifactWriteResult {
             mode: self.mode,
             entries,
+            publication: summary,
         })
     }
 }
@@ -375,6 +496,16 @@ impl ArtifactWriteStream {
             return Err(ConfigForgeError::WriteFile { path, source });
         }
 
+        // Close staged files before publication (including on Windows).
+        if let ArtifactWriteTarget::Report(file) =
+            std::mem::replace(&mut self.target, ArtifactWriteTarget::Count)
+        {
+            file.persist(&self.path)
+                .map_err(|error| ConfigForgeError::WriteFile {
+                    path: self.path.clone(),
+                    source: error.error,
+                })?;
+        }
         let entry = ArtifactWriteEntry {
             path: self.path.clone(),
             bytes: self.bytes,
@@ -396,6 +527,7 @@ impl Write for ArtifactWriteStream {
         let result = match &mut self.target {
             ArtifactWriteTarget::Count => Ok(buf.len()),
             ArtifactWriteTarget::File(file) => file.write(buf),
+            ArtifactWriteTarget::Report(file) => file.write(buf),
             #[cfg(test)]
             ArtifactWriteTarget::FailFlush => Ok(buf.len()),
         };
@@ -444,6 +576,7 @@ impl Drop for ArtifactWriteStream {
 pub(super) enum ArtifactWriteTarget {
     Count,
     File(File),
+    Report(tempfile::NamedTempFile),
     #[cfg(test)]
     FailFlush,
 }
@@ -453,6 +586,7 @@ impl ArtifactWriteTarget {
         match self {
             Self::Count => Ok(()),
             Self::File(file) => file.flush(),
+            Self::Report(file) => file.flush(),
             #[cfg(test)]
             Self::FailFlush => Err(io::Error::other("injected flush failure")),
         }
@@ -531,11 +665,22 @@ impl ArtifactSinkInner {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reservation {
+    #[default]
+    Unplanned,
+    Rejected,
+    Reserved,
+}
+
 #[derive(Debug, Default)]
 struct ArtifactSinkState {
+    publication: Option<Publication>,
+    tasks: BTreeMap<PathBuf, Option<String>>,
     next_index: usize,
     closed: bool,
-    planned: bool,
+    reservation: Reservation,
+    trace_path: Option<PathBuf>,
     paths: BTreeMap<PathBuf, ArtifactPathState>,
     conflict_keys: BTreeMap<PathBuf, PathBuf>,
     entries: BTreeMap<PathBuf, ArtifactWriteEntry>,

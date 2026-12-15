@@ -279,7 +279,7 @@ XLSX 的 `DiagnosticLocation.source_sheet` 独立于 source_path，缺省时序�
 
 | 能力 | 已实现 | 仍有限制 |
 | --- | --- | --- |
-| 错误聚合 | 主错误与 report / trace 错误并存；失败报告逐个尝试；export / finish 失败保留已有 warning。 | 共享 ArtifactSink 失败后拒绝后续写入，报告不能绕过路径规划和 sink 状态。 |
+| 错误聚合 | 主错误与 report / trace 错误并存；失败报告逐个尝试；export / finish 失败保留已有 warning。 | 报告遵守统一路径规划，各自独立替换。报告失败仍会阻止正式产物提交。 |
 | 机器输出 | CLI 成功、业务失败、参数错误使用 schema version 1；I/O 与 parse 错误有 code / 可提取位置。 | stdout 仍保留 human 运行信息；JSON 从 stderr 读取。 |
 | Producer | Asset regex warning 进入 validation；regex/sum 提供 current/expected；asset ref/kind、group 独立放入 context。 | 旧 `resolve_for_target()` 只返回值；需要 warning 的调用者使用 `resolve_for_target_with_diagnostics()`。 |
 | 来源与关联 | Project imports / standalone Meta merge 保留声明 name 的文件、行列；duplicate、FK、sum 有关联位置，行级 issue 可补 raw record key。 | 不是完整 TOML token span；index / validator / fragment 的独立属性位置仍可能回退到所属声明。程序构造模型可无物理来源。 |

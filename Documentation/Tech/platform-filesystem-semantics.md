@@ -77,7 +77,7 @@ Symlink 与 junction 处理目标是“同一实际父目录下的同名 artifac
 
 - 对已存在父目录 canonicalize，解析 symlink / junction。
 - 对不存在 suffix 不 canonicalize，也不创建目录探测。
-- TempCommit 需要保证临时文件与最终文件位于同一 canonicalized parent，避免跨文件系统 rename 失败；若 parent 是 symlink，应以最终写入 API 看到的路径创建 temp，但 conflict key 用 canonical parent。
+- 工程发布会拒绝受管产物相对路径中的 symlink / junction。生成阶段可跨文件系统暂存，提交前将差异文件复制到正式文件同目录。
 - 如果两个 output root 分别是 symlink 与真实目录，且计划写同一 suffix，应在写入前报 path conflict。
 
 ## 7. 与 dry-run / 并发写入的关系
@@ -88,9 +88,9 @@ Dry-run 必须执行与真实写入一致的 artifact planning 和 conflict chec
 
 ## 7.1 TempCommit replace 语义
 
-`direct` 与 `temp-commit` 对已有最终 artifact 的产品语义应一致：新 artifact 覆盖旧文件。平台 API 行为不同：Unix / macOS 上 `rename(temp, final)` 通常可以替换已有普通文件；Windows 上 `std::fs::rename` 遇到已有目标通常失败。因此 ArtifactSink 的 TempCommit 提交不能只依赖裸 `rename` 的平台默认行为：Windows 路径应显式删除已有 final 后再 rename temp，以维持“覆盖已有 artifact”的用户语义。
+工程级 `temp-commit` 使用 `tempfile` 创建独占构建目录，使用 `sha2` 流式计算 SHA-256。项目根目录下的 `.configforge/` 为保留状态目录。相同根目录的实际构建用标准库文件锁串行化，不能协调不同根目录或未持锁的外部写入者。
 
-该策略只解决单个 final path 的跨平台覆盖一致性，不把 TempCommit 提升为完整多文件事务。提交阶段如果已经删除旧 final、但 rename temp 失败，旧文件可能已经不可恢复；错误仍按 `WriteFile` 报告，并由用户重新运行构建恢复一致状态。
+副本和备份均在最终文件旁。先将原文件改名为唯一的备份，再将新文件改名到空出的路径，避免跨设备 rename。恢复时先校验摘要，逆序恢复备份并移除已新增文件。正常进程中断依赖 pending / committed 日志判断恢复方向，不承诺断电持久性或并发读者的多文件快照隔离。独立使用 `ArtifactWriter` 时不具备工程级清单和回滚。
 
 ## 8. 测试建议
 

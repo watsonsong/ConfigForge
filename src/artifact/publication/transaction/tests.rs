@@ -1,0 +1,165 @@
+// Copyright (c) 2026 ConfigForge contributors
+// SPDX-License-Identifier: Apache-2.0
+
+use super::*;
+use crate::artifact::publication::{digest, stage};
+
+fn fixture(root: &Path) -> (Journal, BTreeMap<PathBuf, PathBuf>) {
+    fs::create_dir_all(root.join(MANIFESTS)).unwrap();
+    let mut changes = Vec::new();
+    let mut sources = BTreeMap::new();
+    let manifest = format!("{MANIFESTS}/{}.json", digest(b"target"));
+    for (i, (name, old, new)) in [
+        ("added", None, Some("new")),
+        ("changed", Some("old"), Some("new")),
+        ("removed", Some("old"), None),
+        (&manifest[..], Some("old manifest"), Some("new manifest")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = Path::new(name);
+        if let Some(content) = old {
+            fs::write(root.join(path), content).unwrap();
+        }
+        if let Some(content) = new {
+            let source = root.join(format!("source-{i}"));
+            fs::write(&source, content).unwrap();
+            sources.insert(path.to_owned(), source);
+        }
+        changes.push(Change::new(
+            path,
+            old.map(|s| digest(s.as_bytes())),
+            new.map(|s| digest(s.as_bytes())),
+        ));
+    }
+    (
+        Journal {
+            version: 1,
+            id: "build-1234567890abcdef".into(),
+            changes,
+        },
+        sources,
+    )
+}
+
+fn interrupted(root: &Path) -> Journal {
+    let (journal, sources) = fixture(root);
+    journal.validate(root, &BTreeSet::new(), true).unwrap();
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    journal.prepare(root, &sources).unwrap();
+    journal
+}
+
+fn verify(root: &Path, journal: &Journal, committed: bool) {
+    for (i, change) in journal.changes.iter().enumerate() {
+        let paths = journal.paths(root, i);
+        assert_eq!(
+            checksum(&paths.dest).unwrap().as_ref(),
+            if committed {
+                change.after.as_ref()
+            } else {
+                change.before.as_ref()
+            }
+        );
+        assert!(!paths.old.exists() && !paths.new.exists());
+    }
+    assert!(!root.join(PENDING).exists() && !root.join(COMMITTED).exists());
+}
+
+#[test]
+fn restart_undoes_each_prefix_including_manifest_and_mid_replace() {
+    for prefix in 0..=4 {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let journal = interrupted(root);
+        for i in 0..prefix {
+            journal.apply(root, i).unwrap();
+        }
+        if prefix == 1 {
+            let paths = journal.paths(root, prefix);
+            fs::rename(&paths.dest, &paths.old).unwrap();
+        }
+        recover(root, &BTreeSet::new()).unwrap();
+        recover(root, &BTreeSet::new()).unwrap();
+        verify(root, &journal, false);
+    }
+}
+
+#[test]
+fn committed_restart_keeps_new_generation_and_finishes_cleanup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let journal = interrupted(root);
+    for i in 0..journal.changes.len() {
+        journal.apply(root, i).unwrap();
+    }
+    fs::rename(root.join(PENDING), root.join(COMMITTED)).unwrap();
+    fs::remove_file(journal.paths(root, 1).old).unwrap();
+    recover(root, &BTreeSet::new()).unwrap();
+    verify(root, &journal, true);
+}
+
+#[test]
+fn failed_recovery_keeps_backup_and_retries_without_overwriting_external_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let journal = interrupted(root);
+    for i in 0..3 {
+        journal.apply(root, i).unwrap();
+    }
+    let paths = journal.paths(root, 1);
+    fs::write(&paths.dest, "manual").unwrap();
+    assert!(recover(root, &BTreeSet::new()).is_err());
+    assert!(root.join(PENDING).exists());
+    assert_eq!(fs::read_to_string(&paths.old).unwrap(), "old");
+    assert_eq!(fs::read_to_string(&paths.dest).unwrap(), "manual");
+    fs::remove_file(paths.dest).unwrap();
+    recover(root, &BTreeSet::new()).unwrap();
+    verify(root, &journal, false);
+}
+
+#[test]
+fn failure_preparing_last_copy_preserves_finals_and_reclaims_siblings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (journal, sources) = fixture(root);
+    let stage = stage(root).unwrap();
+    fs::remove_file(&sources[&journal.changes.last().unwrap().path]).unwrap();
+    assert!(commit(root, &stage, journal.changes, &sources, &BTreeSet::new()).is_err());
+    assert!(!root.join(PENDING).exists());
+    assert!(!root.join("added").exists());
+    assert_eq!(fs::read_to_string(root.join("changed")).unwrap(), "old");
+    assert!(fs::read_dir(root).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".new")
+    }));
+}
+
+#[test]
+fn recovery_rejects_unsafe_paths_and_newly_protected_inputs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("root");
+    let mut journal = interrupted(&root);
+    journal.apply(&root, 0).unwrap();
+    assert!(recover(&root, &BTreeSet::from([root.join("added")])).is_err());
+    assert!(root.join("added").is_file());
+    fs::write(tmp.path().join("outside"), "new").unwrap();
+    journal.changes[0].path = "../outside".into();
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    assert!(recover(&root, &BTreeSet::new()).is_err());
+    assert!(tmp.path().join("outside").is_file());
+}
+
+#[test]
+fn failed_manifest_replace_automatically_rolls_back_all_file_operations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let journal = interrupted(root);
+    fs::remove_file(journal.paths(root, 3).new).unwrap();
+    assert!(publish(root, &journal, Ok(())).is_err());
+    verify(root, &journal, false);
+}
