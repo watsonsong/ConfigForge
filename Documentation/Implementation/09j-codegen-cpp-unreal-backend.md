@@ -9,7 +9,7 @@
 - `support = "blueprint"` 已在 containers 模式基础上生成 `USTRUCT(BlueprintType)`、`UENUM(BlueprintType)`、required 字段 `UPROPERTY(BlueprintReadOnly)`、`.generated.h` include 和 `UBlueprintFunctionLibrary` 查询 facade；optional 字段仍生成为 `TOptional<T>`，但不直接生成 `UPROPERTY`。
 - `FGameData` 与 `FLazyGameData` 通过生成的 `I<Prefix>ConfigForgeGameDataAccess` 共享只读表访问接口；relation helper 接收该公共接口，避免只支持 eager `FGameData`。未配置 `type_name_prefix` 时接口名为 `IConfigForgeGameDataAccess`。
 - Blueprint 模式禁止 namespace，避免真实 UHT 解析 namespace 内反射类型失败；需要命名隔离时配置 `type_name_prefix`，该前缀会应用到所有生成类型名，例如 `FReferenceItemsRow`、`FReferenceGameData`、`FReferenceLazyGameData`、`IReferenceConfigForgeGameDataAccess`、`UReferenceConfigForgeBlueprintLibrary`。
-- 标准工程已包含 `cpp_unreal` target，普通 CI 通过 lightweight Unreal shim 做语法 smoke；真实 UHT / Editor 集成验证留给引擎侧 CI。
+- 标准工程已包含 `cpp_unreal` target，普通 CI 通过 lightweight Unreal shim 编译并运行枚举与 Fragment 读取测试；真实 UHT / Editor 集成验证留给引擎侧 CI。
 
 ## 目标边界
 
@@ -53,6 +53,7 @@
 ## 测试与验证边界
 
 - 单元测试覆盖选项解析、命名/关键字冲突、类型映射、reader contract 代码片段、index/relation/lazy/Blueprint 生成形态，以及生成内容不包含标准 C++ backend 的 `std::*` public API。
+- Unreal 在符号检查前将内联 Fragment 转为独立 CodeStruct，typed Fragment 复用已有类型。两者均追加为可选字段。头文件和实现共享转换后的模型，枚举读取使用原始名称数组并检查返回下标。
 - standard_project 已包含 `cpp_unreal` target 和 harness，长期覆盖 containers API、runtime load、index lookup、relation helper、text helper、lazy load，以及 Blueprint facade 的 shim 编译 smoke。
 - 测试 shim 只模拟当前生成代码需要的最小 Unreal API；它不是生产 runtime adapter，也不承诺 ABI、GC、反射或 UHT 行为与真实 Unreal Engine 等价。
 

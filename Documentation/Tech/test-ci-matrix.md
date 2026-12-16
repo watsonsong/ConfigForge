@@ -68,7 +68,7 @@ Profile 控制变量：
 | --- | --- | --- | --- | --- | --- |
 | Rust | `out/server_code/rust/generated.rs` + server runtime data | Cargo | 必跑；覆盖 inline runtime interface、JSON / MessagePack / Binary reader glue，以及 external smoke。 | 不可 skip。 | fail-fast。 |
 | C++ | `out/client_code/cpp/generated.hpp/.cpp` + client runtime data | CMake、C++17 compiler、RapidJSON / msgpack-cxx / binary reader target | 已有 standard_project smoke，覆盖 RapidJSON / binary 代表路径与 external interface smoke。 | 缺 CMake / compiler 时明确 skip。 | fail-fast；三方依赖必须显式安装或显式允许 FetchContent。 |
-| Unreal C++ | `out/client_code/cpp_unreal/generated.h/.cpp` | C++17 compiler + lightweight Unreal shim | 当前是语法 smoke，不代表真实 UHT / Editor。 | 缺 compiler 时明确 skip。 | fail-fast 或由引擎侧 CI 补真实验证。 |
+| Unreal C++ | `out/client_code/cpp_unreal/generated.h/.cpp` | C++17 compiler + lightweight Unreal shim | 编译并运行枚举与 Fragment 读取测试，真实 UHT / Editor 由引擎侧验证。 | 缺 compiler 时明确 skip。 | fail-fast 或由引擎侧 CI 补真实验证。 |
 | TypeScript | `out/client_code/typescript/generated.ts` + JSON runtime data | Node、`tsc` 或受控 `npx` fallback | 已有 typecheck + Node runtime smoke；MessagePack package 主要由 adapter compliance 覆盖。 | 缺 Node / TypeScript 时明确 skip。 | fail-fast；`npx` 仅在 `CONFIG_FORGE_ALLOW_NETWORK=1` 时允许。 |
 | C# | `out/client_code/csharp/reference_game_config.cs` + JSON / MessagePack / Binary runtime data | .NET 8 SDK / runtime | 已复制 `runtime/csharp/json_reader`、`messagepack_reader`、`binary_reader`，覆盖手写 adapter 与 generated adapter smoke。 | 缺 `dotnet` 时明确 skip。 | fail-fast。 |
 | Java | `out/client_code/java/ReferenceGameConfig.java` + JSON / MessagePack / Binary runtime data | JDK (`javac` + `java`) | 已复制 JDK-only JSON / MessagePack / Binary reader，覆盖手写 adapter 与 generated adapter smoke。 | 缺 JDK 时明确 skip。 | fail-fast。 |

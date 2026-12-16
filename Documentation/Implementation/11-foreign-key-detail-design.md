@@ -62,7 +62,7 @@ allow_empty = true
 
 当前不支持：
 
-- fragment field 作为 FK source field 或 target index field；
+- fragment field 作为表级关系的 source field 或 target index field；
 - struct child path，例如 `reward.item_id`；
 - array / map 内复合元素 FK 或 path FK，例如 `rewards[].item_id`、`level_refs[].{class_id,level}`；
 - 指向非 unique index 的一对多关系；
@@ -365,7 +365,7 @@ pub fn foreign_key(&self, name: &str) -> Option<&LinkedForeignKeyMeta<'meta>>;
 3. `fields` 非空。字段级 FK 展开后固定为单字段。
 4. `fields` 内字段名不重复。
 5. source fields 必须存在于当前 table common fields。
-6. source fields 不允许使用 dotted fragment path；当前不支持 fragment field FK。
+6. source fields 不允许使用 dotted fragment path；Fragment 字段引用见 11.9。
 7. `target_table` 非空且存在。
 8. source table 可以是 CollectionTable 或 ObjectTable；target table 必须是 CollectionTable，ObjectTable 作为 target 报 unsupported。
 9. `target_index`：
@@ -384,7 +384,7 @@ pub fn foreign_key(&self, name: &str) -> Option<&LinkedForeignKeyMeta<'meta>>;
 | primitive | 必须是同一种 `PrimitiveFieldType`。 |
 | enum | 必须引用同一个 enum 类型名。 |
 | struct | 不支持作为 FK key。 |
-| fragment field | 不支持。 |
+| fragment field | 单列校验见 11.9，不生成关系 helper。 |
 
 错误分类建议：
 
@@ -525,25 +525,9 @@ CodeModel 已包含 CodeForeignKey，并由语言生成器生成关联查询、l
 
 ## 11.9 与 Fragment 的关系
 
-当前 FK 只允许 common fields / ObjectTable top-level fields：
+表级关系的 source fields 与目标索引仍使用顶层字段。Fragment 的直接字段支持 `foreign_key = { target_table = "items" }`，链接时转换为绑定实例路径的字段校验。需要目标条件时使用 [foreign_key 字段规则](../Design/09-builtin-validators.md#920-fragment-与整数算术)。两者均不生成 relation helper，不接受 `linked_field`。
 
-- source `fields` 不能写 `fragment.field`；
-- target index 不能引用 fragment fields；
-- ObjectTable source 只能引用 top-level field name，不支持 struct child path；
-- fragment field 作为 FK key 的能力留到 `FieldPath` / nested validation scope 成熟后实现。
-
-原因：
-
-- fragment 字段只对部分 rows active，外键 cardinality 和 target visibility 更复杂；
-- 当前 index 也限制为 common fields；
-- 先保持 FK 与现有 unique/primary index 一致，减少语义分歧。
-
-如果未来支持 fragment FK，需要补充：
-
-- `FieldPath` parser；
-- active fragment 判断；
-- fragment target visibility 与 relation visibility；
-- codegen 中 optional fragment relation helper 的返回策略。
+检查目标视图中的单列唯一索引，按标量导出值构建查找表，逐行跳过未激活的源实例。命中但目标条件不满足时附带目标记录位置。此路径独立于普通表级关系的 raw cell key 语义。
 
 ## 11.10 当前接入点
 
@@ -607,6 +591,6 @@ Meta raw/link/validate、validation::foreign_key、CodeModel 与 backend helpers
 
 - Full validation 检查完整 FK；target validation 使用 ExportView。可见 FK 引用不可见 table/index/field 时严格报错。
 - ObjectTable 只作 FK source；singleton target 需要另行设计索引/引用语义。
-- Fragment/nested path FK 尚未支持；未来需要同步定义 presence、visibility、key 与 optional relation helper。
+- Fragment 字段引用已支持校验，嵌套关系的代码辅助函数仍待定义。
 - FK 错误已走结构化 CF_DATA_* producer 和来源 enrichment；更完整的关联位置仍可逐步补齐。
 - 若未来修改 FK 匹配规则，应同时评估 override、唯一性、生成代码与既有项目的兼容性。

@@ -1102,7 +1102,7 @@ pub struct FragmentMeta {
 当前 fragment 只表达一组可 target-filter 的字段，不引入完整 table 能力：
 
 - 不支持 fragment-level validators。
-- 不支持 fragment field validators，直到 validator framework 支持 fragment/nested field scope。
+- 内联字段可用 `[[tables.fragments.fields.validators]]`，typed Fragment 复用 Struct 字段规则。记录级约束写入 `[[tables.validators]]`，见 [Fragment 校验](09-builtin-validators.md#920-fragment-与整数算术)。
 - 不支持 fragment indexes。
 - 不支持 fragment row_export；`row_export` 仍只作用于整条 record。
 - 不支持 fragment fields 作为 primary/unique index key。

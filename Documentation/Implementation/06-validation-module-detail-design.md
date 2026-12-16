@@ -81,7 +81,7 @@ required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是
 
 - table/field/index 可见性遵守同一 effective tags；collection 行由 row_export 过滤。
 - field validator 检查可见字段；record/table validator 可显式读取 hidden support fields，不使其导出。
-- fragment 只检查 active 且 target 可见的字段；typed fragment 复用标准 struct。
+- fragment 只检查 active 且 target 可见的字段；typed fragment 复用标准 struct。LinkedTableMeta 保存字段实例路径，编译时按路径查找字段，执行时通过 resolved_path_value 区分未激活和空对象。compare 和 arithmetic 同样跳过缺失的父实例。fragment_presence 与 foreign_key 共用 Fragment 条件判断。
 - struct child validators 的完整推广、whole-struct default 和通用跨表 aggregate 尚不支持。
 - FK 是 Meta 关系；ObjectTable 可作 source，target 必须是 CollectionTable unique/primary index。
 

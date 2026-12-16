@@ -164,7 +164,7 @@
 <tr>
 <td>fragments</td>
 <td>Stable</td>
-<td>已稳定支持 polymorphic variant source mode，包括 source <code>fragments</code> 声明、fragment scoped required/default/type 校验、target-aware validation、runtime nested object export 和 code artifact 类型生成；fragment join mode 不实现。</td>
+<td>已稳定支持 polymorphic variant source mode，包括 source <code>fragments</code> 声明、Fragment 字段规则、同一实例内比较、依赖与互斥、条件外键及整数算术校验、target-aware validation、runtime nested object export 和 code artifact 类型生成；fragment join mode 不实现。</td>
 </tr>
 <tr>
 <td>foreign keys</td>
@@ -3096,7 +3096,7 @@ pub struct FragmentMeta {
 <p>当前 fragment 只表达一组可 target-filter 的字段，不引入完整 table 能力：</p>
 <ul>
 <li>不支持 fragment-level validators。</li>
-<li>不支持 fragment field validators，直到 validator framework 支持 fragment/nested field scope。</li>
+<li>内联字段可用 <code>[[tables.fragments.fields.validators]]</code>，typed Fragment 复用 Struct 字段规则。记录级约束写入 <code>[[tables.validators]]</code>，见 <a href="#design-9-920-fragment-与整数算术">Fragment 校验</a>。</li>
 <li>不支持 fragment indexes。</li>
 <li>不支持 fragment row_export；<code>row_export</code> 仍只作用于整条 record。</li>
 <li>不支持 fragment fields 作为 primary/unique index key。</li>
@@ -3351,7 +3351,7 @@ default = 1
 <li>fragment field names 在所属 fragment 内唯一；不同 fragments 可以复用相同 field name，fragment field 也可以与 common field 同名。</li>
 <li>CSV header 中 fragment field 使用 <code>fragment.field</code> 形式，例如 <code>stats.attack</code>，common field 使用裸 field name，例如 <code>attack</code>。如果存在 common field <code>attack</code> 和 fragment field <code>stats.attack</code>，两者分别由 <code>attack</code> 与 <code>stats.attack</code> 两列提供。</li>
 <li>CSV header 中出现未知 <code>fragment.field</code>、未声明 fragment 的 <code>fragment.field</code>、或 source 未激活 fragment 的 <code>fragment.field</code>，都应报 validation error。</li>
-<li>普通 Struct 支持递归子字段 validator。fragment 字段仍只执行基础校验，禁止直接声明 validator。</li>
+<li>普通 Struct 与激活的 Fragment 均支持字段规则。按实例路径解析 Struct 子字段，未激活的 Fragment 跳过整棵子树，包括禁止空值的规则。</li>
 <li>primary/unique index 第一阶段只允许引用 common fields。</li>
 </ul>
 <p>target validation 下，fragment 校验基于当前 target 的 ExportView：</p>
@@ -3683,6 +3683,7 @@ namespace = &quot;game::config&quot;
 <li><code>cpp_unreal</code> 面向 Unreal Engine module，生成代码默认符合 Unreal 命名、容器、字符串、断言和 Blueprint 反射约束，避免同一个生成器在 public API 中混用 <code>std::*</code> 与 Unreal API。</li>
 <li><code>support = &quot;containers&quot;</code> 时只替换运行时 API 形态：<code>TArray</code> / <code>TMap</code> / <code>FString</code> / <code>int32</code> 或 <code>int64</code> 等 Unreal 友好类型，repository、<code>GameData</code>、索引和 relation helper 仍是普通 C++ 类型，不要求 UnrealHeaderTool 参与。</li>
 <li><code>support = &quot;blueprint&quot;</code> 时在 containers 模式基础上生成 Blueprint 可见层：row/value struct 使用 <code>USTRUCT(BlueprintType)</code>、required 且 UHT 可反射的字段使用 <code>UPROPERTY(BlueprintReadOnly)</code>，访问入口通过 <code>UBlueprintFunctionLibrary</code> 或 <code>UObject</code> facade 暴露 <code>UFUNCTION(BlueprintCallable)</code> / <code>BlueprintPure</code>。Blueprint 模式禁止 namespace（真实 UHT 对 namespace 内反射类型支持有限），需要命名隔离时使用 <code>type_name_prefix</code> 生成如 <code>FReferenceItemsRow</code> / <code>UReferenceConfigForgeBlueprintLibrary</code> 的全局类型。optional 字段仍按 C++ API 生成为 <code>TOptional&lt;T&gt;</code>，但不会生成 <code>UPROPERTY</code>，避免把 UHT 不支持的 optional 模板类型直接暴露给 Blueprint。Blueprint 层应避免暴露 raw pointer、<code>std::*</code>、模板化 helper 或不被反射系统支持的类型；必要时提供按值返回、<code>bool + Out</code> 参数或 <code>TArray&lt;Struct&gt;</code> 包装。</li>
+<li>Unreal 按 Meta 顺序向 <code>ReadEnumIndex</code> 传入原始枚举名，越界返回读取失败。两种模式均用 <code>TOptional</code> 表示 Fragment，调用 <code>IsSet()</code> 区分未激活和已激活的空对象。可选成员只提供 C++ 访问，不标注 Blueprint 属性。</li>
 <li><code>cpp_unreal</code> 仍复用同一套 Meta / target tags / CodeModel IR。runtime data 的取得方式继续抽象化：生成代码不直接绑定本地文件、Pak、Asset Manager、Data Asset 或网络加载，Unreal 项目通过 Unreal 版 <code>RuntimeDataLoader</code> adapter 接入。</li>
 </ul>
 <p><code>[targets.exports.i18n]</code> 控制 <code>text</code> 翻译 helper 的调用形态：默认 <code>mode = &quot;generic&quot;</code>，保留显式 translator 参数；<code>mode = &quot;global_function&quot;</code> 时必须配置 <code>function</code>，生成代码直接调用该全局函数，例如 gettext/libintl 或项目自己的全局 i18n facade。<code>returns = &quot;string&quot;</code> 表示函数总是返回最终文案，<code>returns = &quot;optional&quot;</code> 表示函数可能 missing，helper 会 fallback 到 raw text。C++ 可用 <code>cpp_include</code> 注入 include，C# 可用 <code>csharp_using</code> 注入 using，TypeScript 可用 <code>typescript_import</code> 注入 import，Java 可用 <code>java_import</code> 注入 import。</p>
@@ -5907,6 +5908,7 @@ assets/icons/classes/warrior.png
 <li><a href="#design-9-917-策划增强校验">9.17 策划增强校验</a></li>
 <li><a href="#design-9-918-时间与区间校验">9.18 时间与区间校验</a></li>
 <li><a href="#design-9-919-占位符跨表比较与加权求和">9.19 占位符、跨表比较与加权求和</a></li>
+<li><a href="#design-9-920-fragment-与整数算术">9.20 Fragment 与整数算术</a></li>
 </ul>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-4"><code>04-meta-model.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
 <p>本文聚焦 当前支持的<strong>游戏常用内置 validators</strong>。目标不是替代 <code>05-data-validation.md</code> 的通用校验语义，而是在 validator registry 与既有 <code>range</code> validator 基础上，为 ConfigForge 提供一组更贴近游戏配置场景的内置规则，并明确它们的配置模型、作用域、目标视图语义、诊断口径和落地状态。</p>
@@ -5945,7 +5947,7 @@ assets/icons/classes/warrior.png
 <li>不引入通用表达式语言。</li>
 <li>不支持任意 SQL/脚本式 group/aggregate/filter。</li>
 <li>不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。</li>
-<li>普通 Struct 的子字段支持 Field 规则，fragment 内的字段不执行注册式校验。</li>
+<li>Fragment 的存在由 source 声明决定，校验规则不改变激活状态。</li>
 <li>不把外键关系重新建模为普通 validator。</li>
 </ul>
 <h2 id="design-9-93-总体设计原则">9.3 总体设计原则</h2>
@@ -6004,11 +6006,11 @@ kind = &quot;range&quot;
 </thead>
 <tbody><tr>
 <td>Field</td>
-<td><code>range</code>、<code>regex</code>、<code>string_length</code>、<code>vector</code>、<code>color</code>、<code>unique_within_list</code>、<code>list_length</code></td>
+<td><code>range</code>、<code>regex</code>、<code>string_length</code>、<code>vector</code>、<code>color</code>、<code>unique_within_list</code>、<code>list_length</code>、<code>foreign_key</code></td>
 </tr>
 <tr>
 <td>Record</td>
-<td><code>required_when</code>、<code>compare</code>、<code>mutually_exclusive</code>、<code>at_least_one</code>、<code>exactly_one</code>、<code>date_range</code>、<code>placeholder</code>、<code>cross_table_compare</code></td>
+<td><code>required_when</code>、<code>compare</code>、<code>mutually_exclusive</code>、<code>at_least_one</code>、<code>exactly_one</code>、<code>date_range</code>、<code>placeholder</code>、<code>cross_table_compare</code>、<code>fragment_presence</code>、<code>arithmetic</code></td>
 </tr>
 <tr>
 <td>Table</td>
@@ -6893,7 +6895,7 @@ step = 1
 kind = &quot;range&quot;
 min = 1
 </code></pre>
-<p>当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。</p>
+<p>当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，结构体列表仍不展开为多个实例。</p>
 <h3 id="design-9-9174-交付顺序">9.17.4 交付顺序</h3>
 <ol>
 <li>已接入 <code>no_cycle</code> 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。</li>
@@ -7009,6 +7011,47 @@ tolerance = 0
 <li><code>equals</code> 必填，容差非负，默认 0。两列均为整数时，目标和容差也用整数，乘法和累加都检查 i64 溢出。</li>
 <li>有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。整数操作数必须能无损转换为 f64。乘加运算仍有浮点舍入，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。</li>
 </ul>
+<h2 id="design-9-920-fragment-与整数算术">9.20 Fragment 与整数算术</h2>
+<p>内联 Fragment 在字段下声明规则。复用 Struct 时把相同规则写在 <code>[[structs.fields.validators]]</code>，每个激活实例独立执行。下面的示例假设当前 Fragment 是 <code>upgrade</code>，材料必须是可堆叠的非装备道具。</p>
+<pre><code class="language-toml">[[tables.fragments.fields]]
+name = &quot;material_id&quot;
+type = &quot;int&quot;
+required = true
+
+[[tables.fragments.fields.validators]]
+kind = &quot;foreign_key&quot;
+target_table = &quot;items&quot;
+requires = [&quot;stack&quot;]
+excludes = [&quot;equipment&quot;]
+target_when = { field = &quot;enabled&quot;, equals = true }
+</code></pre>
+<ul>
+<li>只检查引用是否存在时，直接在字段上写 <code>foreign_key = { target_table = &quot;items&quot; }</code> 即可。两种形式选用一种。省略 <code>target_index</code> 使用主索引，索引必须唯一且仅含一个与源同类型的标量字段。默认仅非必填字段允许空引用，可用 <code>allow_empty</code> 覆盖。</li>
+<li><code>requires</code> 要求目标行激活列出的全部 Fragment，<code>excludes</code> 禁止其中任何一个激活。<code>target_when</code> 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行，不生成关联查询函数。</li>
+<li>在当前表上用 <code>fragment_presence</code> 约束同一行的组合。触发 Fragment 可见且激活时才检查依赖和互斥；至少配置一个非空列表。不可见的依赖或外键目标条件会报配置错误，可用规则的 <code>export_when</code> 限制适用目标。</li>
+</ul>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;fragment_presence&quot;
+fragment = &quot;upgrade&quot;
+requires = [&quot;equipment&quot;]
+excludes = [&quot;stack&quot;]
+
+[[tables.validators]]
+kind = &quot;compare&quot;
+left = &quot;equipment.min_value&quot;
+op = &quot;&lt;=&quot;
+right = &quot;equipment.max_value&quot;
+skip_if_either_empty = false
+
+[[tables.validators]]
+kind = &quot;arithmetic&quot;
+fields = [&quot;upgrade.growth&quot;, &quot;upgrade.max_level&quot;]
+op = &quot;product&quot;
+add_field = &quot;equipment.base_durability&quot;
+min = 0
+max = 4294967295
+</code></pre>
+<p>最后一条验证基础耐久加上每级成长乘以最高等级的结果能否存入 u32。<code>fields</code> 至少包含两个整数路径，按顺序求和（默认 <code>sum</code>）、连乘（<code>product</code>）或逐项相减（<code>difference</code>），最后加上可选的 <code>add_field</code>。至少指定一个含边界的整数上下限。中间运算使用受检 i128，溢出和缺少整数均报错。比较与算术跳过未激活或不可见的 Fragment 及缺失的父对象。</p>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-6"><code>06-export-cli.md</code></a>、<a href="#design-9"><code>09-builtin-validators.md</code></a>、<a href="../../Implementation/02-diagnostic-module-detail-design.md"><code>../Implementation/02-diagnostic-module-detail-design.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>

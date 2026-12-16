@@ -338,7 +338,7 @@ pub struct FragmentMeta {
 - `export = false` 是 fragment 级运行时导出硬关闭；默认 `true`。
 - `export_when` 根据 target tags 判断整个 fragment 是否进入当前 ExportView。
 - `fields` 复用 `FieldMeta`，但 当前 只支持基础字段语义：required、default、type、export、export_when。
-- 当前 不支持 fragment-level validators、fragment field validators、fragment indexes、fragment row_export，也不支持 fragment fields 作为 table index key。
+- 内联与 typed Fragment 均按实例路径收集字段规则。不支持 fragment-level validators、fragment indexes、fragment row_export，也不支持 fragment fields 作为 table index key。
 - fragment names 在 table scope 内唯一，且不能与 table common field names 冲突。
 - fragment field names 只要求在所属 fragment 内唯一；不同 fragments 可以复用相同 field name，fragment field 也可以与 common field 同名。
 - CSV header 使用 `fragment.field` 表达 fragment field，例如 `stats.attack`；common field 使用裸字段名，例如 `attack`。

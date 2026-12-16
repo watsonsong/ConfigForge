@@ -21,6 +21,7 @@
 - [9.17 策划增强校验](#917-策划增强校验)
 - [9.18 时间与区间校验](#918-时间与区间校验)
 - [9.19 占位符、跨表比较与加权求和](#919-占位符跨表比较与加权求和)
+- [9.20 Fragment 与整数算术](#920-fragment-与整数算术)
 
 Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-model.md`](04-meta-model.md)、[`../Implementation/06-validation-module-detail-design.md`](../Implementation/06-validation-module-detail-design.md)。
 
@@ -65,7 +66,7 @@ Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-mode
 - 不引入通用表达式语言。
 - 不支持任意 SQL/脚本式 group/aggregate/filter。
 - 不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。
-- 普通 Struct 的子字段支持 Field 规则，fragment 内的字段不执行注册式校验。
+- Fragment 的存在由 source 声明决定，校验规则不改变激活状态。
 - 不把外键关系重新建模为普通 validator。
 
 ## 9.3 总体设计原则
@@ -128,8 +129,8 @@ kind = "range"
 
 | 作用域 | 已注册规则 |
 | --- | --- |
-| Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length` |
-| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range`、`placeholder`、`cross_table_compare` |
+| Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length`、`foreign_key` |
+| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range`、`placeholder`、`cross_table_compare`、`fragment_presence`、`arithmetic` |
 | Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated`、`no_overlap`、`no_gap`、`interval_coverage`、`weighted_sum` |
 
 后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。
@@ -850,7 +851,7 @@ kind = "range"
 min = 1
 ```
 
-当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。后续再扩展同一实例内的兄弟字段比较、结构体列表和 fragment。
+当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，结构体列表仍不展开为多个实例。
 
 ### 9.17.4 交付顺序
 
@@ -965,3 +966,50 @@ tolerance = 0
 - 两列均须填写，权重非负。可用隐藏辅助列分组，省略 `group_by` 时全表一组，仅检查有可见行的组。
 - `equals` 必填，容差非负，默认 0。两列均为整数时，目标和容差也用整数，乘法和累加都检查 i64 溢出。
 - 有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。整数操作数必须能无损转换为 f64。乘加运算仍有浮点舍入，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。
+
+## 9.20 Fragment 与整数算术
+
+内联 Fragment 在字段下声明规则。复用 Struct 时把相同规则写在 `[[structs.fields.validators]]`，每个激活实例独立执行。下面的示例假设当前 Fragment 是 `upgrade`，材料必须是可堆叠的非装备道具。
+
+```toml
+[[tables.fragments.fields]]
+name = "material_id"
+type = "int"
+required = true
+
+[[tables.fragments.fields.validators]]
+kind = "foreign_key"
+target_table = "items"
+requires = ["stack"]
+excludes = ["equipment"]
+target_when = { field = "enabled", equals = true }
+```
+
+- 只检查引用是否存在时，直接在字段上写 `foreign_key = { target_table = "items" }` 即可。两种形式选用一种。省略 `target_index` 使用主索引，索引必须唯一且仅含一个与源同类型的标量字段。默认仅非必填字段允许空引用，可用 `allow_empty` 覆盖。
+- `requires` 要求目标行激活列出的全部 Fragment，`excludes` 禁止其中任何一个激活。`target_when` 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行，不生成关联查询函数。
+- 在当前表上用 `fragment_presence` 约束同一行的组合。触发 Fragment 可见且激活时才检查依赖和互斥；至少配置一个非空列表。不可见的依赖或外键目标条件会报配置错误，可用规则的 `export_when` 限制适用目标。
+
+```toml
+[[tables.validators]]
+kind = "fragment_presence"
+fragment = "upgrade"
+requires = ["equipment"]
+excludes = ["stack"]
+
+[[tables.validators]]
+kind = "compare"
+left = "equipment.min_value"
+op = "<="
+right = "equipment.max_value"
+skip_if_either_empty = false
+
+[[tables.validators]]
+kind = "arithmetic"
+fields = ["upgrade.growth", "upgrade.max_level"]
+op = "product"
+add_field = "equipment.base_durability"
+min = 0
+max = 4294967295
+```
+
+最后一条验证基础耐久加上每级成长乘以最高等级的结果能否存入 u32。`fields` 至少包含两个整数路径，按顺序求和（默认 `sum`）、连乘（`product`）或逐项相减（`difference`），最后加上可选的 `add_field`。至少指定一个含边界的整数上下限。中间运算使用受检 i128，溢出和缺少整数均报错。比较与算术跳过未激活或不可见的 Fragment 及缺失的父对象。

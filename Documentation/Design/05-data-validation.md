@@ -199,7 +199,7 @@ variant source mode 的校验分为 Meta、Data load/merge、Data validation 三
 - fragment field names 在所属 fragment 内唯一；不同 fragments 可以复用相同 field name，fragment field 也可以与 common field 同名。
 - CSV header 中 fragment field 使用 `fragment.field` 形式，例如 `stats.attack`，common field 使用裸 field name，例如 `attack`。如果存在 common field `attack` 和 fragment field `stats.attack`，两者分别由 `attack` 与 `stats.attack` 两列提供。
 - CSV header 中出现未知 `fragment.field`、未声明 fragment 的 `fragment.field`、或 source 未激活 fragment 的 `fragment.field`，都应报 validation error。
-- 普通 Struct 支持递归子字段 validator。fragment 字段仍只执行基础校验，禁止直接声明 validator。
+- 普通 Struct 与激活的 Fragment 均支持字段规则。按实例路径解析 Struct 子字段，未激活的 Fragment 跳过整棵子树，包括禁止空值的规则。
 - primary/unique index 第一阶段只允许引用 common fields。
 
 target validation 下，fragment 校验基于当前 target 的 ExportView：
