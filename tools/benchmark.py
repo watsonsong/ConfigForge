@@ -12,11 +12,14 @@ import sys
 import tempfile
 import time
 
-# Tables, rows per table, fields
+# Tables, rows per table, leaf fields
 CASES = {
     "small": (10, 100, 3),
     "regular": (10, 1000, 30),
     "text": (10, 1000, 12),
+    "nested": (5, 2000, 12),
+    "short-default": (5, 2000, 12),
+    "long-default": (5, 2000, 12),
     "medium": (100, 1000, 3),
     "large": (200, 10000, 3),
     "wide": (1, 1000, 500),
@@ -39,6 +42,49 @@ def generate(root, case, tables, rows, width, rules="all"):
         formats.extend(["bin", "messagepack", "rust", "typescript"])
     for fmt in formats:
         meta.extend(['[[targets.exports]]', f'type = "{fmt}"', f'output = "out/{fmt}"'])
+    if case in ("nested", "short-default", "long-default"):
+        generate_trace_inputs(data, meta, case, tables, rows, width)
+    else:
+        generate_scalar_inputs(data, meta, case, tables, rows, width, rules)
+    (root / "ConfigForge.toml").write_text("\n".join(meta) + "\n")
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+
+
+def generate_trace_inputs(data, meta, case, tables, rows, width):
+    """Exercise derived raw text and shared child paths without changing scalar cases."""
+    import csv
+
+    names = ["id"] + [f"attr{i}" for i in range(width - 1)]
+    text = "道具示例_" + "x" * 40
+    suffix = [""] * (width - 1)
+    if case == "nested":
+        meta.extend(['[[structs]]', 'name = "Stats"'])
+        for field in names[1:]:
+            meta.extend(['[[structs.fields]]', f'name = "{field}"', 'type = "string"'])
+        suffix = [json.dumps(dict.fromkeys(names[1:], text), ensure_ascii=False)]
+        names = ["id", "stats"]
+    for i in range(tables):
+        name = f"items{i}"
+        meta.extend(['[[tables]]', f'name = "{name}"', f'source = "{name}.csv"'])
+        for field in names:
+            meta.extend(['[[tables.fields]]', f'name = "{field}"'])
+            if field == "id":
+                meta.append('type = "int"')
+            elif case == "nested":
+                meta.append('type = "Stats"')
+            elif case == "short-default":
+                meta.extend(['type = "int"', 'default = 1'])
+            else:
+                meta.extend(['type = "string"', f'default = "{text}"'])
+        with (data / f"{name}.csv").open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(names)
+            writer.writerow(names)
+            for row in range(rows):
+                writer.writerow([row + 1, *suffix])
+
+
+def generate_scalar_inputs(data, meta, case, tables, rows, width, rules):
     names = ["id", "bucket", "amount"] + [f"extra{i}" for i in range(width - 3)]
     header = (",".join(names) + "\n") * 2
     suffix = ",".join(["1"] * (width - 2))
@@ -66,8 +112,6 @@ def generate(root, case, tables, rows, width, rules="all"):
                 meta.append('foreign_key = { target_table = "records_0", target_index = "by_id" }')
             if field == "amount" and case == "errors":
                 meta.extend(['[[tables.fields.validators]]', 'kind = "range"', 'max = 0'])
-    (root / "ConfigForge.toml").write_text("\n".join(meta) + "\n")
-    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
 def sample_rss(pid, interval_ms, samples):

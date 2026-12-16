@@ -45,7 +45,7 @@ impl ResolvedRow {
 
     pub(crate) fn position(&self, name: &str) -> Option<usize> {
         self.0
-            .binary_search_by(|v| v.source.raw_field_path.as_ref().cmp(name))
+            .binary_search_by(|v| v.source.raw_field_path.as_str().cmp(name))
             .ok()
     }
 
@@ -60,7 +60,7 @@ impl ResolvedRow {
     pub(crate) fn has_field_at(&self, position: usize, name: &str) -> bool {
         self.0
             .get(position)
-            .is_some_and(|v| v.source.raw_field_path.as_ref() == name)
+            .is_some_and(|v| v.source.raw_field_path.as_str() == name)
     }
 
     pub fn contains_key(&self, name: &str) -> bool {
@@ -80,7 +80,7 @@ impl ResolvedRow {
     }
 
     pub fn keys(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-        self.values().map(|v| v.source.raw_field_path.as_ref())
+        self.values().map(|v| v.source.raw_field_path.as_str())
     }
 
     pub fn iter(&self) -> <&Self as IntoIterator>::IntoIter {
@@ -95,7 +95,7 @@ impl<'a> IntoIterator for &'a ResolvedRow {
 
     fn into_iter(self) -> Self::IntoIter {
         self.values()
-            .map(|value| (value.source.raw_field_path.as_ref(), value))
+            .map(|value| (value.source.raw_field_path.as_str(), value))
     }
 }
 
@@ -161,7 +161,7 @@ pub enum ValueSourceKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValueSourceTrace {
-    pub raw_field_path: Arc<str>,
+    pub raw_field_path: Arc<String>,
     pub kind: ValueSourceKind,
     pub raw_value: Option<RawText>,
 }

@@ -15,6 +15,9 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | small | 10 × 100 | 启动与固定开销 |
 | regular | 10 × 1,000 | 每行 30 个整数字段，检查常规列宽下的耗时和内存 |
 | text | 10 × 1,000 | 每行两个整数和十个 259 字节的 UTF-8 字符串，衡量原文与解析结果同时保留的成本 |
+| nested | 5 × 2,000 | id 和一个 JSON Struct，每个 Struct 含 11 个 53 字节 UTF-8 字符串子字段，检查重复路径及派生文本成本 |
+| short-default | 5 × 2,000 | id 和 11 个空列，整数默认值为 1 |
+| long-default | 5 × 2,000 | id 和 11 个空列，使用 53 字节 UTF-8 字符串默认值 |
 | medium | 100 × 1,000 | 常规 CSV 导出 |
 | large | 200 × 10,000 | 多表调度与内存 |
 | wide | 1 × 1,000 | 每行 500 个整数字段 |
@@ -27,7 +30,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 
 `publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮内容变化的文件集合符合预期，并核对其余文件的修改时间，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
 
-默认三列整数并导出 JSON。`--smoke` 缩小到最多两表、每表 20 行。large、million 建议在有足够内存的独立机器上单独运行。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
+默认三列整数并导出 JSON。`width` 按叶子字段数计，nested 的 12 个叶子字段对应 CSV 两列。`--smoke` 缩小到最多两表、每表 20 行。large、million 建议在有足够内存的独立机器上单独运行。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
 
 每行 JSON 记录 CLI 墙钟秒数、子进程峰值 RSS 字节数、完整 BuildTrace（阶段毫秒数可能重叠）、正式产物数量与总字节数、报告及 stderr 字节数。输入大小包含工程配置与 CSV。产物大小为构建后存量，无变更时仍包含已有文件。input_blocks 和 output_blocks 来自 wait4 的系统 I/O 计数，受缓存和平台支持影响，零值不能证明没有读写。需要物理读写字节时另用平台 I/O profiler。
 

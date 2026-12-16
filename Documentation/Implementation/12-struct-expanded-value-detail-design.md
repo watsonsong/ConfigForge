@@ -27,7 +27,7 @@ Named struct 字段不显式配置 layout。Resolver 按每个 occurrence 的 pa
 
 CollectionTable 以每条 row 的 key set 判定，CSV/XLSX header 保留到 row；ObjectTable 以 singleton 的 key set 判定。不同 source 可以使用不同布局，不能按整张表缓存单一 layout。
 
-Nested struct 对每一级重复同样规则；attributes.offense 可以是 JSON cell，也可由 attributes.offense.attack 展开。路径使用字段名，不使用类型名。
+Nested struct 对每一级重复同样规则；attributes.offense 可以是 JSON cell，也可由 attributes.offense.attack 展开。路径使用字段名，不使用类型名。解析时 JSON 和展开列共用[同一字段位置的路径缓存](05-data-module-detail-design.md)，可见性由本次解析的 target 决定。布局判定、原文和默认值均按当前行处理。
 
 ## 12.3 Field path 分类
 

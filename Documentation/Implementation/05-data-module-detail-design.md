@@ -65,8 +65,10 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 Resolved 数据提供共享类型解释：
 
 - ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 合并时原地更新 base 行来源，首个非空 base 直接移交 rows、row_sources 和 cell_sources 三组数组。后续 base 按声明顺序追加，主键索引使用追加前行数加源内下标。override 按全局索引替换并保存被覆盖来源。单元格保留物理位置，路径按计划更新。
-- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，每个顶层字段创建一个共享的 `Arc<str>` 路径，按行只保存存在的值。嵌套字段和 fragment 使用实际完整路径，避免把父字段名当成子字段名。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
+- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，只保存该行实际存在的值。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
 - Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行，键按 `&str` 借用。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
+- 每次 `resolve_table_rows` 调用在当前表和 target 内创建字段及可见 Fragment 的路径。Struct 和内联 Fragment 第一次展开时通过 `OnceCell` 保存可见子字段的声明下标和完整路径。缓存按字段出现位置组织，不同前缀下的相同 Struct 各有自己的子路径。行值、布局及活跃 Fragment 列表仍逐行决定。
+- `ValueSourceTrace.raw_field_path` 从 `Arc<str>` 改为 `Arc<String>`，将每个值内的路径引用缩为一个指针。路径的 String 和内容由同一位置的各行共享。显式标注旧类型的 Rust 调用方需更新类型，读取文本可用 `.as_str()`。行键迭代及查找继续使用 `&str`。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSource。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。

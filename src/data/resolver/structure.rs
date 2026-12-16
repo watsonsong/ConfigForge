@@ -60,9 +60,11 @@ pub(super) fn resolve_struct_occurrence_value(
     }
 
     let mut children = BTreeMap::new();
-    for child in struct_type.visible_fields(context.target_tags) {
-        let child_path = format!("{}.{}", context.field_path, child.meta.name);
-        if let Some(value) = resolve_field_value(context.at(&child_path), child)? {
+    for (child, child_path) in context
+        .path
+        .children(&struct_type.fields, context.target_tags)
+    {
+        if let Some(value) = resolve_field_value(context.at(child_path), child)? {
             children.insert(child.meta.name.clone(), value);
         }
     }
@@ -117,9 +119,11 @@ fn resolve_struct_json_value(
         fields.get(name).map(|v| v.get())
     };
     let mut children = BTreeMap::new();
-    for child in struct_type.visible_fields(context.target_tags) {
-        let child_path = format!("{}.{}", context.field_path, child.meta.name);
-        let child_context = context.at(&child_path);
+    for (child, child_path) in context
+        .path
+        .children(&struct_type.fields, context.target_tags)
+    {
+        let child_context = context.at(child_path);
         let default_value = child.meta.default.as_ref().map(toml_default_to_json_value);
         let Some(child_value) = object.get(&child.meta.name).or(default_value.as_ref()) else {
             continue;
@@ -150,7 +154,7 @@ fn resolve_struct_json_value(
                         CF_DATA_INVALID_TYPE,
                         format!(
                             "table `{}` row {} field `{}` must be a JSON array",
-                            context.table_name, context.row_number, child_path
+                            context.table_name, context.row_number, child_path.text
                         ),
                         child_value.to_string(),
                         "JSON array",

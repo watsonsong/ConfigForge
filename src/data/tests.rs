@@ -2487,7 +2487,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     assert_eq!(row["a"].value, DataValue::Scalar(ScalarValue::Int(1)));
     assert!(
         row.iter()
-            .all(|(key, v)| std::ptr::eq(key, v.source.raw_field_path.as_ref()))
+            .all(|(key, v)| std::ptr::eq(key, v.source.raw_field_path.as_str()))
     );
     assert_eq!(
         resolved.rows[1]["m"].value,
@@ -2642,4 +2642,105 @@ fn appended_base_rows_keep_global_override_indices_and_missing_source_fallbacks(
     let replaced = table.row_sources[2].replaces.as_ref().unwrap();
     assert_eq!(replaced.source_row_number, 2);
     assert_eq!(replaced.source_path, b.path);
+}
+
+#[test]
+fn resolved_paths_share_each_occurrence_across_layouts_and_respect_target_visibility() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Stats"
+        [[structs.fields]]
+        name = "hidden"
+        type = "int"
+        [structs.fields.export_when]
+        any = ["server"]
+        [[structs.fields]]
+        name = "hp"
+        type = "int"
+
+        [[tables]]
+        name = "items"
+        polymorphic = true
+        sources = [{provider="csv", path="weapons.csv", fragments=["bonus"]}]
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        [[tables.fields]]
+        name = "base"
+        type = "Stats"
+        [[tables.fragments]]
+        name = "bonus"
+        type = "Stats"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let table = DataTable::new_with_sources(
+        "items",
+        vec![
+            DataRow::from([
+                ("id".into(), "1".into()),
+                ("base.hp".into(), "01".into()),
+                ("bonus".into(), r#"{"hp":2}"#.into()),
+            ]),
+            DataRow::from([
+                ("id".into(), "2".into()),
+                ("base".into(), r#"{"hp":3,"hidden":5}"#.into()),
+                ("bonus.hp".into(), "4".into()),
+            ]),
+        ],
+        vec![
+            fragment_row_source(1, &["bonus"]),
+            fragment_row_source(2, &["bonus"]),
+        ],
+    )
+    .unwrap();
+    let resolve = |tag| {
+        DataResolver::resolve_table(
+            linked.table("items").unwrap(),
+            &table,
+            Some(&crate::meta::TargetTags::new([tag])),
+        )
+        .unwrap()
+    };
+    let client = resolve("client");
+    let server = resolve("server");
+    for prefix in ["base", "bonus"] {
+        let children = |index: usize| {
+            let DataValue::Struct(fields) = &client.rows[index][prefix].value else {
+                panic!("missing struct")
+            };
+            fields
+        };
+        let path = &children(0)["hp"].source.raw_field_path;
+        assert_eq!(path.as_str(), format!("{prefix}.hp"));
+        assert!(Arc::ptr_eq(path, &children(1)["hp"].source.raw_field_path));
+        assert!(!children(1).contains_key("hidden"));
+    }
+    let DataValue::Struct(fields) = &server.rows[1]["base"].value else {
+        panic!("missing base")
+    };
+    assert_eq!(
+        fields["hidden"].source.raw_field_path.as_str(),
+        "base.hidden"
+    );
+    let DataValue::Struct(fields) = &client.rows[0]["base"].value else {
+        panic!("missing base")
+    };
+    assert_eq!(fields["hp"].source.raw_value.as_deref(), Some("01"));
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn resolved_value_keeps_three_scalar_cells_within_256_bytes() {
+    eprintln!(
+        "ResolvedValue={} DataValue={} ValueSourceTrace={} three cells={}",
+        size_of::<ResolvedValue>(),
+        size_of::<DataValue>(),
+        size_of::<ValueSourceTrace>(),
+        size_of::<[ResolvedValue; 3]>()
+    );
+    assert!(size_of::<ValueSourceTrace>() <= 40);
+    assert!(size_of::<[ResolvedValue; 3]>() <= 256);
 }

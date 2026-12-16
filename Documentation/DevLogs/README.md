@@ -50,6 +50,7 @@ canonical `Design/` and `Implementation/` documents have since changed.
 - [phase-0012](phase-0012.md) — million-row and multi-table scaling regression.
 - [phase-0013](phase-0013.md) — CSV source allocation and collection buffer reuse.
 - [phase-0014](phase-0014.md) — shared row source metadata and override traces.
+- [phase-0015](phase-0015.md) — typed field path sharing and row allocation measurements.
 
 ## File Naming Convention
 
