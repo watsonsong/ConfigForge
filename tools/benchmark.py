@@ -163,9 +163,12 @@ def publication_digest(snapshot, phase, previous, changed_tables):
             raise SystemExit("Publication changed the wrong set of artifacts")
         if any(snapshot[k] != previous[k] for k in snapshot if Path(k).stem not in changed):
             raise SystemExit("Partial publication rewrote an unchanged artifact")
+    return snapshot_digest(snapshot)
+
+
+def snapshot_digest(snapshot):
     hashes = {name: value[0] for name, value in snapshot.items()}
-    digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
-    return digest
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
 
 def main():
@@ -177,6 +180,8 @@ def main():
     parser.add_argument("--jobs", type=int, nargs="+", default=[1, 4])
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--verify-json", action="store_true",
+                        help="Check JSON paths and contents across jobs and samples outside the CLI timer")
     parser.add_argument("--rss-ms", type=int, default=0,
                         help="Sample child RSS with ps at this interval (0 disables sampling)")
     parser.add_argument("--heavy-rules", choices=["index", "fk", "sum", "grouped", "all"],
@@ -186,6 +191,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true",
                         help="Medium/Heavy only: exercise validation and serialization without publishing")
     args = parser.parse_args()
+    if args.verify_json and (args.dry_run or args.case == "errors"):
+        parser.error("--verify-json requires a build that publishes JSON")
     if args.dry_run and (args.case not in ("medium", "heavy") or args.publication_updates is not None):
         parser.error("--dry-run requires medium or heavy without --publication-updates")
     if args.heavy_rules and args.case != "heavy":
@@ -207,9 +214,10 @@ def main():
             parser.error("--publication-updates requires medium, heavy or publication and 1..tables")
     elif args.case == "publication":
         updates = tables
+    verified = {}
     for sample in range(args.repeat):
         for jobs in args.jobs:
-            reference = {}
+            reference = verified if args.verify_json else {}
             for binary in (binaries if sample % 2 == 0 else reversed(binaries)):
                 with tempfile.TemporaryDirectory() as directory:
                     root = Path(directory).resolve()
@@ -230,7 +238,7 @@ def main():
                             metrics["variant"] = "candidate" if binary == binaries[-1] else "baseline"
                         if args.case == "heavy":
                             metrics["heavy_rules"] = args.heavy_rules or "all"
-                        if updates or (
+                        if args.verify_json or updates or (
                             args.baseline_binary and not args.dry_run and args.case not in ("multi", "errors")
                         ):
                             snapshot = json_snapshot(root, tables)
@@ -241,9 +249,12 @@ def main():
                                 metrics["artifacts_sha256"] = publication_digest(
                                     snapshot, phase, previous, changed_tables)
                                 previous = snapshot
+                            elif args.verify_json:
+                                metrics["artifacts_sha256"] = snapshot_digest(snapshot)
                             hashes = {name: pair[0] for name, pair in snapshot.items()}
                             if hashes != reference.setdefault(iteration, hashes):
-                                raise SystemExit("JSON outputs differ from the paired build")
+                                raise SystemExit(
+                                    f"JSON outputs differ at jobs={jobs}, sample={sample}, iteration={iteration}")
                         print(json.dumps(dict(case=args.case, tables=tables, rows=rows, width=width,
                                               jobs=jobs, sample=sample, iteration=iteration,
                                               binary_sha256=digests[binary], platform=platform.platform(),

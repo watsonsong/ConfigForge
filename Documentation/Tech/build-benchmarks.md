@@ -34,6 +34,19 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
 
 
+## 跨并发度复测
+
+`--verify-json` 在每次 CLI 计时结束后检查 JSON 文件数、相对路径和 SHA-256，并将集合指纹写入 `artifacts_sha256`。同一次调用中，所有 jobs、轮次和对照二进制共用按 iteration 区分的参考结果，差异会使脚本失败。分两次运行时需另行比对指纹。该选项只检查 JSON，适用于会正式发布 JSON 的场景，不能配合 errors 或 `--dry-run`。摘要计算可能预热文件缓存。
+
+```bash
+for scenario in million large; do
+  python3 tools/benchmark.py "$scenario" --verify-json --jobs 1 4 8 --repeat 4 > "target/$scenario-forward.jsonl"
+  python3 tools/benchmark.py "$scenario" --verify-json --jobs 16 8 4 1 --repeat 4 > "target/$scenario-reverse.jsonl"
+done
+```
+
+每个方向分别去掉 sample 0，再按场景和 jobs 合并。多峰内存分布应同时报告各档实测值及出现次数，避免把两档之间的中位数当作典型内存需求。阶段 RSS 另行采样，避免将采样开销混入性能对照。
+
 ## 分离校验和发布成本
 
 Medium 与 Heavy 使用相同的表数、行数和数据内容。运行以下命令，排除每组首轮，按 `jobs` 和规则组合比较 `trace.stages` 的 `validate_data` 耗时。`--dry-run` 仍执行加载、校验和序列化，跳过正式发布。脚本会检查没有写出正式文件，不能用该模式比较产物摘要。

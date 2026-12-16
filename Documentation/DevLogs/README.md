@@ -47,6 +47,7 @@ canonical `Design/` and `Implementation/` documents have since changed.
 - [phase-0009](phase-0009.md) — CLI naming research and implementation decisions.
 - [phase-0010](phase-0010.md) — documentation audit and archived intermediate plans.
 - [phase-0011](phase-0011.md) — Heavy validation and artifact publication measurements.
+- [phase-0012](phase-0012.md) — million-row and multi-table scaling regression.
 
 ## File Naming Convention
 
