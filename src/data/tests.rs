@@ -2479,3 +2479,61 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     );
     assert!(resolved.rows[2].is_empty());
 }
+
+#[test]
+fn expanded_struct_presence_follows_resolved_children_and_explicit_objects() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Bundle"
+        fields = [
+            { name = "ids", type = "int[]" },
+            { name = "weight", type = "int", default = 0, export_when = { any = ["server"] } }
+        ]
+        [[structs]]
+        name = "Reward"
+        fields = [{ name = "bundle", type = "Bundle" }]
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        fields = [{ name = "reward", type = "Reward" }]
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            DataRow::from([("reward.bundle.ids".into(), "  ".into())]),
+            DataRow::from([("reward.bundle".into(), "{}".into())]),
+            DataRow::from([("reward.bundle.ids[0]".into(), "42".into())]),
+        ],
+    )]);
+    let resolve = |tag| {
+        DataResolver::for_target(&linked, &crate::meta::TargetTags::new([tag]))
+            .resolve_required_tables(&data)
+            .unwrap()
+    };
+    let client = resolve("client");
+    let rows = &client.table("items").unwrap().rows;
+    assert!(!rows[0].contains_key("reward"));
+    let DataValue::Struct(reward) = &rows[1]["reward"].value else {
+        panic!("missing explicit child")
+    };
+    assert_eq!(reward["bundle"].source.kind, ValueSourceKind::ExplicitCell);
+    assert!(matches!(&reward["bundle"].value, DataValue::Struct(values) if values.is_empty()));
+    assert!(rows[2].contains_key("reward"));
+
+    let server = resolve("server");
+    let DataValue::Struct(reward) = &server.table("items").unwrap().rows[0]["reward"].value else {
+        panic!("missing defaulted child")
+    };
+    let DataValue::Struct(bundle) = &reward["bundle"].value else {
+        panic!("missing bundle")
+    };
+    assert_eq!(
+        bundle["weight"].value,
+        DataValue::Scalar(ScalarValue::Int(0))
+    );
+    assert_eq!(bundle["weight"].source.kind, ValueSourceKind::DefaultValue);
+}

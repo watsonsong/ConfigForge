@@ -17,21 +17,34 @@ pub(crate) fn is_expanded_vector_component(field: &LinkedFieldMeta<'_>, componen
             .any(|name| name == component)
 }
 
-pub(crate) fn indexed_list_cells(row: &DataRow, field_path: &str) -> Vec<(usize, String, String)> {
-    let mut cells = row
-        .iter()
-        .filter_map(|(key, raw)| {
-            list_index_for_field_path(key, field_path)
-                .map(|index| (index, raw.clone(), key.clone()))
+fn indexed_cell_iter<'a>(
+    row: &'a DataRow,
+    field_path: &str,
+) -> impl Iterator<Item = (usize, &'a str, &'a str)> {
+    use std::ops::Bound::{Included, Unbounded};
+
+    let prefix = format!("{field_path}[");
+    let prefix_len = prefix.len();
+    row.range::<str, _>((Included(prefix.as_str()), Unbounded))
+        .take_while(move |(key, _)| key.starts_with(&prefix))
+        .filter_map(move |(key, raw)| {
+            let suffix = key.get(prefix_len..)?;
+            let index = parse_index(suffix.strip_suffix(']')?)?;
+            Some((index, raw.as_str(), key.as_str()))
         })
-        .collect::<Vec<_>>();
-    cells.sort_by_key(|(index, _, _)| *index);
-    cells
 }
 
-fn list_index_for_field_path(key: &str, field_path: &str) -> Option<usize> {
-    let suffix = key.strip_prefix(field_path)?.strip_prefix('[')?;
-    parse_index(suffix.strip_suffix(']')?)
+pub(crate) fn has_indexed_list_cells(row: &DataRow, field_path: &str) -> bool {
+    indexed_cell_iter(row, field_path).next().is_some()
+}
+
+pub(crate) fn indexed_list_cells<'a>(
+    row: &'a DataRow,
+    field_path: &str,
+) -> Vec<(usize, &'a str, &'a str)> {
+    let mut cells = indexed_cell_iter(row, field_path).collect::<Vec<_>>();
+    cells.sort_by_key(|(index, _, _)| *index);
+    cells
 }
 
 fn parse_index(index_text: &str) -> Option<usize> {
@@ -79,7 +92,7 @@ mod tests {
         let cells = indexed_list_cells(&row, "a.items");
         assert_eq!(cells.iter().map(|cell| cell.0).collect::<Vec<_>>(), [2, 10]);
         for (index, _, path) in cells {
-            assert_eq!(parse_list_element_path(&path), Some(("a.items", index)));
+            assert_eq!(parse_list_element_path(path), Some(("a.items", index)));
             assert_eq!(list_element_path("a.items", index), path);
         }
     }
@@ -95,6 +108,57 @@ mod tests {
             "x[18446744073709551616]",
         ] {
             assert_eq!(parse_list_element_path(path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn indexed_presence_skips_invalid_keys_and_preserves_empty_cells() {
+        let mut row = DataRow::from_iter(
+            [
+                "道具[]",
+                "道具[-1]",
+                "道具[1].id",
+                "道具[2][0]",
+                "道具名[1]",
+            ]
+            .map(|key| (key.to_owned(), String::new())),
+        );
+        assert!(!has_indexed_list_cells(&row, "道具"));
+        row.insert("道具[3]".into(), String::new());
+        row.insert("道具[03]".into(), "x".into());
+        assert!(has_indexed_list_cells(&row, "道具"));
+        assert_eq!(
+            indexed_list_cells(&row, "道具"),
+            [(3, "x", "道具[03]"), (3, "", "道具[3]")]
+        );
+    }
+
+    #[test]
+    #[ignore = "manual indexed list lookup benchmark, run with --release --ignored --nocapture"]
+    fn benchmark_indexed_list_lookup() {
+        use std::{hint::black_box, time::Instant};
+
+        for width in [32, 2048] {
+            let mut row =
+                DataRow::from_iter((0..width).map(|i| (format!("field{i}"), String::new())));
+            for i in 0..16 {
+                row.insert(format!("items[{i}]"), "value".repeat(16));
+            }
+            let start = Instant::now();
+            for _ in 0..10_000 {
+                black_box(indexed_list_cells(black_box(&row), "items"));
+            }
+            let collect = start.elapsed();
+            let start = Instant::now();
+            for _ in 0..10_000 {
+                for path in ["items", "absent"] {
+                    black_box(has_indexed_list_cells(black_box(&row), path));
+                }
+            }
+            eprintln!(
+                "{width} unrelated fields, 10k iterations: collect {collect:?}, hit + miss {:?}",
+                start.elapsed()
+            );
         }
     }
 }

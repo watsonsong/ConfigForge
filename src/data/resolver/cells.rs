@@ -5,9 +5,7 @@ use super::{ValueContext, non_empty_row_value, resolver_value_error};
 use crate::Result;
 use crate::data::source_path::{indexed_list_cells, list_element_path};
 use crate::data::typed_value::parse_scalar_for_type;
-use crate::data::value_conversion::{
-    json_value_is_empty, json_value_to_cell, toml_default_to_json_value,
-};
+use crate::data::value_conversion::{json_value_to_cell, non_empty_default};
 use crate::data::{ArrayElementValue, DataValue, ResolvedValue, ValueSourceKind};
 use crate::diagnostic::code::{CF_DATA_INVALID_TYPE, CF_DATA_SOURCE_SCHEMA_INVALID};
 use crate::meta::{LinkedField, LinkedFieldMeta, VectorFormat};
@@ -21,13 +19,9 @@ pub(super) fn resolve_color_cell_value(
         return Ok(Some(context.explicit(DataValue::Color(color), raw)));
     }
 
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     let raw = json_value_to_cell(&default_value).map_err(|_| {
         resolver_value_error(
             context,
@@ -76,13 +70,9 @@ pub(super) fn resolve_vector_cell_value(
         ));
     }
 
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     let raw = json_value_to_cell(&default_value).map_err(|_| {
         resolver_value_error(
             context,
@@ -128,19 +118,15 @@ pub(super) fn resolve_list_cell_value(
         let array = parse_indexed_list_cells(context, element_type, &indexed_cells)?;
         let raw = indexed_cells
             .iter()
-            .map(|(_, _, path)| path.as_str())
+            .map(|(_, _, path)| *path)
             .collect::<Vec<_>>()
             .join(",");
         return Ok(Some(context.explicit(DataValue::Array(array), raw)));
     }
 
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     let raw = json_value_to_cell(&default_value).map_err(|_| {
         resolver_value_error(
             context,
@@ -161,13 +147,13 @@ pub(super) fn resolve_list_cell_value(
 fn parse_indexed_list_cells(
     context: ValueContext<'_, '_>,
     element_type: &LinkedField<'_>,
-    indexed_cells: &[(usize, String, String)],
+    indexed_cells: &[(usize, &str, &str)],
 ) -> Result<Vec<ArrayElementValue>> {
     indexed_cells
         .iter()
         .enumerate()
-        .map(|(expected_index, (index, raw, element_path))| {
-            if *index != expected_index {
+        .map(|(expected_index, &(index, raw, element_path))| {
+            if index != expected_index {
                 let expected_path = list_element_path(context.field_path, expected_index);
                 return Err(resolver_value_error(
                     context,
@@ -180,7 +166,7 @@ fn parse_indexed_list_cells(
                         element_path,
                         expected_path
                     ),
-                    element_path.as_str(),
+                    element_path,
                     expected_path,
                     "Expanded list element paths must start at 0 and be contiguous.",
                 ));
@@ -192,7 +178,7 @@ fn parse_indexed_list_cells(
                 element_type,
                 raw,
             )?;
-            Ok(ArrayElementValue::scalar(scalar, Some(raw.clone())))
+            Ok(ArrayElementValue::scalar(scalar, Some(raw.to_owned())))
         })
         .collect()
 }
@@ -206,13 +192,9 @@ pub(super) fn resolve_scalar_cell_value(
         return Ok(Some(context.explicit(DataValue::Scalar(scalar), raw)));
     }
 
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     let raw = context.json_value_to_scalar_cell(&default_value)?;
     let scalar = context.parse_scalar_field(field, &raw)?;
     Ok(Some(context.defaulted(DataValue::Scalar(scalar), raw)))
@@ -263,7 +245,7 @@ fn expanded_vector_raw_value(
     Ok(Some((raw_values.join(","), paths)))
 }
 
-pub(super) fn first_vector_component_cell(
+fn first_vector_component_cell(
     context: ValueContext<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Option<String> {

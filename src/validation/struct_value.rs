@@ -7,8 +7,8 @@ use crate::{
     data::{
         DataRow, DataValue, ResolvedValue, ValueSourceKind,
         source_path::{
-            indexed_list_cells, is_expanded_vector_component, list_element_path,
-            parse_list_element_path,
+            has_indexed_list_cells, indexed_list_cells, is_expanded_vector_component,
+            list_element_path, parse_list_element_path,
         },
         typed_value::{
             parse_list_cell_value, parse_list_json_value, parse_scalar_field_value,
@@ -16,7 +16,7 @@ use crate::{
         },
         value_conversion::{
             json_value_is_empty, json_value_to_cell, json_value_to_scalar_cell_for_field,
-            toml_default_to_json_value,
+            non_empty_default, non_empty_row_value, toml_default_to_json_value,
         },
     },
     diagnostic::{
@@ -137,7 +137,7 @@ pub(super) fn validate_struct_field_value_for_row(
     )?;
     if field.meta.required
         && !has_effective_value
-        && visible_struct_child_count(struct_type, target_tags) > 0
+        && struct_type.visible_fields(target_tags).next().is_some()
     {
         return Err(struct_required_error(
             meta.meta.name.as_str(),
@@ -175,7 +175,7 @@ pub(super) fn validate_struct_field_value_for_resolved_row(
         return Ok(());
     }
 
-    if field.meta.required && visible_struct_child_count(struct_type, target_tags) > 0 {
+    if field.meta.required && struct_type.visible_fields(target_tags).next().is_some() {
         return Err(struct_required_error(
             meta.meta.name.as_str(),
             row_number,
@@ -216,56 +216,50 @@ pub(super) fn validate_resolved_struct_value(
     };
 
     let mut errors = ValidationErrors::default();
-    errors.check_each(
-        struct_type
-            .fields
-            .iter()
-            .filter(|child| child_is_visible(child, target_tags)),
-        |child| {
-            let child_path = format!("{field_path}.{}", child.meta.name);
-            let child_value = children.get(&child.meta.name);
-            match &child.linked_field {
-                LinkedField::Struct(nested_struct) => {
-                    if let Some(child_value) = child_value {
-                        validate_resolved_struct_value(
-                            table_name,
-                            row_number,
-                            &child_path,
-                            nested_struct,
-                            child_value,
-                            target_tags,
-                        )?;
-                    } else if child.meta.required
-                        && visible_struct_child_count(nested_struct, target_tags) > 0
-                    {
-                        return Err(struct_required_error(
-                            table_name,
-                            row_number,
-                            &child_path,
-                            format!(
-                                "table `{}` row {} field `{}` is required",
-                                table_name, row_number, child_path
-                            ),
-                        ));
-                    }
-                }
-                _ => {
-                    if child.meta.required && child_value.is_none() {
-                        return Err(struct_required_error(
-                            table_name,
-                            row_number,
-                            &child_path,
-                            format!(
-                                "table `{}` row {} field `{}` is required",
-                                table_name, row_number, child_path
-                            ),
-                        ));
-                    }
+    errors.check_each(struct_type.visible_fields(target_tags), |child| {
+        let child_path = format!("{field_path}.{}", child.meta.name);
+        let child_value = children.get(&child.meta.name);
+        match &child.linked_field {
+            LinkedField::Struct(nested_struct) => {
+                if let Some(child_value) = child_value {
+                    validate_resolved_struct_value(
+                        table_name,
+                        row_number,
+                        &child_path,
+                        nested_struct,
+                        child_value,
+                        target_tags,
+                    )?;
+                } else if child.meta.required
+                    && nested_struct.visible_fields(target_tags).next().is_some()
+                {
+                    return Err(struct_required_error(
+                        table_name,
+                        row_number,
+                        &child_path,
+                        format!(
+                            "table `{}` row {} field `{}` is required",
+                            table_name, row_number, child_path
+                        ),
+                    ));
                 }
             }
-            Ok(())
-        },
-    );
+            _ => {
+                if child.meta.required && child_value.is_none() {
+                    return Err(struct_required_error(
+                        table_name,
+                        row_number,
+                        &child_path,
+                        format!(
+                            "table `{}` row {} field `{}` is required",
+                            table_name, row_number, child_path
+                        ),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    });
     errors.finish()
 }
 
@@ -289,11 +283,6 @@ pub(super) fn validate_struct_occurrence_value(
         return Ok(true);
     }
 
-    let visible_children = visible_struct_child_count(struct_type, target_tags);
-    if visible_children == 0 {
-        return Ok(false);
-    }
-
     let occurrence_effective = struct_occurrence_has_effective_value(
         row,
         field_path,
@@ -308,10 +297,7 @@ pub(super) fn validate_struct_occurrence_value(
 
     let mut has_effective_value = false;
     let mut errors = ValidationErrors::default();
-    let children = struct_type
-        .fields
-        .iter()
-        .filter(|child| child_is_visible(child, target_tags));
+    let children = struct_type.visible_fields(target_tags);
     errors.check_each(children, |child| {
         has_effective_value |=
             validate_expanded_child(table_name, row, row_number, field_path, child, target_tags)?;
@@ -342,7 +328,7 @@ fn validate_expanded_child(
             )?;
             if child.meta.required
                 && !child_effective
-                && visible_struct_child_count(nested_struct, target_tags) > 0
+                && nested_struct.visible_fields(target_tags).next().is_some()
             {
                 return Err(struct_required_error(
                     table_name,
@@ -443,6 +429,8 @@ fn validate_expanded_child(
     Ok(false)
 }
 
+// Only the raw validation fallback needs a preflight. A missing optional
+// parent suppresses required-child diagnostics, even for nested children.
 fn struct_occurrence_has_effective_value(
     row: &DataRow,
     field_path: &str,
@@ -455,11 +443,7 @@ fn struct_occurrence_has_effective_value(
         return Ok(true);
     }
 
-    for child in struct_type
-        .fields
-        .iter()
-        .filter(|child| child_is_visible(child, target_tags))
-    {
+    for child in struct_type.visible_fields(target_tags) {
         let child_path = format!("{field_path}.{}", child.meta.name);
         match &child.linked_field {
             LinkedField::Struct(nested_struct) => {
@@ -477,7 +461,7 @@ fn struct_occurrence_has_effective_value(
             LinkedField::List(_) => {
                 if effective_list_cell_value(table_name, row_number, &child_path, child, row)?
                     .is_some()
-                    || !indexed_list_cells(row, &child_path).is_empty()
+                    || has_indexed_list_cells(row, &child_path)
                 {
                     return Ok(true);
                 }
@@ -495,25 +479,13 @@ fn struct_occurrence_has_effective_value(
     Ok(false)
 }
 
-fn visible_struct_child_count(
-    struct_type: &LinkedStructType<'_>,
-    target_tags: Option<&TargetTags>,
-) -> usize {
-    struct_type
-        .fields
-        .iter()
-        .filter(|field| child_is_visible(field, target_tags))
-        .count()
-}
-
 pub(super) fn visible_required_struct_child_count(
     struct_type: &LinkedStructType<'_>,
     target_tags: Option<&TargetTags>,
 ) -> usize {
     struct_type
-        .fields
-        .iter()
-        .filter(|field| field.meta.required && child_is_visible(field, target_tags))
+        .visible_fields(target_tags)
+        .filter(|field| field.meta.required)
         .count()
 }
 
@@ -525,11 +497,12 @@ pub(super) fn validate_struct_child_path(
     path: &str,
 ) -> Result<()> {
     let Some((segment, rest)) = path.split_once('.') else {
-        if struct_child(struct_type, path).is_some() {
+        if struct_type.field(path).is_some() {
             return Ok(());
         }
         if let Some((list_field_name, _)) = parse_list_element_path(path)
-            && struct_child(struct_type, list_field_name)
+            && struct_type
+                .field(list_field_name)
                 .is_some_and(|field| matches!(field.linked_field, LinkedField::List(_)))
         {
             return Ok(());
@@ -547,7 +520,7 @@ pub(super) fn validate_struct_child_path(
         ));
     };
 
-    let Some(child) = struct_child(struct_type, segment) else {
+    let Some(child) = struct_type.field(segment) else {
         return Err(struct_type_error(
             table_name,
             row_number,
@@ -577,28 +550,6 @@ pub(super) fn validate_struct_child_path(
         ));
     };
     validate_struct_child_path(table_name, row_number, full_path, nested_struct, rest)
-}
-
-fn struct_child<'a, 'meta>(
-    struct_type: &'a LinkedStructType<'meta>,
-    name: &str,
-) -> Option<&'a LinkedFieldMeta<'meta>> {
-    struct_type
-        .fields
-        .iter()
-        .find(|child| child.meta.name == name)
-}
-
-fn child_is_visible(field: &LinkedFieldMeta<'_>, target_tags: Option<&TargetTags>) -> bool {
-    target_tags
-        .map(|target_tags| field.meta.is_exported_for(target_tags))
-        .unwrap_or(true)
-}
-
-fn non_empty_row_value<'a>(row: &'a DataRow, field_path: &str) -> Option<&'a str> {
-    row.get(field_path)
-        .map(String::as_str)
-        .filter(|value| !value.trim().is_empty())
 }
 
 pub(super) fn validate_supported_field_type(
@@ -724,11 +675,7 @@ fn validate_struct_json_cell(
 
     let mut errors = ValidationErrors::default();
     errors.check_each(object.keys(), |key| {
-        if !struct_type
-            .fields
-            .iter()
-            .any(|field| field.meta.name == key.as_str())
-        {
+        if struct_type.field(key).is_none() {
             return Err(struct_type_error(
                 table_name,
                 row_number,
@@ -743,12 +690,7 @@ fn validate_struct_json_cell(
         }
         Ok(())
     });
-    errors.check_each(&struct_type.fields, |child| {
-        if let Some(target_tags) = target_tags
-            && !child.meta.is_exported_for(target_tags)
-        {
-            return Ok(());
-        }
+    errors.check_each(struct_type.visible_fields(target_tags), |child| {
         let child_path = format!("{field_path}.{}", child.meta.name);
         let child_value = object.get(&child.meta.name);
         let default_value = child.meta.default.as_ref().map(toml_default_to_json_value);
@@ -818,13 +760,9 @@ fn effective_scalar_cell_value(
     if let Some(raw) = non_empty_row_value(row, field_path) {
         return Ok(Some(raw.to_owned()));
     }
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     json_value_to_scalar_cell_for_field(&default_value, table_name, row_number, field_path)
         .map(Some)
 }
@@ -839,13 +777,9 @@ fn effective_list_cell_value(
     if let Some(raw) = non_empty_row_value(row, field_path) {
         return Ok(Some(raw.to_owned()));
     }
-    let Some(default) = field.meta.default.as_ref() else {
+    let Some(default_value) = non_empty_default(field.meta.default.as_ref()) else {
         return Ok(None);
     };
-    let default_value = toml_default_to_json_value(default);
-    if json_value_is_empty(&default_value) {
-        return Ok(None);
-    }
     json_value_to_cell(&default_value).map(Some).map_err(|_| {
         struct_type_error(
             table_name,
@@ -866,10 +800,10 @@ fn validate_indexed_list_cells(
     row_number: usize,
     field_path: &str,
     element_type: &LinkedField<'_>,
-    indexed_cells: &[(usize, String, String)],
+    indexed_cells: &[(usize, &str, &str)],
 ) -> Result<()> {
-    for (expected_index, (index, raw, element_path)) in indexed_cells.iter().enumerate() {
-        if *index != expected_index {
+    for (expected_index, &(index, raw, element_path)) in indexed_cells.iter().enumerate() {
+        if index != expected_index {
             return Err(struct_type_error(
                 table_name,
                 row_number,

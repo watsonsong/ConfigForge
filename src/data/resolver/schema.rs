@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{ResolveContext, resolver_schema_error, struct_child};
+use super::{ResolveContext, resolver_schema_error};
 use crate::Result;
 use crate::data::source_path::{is_expanded_vector_component, parse_list_element_path};
 use crate::data::{DataRow, RowSourceInfo};
@@ -187,11 +187,12 @@ fn validate_struct_child_path(
     path: &str,
 ) -> Result<()> {
     let Some((segment, rest)) = path.split_once('.') else {
-        if struct_child(struct_type, path).is_some() {
+        if struct_type.field(path).is_some() {
             return Ok(());
         }
         if let Some((list_field_name, _)) = parse_list_element_path(path)
-            && struct_child(struct_type, list_field_name)
+            && struct_type
+                .field(list_field_name)
                 .is_some_and(|field| matches!(field.linked_field, LinkedField::List(_)))
         {
             return Ok(());
@@ -211,7 +212,7 @@ fn validate_struct_child_path(
         ));
     };
 
-    let Some(child) = struct_child(struct_type, segment) else {
+    let Some(child) = struct_type.field(segment) else {
         return Err(resolver_schema_error(
             table_name,
             row_number,

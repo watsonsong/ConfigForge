@@ -22,6 +22,21 @@ pub struct LinkedStructType<'meta> {
     pub fields: Vec<LinkedFieldMeta<'meta>>,
 }
 
+impl<'meta> LinkedStructType<'meta> {
+    pub(crate) fn field(&self, name: &str) -> Option<&LinkedFieldMeta<'meta>> {
+        self.fields.iter().find(|child| child.meta.name == name)
+    }
+
+    pub(crate) fn visible_fields<'a>(
+        &'a self,
+        tags: Option<&'a TargetTags>,
+    ) -> impl Iterator<Item = &'a LinkedFieldMeta<'meta>> {
+        self.fields
+            .iter()
+            .filter(move |child| tags.is_none_or(|tags| child.meta.is_exported_for(tags)))
+    }
+}
+
 pub struct LinkedMetaModel<'meta> {
     pub model: &'meta MetaModel,
     pub tables: Vec<LinkedTableMeta<'meta>>,

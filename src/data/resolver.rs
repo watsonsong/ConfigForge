@@ -15,15 +15,14 @@ use crate::data::typed_value::{
     parse_color_field_value, parse_list_cell_value, parse_scalar_field_value,
     parse_vector_field_value,
 };
-use crate::data::value_conversion::json_value_to_scalar_cell_for_field;
+use crate::data::value_conversion::{json_value_to_scalar_cell_for_field, non_empty_row_value};
 use crate::data::{
     DataRow, DataTable, DataValue, ResolvedRow, ResolvedTable, ResolvedValue, RowSourceInfo,
     ValueSourceKind,
 };
 use crate::diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID;
 use crate::meta::{
-    LinkedField, LinkedFieldMeta, LinkedMetaModel, LinkedStructType, LinkedTableMeta, TableKind,
-    TargetTags,
+    LinkedField, LinkedFieldMeta, LinkedMetaModel, LinkedTableMeta, TableKind, TargetTags,
 };
 use crate::{ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result};
 use std::collections::BTreeMap;
@@ -512,22 +511,6 @@ fn field_is_visible(field: &LinkedFieldMeta<'_>, target_tags: Option<&TargetTags
     target_tags
         .map(|target_tags| field.meta.is_exported_for(target_tags))
         .unwrap_or(true)
-}
-
-fn struct_child<'meta>(
-    struct_type: &'meta LinkedStructType<'meta>,
-    name: &str,
-) -> Option<&'meta LinkedFieldMeta<'meta>> {
-    struct_type
-        .fields
-        .iter()
-        .find(|field| field.meta.name == name)
-}
-
-fn non_empty_row_value<'a>(row: &'a DataRow, field_path: &str) -> Option<&'a str> {
-    row.get(field_path)
-        .map(String::as_str)
-        .filter(|value| !value.trim().is_empty())
 }
 
 fn fragment_field_key(fragment_name: &str, field_name: &str) -> String {

@@ -1,16 +1,12 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use super::cells::first_vector_component_cell;
 use super::cells::{
     resolve_color_cell_value, resolve_list_cell_value, resolve_scalar_cell_value,
     resolve_vector_cell_value,
 };
-use super::{
-    ValueContext, field_is_visible, non_empty_row_value, resolver_value_error, struct_child,
-};
+use super::{ValueContext, non_empty_row_value, resolver_value_error};
 use crate::Result;
-use crate::data::source_path::indexed_list_cells;
 use crate::data::value_conversion::{
     json_value_is_empty, json_value_to_cell, toml_default_to_json_value,
 };
@@ -63,25 +59,17 @@ pub(super) fn resolve_struct_occurrence_value(
         return Ok(Some(context.explicit(DataValue::Struct(children), raw)));
     }
 
-    if !struct_occurrence_has_effective_value(context, struct_type)? {
-        return Ok(None);
-    }
-
     let mut children = BTreeMap::new();
-    for child in struct_type
-        .fields
-        .iter()
-        .filter(|child| field_is_visible(child, context.target_tags))
-    {
+    for child in struct_type.visible_fields(context.target_tags) {
         let child_path = format!("{}.{}", context.field_path, child.meta.name);
         if let Some(value) = resolve_field_value(context.at(&child_path), child)? {
             children.insert(child.meta.name.clone(), value);
         }
     }
 
-    Ok(Some(
-        context.computed_empty_object(DataValue::Struct(children)),
-    ))
+    // Expanded parents exist only when a visible child resolves. An explicit
+    // JSON object (including {}) is handled above and always has a source.
+    Ok((!children.is_empty()).then(|| context.computed_empty_object(DataValue::Struct(children))))
 }
 
 fn resolve_struct_json_value(
@@ -104,7 +92,7 @@ fn resolve_struct_json_value(
         )
     })?;
     for key in object.keys() {
-        if struct_child(struct_type, key).is_none() {
+        if struct_type.field(key).is_none() {
             return Err(resolver_value_error(
                 context,
                 CF_DATA_SOURCE_SCHEMA_INVALID,
@@ -129,11 +117,7 @@ fn resolve_struct_json_value(
         fields.get(name).map(|v| v.get())
     };
     let mut children = BTreeMap::new();
-    for child in struct_type
-        .fields
-        .iter()
-        .filter(|child| field_is_visible(child, context.target_tags))
-    {
+    for child in struct_type.visible_fields(context.target_tags) {
         let child_path = format!("{}.{}", context.field_path, child.meta.name);
         let child_context = context.at(&child_path);
         let default_value = child.meta.default.as_ref().map(toml_default_to_json_value);
@@ -233,103 +217,4 @@ fn resolve_struct_json_value(
         children.insert(child.meta.name.clone(), resolved_value);
     }
     Ok(children)
-}
-
-fn struct_occurrence_has_effective_value(
-    context: ValueContext<'_, '_>,
-    struct_type: &LinkedStructType<'_>,
-) -> Result<bool> {
-    if non_empty_row_value(context.row, context.field_path).is_some() {
-        return Ok(true);
-    }
-
-    for child in struct_type
-        .fields
-        .iter()
-        .filter(|child| field_is_visible(child, context.target_tags))
-    {
-        let child_path = format!("{}.{}", context.field_path, child.meta.name);
-        let child_context = context.at(&child_path);
-        match &child.linked_field {
-            LinkedField::Struct(nested_struct) => {
-                if struct_occurrence_has_effective_value(child_context, nested_struct)? {
-                    return Ok(true);
-                }
-            }
-            LinkedField::List(element_type) => {
-                if non_empty_row_value(context.row, &child_path).is_some()
-                    || !indexed_list_cells(context.row, &child_path).is_empty()
-                {
-                    return Ok(true);
-                }
-                let Some(default) = child.meta.default.as_ref() else {
-                    continue;
-                };
-                let default_value = toml_default_to_json_value(default);
-                if json_value_is_empty(&default_value) {
-                    continue;
-                }
-                let raw = json_value_to_cell(&default_value).map_err(|_| {
-                    resolver_value_error(
-                        child_context,
-                        CF_DATA_INVALID_TYPE,
-                        format!(
-                            "table `{}` row {} field `{}` must be a JSON array",
-                            context.table_name, context.row_number, child_path
-                        ),
-                        default_value.to_string(),
-                        "JSON array",
-                        "Use JSON array syntax for list default values.",
-                    )
-                })?;
-                child_context.parse_list_cell(element_type, &raw, ValueSourceKind::DefaultValue)?;
-                return Ok(true);
-            }
-            _ => {
-                if non_empty_row_value(context.row, &child_path).is_some()
-                    || first_vector_component_cell(child_context, child).is_some()
-                {
-                    return Ok(true);
-                }
-                let Some(default) = child.meta.default.as_ref() else {
-                    continue;
-                };
-                let default_value = toml_default_to_json_value(default);
-                if json_value_is_empty(&default_value) {
-                    continue;
-                }
-                let raw = match child.primitive_type() {
-                    Some(PrimitiveFieldType::Color)
-                    | Some(PrimitiveFieldType::Vector2)
-                    | Some(PrimitiveFieldType::Vector3)
-                    | Some(PrimitiveFieldType::Vector4)
-                    | Some(PrimitiveFieldType::Vector2Int)
-                    | Some(PrimitiveFieldType::Vector3Int)
-                    | Some(PrimitiveFieldType::Vector4Int) => json_value_to_cell(&default_value)?,
-                    _ => child_context.json_value_to_scalar_cell(&default_value)?,
-                };
-                match child.primitive_type() {
-                    Some(PrimitiveFieldType::Color) => {
-                        child_context.parse_color_field(child, &raw)?;
-                    }
-                    Some(
-                        PrimitiveFieldType::Vector2
-                        | PrimitiveFieldType::Vector3
-                        | PrimitiveFieldType::Vector4
-                        | PrimitiveFieldType::Vector2Int
-                        | PrimitiveFieldType::Vector3Int
-                        | PrimitiveFieldType::Vector4Int,
-                    ) => {
-                        child_context.parse_vector_field(child, &raw)?;
-                    }
-                    _ => {
-                        child_context.parse_scalar_field(child, &raw)?;
-                    }
-                }
-                return Ok(true);
-            }
-        }
-    }
-
-    Ok(false)
 }

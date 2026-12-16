@@ -3,7 +3,19 @@
 
 use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_INVALID_TYPE};
 
-use super::data_diagnostic_error;
+use super::{DataRow, data_diagnostic_error};
+
+pub(crate) fn non_empty_row_value<'a>(row: &'a DataRow, field_path: &str) -> Option<&'a str> {
+    row.get(field_path)
+        .map(String::as_str)
+        .filter(|value| !value.trim().is_empty())
+}
+
+pub(crate) fn non_empty_default(default: Option<&toml::Value>) -> Option<serde_json::Value> {
+    default
+        .map(toml_default_to_json_value)
+        .filter(|value| !json_value_is_empty(value))
+}
 
 pub(crate) fn toml_default_to_json_value(value: &toml::Value) -> serde_json::Value {
     match value {

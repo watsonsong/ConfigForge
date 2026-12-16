@@ -49,7 +49,9 @@ Resolver 归一化为 ResolvedValue / DataValue::Struct / DataValue::Array，并
 - parent 不可见时跳过子值校验和导出；target 下无 visible child 时 parent required 不失败，可输出 empty object。
 - child required/default/type/enum 独立执行；whole-struct parent default 不支持。
 
-Validation/export 使用同一 resolved companion，不能分别重写 default/empty/visibility 判定。
+Resolver 按声明顺序一次解析可见子字段。展开结构体有任一子值解析成功且其余字段无错误时才构造对象，空的展开结构体返回 Missing。显式 JSON `{}` 保留来源，活跃的空 fragment 由调用方补空对象。
+
+Validation 优先读取 resolved companion。仅在 raw fallback 路径下预判结构体是否存在，以免为空的可选结构体报告必填子字段错误。两条路径共用 LinkedStructType 的字段查询和可见性迭代，以及 [value_conversion](../../src/data/value_conversion.rs) 的空值和默认值判断。
 
 ## 12.5 Typed fragment payload
 
