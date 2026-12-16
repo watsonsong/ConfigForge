@@ -28,6 +28,16 @@ impl CsvDataReader {
         header_row: usize,
         data_start_row: usize,
     ) -> Result<DataTable> {
+        Self::read_collection(name, path, path, header_row, data_start_row)
+    }
+
+    pub(super) fn read_collection(
+        name: impl Into<String>,
+        path: &Path,
+        row_path: &Path,
+        header_row: usize,
+        data_start_row: usize,
+    ) -> Result<DataTable> {
         validate_csv_row_layout(path, header_row, data_start_row)?;
         let mut reader = csv::ReaderBuilder::new()
             .has_headers(false)
@@ -36,7 +46,6 @@ impl CsvDataReader {
 
         let mut headers = None;
         let mut rows = Vec::new();
-        let mut row_sources = Vec::new();
         let mut cell_sources = Vec::new();
         for (record_index, record) in reader.records().enumerate() {
             let source_row_number = record_index + 1;
@@ -83,7 +92,6 @@ impl CsvDataReader {
                 )
             })?;
             rows.push(headers.row(record.iter().map(str::to_owned).collect()));
-            row_sources.push(default_csv_row_source(path, source_row_number));
             cell_sources.push(layout.row(source_row_number));
         }
 
@@ -102,6 +110,11 @@ impl CsvDataReader {
             ));
         }
 
+        // Every CSV record from data_start_row contributes one collection row.
+        // Allocate the full source array once, after its exact length is known.
+        let row_sources = (0..rows.len())
+            .map(|index| default_csv_row_source(row_path, data_start_row + index))
+            .collect();
         DataTable::from_source_rows(name, rows, row_sources, cell_sources)
     }
 

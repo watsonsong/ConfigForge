@@ -63,7 +63,7 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 
 Resolved 数据提供共享类型解释：
 
-- ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 的 base 和 override 合并直接移入 cell_sources，保留单元格物理位置并按 source plan 更新路径。
+- ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 合并时原地更新 base 行来源，首个非空 base 直接移交 rows、row_sources 和 cell_sources 三组数组。后续 base 按声明顺序追加，主键索引使用追加前行数加源内下标。override 按全局索引替换并保存被覆盖来源。单元格保留物理位置，路径按计划更新。
 - 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，每个顶层字段创建一个共享的 `Arc<str>` 路径，按行只保存存在的值。嵌套字段和 fragment 使用实际完整路径，避免把父字段名当成子字段名。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
 - Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行，键按 `&str` 借用。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
@@ -91,6 +91,8 @@ DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` �
 多目标构建的 `DataLoader::read_shared` 在同一输入根目录内按完整 `DataSourcePlan` 去重，包括表、路径、sheet、布局、行号、字段、fragment、来源角色和主键。局部线程池按首次出现顺序收集结果，XLSX 共用本次构建的 workbook cache。各目标按自己的计划顺序和来源序号合并，最后一次使用时移交原表所有权，避免同时保留所有目标的合并副本。
 
 ## 5.6 多源与覆盖
+
+CSV Collection 读完记录后，根据最终行数一次分配行来源数组。每条数据记录对应一行，沿用 CSV 记录序号，带换行的引号字段仍占一条记录。计划内读取直接使用计划路径填写行来源，独立读取沿用实际读取路径。文件访问和读取错误使用实际路径。
 
 CSV/XLSX 在 DataTable 边界汇合，共用合并规则：
 

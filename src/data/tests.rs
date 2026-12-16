@@ -2553,3 +2553,88 @@ fn expanded_struct_presence_follows_resolved_children_and_explicit_objects() {
     );
     assert_eq!(bundle["weight"].source.kind, ValueSourceKind::DefaultValue);
 }
+
+#[test]
+fn first_collection_source_reuses_buffers_and_preserves_csv_locations() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("items.csv");
+    fs::write(&path, "sheet,title\nid,name\nID,Name\n1,\"A\nB\"\n2,Oak\n").unwrap();
+    let source = DataSourcePlan {
+        header_row: 2,
+        data_start_row: 4,
+        fragments: vec!["item".to_owned()],
+        ..plan_source("items", "items.csv")
+    };
+    let loader = DataLoader::new(dir.path());
+    let table = loader.load_source(&source).unwrap();
+    assert_eq!(table.row_sources[0].source_path, path);
+    assert_eq!(
+        table.cell_source(0, "id").unwrap().source_path.as_path(),
+        &path
+    );
+    let buffers = (
+        table.rows.as_ptr(),
+        table.row_sources.as_ptr(),
+        table.cell_sources.as_ptr(),
+    );
+    let merged = loader::merge_loaded_sources(vec![(7, &source, table)]).unwrap();
+    let table = merged.table("items").unwrap();
+    assert_eq!(
+        buffers,
+        (
+            table.rows.as_ptr(),
+            table.row_sources.as_ptr(),
+            table.cell_sources.as_ptr()
+        )
+    );
+    let planned = loader
+        .read_sources(&SourceReadPlan::new(vec![source.clone()]))
+        .unwrap();
+    let direct = planned.as_data_set().table("items").unwrap();
+    for (i, info) in table.row_sources.iter().enumerate() {
+        assert_eq!(info.source_index, 7);
+        assert_eq!(info.fragments, source.fragments);
+        assert_eq!(info.source_path, source.path);
+        assert_eq!(info.source_row_number, 4 + i);
+        assert_eq!(direct.row_sources[i].source_row_number, 4 + i);
+        assert_eq!(direct.row_sources[i].source_path, source.path);
+        assert_eq!(table.cell_source(i, "id"), direct.cell_source(i, "id"));
+        assert_eq!(
+            table.cell_source(i, "id").unwrap().source_path.as_path(),
+            &source.path
+        );
+    }
+}
+
+#[test]
+fn appended_base_rows_keep_global_override_indices_and_missing_source_fallbacks() {
+    let mut a = plan_source("items", "a.csv");
+    a.primary_key_fields = vec!["id".into()];
+    let b = DataSourcePlan {
+        path: "b.csv".into(),
+        ..a.clone()
+    };
+    let patch = DataSourcePlan {
+        path: "patch.csv".into(),
+        role: SourceRole::Override,
+        ..a.clone()
+    };
+    let row = |id: &str| DataRow::from([("id".to_owned(), id.to_owned())]);
+    let first = DataTable::new("items", vec![row("1")]);
+    let mut second = DataTable::new("items", vec![row("2"), row("3")]);
+    second.row_sources.clear();
+    second.cell_sources.clear();
+    let update = DataTable::new("items", vec![row("3")]);
+    let merged =
+        loader::merge_loaded_sources(vec![(0, &a, first), (1, &b, second), (2, &patch, update)])
+            .unwrap();
+    let table = merged.table("items").unwrap();
+    assert_eq!(table.rows.len(), 3);
+    assert_eq!(table.cell_sources.len(), 3);
+    assert_eq!(table.row_sources[0].source_path, a.path);
+    assert_eq!(table.row_sources[1].source_path, b.path);
+    assert_eq!(table.row_sources[2].source_path, patch.path);
+    let replaced = table.row_sources[2].replaces.as_ref().unwrap();
+    assert_eq!(replaced.source_row_number, 2);
+    assert_eq!(replaced.source_path, b.path);
+}

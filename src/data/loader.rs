@@ -47,7 +47,9 @@ impl DataLoader {
 
     pub fn read_sources(&self, plan: &SourceReadPlan) -> Result<RawSourceData> {
         let cache = super::xlsx::WorkbookCache::default();
-        self.read_sources_with_reader(plan, |source| self.load_source_with_cache(source, &cache))
+        self.read_sources_with_reader(plan, |source| {
+            self.load_source_with_cache(source, &cache, Some(&source.path))
+        })
     }
 
     pub fn read_sources_with_pool(
@@ -57,7 +59,7 @@ impl DataLoader {
     ) -> Result<RawSourceData> {
         let cache = super::xlsx::WorkbookCache::default();
         self.read_sources_with_reader_and_pool(plan, pool, |source| {
-            self.load_source_with_cache(source, &cache)
+            self.load_source_with_cache(source, &cache, Some(&source.path))
         })
     }
 
@@ -103,7 +105,7 @@ impl DataLoader {
     ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<>> {
         let cache = super::xlsx::WorkbookCache::default();
         Self::read_shared_with_reader(plans, pool, &|source| {
-            self.load_source_with_cache(source, &cache)
+            self.load_source_with_cache(source, &cache, Some(&source.path))
         })
     }
 
@@ -155,21 +157,23 @@ impl DataLoader {
     }
 
     pub fn load_source(&self, source: &DataSourcePlan) -> Result<DataTable> {
-        self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default())
+        self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default(), None)
     }
 
     fn load_source_with_cache(
         &self,
         source: &DataSourcePlan,
         cache: &super::xlsx::WorkbookCache,
+        row_path: Option<&Path>,
     ) -> Result<DataTable> {
         let source_path = resolve_source_path(&self.data_root, source)?;
         match source.provider {
             DataProvider::Xlsx => cache.read(source, &source_path),
             DataProvider::Csv => match source.layout {
-                DataSourceLayout::CollectionRecords => CsvDataReader::read_table_with_layout(
+                DataSourceLayout::CollectionRecords => CsvDataReader::read_collection(
                     &source.table_name,
                     &source_path,
+                    row_path.unwrap_or(&source_path),
                     source.header_row,
                     source.data_start_row,
                 ),
@@ -297,19 +301,39 @@ impl PendingTable {
         &mut self,
         source_index: usize,
         source: &DataSourcePlan,
-        table: DataTable,
+        mut table: DataTable,
     ) -> Result<()> {
         let path = std::sync::Arc::new(source.path.clone());
-        let mut cells = table.cell_sources.into_iter();
-        for (row_index, row) in table.rows.into_iter().enumerate() {
-            let mut cell_sources = cells.next().unwrap_or_default();
-            cell_sources.retag(&path);
-            let source_row_number = table
-                .row_sources
-                .get(row_index)
-                .map(|source| source.source_row_number)
-                .unwrap_or(row_index + 1);
-            let key = primary_key_for_row(source, source_row_number, &row)?;
+        let count = table.rows.len();
+        table
+            .cell_sources
+            .resize_with(count, CellSourceRow::default);
+        table.row_sources.truncate(count);
+        for (row_index, row) in table.rows.iter().enumerate() {
+            table.cell_sources[row_index].retag(&path);
+            let source_row_number = if let Some(info) = table.row_sources.get_mut(row_index) {
+                info.source_index = source_index;
+                if info.source_path.as_os_str() != source.path.as_os_str() {
+                    info.source_path = source.path.clone();
+                }
+                info.source_sheet.clone_from(&source.sheet);
+                info.fragments.clone_from(&source.fragments);
+                info.source_role = SourceRole::Base;
+                info.replaces = None;
+                info.source_row_number
+            } else {
+                table.row_sources.push(RowSourceInfo {
+                    source_index,
+                    source_path: source.path.clone(),
+                    source_sheet: source.sheet.clone(),
+                    source_row_number: row_index + 1,
+                    fragments: source.fragments.clone(),
+                    source_role: SourceRole::Base,
+                    replaces: None,
+                });
+                row_index + 1
+            };
+            let key = primary_key_for_row(source, source_row_number, row)?;
             if let Some(key) = key {
                 if self.primary_key_index.contains_key(&key) {
                     return Err(source_duplicate_key_error(
@@ -325,19 +349,19 @@ impl PendingTable {
                         format_key(&key),
                     ));
                 }
-                self.primary_key_index.insert(key, self.rows.len());
+                self.primary_key_index
+                    .insert(key, self.rows.len() + row_index);
             }
-            self.rows.push(row);
-            self.cell_sources.push(cell_sources);
-            self.row_sources.push(RowSourceInfo {
-                source_index,
-                source_path: source.path.clone(),
-                source_sheet: source.sheet.clone(),
-                source_row_number,
-                fragments: source.fragments.clone(),
-                source_role: SourceRole::Base,
-                replaces: None,
-            });
+        }
+        // Reuse all three aligned buffers from the first nonempty source.
+        if self.rows.is_empty() {
+            self.rows = table.rows;
+            self.row_sources = table.row_sources;
+            self.cell_sources = table.cell_sources;
+        } else {
+            self.rows.append(&mut table.rows);
+            self.row_sources.append(&mut table.row_sources);
+            self.cell_sources.append(&mut table.cell_sources);
         }
         Ok(())
     }
