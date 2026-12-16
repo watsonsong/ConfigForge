@@ -2383,3 +2383,34 @@ fn integer_vectors_check_original_digits_in_all_layouts() {
     text.push_str("default = [1.00000000000000001, 2]\n");
     assert!(MetaModel::from_toml_str(&text).is_err());
 }
+
+#[test]
+fn shared_reads_reuse_only_identical_source_plans() {
+    let base = plan_source("items", "items.csv");
+    let mut shifted = base.clone();
+    shifted.data_start_row += 1;
+    let plan = |s| Some(SourceReadPlan::new(vec![s]));
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let reads = std::sync::atomic::AtomicUsize::new(0);
+    let results = DataLoader::read_shared_with_reader(
+        vec![plan(base.clone()), None, plan(base), plan(shifted)],
+        &pool,
+        &|s| {
+            reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(DataTable::new(
+                s.table_name.clone(),
+                vec![DataRow::from([("id".into(), s.data_start_row.to_string())])],
+            ))
+        },
+    )
+    .unwrap()
+    .collect::<crate::Result<Vec<_>>>()
+    .unwrap();
+    assert_eq!(reads.into_inner(), 2);
+    assert!(results[1].is_none());
+    assert_eq!(results[0], results[2]);
+    assert_ne!(results[0], results[3]);
+}

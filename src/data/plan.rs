@@ -11,13 +11,13 @@ use crate::{
 
 use super::SourceRole;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DataProvider {
     Csv,
     Xlsx,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DataSourcePlan {
     pub sheet: Option<String>,
     pub table_name: String,
@@ -32,7 +32,7 @@ pub struct DataSourcePlan {
     pub primary_key_fields: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DataSourceLayout {
     CollectionRecords,
     ObjectKeyValueRows,

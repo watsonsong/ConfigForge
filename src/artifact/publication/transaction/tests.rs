@@ -163,3 +163,25 @@ fn failed_manifest_replace_automatically_rolls_back_all_file_operations() {
     assert!(publish(root, &journal, Ok(())).is_err());
     verify(root, &journal, false);
 }
+
+#[test]
+fn recovery_between_target_manifests_restores_the_whole_batch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (mut journal, mut sources) = fixture(root);
+    let path = Path::new(MANIFESTS).join(format!("{}.json", digest(b"server")));
+    let source = root.join("server-manifest");
+    fs::write(&source, "second").unwrap();
+    sources.insert(path.clone(), source);
+    journal
+        .changes
+        .push(Change::new(&path, None, Some(digest(b"second"))));
+    journal.validate(root, &BTreeSet::new(), true).unwrap();
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    journal.prepare(root, &sources).unwrap();
+    for i in 0..journal.changes.len() - 1 {
+        journal.apply(root, i).unwrap();
+    }
+    recover(root, &BTreeSet::new()).unwrap();
+    verify(root, &journal, false);
+}

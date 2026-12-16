@@ -94,6 +94,66 @@ impl DataLoader {
         Ok(RawSourceData::new(merge_loaded_sources(resolved)?))
     }
 
+    // One root and workbook cache per build. Merge overrides only after selecting
+    // each target's own ordered sources, preserving its source indices.
+    pub(crate) fn read_shared(
+        &self,
+        plans: Vec<Option<SourceReadPlan>>,
+        pool: &rayon::ThreadPool,
+    ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<>> {
+        let cache = super::xlsx::WorkbookCache::default();
+        Self::read_shared_with_reader(plans, pool, &|source| {
+            self.load_source_with_cache(source, &cache)
+        })
+    }
+
+    pub(super) fn read_shared_with_reader(
+        plans: Vec<Option<SourceReadPlan>>,
+        pool: &rayon::ThreadPool,
+        reader: &(dyn Fn(&DataSourcePlan) -> Result<DataTable> + Sync),
+    ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<>> {
+        let mut indices = std::collections::HashMap::new();
+        let mut unique = Vec::new();
+        for source in plans.iter().flatten().flat_map(SourceReadPlan::sources) {
+            let (_, uses) = indices.entry(source.clone()).or_insert_with(|| {
+                unique.push(source);
+                (unique.len() - 1, 0usize)
+            });
+            *uses += 1;
+        }
+        let tables = pool.install(|| {
+            unique
+                .par_iter()
+                .map(|source| reader(source))
+                .collect::<Vec<_>>()
+        });
+        let tables = tables.into_iter().collect::<Result<Vec<_>>>()?;
+        // Materialize just one target at a time. Move the table on its last use.
+        let mut tables = tables.into_iter().map(Some).collect::<Vec<_>>();
+        Ok(plans.into_iter().map(move |plan| {
+            plan.map(|plan| {
+                let loaded = plan
+                    .sources()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, source)| {
+                        let (index, remaining) = indices.get_mut(source).expect("planned source");
+                        *remaining -= 1;
+                        let table = &mut tables[*index];
+                        let data = if *remaining == 0 {
+                            table.take().expect("last source use")
+                        } else {
+                            table.as_ref().expect("shared source").clone()
+                        };
+                        (i, source, data)
+                    })
+                    .collect();
+                merge_loaded_sources(loaded).map(RawSourceData::new)
+            })
+            .transpose()
+        }))
+    }
+
     pub fn load_source(&self, source: &DataSourcePlan) -> Result<DataTable> {
         self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default())
     }

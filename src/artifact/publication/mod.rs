@@ -218,10 +218,9 @@ fn stage(root: &Path) -> Result<TempDir> {
 pub(crate) struct Publication {
     root: PathBuf,
     stage: Option<TempDir>,
-    previous: Manifest,
-    previous_hash: Option<String>,
+    previous: BTreeMap<String, (Manifest, Option<String>)>,
     // Keyed by physical identity as well as checking literal ownership.
-    owners: BTreeMap<PathBuf, (PathBuf, bool)>,
+    owners: BTreeMap<PathBuf, (PathBuf, Option<String>)>,
     protected: BTreeSet<PathBuf>,
 }
 
@@ -241,7 +240,7 @@ impl Publication {
 
     pub(crate) fn open(
         project: &Path,
-        target: &str,
+        targets: &[&str],
         mode: ArtifactWriteMode,
         protected: BTreeSet<PathBuf>,
         trace: Option<&Path>,
@@ -284,20 +283,24 @@ impl Publication {
                 "recover interrupted publication before writing a dry-run trace",
             ));
         }
-        let mut previous = Manifest {
-            version: 1,
-            project: project
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| conflict(project, "expected UTF-8 project filename"))?
-                .to_owned(),
-            target: target.to_owned(),
-            files: BTreeMap::new(),
-        };
-        let own = previous.path();
+        let mut previous = BTreeMap::new();
+        for &target in targets {
+            let empty = Manifest {
+                version: 1,
+                project: project
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(|| conflict(project, "expected UTF-8 project filename"))?
+                    .to_owned(),
+                target: target.to_owned(),
+                files: BTreeMap::new(),
+            };
+            let hash = checksum(&root.join(empty.path()))?;
+            previous.insert(target.to_owned(), (empty, hash));
+        }
         let mut owners = BTreeMap::new();
         // Also reserve inode aliases of state files against direct writes.
-        owners.insert(artifact_conflict_key(None, &lock_path)?, (lock_path, false));
+        owners.insert(artifact_conflict_key(None, &lock_path)?, (lock_path, None));
         if metadata(&manifests)?.is_some() {
             for item in fs::read_dir(&manifests).map_err(io_error(&manifests))? {
                 let path = item.map_err(io_error(&manifests))?.path();
@@ -305,26 +308,32 @@ impl Publication {
                     continue;
                 }
                 let state_key = artifact_conflict_key(None, &path)?;
-                if owners.insert(state_key, (path.clone(), false)).is_some() {
+                if owners.insert(state_key, (path.clone(), None)).is_some() {
                     return Err(conflict(&path, "aliased manifest"));
                 }
                 let manifest: Manifest = read_state(&path)?;
                 if manifest.version != 1 || root.join(manifest.path()) != path {
                     return Err(conflict(&path, "unknown manifest version or owner"));
                 }
-                let ours = manifest.path() == own;
+                let selected = previous
+                    .get_mut(&manifest.target)
+                    .filter(|(expected, _)| expected.project == manifest.project);
+                let ours = selected.is_some().then(|| manifest.target.clone());
                 for (relative, record) in &manifest.files {
                     check_output(&root, relative)?;
                     if !valid_digest(&record.sha256) {
                         return Err(conflict(&path, "invalid manifest checksum"));
                     }
                     let key = artifact_conflict_key(Some(&root), &root.join(relative))?;
-                    if owners.insert(key, (relative.clone(), ours)).is_some() {
+                    if owners
+                        .insert(key, (relative.clone(), ours.clone()))
+                        .is_some()
+                    {
                         return Err(conflict(relative, "multiple manifest owners"));
                     }
                 }
-                if ours {
-                    previous = manifest;
+                if let Some((old, _)) = selected {
+                    *old = manifest;
                 }
             }
         }
@@ -337,7 +346,7 @@ impl Publication {
                 return Err(conflict(path, "trace must not be a symbolic link"));
             }
         }
-        let previous_hash = checksum(&root.join(&own))?;
+
         let stage = (mode == ArtifactWriteMode::TempCommit)
             .then(|| stage(&root))
             .transpose()?;
@@ -345,7 +354,7 @@ impl Publication {
             root,
             stage,
             previous,
-            previous_hash,
+
             owners,
             protected,
         })
@@ -368,18 +377,18 @@ impl Publication {
         Ok(relative)
     }
 
-    pub(super) fn check_plan(&self, path: &Path, report: bool) -> Result<()> {
+    pub(super) fn check_plan(&self, path: &Path, target: Option<&str>) -> Result<()> {
         let relative = self.relative(path)?;
         let key = artifact_conflict_key(Some(&self.root), path)?;
         if let Some((owner, ours)) = self.owners.get(&key)
-            && (report || !ours || *owner != relative)
+            && (target.is_none() || ours.as_deref() != target || *owner != relative)
         {
             return Err(conflict(
                 path,
                 "path already managed by a target or aliased to a managed file",
             ));
         }
-        if report {
+        if target.is_none() {
             // Defer I/O errors (e.g. a blocked parent) to each independent report.
             if let Some(real) = filesystem_aware_path_key(path) {
                 self.relative(&real)?;
@@ -403,21 +412,21 @@ impl Publication {
     pub(super) fn finish(
         mut self,
         entries: &mut [ArtifactWriteEntry],
-        tasks: &BTreeMap<PathBuf, Option<String>>,
+        tasks: &BTreeMap<PathBuf, Option<(String, String)>>,
         staged: &BTreeMap<PathBuf, PathBuf>,
     ) -> Result<Option<PublicationSummary>> {
         let mut summary = PublicationSummary::default();
         let mut changes = Vec::new();
-        let mut records = BTreeMap::new();
+        let mut by_target = BTreeMap::<String, BTreeMap<PathBuf, Record>>::new();
         let mut sources = BTreeMap::new();
         let protected = protected_keys(&self.protected)?;
         let direct = self.stage.is_none();
         for entry in entries {
-            let Some(task) = &tasks[&entry.path] else {
+            let Some((target, task)) = &tasks[&entry.path] else {
                 summary.reports += 1;
                 continue;
             };
-            self.check_plan(&entry.path, false)?;
+            self.check_plan(&entry.path, Some(target))?;
             let path = self.relative(&entry.path)?;
             check_output(&self.root, &path)?;
             let dest = self.root.join(&path);
@@ -432,7 +441,7 @@ impl Publication {
                     entry.written = false;
                 } else {
                     if let Some(hash) = &before {
-                        self.require_owned(&path, hash)?;
+                        self.previous[target].0.require_owned(&path, hash)?;
                         summary.updated += 1;
                     } else {
                         summary.added += 1;
@@ -441,7 +450,7 @@ impl Publication {
                     sources.insert(path.clone(), source.clone());
                 }
             }
-            records.insert(
+            by_target.entry(target.clone()).or_default().insert(
                 path,
                 Record {
                     task: task.clone(),
@@ -450,42 +459,55 @@ impl Publication {
             );
         }
 
-        if direct {
-            // Explicit direct mode tracks successful writes, but never prunes.
-            self.previous.files.extend(records);
-        } else {
-            for path in self.previous.files.keys() {
-                if records.contains_key(path) {
-                    continue;
-                }
-                check_output(&self.root, path)?;
-                let dest = self.root.join(path);
-                check_protected(&dest, &protected)?;
-                if let Some(hash) = checksum(&dest)? {
-                    self.require_owned(path, &hash)?;
-                    changes.push(Change::new(path, Some(hash), None));
-                    summary.removed += 1;
-                }
-            }
-            self.previous.files = records;
-        }
-        let manifest = self.previous.path();
-        let dest = self.root.join(&manifest);
-        if checksum(&dest)? != self.previous_hash {
-            return Err(conflict(&dest, "manifest changed during build"));
-        }
-        let bytes = serde_json::to_vec_pretty(&self.previous)?;
-        let hash = digest(&bytes);
-        if self.previous_hash.as_ref() != Some(&hash) {
+        let mut manifests = Vec::new();
+        for (target, (previous, previous_hash)) in std::mem::take(&mut self.previous) {
+            let mut previous = previous;
+            let records = by_target.remove(&target).unwrap_or_default();
             if direct {
-                transaction::save(&dest, &bytes)?;
+                // Explicit direct mode tracks successful writes, but never prunes.
+                previous.files.extend(records);
             } else {
-                let source = self.stage.as_ref().unwrap().path().join("manifest");
-                fs::write(&source, bytes).map_err(io_error(&source))?;
-                changes.push(Change::new(&manifest, self.previous_hash, Some(hash)));
-                sources.insert(manifest, source);
+                for path in previous.files.keys() {
+                    if records.contains_key(path) {
+                        continue;
+                    }
+                    check_output(&self.root, path)?;
+                    let dest = self.root.join(path);
+                    check_protected(&dest, &protected)?;
+                    if let Some(hash) = checksum(&dest)? {
+                        previous.require_owned(path, &hash)?;
+                        changes.push(Change::new(path, Some(hash), None));
+                        summary.removed += 1;
+                    }
+                }
+                previous.files = records;
+            }
+            let manifest = previous.path();
+            let dest = self.root.join(&manifest);
+            if checksum(&dest)? != previous_hash {
+                return Err(conflict(&dest, "manifest changed during build"));
+            }
+            let bytes = serde_json::to_vec_pretty(&previous)?;
+            let hash = digest(&bytes);
+            if previous_hash.as_ref() != Some(&hash) {
+                if direct {
+                    transaction::save(&dest, &bytes)?;
+                } else {
+                    let source = self
+                        .stage
+                        .as_ref()
+                        .unwrap()
+                        .path()
+                        .join(&manifest)
+                        .with_extension("staged");
+                    fs::create_dir_all(source.parent().unwrap()).map_err(io_error(&source))?;
+                    fs::write(&source, bytes).map_err(io_error(&source))?;
+                    manifests.push(Change::new(&manifest, previous_hash, Some(hash)));
+                    sources.insert(manifest, source);
+                }
             }
         }
+        changes.extend(manifests);
         if let Some(stage) = self.stage {
             transaction::commit(&self.root, &stage, changes, &sources, &self.protected)?;
             Ok(Some(summary))
@@ -493,9 +515,10 @@ impl Publication {
             Ok(None)
         }
     }
-
+}
+impl Manifest {
     fn require_owned(&self, path: &Path, hash: &str) -> Result<()> {
-        match self.previous.files.get(path) {
+        match self.files.get(path) {
             Some(record) if record.sha256 == hash => Ok(()),
             Some(_) => Err(conflict(
                 path,
@@ -540,7 +563,7 @@ mod tests {
         let mut lock = None;
         let publication = Publication::open(
             &root.join("project.toml"),
-            "client",
+            &["client"],
             ArtifactWriteMode::default(),
             BTreeSet::new(),
             None,

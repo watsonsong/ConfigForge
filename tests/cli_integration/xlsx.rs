@@ -283,3 +283,36 @@ unique = true
     assert_eq!(location["source_row_number"], 3);
     assert_eq!(location["source_column_number"], 1);
 }
+
+#[test]
+fn multi_target_xlsx_matches_individual_export() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    prepare(root);
+    write_project(
+        root,
+        r#"{ provider = "xlsx", path = "sources.xlsx", sheet = "物品", header_row = 3, data_start_row = 5 }"#,
+    );
+    command(root).assert().success();
+    let expected = fs::read(root.join("out/items.json")).unwrap();
+    let path = root.join("ConfigForge.toml");
+    let config = fs::read_to_string(&path).unwrap();
+    fs::write(
+        path,
+        format!(
+            r#"{config}
+[[targets]]
+name="server"
+[[targets.exports]]
+type="json"
+output="server"
+"#
+        ),
+    )
+    .unwrap();
+    command(root)
+        .args(["--target", "server"])
+        .assert()
+        .success();
+    assert_eq!(fs::read(root.join("server/items.json")).unwrap(), expected);
+}

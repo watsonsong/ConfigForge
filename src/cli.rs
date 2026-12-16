@@ -28,9 +28,16 @@ struct Cli {
     /// Path to ConfigForge project config.
     #[arg(long)]
     project: PathBuf,
-    /// Target name to build from the project config.
+    /// Target to build. Repeat for multiple targets.
+    #[arg(
+        long,
+        required_unless_present = "all_targets",
+        conflicts_with = "all_targets"
+    )]
+    target: Vec<String>,
+    /// Build every target in project declaration order.
     #[arg(long)]
-    target: String,
+    all_targets: bool,
     /// Additional target tag for this build. Can be provided multiple times.
     #[arg(long = "tag")]
     extra_tags: Vec<String>,
@@ -426,15 +433,22 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
     };
     // Hold the project lock until the optional trace has also been written.
     let mut publication_lock = None;
+    let names = cli.target.iter().map(String::as_str).collect::<Vec<_>>();
+    let label = if cli.all_targets {
+        "all targets".to_owned()
+    } else {
+        cli.target.join(", ")
+    };
     let build_result = build_target_with_trace(
         BuildOptions {
             project_path: &cli.project,
-            target_name: &cli.target,
+            target_name: &label,
             extra_tags: &cli.extra_tags,
             execution,
             artifact_write_mode,
             validation_report,
         },
+        &names,
         cli.trace_tasks.as_deref(),
         &mut publication_lock,
     );
@@ -458,7 +472,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
             serde_json::to_string_pretty(&CliDiagnosticOutput {
                 schema_version: 1,
                 status: "success",
-                message: format!("target `{}` succeeded", cli.target),
+                message: format!("target `{}` succeeded", output.trace.target),
                 diagnostics: output.diagnostics,
             })?
         );
@@ -480,7 +494,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
                 entry.written
             );
         }
-        println!("target `{}` dry-run succeeded", cli.target);
+        println!("target `{}` dry-run succeeded", output.trace.target);
     } else {
         if let Some(summary) = output.artifacts.publication {
             println!(
@@ -488,7 +502,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
                 summary.added, summary.updated, summary.unchanged, summary.removed, summary.reports
             );
         }
-        println!("target `{}` built", cli.target);
+        println!("target `{}` built", output.trace.target);
     }
     Ok(())
 }

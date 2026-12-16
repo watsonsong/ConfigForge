@@ -30,8 +30,6 @@ pub(super) struct TargetPipelineExecutionContext<'a, 'meta> {
     pub(super) project_root: &'a Path,
     pub(super) project_info: &'a ArtifactProjectInfo,
     pub(super) assets: &'a crate::project::AssetsConfig,
-    pub(super) target: &'a NormalizedTargetConfig,
-    pub(super) target_tags: &'a TargetTags,
     pub(super) raw_meta: &'meta MetaModel,
     pub(super) data_root: Option<&'a Path>,
     pub(super) pool: &'a ThreadPool,
@@ -55,23 +53,25 @@ pub(super) struct ExportBranchOutput {
 
 pub(super) fn execute_target_pipeline(
     context: TargetPipelineExecutionContext<'_, '_>,
+    target: &NormalizedTargetConfig,
+    target_tags: &TargetTags,
 ) -> Result<TargetPipelineOutput> {
     let target_plan = context.trace.record("plan_dependencies", None, || {
-        Ok(TargetBuildPlan::new(context.target))
+        Ok(TargetBuildPlan::new(target))
     })?;
-    let execution_view_detail = build_execution_view_detail(context.target, &target_plan);
+    let execution_view_detail = build_execution_view_detail(target, &target_plan);
     context
         .trace
         .record("build_execution_view", Some(execution_view_detail), || {
             Ok(())
         })?;
-    let meta_and_data_exports = target_plan.meta_and_data_export_tasks(context.target);
-    let meta_only_exports = target_plan.meta_only_export_tasks(context.target);
+    let meta_and_data_exports = target_plan.meta_and_data_export_tasks(target);
+    let meta_only_exports = target_plan.meta_only_export_tasks(target);
     let mut prepared_inputs = context.trace.record("prepare_build_inputs", None, || {
         prepare_build_inputs(
             context.raw_meta,
             &target_plan,
-            context.target_tags,
+            target_tags,
             context.data_root,
             context.pool,
         )
@@ -91,9 +91,9 @@ pub(super) fn execute_target_pipeline(
                     meta_only_exports: &meta_only_exports,
                     project_root: context.project_root,
                     project_info: context.project_info,
-                    target_name: &context.target.name,
+                    target_name: &target.name,
                     assets: context.assets,
-                    target_tags: context.target_tags,
+                    target_tags,
                     generated_at: &generated_at,
                     generator_registry: &generator_registry,
                     pool: context.pool,
@@ -397,4 +397,118 @@ fn build_generator_common_input<'meta>(
         &task.output,
         &task.options,
     )
+}
+
+pub(super) fn execute_multiple(
+    context: TargetPipelineExecutionContext<'_, '_>,
+    targets: &[NormalizedTargetConfig],
+    tags: &[TargetTags],
+) -> Result<TargetPipelineOutput> {
+    let TargetPipelineExecutionContext {
+        project_root,
+        project_info,
+        assets,
+        raw_meta,
+        data_root,
+        pool,
+        sink,
+        trace,
+    } = context;
+    let linked_meta = trace.record("link_meta", None, || {
+        raw_meta
+            .link()
+            .map_err(crate::meta::meta_diagnostics_to_report)
+            .map_err(ConfigForgeError::MetaValidation)
+    })?;
+    let registry = GeneratorRegistry::with_builtin_generators();
+    let now = generated_at();
+    let plans = targets.iter().map(TargetBuildPlan::new).collect::<Vec<_>>();
+    trace.record("plan_artifacts", None, || {
+        let mut paths = Vec::new();
+        for (target, target_tags) in targets.iter().zip(tags) {
+            paths.extend(super::artifact_plan::target_paths(
+                &target.exports.iter().collect::<Vec<_>>(),
+                GeneratorCommonInputContext {
+                    linked_meta: &linked_meta,
+                    target_tags,
+                    project_root,
+                    project_info,
+                    target_name: &target.name,
+                    generated_at: &now,
+                },
+                &registry,
+                pool,
+            )?);
+        }
+        sink.reserve_task_paths(paths)
+    })?;
+    let mut sources = trace.record("load_shared_sources", None, || {
+        let reads = plans
+            .iter()
+            .zip(tags)
+            .map(|(plan, tags)| {
+                plan.requires_data()
+                    .then(|| {
+                        data_root.ok_or_else(|| input_required_error(tags))?;
+                        SourceReadPlan::from_tables(
+                            raw_meta
+                                .tables
+                                .iter()
+                                .filter(|table| table.is_exported_for(tags)),
+                            Some(tags),
+                        )
+                    })
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>>>()?;
+        DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool)
+    })?;
+    let mut output = TargetPipelineOutput {
+        warnings: Vec::new(),
+        diagnostics: Vec::new(),
+    };
+    for ((target, target_tags), plan) in targets.iter().zip(tags).zip(plans) {
+        let target_name = &target.name;
+        trace.record_group("run_exporters", |trace| {
+            let raw = trace.record("merge_sources", Some(target_name.clone()), || {
+                sources.next().expect("one plan per target")
+            })?;
+            let meta = trace.record("meta_only", Some(target_name.clone()), || {
+                execute_meta_only_generator_nodes(
+                    &MetaOnlyGeneratorContext {
+                        project_root,
+                        project_info,
+                        target_name,
+                        target_tags,
+                        linked_meta: &linked_meta,
+                        generated_at: &now,
+                        generator_registry: &registry,
+                        sink,
+                    },
+                    &plan.meta_only_export_tasks(target),
+                    pool,
+                )
+            })?;
+            let runtime = execute_runtime_export_nodes(
+                trace,
+                raw,
+                &plan.meta_and_data_export_tasks(target),
+                &linked_meta,
+                assets,
+                target_tags,
+                project_root,
+                project_info,
+                target_name,
+                &now,
+                &registry,
+                pool,
+                sink,
+            )?;
+            output.warnings.extend(runtime.warnings);
+            output.warnings.extend(meta.warnings);
+            output.diagnostics.extend(runtime.diagnostics);
+            Ok(())
+        })?;
+    }
+    Ok(output)
 }

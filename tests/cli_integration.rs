@@ -44,3 +44,6 @@ mod validators;
 
 #[path = "cli_integration/sum.rs"]
 mod sum;
+
+#[path = "cli_integration/multi_target.rs"]
+mod multi_target;

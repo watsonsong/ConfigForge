@@ -131,12 +131,16 @@ impl ArtifactSink {
     }
 
     pub(crate) fn reserve_paths(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
-        self.reserve_task_paths(paths.into_iter().map(|path| (path, Some(String::new()))))
+        self.reserve_task_paths(
+            paths
+                .into_iter()
+                .map(|path| (path, Some((String::new(), String::new())))),
+        )
     }
 
     pub(crate) fn reserve_task_paths(
         &self,
-        paths: impl IntoIterator<Item = (PathBuf, Option<String>)>,
+        paths: impl IntoIterator<Item = (PathBuf, Option<(String, String)>)>,
     ) -> Result<()> {
         let mut state = self.inner.lock_state();
         if state.closed
@@ -220,7 +224,7 @@ impl ArtifactSink {
         }
         if let Some(publication) = &state.publication {
             for (path, task) in &state.tasks {
-                publication.check_plan(path, task.is_none())?;
+                publication.check_plan(path, task.as_ref().map(|(target, _)| target.as_str()))?;
             }
         }
         state.reservation = Reservation::Reserved;
@@ -690,7 +694,7 @@ pub(crate) enum Reservation {
 #[derive(Debug, Default)]
 struct ArtifactSinkState {
     publication: Option<Publication>,
-    tasks: BTreeMap<PathBuf, Option<String>>,
+    tasks: BTreeMap<PathBuf, Option<(String, String)>>,
     next_index: usize,
     closed: bool,
     reservation: Reservation,

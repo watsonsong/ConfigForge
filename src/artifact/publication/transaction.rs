@@ -63,11 +63,12 @@ impl Journal {
         }
         let protected = protected_keys(protected)?;
         let mut seen = BTreeSet::new();
+        let mut in_manifests = false;
         for (i, change) in self.changes.iter().enumerate() {
             let path = &change.path;
             if internal(path) {
-                if i + 1 != self.changes.len()
-                    || path.parent() != Some(Path::new(MANIFESTS))
+                in_manifests = true;
+                if path.parent() != Some(Path::new(MANIFESTS))
                     || path.extension().is_none_or(|s| s != "json")
                     || !path
                         .file_stem()
@@ -78,6 +79,9 @@ impl Journal {
                     return Err(conflict(path, "invalid manifest in journal"));
                 }
             } else {
+                if in_manifests {
+                    return Err(conflict(path, "artifact after manifest in journal"));
+                }
                 check_output(root, path)?;
             }
             if change.before == change.after

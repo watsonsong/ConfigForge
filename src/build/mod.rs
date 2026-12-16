@@ -39,17 +39,19 @@ use trace::BuildTraceRecorder;
 use trace::generated_at;
 
 pub fn build_target(options: BuildOptions<'_>) -> Result<BuildOutput> {
-    build_target_with_trace(options, None, &mut None).map_err(|error| error.error)
+    let name = options.target_name;
+    build_target_with_trace(options, &[name], None, &mut None).map_err(|error| error.error)
 }
 
 pub(crate) fn build_target_with_trace(
     options: BuildOptions<'_>,
+    names: &[&str],
     trace_path: Option<&Path>,
     lock: &mut Option<fs::File>,
 ) -> std::result::Result<BuildOutput, Box<BuildErrorWithTrace>> {
     let mut trace = BuildTraceRecorder::new();
     let execution = options.execution;
-    let target_name = options.target_name.to_owned();
+    let mut target_name = options.target_name.to_owned();
 
     // Before the output plan is known a failure trace may only create a new file.
     let mut trace_write = if trace_path.is_some_and(Publication::reserved_trace) {
@@ -57,7 +59,15 @@ pub(crate) fn build_target_with_trace(
     } else {
         TraceWrite::CreateNew
     };
-    let result = build_target_inner(options, &mut trace, trace_path, &mut trace_write, lock);
+    let result = build_target_inner(
+        options,
+        names,
+        &mut target_name,
+        &mut trace,
+        trace_path,
+        &mut trace_write,
+        lock,
+    );
     let trace = trace.finish(BuildTrace::new(&target_name, execution));
 
     match result {
@@ -119,6 +129,8 @@ pub(crate) fn query_references(
 
 fn build_target_inner(
     options: BuildOptions<'_>,
+    names: &[&str],
+    label: &mut String,
     trace: &mut BuildTraceRecorder,
     trace_path: Option<&Path>,
     trace_write: &mut TraceWrite,
@@ -138,15 +150,54 @@ fn build_target_inner(
             source,
         })?;
     let artifact_output_root = project_file.parent().unwrap_or_else(|| Path::new("."));
-    let mut target = trace.record("normalize_target", None, || {
-        project.target(options.target_name)?.normalize()
-    })?;
+    let names = if names.is_empty() {
+        project
+            .targets
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect::<Vec<_>>()
+    } else {
+        names.to_vec()
+    };
+    *label = names.join(", ");
+    let mut seen = std::collections::BTreeSet::new();
+    let invalid = |message: &str| {
+        build_diagnostic_error(
+            CF_BUILD_INVALID_OPTION,
+            "build.targets",
+            message.to_owned(),
+            label.clone(),
+            "distinct project targets",
+            "Repeat --target or use --all-targets.",
+        )
+    };
+    if names.is_empty() {
+        return Err(invalid("project has no targets"));
+    }
+    if names.len() > 1 && options.validation_report.is_some() {
+        return Err(invalid(
+            "multiple targets require separate validation_report exports instead of a single --report-output",
+        ));
+    }
+    let mut targets = Vec::new();
+    for name in &names {
+        if !seen.insert(name) {
+            return Err(invalid(&format!("duplicate target `{name}`")));
+        }
+        targets.push(
+            trace.record("normalize_target", Some(name.to_string()), || {
+                project.target(name)?.normalize()
+            })?,
+        );
+    }
     if let Some(report_config) = options.validation_report {
-        add_cli_validation_report_task(&mut target, report_config)?;
+        add_cli_validation_report_task(&mut targets[0], report_config)?;
     }
     let meta_set = project.raw_meta_model();
-    let target_tags = target.effective_target_tags(options.extra_tags);
-
+    let tags = targets
+        .iter()
+        .map(|t| t.effective_target_tags(options.extra_tags))
+        .collect::<Vec<_>>();
     let sink = ArtifactWriter::new(options.artifact_write_mode)
         .with_output_root(artifact_output_root)
         .open_sink();
@@ -154,7 +205,7 @@ fn build_target_inner(
     sink.protect_paths(inputs.iter().cloned(), trace_path)?;
     sink.set_publication(Publication::open(
         &project_file,
-        &target.name,
+        &names,
         options.artifact_write_mode,
         inputs,
         trace_path,
@@ -162,18 +213,21 @@ fn build_target_inner(
     )?);
     let project_info = ArtifactProjectInfo::from(&project.project);
 
-    let pipeline_output = execute_target_pipeline(TargetPipelineExecutionContext {
+    let context = TargetPipelineExecutionContext {
         project_root,
         project_info: &project_info,
         assets: &project.assets,
-        target: &target,
-        target_tags: &target_tags,
         raw_meta: &meta_set,
         data_root: project.project.input.as_deref(),
         pool: &cpu_pool,
         sink: &sink,
         trace,
-    });
+    };
+    let pipeline_output = if targets.len() == 1 {
+        execute_target_pipeline(context, &targets[0], &tags[0])
+    } else {
+        pipeline::execute_multiple(context, &targets, &tags)
+    };
     *trace_write = match sink.reservation() {
         Reservation::Unplanned => TraceWrite::CreateNew,
         Reservation::Rejected => TraceWrite::Suppress,
@@ -743,18 +797,20 @@ mod tests {
         let sink = ArtifactWriter::new(ArtifactWriteMode::DryRun).open_sink();
         let mut trace = BuildTraceRecorder::new();
 
-        let result = execute_target_pipeline(TargetPipelineExecutionContext {
-            project_root: Path::new("."),
-            project_info: &project_info,
-            assets: &assets,
-            target: &target,
-            target_tags: &target_tags,
-            raw_meta: &meta,
-            data_root: None,
-            pool: &pool,
-            sink: &sink,
-            trace: &mut trace,
-        });
+        let result = execute_target_pipeline(
+            TargetPipelineExecutionContext {
+                project_root: Path::new("."),
+                project_info: &project_info,
+                assets: &assets,
+                raw_meta: &meta,
+                data_root: None,
+                pool: &pool,
+                sink: &sink,
+                trace: &mut trace,
+            },
+            &target,
+            &target_tags,
+        );
 
         let Err(ConfigForgeError::ValidationReport(report)) = result else {
             panic!("expected structured unknown generator diagnostic");

@@ -56,7 +56,7 @@ pub struct CellSourceInfo {
     pub column_index: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SourceRole {
     Base,
     Override,
