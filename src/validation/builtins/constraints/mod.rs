@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod continuous;
+pub(in crate::validation) mod interval;
 mod lists;
 mod presence;
 
@@ -11,8 +12,8 @@ use crate::{
     validation::{
         ExportTableView, ValidationContext, ValidationIssue, ValidationIssueLocation,
         registry::{
-            CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorRegistry,
-            ValidatorScope,
+            CompiledValidator, ValidationCache, ValidatorFactory, ValidatorLocation,
+            ValidatorRegistry, ValidatorScope,
         },
     },
 };
@@ -27,6 +28,10 @@ enum Rule {
     AtLeastOne,
     ExactlyOne,
     Continuous,
+    DateRange,
+    NoOverlap,
+    NoGap,
+    Coverage,
 }
 
 pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
@@ -37,6 +42,10 @@ pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
         Rule::AtLeastOne,
         Rule::ExactlyOne,
         Rule::Continuous,
+        Rule::DateRange,
+        Rule::NoOverlap,
+        Rule::NoGap,
+        Rule::Coverage,
     ] {
         registry.register(rule);
     }
@@ -52,6 +61,10 @@ impl Rule {
             Self::AtLeastOne => code::CF_VALIDATION_AT_LEAST_ONE,
             Self::ExactlyOne => code::CF_VALIDATION_EXACTLY_ONE,
             Self::Continuous => code::CF_VALIDATION_CONTINUOUS,
+            Self::DateRange => code::CF_VALIDATION_DATE_RANGE,
+            Self::NoOverlap => code::CF_VALIDATION_INTERVAL_OVERLAP,
+            Self::NoGap => code::CF_VALIDATION_INTERVAL_GAP,
+            Self::Coverage => code::CF_VALIDATION_INTERVAL_COVERAGE,
         }
     }
 }
@@ -65,13 +78,19 @@ impl ValidatorFactory for Rule {
             Self::AtLeastOne => "at_least_one",
             Self::ExactlyOne => "exactly_one",
             Self::Continuous => "continuous",
+            Self::DateRange => "date_range",
+            Self::NoOverlap => "no_overlap",
+            Self::NoGap => "no_gap",
+            Self::Coverage => "interval_coverage",
         }
     }
 
     fn scope(&self) -> ValidatorScope {
         match self {
             Self::Unique | Self::Length => ValidatorScope::Field,
-            Self::Continuous => ValidatorScope::Table,
+            Self::Continuous | Self::NoOverlap | Self::NoGap | Self::Coverage => {
+                ValidatorScope::Table
+            }
             _ => ValidatorScope::Record,
         }
     }
@@ -95,6 +114,16 @@ impl ValidatorFactory for Rule {
                 (
                     table_name,
                     Check::List(lists::List::compile(*self, meta, table, field_name)?),
+                )
+            }
+            (
+                Self::DateRange | Self::NoOverlap | Self::NoGap | Self::Coverage,
+                ValidatorLocation::Table { table_name },
+            ) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::Interval(interval::Spec::compile(*self, meta, table)?),
                 )
             }
             (Self::Continuous, ValidatorLocation::Table { table_name }) => {
@@ -139,6 +168,7 @@ enum Check<'a> {
     List(lists::List<'a>),
     Presence(presence::Presence),
     Sequence(continuous::Sequence),
+    Interval(interval::Spec),
 }
 
 struct Constraint<'a> {
@@ -157,6 +187,15 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
         &self,
         ctx: &ValidationContext<'a, 'data>,
         issues: &mut Vec<ValidationIssue>,
+    ) {
+        self.validate_cached(ctx, issues, &mut ValidationCache::default());
+    }
+
+    fn validate_cached<'data>(
+        &self,
+        ctx: &ValidationContext<'a, 'data>,
+        issues: &mut Vec<ValidationIssue>,
+        cache: &mut ValidationCache,
     ) {
         let Some(view) = ctx.export_view.table(self.table_name) else {
             return;
@@ -180,6 +219,7 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             Check::List(list) => list.validate(&mut run),
             Check::Presence(group) => group.validate(&mut run),
             Check::Sequence(sequence) => sequence.validate(&mut run),
+            Check::Interval(spec) => spec.validate(&mut run, &mut cache.intervals),
         }
     }
 }

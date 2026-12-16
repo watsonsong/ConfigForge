@@ -6014,3 +6014,5 @@ fn nested_string_rule_checks_default_and_rejects_wrong_scope() {
 mod constraints;
 
 mod graph;
+
+mod interval;

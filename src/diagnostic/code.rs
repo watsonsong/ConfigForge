@@ -47,6 +47,11 @@ pub const CF_VALIDATION_ISOLATED: &str = "CF_VALIDATION_ISOLATED";
 pub const CF_VALIDATION_UNREACHABLE: &str = "CF_VALIDATION_UNREACHABLE";
 pub const CF_VALIDATION_MISSING_ROOT: &str = "CF_VALIDATION_MISSING_ROOT";
 pub const CF_VALIDATION_REFERENCE_QUERY: &str = "CF_VALIDATION_REFERENCE_QUERY";
+pub const CF_VALIDATION_DATE_RANGE: &str = "CF_VALIDATION_DATE_RANGE";
+pub const CF_VALIDATION_INVALID_INTERVAL: &str = "CF_VALIDATION_INVALID_INTERVAL";
+pub const CF_VALIDATION_INTERVAL_OVERLAP: &str = "CF_VALIDATION_INTERVAL_OVERLAP";
+pub const CF_VALIDATION_INTERVAL_GAP: &str = "CF_VALIDATION_INTERVAL_GAP";
+pub const CF_VALIDATION_INTERVAL_COVERAGE: &str = "CF_VALIDATION_INTERVAL_COVERAGE";
 pub const CF_VALIDATION_INVALID_CONFIG: &str = "CF_VALIDATION_INVALID_CONFIG";
 
 pub const CF_META_DUPLICATE_TABLE_NAME: &str = "CF_META_DUPLICATE_TABLE_NAME";
@@ -506,6 +511,46 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "反向引用查询失败",
         "查询无法唯一定位记录或完整读取引用。",
         Some("检查可见性、主键及引用字段。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_DATE_RANGE,
+        "validation",
+        "时间范围无效",
+        "活动时间格式、时区或起止顺序不符合配置。",
+        Some("检查起止时间和 mode，日期字符串应带时区。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INVALID_INTERVAL,
+        "validation",
+        "区间端点无效",
+        "端点缺失、格式错误或顺序不符合区间边界规则。",
+        Some("核对两端字段、时间单位和 bounds。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INTERVAL_OVERLAP,
+        "validation",
+        "区间重叠",
+        "同组内两个区间包含共同的值。",
+        Some("对照关联行检查端点是否重复覆盖。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INTERVAL_GAP,
+        "validation",
+        "区间之间存在空档",
+        "同组内相邻的区间未能连续衔接。",
+        Some("按提示补齐空档，或调整关联行的起止值。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INTERVAL_COVERAGE,
+        "validation",
+        "指定范围未完全覆盖",
+        "区间并集未覆盖要求的全部范围。",
+        Some("核对 min、max、分组与行过滤，补齐缺失部分。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

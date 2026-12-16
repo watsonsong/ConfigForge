@@ -19,6 +19,7 @@
 - [9.15 测试关注点](#915-测试关注点)
 - [9.16 当前决策与后续边界](#916-当前决策与后续边界)
 - [9.17 策划增强校验](#917-策划增强校验)
+- [9.18 时间与区间校验](#918-时间与区间校验)
 
 Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-model.md`](04-meta-model.md)、[`../Implementation/06-validation-module-detail-design.md`](../Implementation/06-validation-module-detail-design.md)。
 
@@ -125,8 +126,8 @@ kind = "range"
 | 作用域 | 已注册规则 |
 | --- | --- |
 | Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length` |
-| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one` |
-| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated` |
+| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range` |
+| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated`、`no_overlap`、`no_gap`、`interval_coverage` |
 
 后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。
 
@@ -715,7 +716,7 @@ range 当前支持边界和空值检查；后续扩展须保持以下规则：
 
 ## 9.17 策划增强校验
 
-**已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合与连续性校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
+**已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性以及时间与区间校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
 
 ### 9.17.1 先选择业务关系
 
@@ -834,8 +835,6 @@ step = 1
 | 规则与位置 | 建议参数与判定 |
 | --- | --- |
 | `weighted_sum` · 表 | 单纯权重和继续用 `sum`。仅当需要按组计算 Σ(`value` × `weight`) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，`abs(actual - equals) <= tolerance`，容差非负，默认 0。 |
-| `date_range` · 记录 | `start`、`end` 为带明确偏移的 RFC 3339 字符串，转 UTC 后要求开始早于结束。拒绝无时区、无效日期，拒绝混用时间戳。整数时间戳可使用现有 `compare`。 |
-| `no_overlap` · 表 | 按 `group_by` 分组，`start`、`end` 同型数值或显式 `mode = "datetime"`。默认左闭右开，要求 start < end。按起点排序，若当前起点小于此前最大终点，报告对应两行。闭区间模式允许单点，相接也冲突。 |
 | `placeholder` · 记录 | `source` 与 `translations` 指向同一行的文本字段。首版只识别 ASCII 标识符形式的 `{name}` 和数字形式的 `{0}`，双花括号转义。比较区分大小写的多重集，允许换序，报告缺少、多出、次数或语法错误。外部译文、ICU、printf 另行设计。 |
 | `cross_table_compare` · 记录 | `relation` 选择单值 FK，以 `left` 和命中行的 `right` 按 `op` 复用 compare 类型和操作符。空引用按 FK 策略处理，未命中只报 FK 错误，比较失败附两行。 |
 
@@ -856,6 +855,59 @@ min = 1
 
 1. 已接入 `no_cycle` 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。
 2. 已接入列表、互斥、至少一个、恰好一个和连续性规则。共享关系图已支持深度、孤立、可达与反向引用查询。
-3. 增加时间、区间和占位符规则。确认实际数据布局后引入加权乘积和跨表比较。
+3. 已接入时间与区间规则。后续增加占位符校验。确认实际数据布局后引入加权乘积和跨表比较。
 
 实现与测试见 [Validation 模块](../Implementation/06-validation-module-detail-design.md#68-共享关系图)。
+
+## 9.18 时间与区间校验
+
+全部声明在 `[[tables.validators]]`，`start` 和 `end` 指向同表两个不同的同型标量字段。按当前 target 的可见行检查。
+
+| 规则 | 用途 | 默认模式 |
+| --- | --- | --- |
+| `date_range` | 逐行要求开始时刻早于结束时刻 | `datetime` |
+| `no_overlap` | 检查组内重叠，关联此前结束最晚的冲突行 | `numeric` |
+| `no_gap` | 合并重叠区间后检查内部空档 | `numeric` |
+| `interval_coverage` | 检查每组是否覆盖指定范围，必填 `min`、`max`，包括首尾缺口，允许超出范围 | `numeric` |
+
+活动按渠道排期，允许前一场结束时下一场立即开始。
+
+```toml
+[[tables.validators]]
+kind = "date_range"
+start = "begin_at"
+end = "end_at"
+
+[[tables.validators]]
+kind = "no_overlap"
+start = "begin_at"
+end = "end_at"
+mode = "datetime"
+group_by = ["channel"]
+```
+
+排行榜要求前 100 名都有奖励，每个名次只能属于一档。
+
+```toml
+[[tables.validators]]
+kind = "interval_coverage"
+start = "first_rank"
+end = "last_rank"
+bounds = "closed"
+min = 1
+max = 100
+group_by = ["season"]
+
+[[tables.validators]]
+kind = "no_overlap"
+start = "first_rank"
+end = "last_rank"
+bounds = "closed"
+group_by = ["season"]
+```
+
+- `mode = "datetime"` 使用带时区的 RFC 3339 字符串，如 `2026-12-16T08:00:00+08:00`。日期与时间用 T 或 t 分隔，小数秒最多 9 位。按绝对时刻比较。覆盖范围中的时间也要加引号。
+- `unix_seconds` 和 `unix_millis` 使用整数秒或毫秒，显式指定单位，范围参数同单位。`numeric` 使用整数或有限浮点数，浮点比较无容差。`date_range` 只接受时间模式。
+- 三条表规则可选 `group_by`，默认全表一组。默认 `bounds = "left_closed"` 表示 [start, end)，要求 start < end。`closed` 表示 [start, end]，允许单点，两段共用端点算重叠。覆盖范围沿用相同边界。仅整数数值按离散名次处理，闭区间 [1,10] 和 [11,20] 连续。浮点和时间模式在两者之间有空档。
+- 只检查内部空档时用 `no_gap` 即可。已知范围时用 `interval_coverage`，两者同时启用会各自报告内部缺口。空表未分组时整个要求范围缺失，分组时只检查实际出现的组。
+- 两端都空时跳过该行，只填一端时报错。相同字段和模式的无效端点按行合并诊断，优先保留错误，同级优先 `date_range`。含无效区间的组暂停缺口和覆盖检查，仍检查有效行之间的重叠。修复后应重新执行校验。

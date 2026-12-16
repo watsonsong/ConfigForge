@@ -16,7 +16,7 @@ use super::common::{
 };
 use crate::validation::ExportTableView;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct GroupByConfig {
     fields: Vec<GroupField>,
 }
@@ -62,6 +62,10 @@ impl GroupByConfig {
         Ok(Self { fields })
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+
     pub(crate) fn key_for(
         &self,
         table_view: &ExportTableView<'_, '_>,
@@ -82,7 +86,7 @@ impl GroupByConfig {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct GroupField {
     name: String,
 }

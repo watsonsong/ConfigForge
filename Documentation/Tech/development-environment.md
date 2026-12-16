@@ -208,3 +208,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --all-ta
 ```
 
 默认检查所选目标的导出条件和语言工具。第二条只检查导出条件，不要求安装其他语言的编译器。工程有多个目标时必须明确选择。检查范围、引擎限制和退出码见 [Doctor](../Design/06-export-cli.md#68-项目环境检查)。完整跨语言测试仍按[测试矩阵](test-ci-matrix.md)执行。
+
+## 时间校验依赖
+
+工具端采用 `time` 0.3.55 的 parsing 和 formatting 功能处理 RFC 3339、日期合法性、时区偏移和 Unix 时间戳范围。比较不依赖宿主机本地时区，无需在生成的游戏运行时引入该依赖。

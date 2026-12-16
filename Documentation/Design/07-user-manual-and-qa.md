@@ -234,6 +234,9 @@ config-forge --project ConfigForge.toml --target client_json_shipping
 
 | 输入 | 验收条件 |
 | --- | --- |
+| 带偏移的起止时间表示同一时刻，或缺失时区 | `date_range` 报错，检查原始列及关联列 |
+| 同组闭区间排名 1–10、10–20、25–100，要求覆盖 1–200 | `no_overlap` 关联前两行，`no_gap` 报 21–24，`interval_coverage` 另外报告 101–200 |
+| 不同组排期重合，或同组左闭右开排期首尾相接 | 均允许。排除中间一行后重新检查目标下的缺口 |
 | 整数列表 7、007、7 | `unique_within_list` 报两处重复，均关联下标 0。检查 JSON、展开列和 Struct 子列表。 |
 | 可选列表缺失、空数组、长度刚好等于上下界 | `list_length` 跳过缺失值，空数组长度为 0，边界允许。 |
 | 备选字段分别填 0、1、2 项 | `mutually_exclusive` 仅拒绝 2 项，`at_least_one` 仅拒绝 0 项，`exactly_one` 仅允许 1 项。数字零、false 和非空默认值计入，空白和空数组不计入。 |

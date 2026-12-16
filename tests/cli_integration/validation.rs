@@ -999,3 +999,116 @@ fn designer_constraints_keep_list_sources_and_group_context_in_reports() {
         .success();
     assert!(root.join("out/items.json").exists());
 }
+
+#[test]
+fn interval_report_preserves_conflicts_and_blocks_invalid_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"
+[project]
+input="."
+[[tables]]
+name="events"
+source="events.csv"
+[[tables.fields]]
+name="lo"
+type="int"
+[[tables.fields]]
+name="hi"
+type="int"
+[[tables.fields]]
+name="begin"
+type="string"
+[[tables.fields]]
+name="finish"
+type="string"
+[[tables.validators]]
+kind="date_range"
+start="begin"
+end="finish"
+[[tables.validators]]
+kind="no_overlap"
+start="lo"
+end="hi"
+bounds="closed"
+[[tables.validators]]
+kind="no_gap"
+start="lo"
+end="hi"
+bounds="closed"
+severity="warning"
+message="missing ranks"
+[[tables.validators]]
+kind="interval_coverage"
+start="lo"
+end="hi"
+bounds="closed"
+min=1
+max=200
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+    )
+    .unwrap();
+    let csv = root.join("events.csv");
+    let header = "lo,hi,begin,finish\nLow,High,Begin,Finish\n";
+    fs::write(
+        &csv,
+        format!("{header}1,10,bad,2026-01-01T00:00:00Z\n10,20,,\n25,100,,\n"),
+    )
+    .unwrap();
+    let report = root.join("report.json");
+    let mut previous = None;
+    for args in [&["--serial"][..], &["--jobs", "2"][..]] {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report)
+            .args(args);
+        cmd.assert().failure();
+        assert!(!root.join("out/events.json").exists());
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        let issues = json["issues"].as_array().unwrap();
+        assert_eq!(issues.len(), 5, "{issues:?}");
+        let find = |code: &str| issues.iter().find(|i| i["code"] == code).unwrap();
+        let conflict = find("CF_VALIDATION_INTERVAL_OVERLAP");
+        assert_eq!(conflict["source_row_number"], 4);
+        assert_eq!(conflict["related_locations"][0]["source_row_number"], 3);
+        assert_eq!(find("CF_VALIDATION_DATE_RANGE")["field"], "begin");
+        let gap = find("CF_VALIDATION_INTERVAL_GAP");
+        assert_eq!(gap["severity"], "warning");
+        assert_eq!(gap["message"], "missing ranks");
+        assert_eq!(
+            issues
+                .iter()
+                .filter(|i| i["code"] == "CF_VALIDATION_INTERVAL_COVERAGE")
+                .count(),
+            2
+        );
+        if let Some(first) = previous {
+            assert_eq!(first, *issues);
+        }
+        previous = Some(issues.clone());
+    }
+    fs::write(
+        csv,
+        format!("{header}1,10,2025-12-31T23:00:00Z,2026-01-01T00:00:00Z\n11,200,,\n"),
+    )
+    .unwrap();
+    Command::cargo_bin("config-forge")
+        .unwrap()
+        .arg("--project")
+        .arg(project)
+        .args(["--target", "client"])
+        .assert()
+        .success();
+    assert!(root.join("out/events.json").exists());
+}
