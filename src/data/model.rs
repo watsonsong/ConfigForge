@@ -8,7 +8,7 @@ use std::{
 
 use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID};
 
-use super::data_diagnostic_error;
+use super::{CellSourceRow, data_diagnostic_error};
 
 // Sorted source row indices per path, only for defaults materialized by normalization.
 pub(crate) type DefaultRows = BTreeMap<String, Vec<usize>>;
@@ -27,7 +27,7 @@ pub struct DataTable {
     pub name: String,
     pub rows: Vec<DataRow>,
     pub row_sources: Vec<RowSourceInfo>,
-    pub cell_sources: Vec<BTreeMap<String, CellSourceInfo>>,
+    pub cell_sources: Vec<CellSourceRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,6 +169,20 @@ impl DataTable {
         row_sources: Vec<RowSourceInfo>,
         cell_sources: Vec<BTreeMap<String, CellSourceInfo>>,
     ) -> Result<Self> {
+        Self::from_source_rows(
+            name,
+            rows,
+            row_sources,
+            cell_sources.into_iter().map(Into::into).collect(),
+        )
+    }
+
+    pub(super) fn from_source_rows(
+        name: impl Into<String>,
+        rows: Vec<DataRow>,
+        row_sources: Vec<RowSourceInfo>,
+        cell_sources: Vec<CellSourceRow>,
+    ) -> Result<Self> {
         let name = name.into();
         if rows.len() != row_sources.len() {
             return Err(row_source_count_error(&name, rows.len(), row_sources.len()));
@@ -187,7 +201,7 @@ impl DataTable {
             ));
         }
         let cell_sources = if cell_sources.is_empty() {
-            vec![BTreeMap::new(); rows.len()]
+            default_cell_sources(rows.len())
         } else {
             cell_sources
         };
@@ -221,18 +235,18 @@ impl DataTable {
         }
         let cell = location.field.as_deref().and_then(|field| {
             let sources = self.cell_sources.get(row_index)?;
-            sources.get(field).or_else(|| {
+            sources.location(field).or_else(|| {
                 field
                     .rmatch_indices(['.', '['])
-                    .find_map(|(end, _)| sources.get(&field[..end]))
+                    .find_map(|(end, _)| sources.location(&field[..end]))
             })
         });
         if let Some(source) = cell {
-            location.source_path = Some(source.source_path.clone());
-            location.source_sheet = source.source_sheet.clone();
+            location.source_path = Some(source.source_path);
+            location.source_sheet = source.source_sheet;
             location.source_row_number = Some(source.source_row_number);
             location.source_column_number = Some(source.source_column_number);
-            location.source_column_name = Some(source.source_column_name.clone());
+            location.source_column_name = Some(source.source_column_name);
             location.column_index = Some(source.column_index);
         }
     }
@@ -274,8 +288,8 @@ fn default_row_sources(row_count: usize) -> Vec<RowSourceInfo> {
         .collect()
 }
 
-fn default_cell_sources(row_count: usize) -> Vec<BTreeMap<String, CellSourceInfo>> {
-    vec![BTreeMap::new(); row_count]
+fn default_cell_sources(row_count: usize) -> Vec<CellSourceRow> {
+    vec![CellSourceRow::default(); row_count]
 }
 
 fn row_source_count_error(

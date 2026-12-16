@@ -18,9 +18,7 @@ use crate::{
     },
 };
 
-use super::{
-    CellSourceInfo, DataRow, DataSourceLayout, DataSourcePlan, DataTable, RowSourceInfo, SourceRole,
-};
+use super::{DataRow, DataSourceLayout, DataSourcePlan, DataTable, RowSourceInfo, SourceRole};
 
 type Workbook = Xlsx<BufReader<File>>;
 type SharedWorkbook = Arc<Mutex<Option<Workbook>>>;
@@ -172,6 +170,11 @@ fn read_table(
     }
     let mut rows = Vec::new();
     let mut row_sources = Vec::new();
+    let layout = super::cell_sources::Header::new(
+        path,
+        Some(sheet),
+        headers.iter().map(|(i, name)| (*i, name)),
+    );
     let mut cell_sources = Vec::new();
     let mut object_row = DataRow::new();
     let mut object_cells = BTreeMap::new();
@@ -191,7 +194,7 @@ fn read_table(
             continue;
         }
         let mut row = DataRow::new();
-        let mut sources = BTreeMap::new();
+
         for (column, name) in &headers {
             let value = cell_text(
                 source,
@@ -202,17 +205,6 @@ fn read_table(
                 row_cells.get(column),
             )?;
             row.insert(name.clone(), value);
-            sources.insert(
-                name.clone(),
-                CellSourceInfo {
-                    source_path: path.to_path_buf(),
-                    source_sheet: Some(sheet.to_owned()),
-                    source_row_number: row_number,
-                    source_column_number: column + 1,
-                    source_column_name: name.clone(),
-                    column_index: *column,
-                },
-            );
         }
         if object {
             let key = row["key"].trim().to_owned();
@@ -235,20 +227,20 @@ fn read_table(
             );
             object_cells.insert(
                 key.to_owned(),
-                sources.remove("value").expect("value source recorded"),
+                layout.cell(row_number, "value", headers[1].0),
             );
         } else {
             rows.push(row);
             row_sources.push(row_source(path, sheet, row_number));
-            cell_sources.push(sources);
+            cell_sources.push(layout.row(row_number));
         }
     }
     if object {
         rows.push(object_row);
         row_sources.push(row_source(path, sheet, first_data_row));
-        cell_sources.push(object_cells);
+        cell_sources.push(object_cells.into());
     }
-    DataTable::new_with_sources_and_cells(&source.table_name, rows, row_sources, cell_sources)
+    DataTable::from_source_rows(&source.table_name, rows, row_sources, cell_sources)
 }
 
 fn row_source(path: &Path, sheet: &str, row: usize) -> RowSourceInfo {

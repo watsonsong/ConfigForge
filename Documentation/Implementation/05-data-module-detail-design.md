@@ -54,6 +54,8 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 - `DataRow = BTreeMap<String, String>`，field path 保持扁平。
 - DataTable 包含 rows、等长 row_sources / cell_sources；ObjectTable 的 key/value 多行合成一条 logical row。
 - RowSourceInfo 保存 source index/path/sheet/物理 row/fragments/role 和可选 replaces；CellSourceInfo 保存每个 field path 的物理行列与 column name。
+- CSV / XLSX Collection 按来源共享路径、sheet 和字段到物理列号的映射，CellSourceRow 记录物理行号。覆盖行整体替换来源，合并时统一改用计划路径。ObjectTable 和显式传入的来源保留逐字段映射。
+- 诊断按字段或最近的父路径读取单个位置。DataTable::cell_source 仍返回借用引用，首次借用时缓存该行完整映射。直接修改映射会让该行脱离共享布局。公开的 cell_sources 元素类型变为 CellSourceRow，使用结构体字面量的 Rust 调用方可对原有映射调用 .into()，或继续使用 new_with_sources_and_cells。
 - RawSourceData 包装 owned DataSet，不持有 Meta 引用。
 
 Resolved 数据提供共享类型解释：

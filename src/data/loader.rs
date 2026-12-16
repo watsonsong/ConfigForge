@@ -19,7 +19,7 @@ use crate::{
 };
 
 use super::{
-    CellSourceInfo, CsvDataReader, DataLoadPlan, DataProvider, DataRow, DataSet, DataSourceLayout,
+    CellSourceRow, CsvDataReader, DataLoadPlan, DataProvider, DataRow, DataSet, DataSourceLayout,
     DataSourcePlan, DataTable, RawSourceData, RowSourceInfo, SourceReadPlan, SourceRole,
 };
 
@@ -244,7 +244,7 @@ pub(crate) fn merge_loaded_sources(
     let mut tables = Vec::with_capacity(table_order.len());
     for table_name in table_order {
         if let Some(pending) = merged.remove(&table_name) {
-            tables.push(DataTable::new_with_sources_and_cells(
+            tables.push(DataTable::from_source_rows(
                 table_name,
                 pending.rows,
                 pending.row_sources,
@@ -259,7 +259,7 @@ pub(crate) fn merge_loaded_sources(
 struct PendingTable {
     rows: Vec<DataRow>,
     row_sources: Vec<RowSourceInfo>,
-    cell_sources: Vec<BTreeMap<String, CellSourceInfo>>,
+    cell_sources: Vec<CellSourceRow>,
     primary_key_index: BTreeMap<Vec<String>, usize>,
 }
 
@@ -299,9 +299,11 @@ impl PendingTable {
         source: &DataSourcePlan,
         table: DataTable,
     ) -> Result<()> {
+        let path = std::sync::Arc::new(source.path.clone());
         let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
-            let cell_sources = retag_cell_sources(cells.next().unwrap_or_default(), source);
+            let mut cell_sources = cells.next().unwrap_or_default();
+            cell_sources.retag(&path);
             let source_row_number = table
                 .row_sources
                 .get(row_index)
@@ -346,9 +348,11 @@ impl PendingTable {
         source: &DataSourcePlan,
         table: DataTable,
     ) -> Result<()> {
+        let path = std::sync::Arc::new(source.path.clone());
         let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
-            let cell_sources = retag_cell_sources(cells.next().unwrap_or_default(), source);
+            let mut cell_sources = cells.next().unwrap_or_default();
+            cell_sources.retag(&path);
             let source_row_number = table
                 .row_sources
                 .get(row_index)
@@ -409,7 +413,7 @@ impl PendingTable {
         let cell_sources = retag_cell_sources(cell_sources, source);
         if self.rows.is_empty() {
             self.rows.push(DataRow::new());
-            self.cell_sources.push(BTreeMap::new());
+            self.cell_sources.push(CellSourceRow::default());
             self.row_sources.push(RowSourceInfo {
                 source_index,
                 source_path: source.path.clone(),
@@ -451,7 +455,7 @@ impl PendingTable {
         let cell_sources = retag_cell_sources(cell_sources, source);
         if self.rows.is_empty() {
             self.rows.push(DataRow::new());
-            self.cell_sources.push(BTreeMap::new());
+            self.cell_sources.push(CellSourceRow::default());
             self.row_sources.push(RowSourceInfo {
                 source_index,
                 source_path: source.path.clone(),
@@ -495,7 +499,7 @@ impl PendingTable {
 fn object_singleton_parts(
     table: DataTable,
     source: &DataSourcePlan,
-) -> Result<(DataRow, usize, BTreeMap<String, CellSourceInfo>)> {
+) -> Result<(DataRow, usize, CellSourceRow)> {
     let DataTable {
         rows,
         row_sources,
@@ -541,10 +545,7 @@ fn object_singleton_parts(
     Ok((row, source_row_number, cell_sources))
 }
 
-fn retag_cell_sources(
-    mut cell_sources: BTreeMap<String, CellSourceInfo>,
-    source: &DataSourcePlan,
-) -> BTreeMap<String, CellSourceInfo> {
+fn retag_cell_sources(mut cell_sources: CellSourceRow, source: &DataSourcePlan) -> CellSourceRow {
     for cell_source in cell_sources.values_mut() {
         cell_source.source_path.clone_from(&source.path);
     }

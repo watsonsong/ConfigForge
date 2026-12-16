@@ -52,7 +52,9 @@ impl CsvDataReader {
                     ));
                 }
                 validate_unique_headers(path, &parsed_headers)?;
-                headers = Some(parsed_headers);
+                let layout =
+                    super::cell_sources::Header::new(path, None, parsed_headers.iter().enumerate());
+                headers = Some((parsed_headers, layout));
                 continue;
             }
 
@@ -60,7 +62,7 @@ impl CsvDataReader {
                 continue;
             }
 
-            let headers = headers.as_ref().ok_or_else(|| {
+            let (headers, layout) = headers.as_ref().ok_or_else(|| {
                 csv_schema_error(
                     path,
                     Some(header_row),
@@ -75,24 +77,12 @@ impl CsvDataReader {
                 )
             })?;
             let mut row = DataRow::new();
-            let mut row_cell_sources = std::collections::BTreeMap::new();
-            for (column_index, (header, value)) in headers.iter().zip(record.iter()).enumerate() {
+            for (header, value) in headers.iter().zip(record.iter()) {
                 row.insert(header.clone(), value.to_owned());
-                row_cell_sources.insert(
-                    header.clone(),
-                    CellSourceInfo {
-                        source_sheet: None,
-                        source_path: path.to_path_buf(),
-                        source_row_number,
-                        source_column_number: column_index + 1,
-                        source_column_name: header.clone(),
-                        column_index,
-                    },
-                );
             }
             rows.push(row);
             row_sources.push(default_csv_row_source(path, source_row_number));
-            cell_sources.push(row_cell_sources);
+            cell_sources.push(layout.row(source_row_number));
         }
 
         if headers.is_none() {
@@ -110,7 +100,7 @@ impl CsvDataReader {
             ));
         }
 
-        DataTable::new_with_sources_and_cells(name, rows, row_sources, cell_sources)
+        DataTable::from_source_rows(name, rows, row_sources, cell_sources)
     }
 
     pub fn read_object_table(
