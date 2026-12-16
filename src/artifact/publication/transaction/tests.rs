@@ -219,3 +219,36 @@ fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
             .ends_with(".new")
     }));
 }
+
+#[test]
+fn parallel_cleanup_preserves_modified_backups_and_retries_after_repair() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let journal = interrupted(root);
+    for i in 0..journal.changes.len() {
+        journal.apply(root, i).unwrap();
+    }
+    fs::rename(root.join(PENDING), root.join(COMMITTED)).unwrap();
+    let first = journal.paths(root, 1).old;
+    let second = journal.paths(root, 2).old;
+    for path in [&first, &second] {
+        fs::write(path, "external").unwrap();
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let error = pool.install(|| journal.clean(root)).unwrap_err();
+    assert!(
+        error.to_string().contains(&first.display().to_string()),
+        "{error}"
+    );
+    assert!(root.join(COMMITTED).exists());
+    assert!(!journal.paths(root, 3).old.exists());
+    for path in [&first, &second] {
+        assert_eq!(fs::read_to_string(path).unwrap(), "external");
+        fs::write(path, "old").unwrap();
+    }
+    recover(root, &BTreeSet::new()).unwrap();
+    verify(root, &journal, true);
+}

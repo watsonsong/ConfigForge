@@ -194,13 +194,30 @@ impl Journal {
     }
 
     fn clean(&self, root: &Path) -> Result<()> {
-        for (index, change) in self.changes.iter().enumerate() {
+        // The commit decision is final. Backups are independent, and recovery
+        // can retry any remaining files if a sibling fails verification.
+        let clean_one = |index: usize, change: &Change| {
             let paths = self.paths(root, index);
             if let Some(hash) = checksum(&paths.old)? {
                 if Some(&hash) != change.before.as_ref() {
                     return Err(conflict(&paths.old, "refusing to delete modified backup"));
                 }
                 fs::remove_file(&paths.old).map_err(io_error(&paths.old))?;
+            }
+            Ok(())
+        };
+        // Fresh publications only check for unexpected backup paths.
+        if self
+            .changes
+            .iter()
+            .filter(|c| c.before.is_some())
+            .nth(1)
+            .is_some()
+        {
+            super::ordered_results(&self.changes, clean_one)?;
+        } else {
+            for (index, change) in self.changes.iter().enumerate() {
+                clean_one(index, change)?;
             }
         }
         remove_journal(root, COMMITTED)
