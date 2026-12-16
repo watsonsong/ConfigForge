@@ -252,3 +252,33 @@ fn parallel_cleanup_preserves_modified_backups_and_retries_after_repair() {
     recover(root, &BTreeSet::new()).unwrap();
     verify(root, &journal, true);
 }
+
+#[test]
+fn parallel_preflight_reports_first_conflict_without_starting_a_transaction() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (journal, sources) = fixture(root);
+    let stage = stage(root).unwrap();
+    for name in ["changed", "removed"] {
+        fs::write(root.join(name), "external").unwrap();
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let error = pool
+        .install(|| commit(root, &stage, journal.changes, &sources, &BTreeSet::new()))
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("`changed`: destination changed during preflight"),
+        "{error}"
+    );
+    assert!(!root.join(PENDING).exists());
+    assert!(!root.join(COMMITTED).exists());
+    assert!(!root.join("added").exists());
+    for name in ["changed", "removed"] {
+        assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "external");
+    }
+}

@@ -82,7 +82,7 @@ impl Journal {
                 if in_manifests {
                     return Err(conflict(path, "artifact after manifest in journal"));
                 }
-                check_output(root, path)?;
+                super::check_relative(path)?;
             }
             if change.before == change.after
                 || !change
@@ -95,19 +95,33 @@ impl Journal {
             }
             let paths = self.paths(root, i);
             for candidate in [&paths.dest, &paths.old, &paths.new] {
-                check_protected(candidate, &protected)?;
                 if !seen.insert(super::case_fold_conflict_key(candidate.clone())) {
                     return Err(conflict(candidate, "duplicate transaction path"));
                 }
+            }
+        }
+        // Keep journal-wide constraints serial. Each worker validates its own
+        // filesystem paths before reading the destination, without mutating state.
+        super::ordered_results(&self.changes, |index, change| {
+            if !internal(&change.path) {
+                check_output(root, &change.path)?;
+            }
+            let paths = self.paths(root, index);
+            for candidate in [&paths.dest, &paths.old, &paths.new] {
+                check_protected(candidate, &protected)?;
             }
             if starting
                 && (metadata(&paths.old)?.is_some()
                     || metadata(&paths.new)?.is_some()
                     || checksum(&paths.dest)? != change.before)
             {
-                return Err(conflict(path, "destination changed during preflight"));
+                return Err(conflict(
+                    &change.path,
+                    "destination changed during preflight",
+                ));
             }
-        }
+            Ok(())
+        })?;
         Ok(())
     }
 
