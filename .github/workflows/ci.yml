@@ -44,12 +44,15 @@ jobs:
         run: |
           npm ci --include=dev --ignore-scripts
           npm run schemas:check
+          npm run docs:check
       - name: Check code formatting
         run: cargo fmt --all --check
       - name: Run clippy lints
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Run unit, integration, and runtime tests
         run: cargo test --locked
+      - name: Check documented CLI and manual examples
+        run: npm run docs:cli --prefix tools/docs
       - name: Check standalone Rust runtime crates
         shell: bash
         run: |

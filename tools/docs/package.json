@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "schemas:check": "node check-schemas.mjs",
+    "docs:cli": "node check-cli.mjs",
     "docs:build": "node render-design.mjs",
     "docs:check": "node check-links.mjs && node render-design.mjs --check"
   },

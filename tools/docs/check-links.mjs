@@ -23,7 +23,9 @@ function parse(file) {
   const anchors = new Set();
   const counts = new Map();
   const links = [];
+  const sources = new Set();
   markdown.walkTokens(tokens, token => {
+    if (token.type === 'codespan' && /^src\/[\w./-]+$/.test(token.text)) sources.add(token.text);
     if (token.type === 'heading') {
       const base = slug(token.text);
       const count = counts.get(base) ?? 0;
@@ -32,23 +34,34 @@ function parse(file) {
     }
     if (token.type === 'link' || token.type === 'image') links.push(token.href);
   });
-  const result = { anchors, links };
+  const result = { anchors, links, sources };
   cache.set(file, result);
   return result;
 }
 const errors = [];
+const index = path.join(root, 'Documentation/README.md');
+const indexed = new Set();
 let checked = 0;
 for (const name of files) {
   const file = path.join(root, name);
+  for (const source of parse(file).sources) {
+    if (!existsSync(path.join(root, source))) errors.push(`${name}: missing source ${source}`);
+  }
   for (const href of parse(file).links) {
     if (/^(?:[a-z]+:|\/\/)/i.test(href)) continue;
     checked++;
     const [relative, fragment] = href.split('#');
     const target = path.resolve(path.dirname(file), decodeURIComponent(relative || path.basename(file)));
+    if (file === index) indexed.add(target);
     if (!existsSync(target)) errors.push(`${name}: missing ${href}`);
     else if (fragment && target.endsWith('.md') && !parse(target).anchors.has(decodeURIComponent(fragment))) {
       errors.push(`${name}: missing heading ${href}`);
     }
+  }
+}
+for (const name of files) {
+  if (name.startsWith('Documentation/') && !indexed.has(path.join(root, name)) && path.join(root, name) !== index) {
+    errors.push(`Documentation/README.md: missing link to ${name}`);
   }
 }
 if (errors.length) throw new Error(errors.join('\n'));
