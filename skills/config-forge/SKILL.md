@@ -10,6 +10,28 @@ ConfigForge.toml, its imports, the selected target's exports and any tag overrid
 Use the project's actual target names and paths. If several targets are affected,
 validate each. Examples are a separate download and are never required.
 
+## Check the installed configuration contract
+
+Before editing TOML, query the relevant schema from the pinned CLI. Use
+`project` for ConfigForge.toml and imports (including fragments with assets),
+`meta` for pure Meta declarations, and `validator` for a single rule object.
+Use the validator catalog to check scope, parameters and examples. Replace
+`range` with the relevant kind. These queries work without a project.
+
+```sh
+config-forge schema project
+config-forge schema meta
+config-forge schema validator
+config-forge validators list
+config-forge validators describe range
+```
+
+For editor setup, inspect existing Taplo rules before changing them. Keep
+schema files synchronized with the project's CLI version. Schema checks
+cannot resolve imports, foreign keys or source values. Verify with a dry run.
+
+## Edit and validate the project
+
 Read [source and schema guidance](references/sources.md) before editing.
 For deletion or key changes, query references **before** changing the source.
 An empty result covers only declared direct foreign keys visible to that target.

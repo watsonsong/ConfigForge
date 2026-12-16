@@ -17,7 +17,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 - [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 15 的 ARM64 / Intel 两种 release binary，并运行各平台的核心测试。
 - [Release](../../.github/workflows/release.yml)：在 `v*.*.*` tag push 上构建上述平台，并额外构建 Linux x64 musl；打包后生成 SHA256 校验文件并发布 GitHub Release。默认 token 权限为 `contents: read`，仅发布 job 提升为 `contents: write`。发布 job 汇集五个平台归档与一个示例 ZIP，使用 sha256sum 逐个读取预期文件生成 SHA256SUMS，缺少任何文件则停止发布。
 
-两个工作流共用 [打包 action](../../.github/actions/package/action.yml) 和 [Python 脚本](../../tools/distribution/package.py)。构建时 `CONFIG_FORGE_VERSION` 为 `dev-<12 位提交 SHA>` 或移除 v 前缀的 tag，本地未设置时 CLI 显示 Cargo 包版本。每个平台在临时目录解压并检查版本与 Skill 链接。仅 Linux GNU 任务打包 examples，并用解压后的 CLI 执行示例与 Skill 命令。PR 只验证，main 与 tag 推送上传 Actions 产物并保留 14 天，正式下载使用 Release 附件。
+两个工作流共用 [打包 action](../../.github/actions/package/action.yml) 和 [Python 脚本](../../tools/distribution/package.py)。构建时 `CONFIG_FORGE_VERSION` 为 `dev-<12 位提交 SHA>` 或移除 v 前缀的 tag，本地未设置时 CLI 显示 Cargo 包版本。打包脚本使用 Python 3.11+ 的 tomllib，CI 固定 Python 3.12。每个平台在临时目录解压，检查版本与 Skill 链接，并在无工程目录执行 Skill 中的 schema 和 validators 查询。仅 Linux GNU 任务打包 examples，检查三份 Schema 与 CLI 输出的字节一致性、Taplo project Schema 相对路径和 include 覆盖范围，并执行示例与 Skill 中的工程命令。PR 只验证，main 与 tag 推送上传 Actions 产物并保留 14 天，正式下载使用 Release 附件。
 
 CI / Release 的 Linux job 固定 `ubuntu-24.04`，避免 `ubuntu-latest` 自动迁移改变
 系统库和工具；quality 与 publish job 也使用该镜像。两个 workflow 的构建 runner /

@@ -19,6 +19,33 @@ config-forge --project standard/ConfigForge.toml --target client --dry-run
 
 The Cargo commands below assume a source checkout.
 
+### Editor setup for an existing project
+
+With the installed CLI on PATH, run these commands from your project root
+in a POSIX shell. Refresh the schema when upgrading the CLI. The optional
+Examples ZIP already includes the schemas and Taplo configuration.
+
+```sh
+mkdir -p schemas
+config-forge schema project > schemas/configforge-project.schema.json
+config-forge validators list
+config-forge validators describe range
+```
+
+Add this rule to the root `.taplo.toml`, adapting the paths to your imports.
+Open that directory in a Taplo-enabled editor.
+
+```toml
+[[rule]]
+include = ["ConfigForge.toml", "meta/*.toml"]
+[rule.schema]
+path = "schemas/configforge-project.schema.json"
+```
+
+Use `schema meta` for pure Meta declarations and `schema validator` for a
+single rule object. Use `schema project` for imported fragments with project
+settings or assets. Run a dry run for full validation.
+
 ## Features
 
 - Tables, enums, structs, scalar lists, polymorphic fragments, indexes, foreign keys, defaults, and target tags.

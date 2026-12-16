@@ -19,6 +19,28 @@ config-forge --project standard/ConfigForge.toml --target client --dry-run
 
 下文的 Cargo 命令适用于源码仓库。
 
+### 为已有工程配置编辑器
+
+将已安装的 CLI 加入 PATH，在工程根目录使用 Bash 等 POSIX shell 执行以下命令。升级 CLI 后重新生成 Schema。独立 Examples ZIP 已包含 Schema 和 Taplo 配置，可直接打开解压后的示例根目录。
+
+```sh
+mkdir -p schemas
+config-forge schema project > schemas/configforge-project.schema.json
+config-forge validators list
+config-forge validators describe range
+```
+
+在工程根目录的 `.taplo.toml` 中加入以下规则，按实际导入路径调整匹配范围，然后用支持 Taplo 的编辑器打开该目录。
+
+```toml
+[[rule]]
+include = ["ConfigForge.toml", "meta/*.toml"]
+[rule.schema]
+path = "schemas/configforge-project.schema.json"
+```
+
+纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。
+
 ## 核心能力
 
 - 表、枚举、结构体、标量列表、多态 fragment、索引、外键、默认值和 target tags。

@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import tomllib
 
 
 def archive(directory, destination, fmt):
@@ -21,11 +22,35 @@ def archive(directory, destination, fmt):
     return extracted / directory.name
 
 
-def check_commands(binary, document, cwd):
+def check_commands(binary, document, cwd, *, queries=False):
     for line in document.read_text(encoding="utf-8").splitlines():
         if line.startswith("config-forge "):
-            subprocess.run([binary, *shlex.split(line)[1:]], cwd=cwd, check=True,
+            args = shlex.split(line)[1:]
+            if (args[0] in ("schema", "validators")) != queries:
+                continue
+            subprocess.run([binary, *args], cwd=cwd, check=True,
                            stdout=subprocess.DEVNULL)
+
+
+def check_schemas(binary, root):
+    for kind in ("project", "meta", "validator"):
+        path = root / "schemas" / f"configforge-{kind}.schema.json"
+        expected = subprocess.check_output([binary, "schema", kind], cwd=root)
+        if path.read_bytes() != expected:
+            raise RuntimeError(f"{path.name} differs from config-forge schema {kind}")
+
+    config = tomllib.loads((root / ".taplo.toml").read_text(encoding="utf-8"))
+    project_schema = Path("schemas/configforge-project.schema.json")
+    inputs = set((root / "standard").glob("*.toml"))
+    inputs.update((root / "standard/meta").glob("*.toml"))
+    for rule in config["rule"]:
+        path = Path(rule["schema"]["path"])
+        if path != project_schema:
+            raise ValueError(f"Expected a relative Taplo project schema path, got {path}")
+        for pattern in rule["include"]:
+            inputs.difference_update(root.glob(pattern))
+    if inputs:
+        raise ValueError(f"Missing Taplo schema mapping for {sorted(inputs)}")
 
 
 def examples(work, destination, version, binary, guide):
@@ -43,6 +68,7 @@ def examples(work, destination, version, binary, guide):
         shutil.copytree(fixture / folder, project / folder)
 
     unpacked = archive(root, destination, "zip")
+    check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
     check_commands(binary, guide, unpacked / "standard")
     if (unpacked / "standard/out").exists():
@@ -68,6 +94,7 @@ def package(args, work):
     for link in re.findall(r'\]\(([^)]+)\)', guide.read_text(encoding="utf-8")):
         if not (guide.parent / link).is_file():
             raise FileNotFoundError(link)
+    check_commands(binary, guide, unpacked, queries=True)
     if args.examples:
         examples(work, args.output, version, binary, guide)
 
