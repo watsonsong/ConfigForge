@@ -64,8 +64,8 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 Resolved 数据提供共享类型解释：
 
 - ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 的 base 和 override 合并直接移入 cell_sources，保留单元格物理位置并按 source plan 更新路径。
-- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，按行只保存存在的值。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
-- Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
+- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，每个顶层字段创建一个共享的 `Arc<str>` 路径，按行只保存存在的值。嵌套字段和 fragment 使用实际完整路径，避免把父字段名当成子字段名。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
+- Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行，键按 `&str` 借用。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSourceInfo。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。

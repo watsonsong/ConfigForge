@@ -6,8 +6,7 @@ use crate::{
     artifact::{ArtifactSink, ArtifactWriteStream},
     data::ExportTableView,
     data_artifact::{
-        RuntimeTableFormat, build_exported_table_payload, export_runtime_data_to_sink,
-        runtime_table_artifacts,
+        RuntimeTableFormat, export_runtime_data_to_sink, runtime_table_artifacts, write_named_table,
     },
     meta::TargetTags,
 };
@@ -32,8 +31,7 @@ impl RuntimeTableFormat for JsonDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
-        let payload = build_exported_table_payload(table)?;
-        Ok(serde_json::to_vec_pretty(&payload)?)
+        write_named_table(table, |payload| Ok(serde_json::to_vec_pretty(payload)?))
     }
 
     fn serialize_table_to_stream(
@@ -42,9 +40,10 @@ impl RuntimeTableFormat for JsonDataExporter {
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        let payload = build_exported_table_payload(table)?;
-        serde_json::to_writer_pretty(stream, &payload)?;
-        Ok(())
+        write_named_table(table, |payload| {
+            serde_json::to_writer_pretty(stream, payload)?;
+            Ok(())
+        })
     }
 }
 

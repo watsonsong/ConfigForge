@@ -34,6 +34,12 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
 
 
+## 分阶段内存采样
+
+在允许 `ps` 读取子进程 RSS 的 macOS 或 Linux 上，先预热二进制，再运行 `python3 tools/benchmark.py million --jobs 4 --rss-ms 10`。默认关闭采样。每个 `stage_rss` 项记录阶段名、采样数和最大 RSS 字节数。采样按 trace 文件写入时间减去 trace 总时长估算起点。进程启动、写 trace 和采样本身都会产生误差，短阶段可能没有样本，此时最大值为 null。
+
+各阶段的数值反映整个进程在相应时间段的内存，包含此前保留的分配和并发任务。阶段可以重叠，不能相加。用独立的无采样运行比较构建耗时与 wait4 记录的进程峰值。
+
 ## Typed ExportView 性能对照
 
 优化前先执行 `cargo build --release --locked`，将二进制复制为 `target/baseline-config-forge`。候选版本使用相同工具链重新构建。在仓库根目录执行以下命令，每个场景按轮次交替运行两个版本，分别使用独立的临时目录。

@@ -25,7 +25,7 @@ use crate::meta::{
     LinkedField, LinkedFieldMeta, LinkedMetaModel, LinkedTableMeta, TableKind, TargetTags,
 };
 use crate::{ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub struct DataResolver<'meta> {
@@ -119,8 +119,9 @@ impl<'meta> DataResolver<'meta> {
             .iter()
             .enumerate()
             .filter(|(_, field)| field_is_visible(field, target_tags))
+            .map(|(index, field)| (index, field, Arc::<str>::from(field.meta.name.as_str())))
             .collect::<Vec<_>>();
-        fields.sort_unstable_by_key(|(_, field)| &field.meta.name);
+        fields.sort_unstable_by_key(|(_, field, _)| &field.meta.name);
         let row_indices = row_indices.into_iter();
         let mut rows = Vec::with_capacity(row_indices.size_hint().0);
         for row_index in row_indices {
@@ -162,7 +163,7 @@ fn resolve_row(
     table_meta: &LinkedTableMeta<'_>,
     table: &DataTable,
     target_tags: Option<&TargetTags>,
-    fields: &[(usize, &LinkedFieldMeta<'_>)],
+    fields: &[(usize, &LinkedFieldMeta<'_>, Arc<str>)],
     row_index: usize,
     field_error: &mut impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
 ) -> Result<ResolvedRow> {
@@ -194,8 +195,10 @@ fn resolve_row(
 
     let mut resolved_row = Vec::with_capacity(fields.len().min(row.len()));
     let mut errors = Vec::new();
-    for &(index, field) in fields {
-        match resolve_field_value(context.value(&field.meta.name), field) {
+    for &(index, field, ref path) in fields {
+        let mut cell = context.value(path);
+        cell.shared_path = Some(path);
+        match resolve_field_value(cell, field) {
             Ok(Some(value)) => resolved_row.push(value),
             Ok(None) => {}
             Err(error) => errors.push((index, error)),
@@ -234,6 +237,7 @@ impl<'a> ResolveContext<'a> {
             row_number: self.row_number,
             target_tags: self.target_tags,
             field_path,
+            shared_path: None,
         }
     }
 
@@ -250,6 +254,7 @@ struct ValueContext<'a, 'path> {
     row_number: usize,
     target_tags: Option<&'a TargetTags>,
     field_path: &'path str,
+    shared_path: Option<&'path Arc<str>>,
 }
 
 impl<'a, 'path> ValueContext<'a, 'path> {
@@ -261,6 +266,7 @@ impl<'a, 'path> ValueContext<'a, 'path> {
             row_number: self.row_number,
             target_tags: self.target_tags,
             field_path,
+            shared_path: None,
         }
     }
 
@@ -341,7 +347,10 @@ impl<'a, 'path> ValueContext<'a, 'path> {
         ResolvedValue {
             value,
             source: super::ValueSourceTrace {
-                raw_field_path: self.field_path.to_owned(),
+                raw_field_path: self
+                    .shared_path
+                    .cloned()
+                    .unwrap_or_else(|| Arc::from(self.field_path)),
                 kind,
                 raw_value,
             },

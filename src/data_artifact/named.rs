@@ -1,0 +1,96 @@
+// Copyright (c) 2026 ConfigForge contributors
+// SPDX-License-Identifier: Apache-2.0
+
+use std::cell::Cell;
+
+use serde::{
+    Serialize, Serializer,
+    ser::{Error, SerializeMap, SerializeSeq},
+};
+
+use super::{
+    ExportedTablePayload, build_exported_table_payload, model::ExportedTableMeta,
+    payload::collection_row,
+};
+use crate::{
+    ConfigForgeError, Result,
+    data::{DataValue, ExportTableView, ResolvedRow},
+    meta::{LinkedTableMeta, TableKind},
+};
+
+/// JSON and named MessagePack share the same collection envelope and key order.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum NamedTable<'a> {
+    Collection {
+        meta: ExportedTableMeta,
+        rows: Rows<'a>,
+    },
+    Object(ExportedTablePayload),
+}
+
+pub(crate) struct Rows<'a> {
+    meta: &'a LinkedTableMeta<'a>,
+    values: &'a [ResolvedRow],
+    error: &'a Cell<Option<ConfigForgeError>>,
+}
+
+pub(crate) fn write_named_table<T>(
+    view: &ExportTableView<'_, '_>,
+    write: impl FnOnce(&NamedTable<'_>) -> Result<T>,
+) -> Result<T> {
+    if view.meta.meta.kind == TableKind::Object {
+        return write(&NamedTable::Object(build_exported_table_payload(view)?));
+    }
+    // Preserve structured payload errors across Serde's format-specific error boundary.
+    let error = Cell::new(None);
+    let result = write(&NamedTable::Collection {
+        meta: ExportedTableMeta {
+            name: view.meta.meta.name.clone(),
+        },
+        rows: Rows {
+            meta: view.meta,
+            values: view.resolved_row_slice()?,
+            error: &error,
+        },
+    });
+    match error.into_inner() {
+        Some(error) => Err(error),
+        None => result,
+    }
+}
+
+impl Serialize for Rows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(self.values.len()))?;
+        for row in self.values {
+            if row
+                .values()
+                .all(|v| matches!(v.value, DataValue::Scalar(_)))
+            {
+                seq.serialize_element(&Scalars(row))?;
+            } else {
+                let fields = collection_row(self.meta, row).map_err(|error| {
+                    self.error.set(Some(error));
+                    S::Error::custom("could not build collection row")
+                })?;
+                seq.serialize_element(&fields)?;
+            }
+        }
+        seq.end()
+    }
+}
+
+// Resolved rows already contain only present, visible fields in lexical order.
+struct Scalars<'a>(&'a ResolvedRow);
+
+impl Serialize for Scalars<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, value) in self.0 {
+            let text = value.scalar_export_text().expect("scalar row");
+            map.serialize_entry(key, text.as_ref())?;
+        }
+        map.end()
+    }
+}

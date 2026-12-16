@@ -31,7 +31,87 @@ fn build_exported_table_payload(
     table: &DataTable,
     tags: &TargetTags,
 ) -> Result<ExportedTablePayload> {
-    super::build_exported_table_payload(&ExportTableView::for_target(meta, table, tags))
+    let view = ExportTableView::for_target(meta, table, tags);
+    let payload = super::build_exported_table_payload(&view)?;
+    // Keep both named formats byte-compatible with the materialized Lua input.
+    super::write_named_table(&view, |streamed| {
+        assert_eq!(
+            serde_json::to_vec_pretty(streamed).unwrap(),
+            serde_json::to_vec_pretty(&payload).unwrap()
+        );
+        assert_eq!(
+            rmp_serde::to_vec_named(streamed).unwrap(),
+            rmp_serde::to_vec_named(&payload).unwrap()
+        );
+        Ok(())
+    })?;
+    Ok(payload)
+}
+
+#[test]
+fn named_formats_preserve_sparse_scalar_rows_and_empty_sequences() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="z"
+        type="int"
+        [[tables.fields]]
+        name="a"
+        type="string"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let table = linked.table("items").unwrap();
+    let tags = TargetTags::empty();
+    let mut data = DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([
+                ("z".to_owned(), "001".to_owned()),
+                ("a".to_owned(), "中文".to_owned()),
+            ]),
+            BTreeMap::new(),
+            BTreeMap::from([("a".to_owned(), "last".to_owned())]),
+        ],
+    );
+    build_exported_table_payload(table, &data, &tags).unwrap();
+    data = DataTable::new("items", Vec::<crate::DataRow>::new());
+    build_exported_table_payload(table, &data, &tags).unwrap();
+}
+
+#[test]
+fn named_row_conversion_retains_structured_diagnostics() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="id"
+        type="int"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataTable::new(
+        "items",
+        vec![BTreeMap::from([("id".to_owned(), "1".to_owned())])],
+    );
+    let mut view =
+        ExportTableView::for_target(linked.table("items").unwrap(), &data, &TargetTags::empty());
+    let row = &mut view.resolved_table_mut().unwrap().rows[0];
+    crate::data::resolved_path_value_mut(row, "id")
+        .unwrap()
+        .value = crate::data::DataValue::Struct(BTreeMap::new());
+    let error =
+        write_named_table(&view, |table| Ok(serde_json::to_vec_pretty(table)?)).unwrap_err();
+    let diagnostic = expect_single_diagnostic(error);
+    assert_eq!(diagnostic.code, CF_GENERATOR_UNSUPPORTED_DATA_INPUT);
+    assert_eq!(diagnostic.location.field.as_deref(), Some("id"));
 }
 
 #[derive(Debug, Default, serde::Deserialize)]

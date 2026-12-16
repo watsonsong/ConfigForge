@@ -3,6 +3,7 @@
 
 mod config;
 mod model;
+mod named;
 mod payload;
 mod registry;
 mod runtime;
@@ -12,6 +13,7 @@ mod tests;
 
 pub(crate) use config::TargetDataConfig;
 pub use model::{ExportedTable, ExportedTablePayload, ExportedValue};
+pub(crate) use named::write_named_table;
 pub(crate) use payload::build_exported_table_payload;
 pub(crate) use registry::RuntimeTableFormat;
 pub use runtime::RuntimeArtifactPlan;

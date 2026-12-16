@@ -67,7 +67,33 @@ def generate(root, case, tables, rows, width):
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
-def measure(root, binary, case, rows, jobs, iteration):
+def sample_rss(pid, interval_ms, samples):
+    # Only query the benchmark child. Anchor samples to the trace write after build.
+    stamp = time.time_ns()
+    before = time.perf_counter()
+    probe = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True)
+    after = time.perf_counter()
+    if probe.stdout.strip().isdigit():
+        samples.append((stamp + int((after - before) * 5e8), int(probe.stdout) * 1024))
+    elif probe.stderr.strip():
+        raise SystemExit(f"RSS sampling failed: {probe.stderr.decode().strip()}")
+    time.sleep(max(0, interval_ms / 1000 - (after - before)))
+
+
+def stage_samples(trace, samples, trace_written_ns):
+    start = trace_written_ns - trace["total_duration_ms"] * 1_000_000
+    samples = [((stamp - start) / 1e6, rss) for stamp, rss in samples]
+    results = []
+    for stage in trace["stages"]:
+        begin = stage["started_at_ms"]
+        end = begin + stage["duration_ms"]
+        values = [rss for ms, rss in samples if begin <= ms < end]
+        results.append(dict(stage=stage["name"], count=len(values),
+                            max_rss_bytes=max(values, default=None)))
+    return results
+
+
+def measure(root, binary, case, rows, jobs, iteration, rss_ms):
     trace = root / f"trace{iteration}.json"
     report = root / "report.json"
     log = root / "stderr"
@@ -78,7 +104,13 @@ def measure(root, binary, case, rows, jobs, iteration):
     with log.open("wb") as stderr:
         start = time.perf_counter()
         with subprocess.Popen(cmd, cwd=root, stdout=subprocess.DEVNULL, stderr=stderr) as child:
-            _, status, usage = os.wait4(child.pid, 0)
+            samples = []
+            flags = os.WNOHANG if rss_ms else 0
+            while True:
+                pid, status, usage = os.wait4(child.pid, flags)
+                if pid:
+                    break
+                sample_rss(child.pid, rss_ms, samples)
             child.returncode = os.waitstatus_to_exitcode(status)
         seconds = time.perf_counter() - start
     artifacts = [p for p in (root / "out").rglob("*") if p.is_file()]
@@ -90,11 +122,17 @@ def measure(root, binary, case, rows, jobs, iteration):
     if not ok:
         with log.open() as stream:
             raise SystemExit(f"Unexpected {case} build (exit {child.returncode})\n{stream.read(1200)}")
-    return dict(seconds=seconds, peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+    metrics = dict(seconds=seconds, peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
                 input_blocks=usage.ru_inblock, output_blocks=usage.ru_oublock,
                 artifacts=len(artifacts), artifact_bytes=sum(p.stat().st_size for p in artifacts),
                 stderr_bytes=log.stat().st_size, report_bytes=report.stat().st_size if report.exists() else 0,
                 trace=json.loads(trace.read_bytes()))
+    if rss_ms:
+        if not samples:
+            raise SystemExit("No RSS samples, check ps permissions or use a longer workload")
+        metrics["rss_interval_ms"] = rss_ms
+        metrics["stage_rss"] = stage_samples(metrics["trace"], samples, trace.stat().st_mtime_ns)
+    return metrics
 
 
 def json_snapshot(root, tables):
@@ -128,7 +166,11 @@ def main():
     parser.add_argument("--jobs", type=int, nargs="+", default=[1, 4])
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--rss-ms", type=int, default=0,
+                        help="Sample child RSS with ps at this interval (0 disables sampling)")
     args = parser.parse_args()
+    if args.rss_ms < 0:
+        parser.error("rss-ms must be nonnegative")
     if min(*args.jobs, args.repeat) < 1:
         parser.error("jobs and repeat must be positive")
     binaries = [args.binary.resolve()]
@@ -152,7 +194,7 @@ def main():
                             # Change one amount per table, keeping input byte counts stable.
                             for csv in (root / "data").glob("*.csv"):
                                 csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
-                        metrics = measure(root, binary, args.case, rows, jobs, iteration)
+                        metrics = measure(root, binary, args.case, rows, jobs, iteration, args.rss_ms)
                         if args.baseline_binary:
                             metrics["variant"] = "candidate" if binary == binaries[-1] else "baseline"
                         if args.case == "publication" or (

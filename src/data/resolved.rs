@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 #[cfg(test)]
 use std::collections::HashMap;
@@ -45,7 +45,7 @@ impl ResolvedRow {
 
     pub(crate) fn position(&self, name: &str) -> Option<usize> {
         self.0
-            .binary_search_by(|v| v.source.raw_field_path.as_str().cmp(name))
+            .binary_search_by(|v| v.source.raw_field_path.as_ref().cmp(name))
             .ok()
     }
 
@@ -60,7 +60,7 @@ impl ResolvedRow {
     pub(crate) fn has_field_at(&self, position: usize, name: &str) -> bool {
         self.0
             .get(position)
-            .is_some_and(|v| v.source.raw_field_path == name)
+            .is_some_and(|v| v.source.raw_field_path.as_ref() == name)
     }
 
     pub fn contains_key(&self, name: &str) -> bool {
@@ -79,8 +79,8 @@ impl ResolvedRow {
         self.0.iter()
     }
 
-    pub fn keys(&self) -> impl ExactSizeIterator<Item = &String> + DoubleEndedIterator {
-        self.values().map(|v| &v.source.raw_field_path)
+    pub fn keys(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
+        self.values().map(|v| v.source.raw_field_path.as_ref())
     }
 
     pub fn iter(&self) -> <&Self as IntoIterator>::IntoIter {
@@ -89,13 +89,13 @@ impl ResolvedRow {
 }
 
 impl<'a> IntoIterator for &'a ResolvedRow {
-    type Item = (&'a String, &'a ResolvedValue);
+    type Item = (&'a str, &'a ResolvedValue);
     type IntoIter =
         std::iter::Map<std::slice::Iter<'a, ResolvedValue>, fn(&'a ResolvedValue) -> Self::Item>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.values()
-            .map(|value| (&value.source.raw_field_path, value))
+            .map(|value| (value.source.raw_field_path.as_ref(), value))
     }
 }
 
@@ -161,7 +161,7 @@ pub enum ValueSourceKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValueSourceTrace {
-    pub raw_field_path: String,
+    pub raw_field_path: Arc<str>,
     pub kind: ValueSourceKind,
     pub raw_value: Option<RawText>,
 }
@@ -216,17 +216,21 @@ fn resolved_model_error(
 
 impl ResolvedValue {
     pub fn scalar_export_string(&self) -> Option<String> {
+        self.scalar_export_text().map(Cow::into_owned)
+    }
+
+    pub(crate) fn scalar_export_text(&self) -> Option<Cow<'_, str>> {
         // Assets may be completed after validation. Keep their authored text
         // for diagnostics, and preserve numeric spellings in named payloads.
         if let DataValue::Scalar(ScalarValue::String(value)) = &self.value {
-            return Some(value.clone());
+            return Some(Cow::Borrowed(value));
         }
         self.source
             .raw_value
             .as_deref()
-            .map(str::to_owned)
+            .map(Cow::Borrowed)
             .or_else(|| match &self.value {
-                DataValue::Scalar(value) => Some(value.to_export_string()),
+                DataValue::Scalar(value) => Some(Cow::Owned(value.to_export_string())),
                 _ => None,
             })
     }

@@ -305,6 +305,10 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
     pub(crate) fn resolved_rows(
         &self,
     ) -> Result<impl ExactSizeIterator<Item = (&VisibleRow, &ResolvedRow)>> {
+        Ok(self.visible_rows.iter().zip(self.resolved_row_slice()?))
+    }
+
+    pub(crate) fn resolved_row_slice(&self) -> Result<&[ResolvedRow]> {
         let resolved = match &self.resolution {
             TableResolution::Resolved(table) => table,
             TableResolution::Failed(error) => {
@@ -343,7 +347,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
                 "Prepare resolved rows in visible row order.",
             ));
         }
-        Ok(self.visible_rows.iter().zip(&resolved.rows))
+        Ok(&resolved.rows)
     }
 
     pub fn resolved_table(&self) -> Option<&ResolvedTable> {

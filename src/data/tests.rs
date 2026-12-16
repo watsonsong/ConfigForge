@@ -530,7 +530,7 @@ fn data_resolver_resolves_expanded_structs_with_typed_scalars_and_defaults() {
         ValueSourceKind::ExplicitCell
     );
     assert_eq!(
-        attributes["attack"].source.raw_field_path,
+        attributes["attack"].source.raw_field_path.as_ref(),
         "attributes.attack"
     );
     assert_eq!(attributes["attack"].source.raw_value.as_deref(), Some("10"));
@@ -547,7 +547,10 @@ fn data_resolver_resolves_expanded_structs_with_typed_scalars_and_defaults() {
         ValueSourceKind::DefaultValue
     );
     assert_eq!(
-        attributes_with_default["attack"].source.raw_field_path,
+        attributes_with_default["attack"]
+            .source
+            .raw_field_path
+            .as_ref(),
         "attributes.attack"
     );
     assert_eq!(
@@ -2451,6 +2454,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
                 ("z".into(), "bad".into()),
             ]),
             DataRow::new(),
+            DataRow::from([("a".into(), "4".into())]),
         ],
     );
     let mut errors = Vec::new();
@@ -2458,7 +2462,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
         linked.table("items").unwrap(),
         &table,
         None,
-        0..3,
+        0..4,
         |index, name, _| {
             errors.push((index, name.to_owned()));
             Ok(())
@@ -2467,12 +2471,13 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     .unwrap();
     assert_eq!(errors, [(1, "z".to_owned()), (1, "a".to_owned())]);
     let row = &resolved.rows[0];
-    assert_eq!(
-        row.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["a", "z"]
-    );
+    assert_eq!(row.keys().collect::<Vec<_>>(), ["a", "z"]);
     assert_eq!(row.len(), 2);
     assert!(!row.contains_key("m"));
+    assert!(Arc::ptr_eq(
+        &row["a"].source.raw_field_path,
+        &resolved.rows[3]["a"].source.raw_field_path
+    ));
     let trace = row["a"].source.raw_value.as_deref().unwrap();
     assert!(std::ptr::eq(trace, table.rows[0]["a"].as_str()));
     table.rows[0].insert("a".into(), "02".into());
@@ -2482,7 +2487,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     assert_eq!(row["a"].value, DataValue::Scalar(ScalarValue::Int(1)));
     assert!(
         row.iter()
-            .all(|(key, v)| std::ptr::eq(key, &v.source.raw_field_path))
+            .all(|(key, v)| std::ptr::eq(key, v.source.raw_field_path.as_ref()))
     );
     assert_eq!(
         resolved.rows[1]["m"].value,

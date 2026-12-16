@@ -36,6 +36,7 @@ src/data_artifact/
   registry.rs         # RuntimeTableFormat 逐表序列化接口
   runtime.rs          # runtime table data artifact plan、并行导出编排、artifact 写入入口
   payload.rs          # CollectionTable / ObjectTable 共享 payload builder
+  named.rs            # JSON 和 MessagePack 共用的逐行序列化视图
   tests.rs            # data artifact toolkit 核心行为测试
 
 src/generator/
@@ -90,6 +91,8 @@ Build-facing 查询和执行通过统一 `GeneratorRegistry` facade 完成：内
 
 ## 8.4 Runtime payload contract
 
+JSON 和 MessagePack 的内存接口与流式接口共用 [named.rs](../../src/data_artifact/named.rs)。Collection 先检查解析状态和可见行数量，再按原顺序写入已知长度的行序列。纯标量行直接借用有序字段名和导出文本，保持资产补齐后的字符串及数字原文。包含复杂类型的行调用与物化路径相同的转换函数，每次只保留一行临时映射。转换失败时保留原始结构化诊断。ObjectTable 继续使用单个对象，Lua 可继续使用整表 payload。
+
 当前共享 payload enum：
 
 ```rust
@@ -138,7 +141,7 @@ ObjectTable runtime payload 语义已并入 data artifact toolkit：ObjectTable 
 
 - ObjectTable 必须已经归一化为一个 logical row。
 - table 可见但所有字段被 target 过滤时输出 `{}`。
-- JSON 与 MessagePack 必须通过同一 payload builder，确保逻辑 shape 一致；`bin` 复用同一份 resolved export view，但 wire layout 按 schema 顺序紧密排列，不保存字段名。
+- JSON 与 MessagePack 必须通过同一序列化视图，确保逻辑 shape 一致；`bin` 复用同一份 resolved export view，但 wire layout 按 schema 顺序紧密排列，不保存字段名。
 - JSON / MessagePack 的 scalar runtime contract 当前仍为 string-compatible；如果未来改为 typed scalar，必须作为 named payload 的全局 runtime data contract change 同时影响 CollectionTable。`bin` 是 schema-aware typed binary encoding，按 Meta type 写 int/float/bool/enum bytes，不改变 JSON / MessagePack 的 named payload contract。
 - ObjectTable 中的 list 字段输出为 array，例如 `"starter_item_ids": ["2001", "2002"]`。
 

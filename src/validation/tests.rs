@@ -396,7 +396,7 @@ fn export_validation_view_keeps_nested_default_and_explicit_source_trace() {
         .get("count")
         .expect("default count should resolve");
     assert_eq!(default_count.source.kind, ValueSourceKind::DefaultValue);
-    assert_eq!(default_count.source.raw_field_path, "reward.count");
+    assert_eq!(default_count.source.raw_field_path.as_ref(), "reward.count");
     assert_eq!(default_count.source.raw_value.as_deref(), Some("1"));
 
     let explicit_reward = table_view
@@ -409,7 +409,10 @@ fn export_validation_view_keeps_nested_default_and_explicit_source_trace() {
         .get("count")
         .expect("explicit count should resolve");
     assert_eq!(explicit_count.source.kind, ValueSourceKind::ExplicitCell);
-    assert_eq!(explicit_count.source.raw_field_path, "reward.count");
+    assert_eq!(
+        explicit_count.source.raw_field_path.as_ref(),
+        "reward.count"
+    );
     assert_eq!(explicit_count.source.raw_value.as_deref(), Some("5"));
 }
 
@@ -467,7 +470,7 @@ fn export_validation_view_keeps_expanded_list_element_source_trace() {
         .expect("expanded list should resolve");
 
     assert_eq!(item_ids.source.kind, ValueSourceKind::ExplicitCell);
-    assert_eq!(item_ids.source.raw_field_path, "reward.item_ids");
+    assert_eq!(item_ids.source.raw_field_path.as_ref(), "reward.item_ids");
     assert_eq!(
         item_ids.source.raw_value.as_deref(),
         Some("reward.item_ids[0],reward.item_ids[1]")

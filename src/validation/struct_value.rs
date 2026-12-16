@@ -211,7 +211,7 @@ pub(super) fn validate_resolved_struct_value(
                 .raw_value
                 .as_deref()
                 .map(str::to_owned)
-                .unwrap_or_else(|| resolved_value.source.raw_field_path.clone()),
+                .unwrap_or_else(|| resolved_value.source.raw_field_path.to_string()),
             format!("JSON object for struct `{}`", struct_type.meta.name),
         ));
     };

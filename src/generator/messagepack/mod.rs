@@ -6,8 +6,7 @@ use crate::{
     artifact::{ArtifactSink, ArtifactWriteStream},
     data::ExportTableView,
     data_artifact::{
-        RuntimeTableFormat, build_exported_table_payload, export_runtime_data_to_sink,
-        runtime_table_artifacts,
+        RuntimeTableFormat, export_runtime_data_to_sink, runtime_table_artifacts, write_named_table,
     },
     meta::TargetTags,
 };
@@ -36,9 +35,10 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
     ) -> Result<Vec<u8>> {
-        let payload = build_exported_table_payload(table)?;
-        rmp_serde::to_vec_named(&payload)
-            .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
+        write_named_table(table, |payload| {
+            rmp_serde::to_vec_named(payload)
+                .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
+        })
     }
 
     fn serialize_table_to_stream(
@@ -47,9 +47,10 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
     ) -> Result<()> {
-        let payload = build_exported_table_payload(table)?;
-        rmp_serde::encode::write_named(stream, &payload)
-            .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
+        write_named_table(table, |payload| {
+            rmp_serde::encode::write_named(stream, payload)
+                .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
+        })
     }
 }
 

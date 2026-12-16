@@ -20,17 +20,7 @@ pub fn build_exported_table_payload(
         TableKind::Collection => {
             let mut rows = Vec::with_capacity(view.visible_rows.len());
             for (_, row) in view.resolved_rows()? {
-                let mut exported = exported_fields(table_meta, row)?;
-                // Only active, visible fragments are present, including empty objects.
-                for fragment in &table_meta.fragments {
-                    if let Some(value) = row.get(&fragment.meta.name) {
-                        exported.insert(
-                            fragment.meta.name.clone(),
-                            exported_value_from_fragment(value, fragment)?,
-                        );
-                    }
-                }
-                rows.push(exported);
+                rows.push(collection_row(table_meta, row)?);
             }
             Ok(ExportedTablePayload::Collection(ExportedTable {
                 meta: ExportedTableMeta {
@@ -41,6 +31,23 @@ pub fn build_exported_table_payload(
         }
         TableKind::Object => build_exported_object_payload(view).map(ExportedTablePayload::Object),
     }
+}
+
+pub(super) fn collection_row(
+    table_meta: &LinkedTableMeta<'_>,
+    row: &crate::data::ResolvedRow,
+) -> Result<BTreeMap<String, ExportedValue>> {
+    let mut exported = exported_fields(table_meta, row)?;
+    // Only active, visible fragments are present, including empty objects.
+    for fragment in &table_meta.fragments {
+        if let Some(value) = row.get(&fragment.meta.name) {
+            exported.insert(
+                fragment.meta.name.clone(),
+                exported_value_from_fragment(value, fragment)?,
+            );
+        }
+    }
+    Ok(exported)
 }
 
 fn exported_fields(
