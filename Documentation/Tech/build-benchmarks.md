@@ -47,3 +47,16 @@ done
 按 `variant` 和 `jobs` 分组，排除首轮预热，分别比较其余轮次的墙钟时间、峰值 RSS、`validate_data` 和 `generate_data_artifacts` 中位数。优先保证常规工程的构建速度。若端到端变慢，应先分阶段排查并重复验证。JSON 数据场景逐文件校验相对路径与 SHA-256，`multi` 和 `errors` 不做跨版本哈希比对。进程峰值包含原始表、解析值和产物等分配，不能作为 Typed ExportView 的独占内存。
 
 普通场景通过后，再按可用内存顺序运行 `million` 和 `large`。单次大规模运行主要用于验证容量和正确性，避免据此设定 CI 耗时门槛。
+
+## 资源规则和展开列表微基准
+
+在相同编译模式、机器和输入下逐项复测，避免与其他构建并发运行。
+
+```bash
+cargo test --lib asset::tests::benchmark_asset_rules -- --ignored --nocapture
+cargo test --release --lib benchmark_indexed_list_lookup -- --ignored --nocapture
+```
+
+- 资源规则在同一 AssetResolver 上执行 5 轮，每轮解析 1,000 个路径，覆盖 allow、deny 和忽略大小写的 stem 规则。记录中位耗时，初始化在计时外，第一轮包含首次编译。
+- 列表查询固定 16 个元素，分别加入 32 和 2,048 个无关列。每种宽度测量 10,000 次收集和 10,000 对命中与未命中的存在性查询。
+- 两项微基准只测局部调用，不计入普通测试，也不代表 CLI 构建耗时。
