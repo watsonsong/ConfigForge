@@ -124,7 +124,7 @@ kind = "range"
 
 ## 9.4 当前规则分层
 
-运行 `config-forge validators list` 查看安装版本的规则，运行 `config-forge validators describe weighted_sum` 查看参数和示例。详见[查询内置校验器](06-export-cli.md#662-查询内置校验器)。
+[可运行的参考工程](07-user-manual-and-qa.md#运行校验器示例) 覆盖下表全部显式规则。运行 `config-forge validators list` 查看安装版本的规则，运行 `config-forge validators describe weighted_sum` 查看参数和示例。详见[查询内置校验器](06-export-cli.md#662-查询内置校验器)。
 
 | 作用域 | 已注册规则 |
 | --- | --- |

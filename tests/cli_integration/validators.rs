@@ -102,3 +102,137 @@ fn unknown_kinds_and_invalid_scope_have_distinct_failures() {
         assert_eq!(error["diagnostics"][0]["code"], "CF_BUILD_INVALID_OPTION");
     }
 }
+
+#[test]
+fn checked_in_schemas_match_offline_cli() {
+    for kind in ["project", "meta", "validator"] {
+        let output = Command::cargo_bin("config-forge")
+            .unwrap()
+            .args(["schema", kind])
+            .assert()
+            .success();
+        let actual = std::str::from_utf8(&output.get_output().stdout).unwrap();
+        let path = format!("schemas/configforge-{kind}.schema.json");
+        let expected = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
+        assert!(
+            actual == expected,
+            "regenerate with config-forge schema {kind} > {path}"
+        );
+    }
+}
+
+fn copy_tree(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for item in std::fs::read_dir(src).unwrap() {
+        let item = item.unwrap();
+        let to = dst.join(item.file_name());
+        if item.file_type().unwrap().is_dir() {
+            copy_tree(&item.path(), &to);
+        } else {
+            std::fs::copy(item.path(), to).unwrap();
+        }
+    }
+}
+
+#[test]
+fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = Path::new("tests/fixtures/standard_project");
+    for folder in ["meta", "data", "Content", "i18n"] {
+        copy_tree(&source.join(folder), &root.join(folder));
+    }
+    for name in ["ConfigForge.toml", "Validators.toml"] {
+        std::fs::copy(source.join(name), root.join(name)).unwrap();
+    }
+    let run = |target: &str| {
+        let project = if target == "showcase" {
+            "Validators.toml"
+        } else {
+            "ConfigForge.toml"
+        };
+        Command::cargo_bin("config-forge")
+            .unwrap()
+            .current_dir(root)
+            .args(["--project", project, "--target", target, "--dry-run"])
+            .assert()
+    };
+    for target in ["client", "server", "showcase"] {
+        run(target).success();
+    }
+    for (file, from, to, code) in [
+        (
+            "quests",
+            r#""[2001]","[]""#,
+            r#""[2001]","[5002]""#,
+            "validator.no_cycle",
+        ),
+        (
+            "quests",
+            "[2001]",
+            "[2001,2001]",
+            "CF_VALIDATION_DUPLICATE_LIST_ELEMENT",
+        ),
+        ("quests", ",100,50,", ",-100,50,", "field.range_violation"),
+        (
+            "class_levels",
+            "1,1,120,40,12,8\n1,2,145,45,16,11",
+            "1,3,145,45,16,11",
+            "CF_VALIDATION_CONTINUOUS",
+        ),
+        (
+            "class_levels",
+            "1,2,145,45,16,11",
+            "1,2,145,45,16,11\n1,3,160,50,20,14",
+            "",
+        ),
+        (
+            "events",
+            "Claim {item}",
+            "Claim {name}",
+            "CF_VALIDATION_PLACEHOLDER",
+        ),
+        (
+            "rank_rewards",
+            "11,100",
+            "12,100",
+            "CF_VALIDATION_INTERVAL_COVERAGE",
+        ),
+        (
+            "prize_pool",
+            "1,2001,30,2,4",
+            "1,2001,30,2,6",
+            "CF_VALIDATION_CROSS_TABLE_COMPARE",
+        ),
+        (
+            "prize_pool",
+            "1,2002,70,4,2",
+            "1,2002,70,5,2",
+            "CF_VALIDATION_WEIGHTED_SUM",
+        ),
+        ("talents", "3,[1]", "3,[]", "CF_VALIDATION_UNREACHABLE"),
+    ] {
+        let path = root.join(format!("data/{file}.csv"));
+        let original = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
+        assert!(original.contains(from), "missing {from} in {file}");
+        std::fs::write(&path, original.replacen(from, to, 1)).unwrap();
+        let target = if matches!(file, "quests" | "class_levels") {
+            "client"
+        } else {
+            "showcase"
+        };
+        if code.is_empty() {
+            run(target).success();
+        } else {
+            run(target)
+                .failure()
+                .stderr(predicates::str::contains(code));
+        }
+        std::fs::write(path, original).unwrap();
+    }
+    assert!(!root.join("out").exists());
+}

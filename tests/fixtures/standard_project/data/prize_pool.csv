@@ -1,0 +1,4 @@
+pool_id,item_id,weight,amount,buyback_price
+奖池,道具,权重,数量,回收价
+1,2001,30,2,4
+1,2002,70,4,2

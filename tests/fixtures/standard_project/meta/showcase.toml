@@ -1,0 +1,238 @@
+# Copyright (c) 2026 ConfigForge contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[[tables]]
+name = "events"
+source = "events.csv"
+desc = "同一渠道活动连续轮换，至少发一种奖励，优惠券和直减不能叠加。"
+
+[[tables.validators]]
+kind = "date_range"
+start = "opens"
+end = "closes"
+
+[[tables.validators]]
+kind = "no_overlap"
+mode = "datetime"
+start = "opens"
+end = "closes"
+group_by = ["channel"]
+
+[[tables.validators]]
+kind = "no_gap"
+mode = "datetime"
+start = "opens"
+end = "closes"
+group_by = ["channel"]
+
+[[tables.validators]]
+kind = "placeholder"
+source = "zh"
+translations = ["en"]
+
+[[tables.validators]]
+kind = "at_least_one"
+fields = ["bonus_gold", "bonus_item"]
+
+[[tables.validators]]
+kind = "mutually_exclusive"
+fields = ["coupon", "discount"]
+
+[[tables.fields]]
+name = "id"
+type = "int"
+required = true
+unique = true
+
+[[tables.fields]]
+name = "channel"
+type = "string"
+required = true
+
+[[tables.fields]]
+name = "opens"
+type = "string"
+required = true
+
+[[tables.fields]]
+name = "closes"
+type = "string"
+required = true
+
+[[tables.fields]]
+name = "zh"
+type = "string"
+required = true
+
+[[tables.fields]]
+name = "en"
+type = "string"
+required = true
+
+[[tables.fields]]
+name = "bonus_gold"
+type = "int"
+
+[[tables.fields.validators]]
+kind = "range"
+min = 1
+
+[[tables.fields]]
+name = "bonus_item"
+type = "int"
+foreign_key = { target_table = "items", allow_empty = true }
+
+[[tables.fields]]
+name = "coupon"
+type = "string"
+
+[[tables.fields]]
+name = "discount"
+type = "int"
+
+[[tables]]
+name = "rank_rewards"
+source = "rank_rewards.csv"
+desc = "前 100 名各属于一个奖励档，金币和道具二选一。"
+
+[[tables.validators]]
+kind = "interval_coverage"
+bounds = "closed"
+start = "first_rank"
+end = "last_rank"
+min = 1
+max = 100
+
+[[tables.validators]]
+kind = "no_overlap"
+bounds = "closed"
+start = "first_rank"
+end = "last_rank"
+
+[[tables.validators]]
+kind = "exactly_one"
+fields = ["gold", "item_id"]
+
+[[tables.fields]]
+name = "first_rank"
+type = "int"
+required = true
+
+[[tables.fields]]
+name = "last_rank"
+type = "int"
+required = true
+
+[[tables.fields]]
+name = "gold"
+type = "int"
+
+[[tables.fields.validators]]
+kind = "range"
+min = 1
+
+[[tables.fields]]
+name = "item_id"
+type = "int"
+foreign_key = { target_table = "items", allow_empty = true }
+
+[[tables]]
+name = "talents"
+source = "talents.csv"
+primary_index = "by_id"
+desc = "从初始天赋 1 反向沿前置关系解锁其他天赋，依赖链最多两条边。"
+
+[[tables.validators]]
+kind = "no_cycle"
+relations = ["requires"]
+
+[[tables.validators]]
+kind = "max_depth"
+relations = ["requires"]
+max = 2
+
+[[tables.validators]]
+kind = "reachable"
+relations = ["requires"]
+roots = [1]
+direction = "reverse"
+
+[[tables.validators]]
+kind = "no_isolated"
+relations = ["requires"]
+
+[[tables.fields]]
+name = "id"
+type = "int"
+required = true
+
+[[tables.fields]]
+name = "prerequisites"
+type = "int[]"
+required = true
+foreign_key = { name = "requires", target_table = "talents", allow_empty = true }
+
+[[tables.indexes]]
+name = "by_id"
+fields = ["id"]
+unique = true
+primary = true
+
+[[tables]]
+name = "prize_pool"
+source = "prize_pool.csv"
+desc = "每个奖池权重合计 100，期望发放 3.4 件，每件回收价不高于道具基础价格。"
+
+[[tables.validators]]
+kind = "sum"
+field = "weight"
+equals = 100
+group_by = ["pool_id"]
+
+[[tables.validators]]
+kind = "weighted_sum"
+value = "amount"
+weight = "weight"
+equals = 340
+group_by = ["pool_id"]
+
+[[tables.validators]]
+kind = "cross_table_compare"
+relation = "prize_item"
+left = "buyback_price"
+op = "<="
+right = "price"
+
+[[tables.fields]]
+name = "pool_id"
+type = "int"
+required = true
+
+[[tables.fields]]
+name = "item_id"
+type = "int"
+required = true
+foreign_key = { name = "prize_item", target_table = "items" }
+
+[[tables.fields]]
+name = "weight"
+type = "int"
+required = true
+
+[[tables.fields]]
+name = "amount"
+type = "int"
+required = true
+
+[[tables.fields.validators]]
+kind = "range"
+min = 1
+
+[[tables.fields]]
+name = "buyback_price"
+type = "int"
+required = true
+
+[[tables.fields.validators]]
+kind = "range"
+min = 0

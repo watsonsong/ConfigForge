@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "schemas:check": "node check-schemas.mjs",
     "docs:build": "node render-design.mjs",
     "docs:check": "node check-links.mjs && node render-design.mjs --check"
   },
@@ -10,6 +11,8 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "marked": "18.1.2"
+    "ajv": "8.20.0",
+    "marked": "18.1.2",
+    "smol-toml": "1.9.1"
   }
 }

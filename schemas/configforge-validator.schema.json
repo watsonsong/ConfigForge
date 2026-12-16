@@ -1,0 +1,2240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "at_least_one": {
+      "additionalProperties": false,
+      "description": "Require at least one populated field among two or more distinct fields.",
+      "examples": [
+        {
+          "fields": [
+            "amount",
+            "coins"
+          ],
+          "kind": "at_least_one"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "at_least_one",
+          "description": "Require at least one populated field among two or more distinct fields.",
+          "enum": [
+            "at_least_one"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind",
+        "fields"
+      ],
+      "title": "at_least_one",
+      "type": "object"
+    },
+    "color": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        },
+        {
+          "required": [
+            "alpha_min"
+          ]
+        },
+        {
+          "required": [
+            "alpha_max"
+          ]
+        }
+      ],
+      "description": "Check a color field. Set at least one channel or alpha bound.",
+      "examples": [
+        {
+          "channels": [
+            "r",
+            "g",
+            "b"
+          ],
+          "kind": "color",
+          "min": 0
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "default": true,
+          "type": "boolean"
+        },
+        "alpha_max": {
+          "type": "number"
+        },
+        "alpha_min": {
+          "type": "number"
+        },
+        "channel": {
+          "enum": [
+            "byte",
+            "normalized"
+          ],
+          "type": "string"
+        },
+        "channels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "color",
+          "description": "Check a color field. Set at least one channel or alpha bound.",
+          "enum": [
+            "color"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "space": {
+          "enum": [
+            "srgb",
+            "linear"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "color",
+      "type": "object"
+    },
+    "compare": {
+      "additionalProperties": false,
+      "description": "Compare compatible scalar fields in one row.",
+      "examples": [
+        {
+          "kind": "compare",
+          "left": "amount",
+          "op": "<=",
+          "right": "limit"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "compare",
+          "description": "Compare compatible scalar fields in one row.",
+          "enum": [
+            "compare"
+          ],
+          "type": "string"
+        },
+        "left": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "type": "string"
+        },
+        "right": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "skip_if_either_empty": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "left",
+        "op",
+        "right"
+      ],
+      "title": "compare",
+      "type": "object"
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "not_equals"
+              ]
+            },
+            {
+              "required": [
+                "in"
+              ]
+            },
+            {
+              "required": [
+                "not_in"
+              ]
+            },
+            {
+              "required": [
+                "is_empty"
+              ]
+            },
+            {
+              "required": [
+                "not_empty"
+              ]
+            }
+          ],
+          "properties": {
+            "equals": {
+              "type": [
+                "number",
+                "string",
+                "boolean"
+              ]
+            },
+            "field": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "in": {
+              "items": {
+                "type": [
+                  "number",
+                  "string",
+                  "boolean"
+                ]
+              },
+              "type": "array"
+            },
+            "is_empty": {
+              "type": "boolean"
+            },
+            "not_empty": {
+              "type": "boolean"
+            },
+            "not_equals": {
+              "type": [
+                "number",
+                "string",
+                "boolean"
+              ]
+            },
+            "not_in": {
+              "items": {
+                "type": [
+                  "number",
+                  "string",
+                  "boolean"
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/definitions/condition"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/definitions/condition"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "none": {
+              "items": {
+                "$ref": "#/definitions/condition"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "none"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "continuous": {
+      "additionalProperties": false,
+      "description": "Check integer sequences with a positive step, optionally by group.",
+      "examples": [
+        {
+          "field": "level",
+          "kind": "continuous",
+          "start": 1
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "continuous",
+          "description": "Check integer sequences with a positive step, optionally by group.",
+          "enum": [
+            "continuous"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "step": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "field"
+      ],
+      "title": "continuous",
+      "type": "object"
+    },
+    "cross_table_compare": {
+      "additionalProperties": false,
+      "description": "Compare a scalar with a field on a single record reached through a foreign key.",
+      "examples": [
+        {
+          "kind": "cross_table_compare",
+          "left": "amount",
+          "op": "<=",
+          "relation": "item",
+          "right": "limit"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "cross_table_compare",
+          "description": "Compare a scalar with a field on a single record reached through a foreign key.",
+          "enum": [
+            "cross_table_compare"
+          ],
+          "type": "string"
+        },
+        "left": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "type": "string"
+        },
+        "relation": {
+          "description": "FK",
+          "minLength": 1,
+          "type": "string"
+        },
+        "right": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "skip_if_either_empty": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "relation",
+        "left",
+        "op",
+        "right"
+      ],
+      "title": "cross_table_compare",
+      "type": "object"
+    },
+    "date_range": {
+      "additionalProperties": false,
+      "description": "Require start before end. Use RFC 3339 with offset or explicit Unix units.",
+      "examples": [
+        {
+          "end": "end_at",
+          "kind": "date_range",
+          "start": "begin_at"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "end": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "date_range",
+          "description": "Require start before end. Use RFC 3339 with offset or explicit Unix units.",
+          "enum": [
+            "date_range"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "mode": {
+          "default": "datetime",
+          "enum": [
+            "datetime",
+            "unix_seconds",
+            "unix_millis"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "start": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end"
+      ],
+      "title": "date_range",
+      "type": "object"
+    },
+    "exactly_one": {
+      "additionalProperties": false,
+      "description": "Require exactly one populated field among two or more distinct fields.",
+      "examples": [
+        {
+          "fields": [
+            "amount",
+            "coins"
+          ],
+          "kind": "exactly_one"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "exactly_one",
+          "description": "Require exactly one populated field among two or more distinct fields.",
+          "enum": [
+            "exactly_one"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind",
+        "fields"
+      ],
+      "title": "exactly_one",
+      "type": "object"
+    },
+    "fieldValidator": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/color"
+        },
+        {
+          "$ref": "#/definitions/list_length"
+        },
+        {
+          "$ref": "#/definitions/range"
+        },
+        {
+          "$ref": "#/definitions/regex"
+        },
+        {
+          "$ref": "#/definitions/string_length"
+        },
+        {
+          "$ref": "#/definitions/unique_within_list"
+        },
+        {
+          "$ref": "#/definitions/vector"
+        }
+      ]
+    },
+    "interval_coverage": {
+      "additionalProperties": false,
+      "description": "Cover the requested range, including its edges. Use quoted RFC 3339 limits for datetime.",
+      "else": {
+        "else": {
+          "properties": {
+            "max": {
+              "type": "number"
+            },
+            "min": {
+              "type": "number"
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "mode": {
+              "enum": [
+                "unix_seconds",
+                "unix_millis"
+              ]
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        "then": {
+          "properties": {
+            "max": {
+              "type": "integer"
+            },
+            "min": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "bounds": "closed",
+          "end": "hi",
+          "kind": "interval_coverage",
+          "max": 100,
+          "min": 1,
+          "start": "lo"
+        }
+      ],
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "datetime"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "properties": {
+        "bounds": {
+          "default": "left_closed",
+          "enum": [
+            "left_closed",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "end": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "interval_coverage",
+          "description": "Cover the requested range, including its edges. Use quoted RFC 3339 limits for datetime.",
+          "enum": [
+            "interval_coverage"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "mode": {
+          "default": "numeric",
+          "enum": [
+            "numeric",
+            "datetime",
+            "unix_seconds",
+            "unix_millis"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "start": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end",
+        "min",
+        "max"
+      ],
+      "then": {
+        "properties": {
+          "max": {
+            "type": "string"
+          },
+          "min": {
+            "type": "string"
+          }
+        }
+      },
+      "title": "interval_coverage",
+      "type": "object"
+    },
+    "list_length": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        }
+      ],
+      "description": "Limit scalar list size. Set min, max or both.",
+      "examples": [
+        {
+          "kind": "list_length",
+          "max": 5,
+          "min": 1
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "list_length",
+          "description": "Limit scalar list size. Set min, max or both.",
+          "enum": [
+            "list_length"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "list_length",
+      "type": "object"
+    },
+    "max_depth": {
+      "additionalProperties": false,
+      "description": "Limit dependency depth in self-references to the primary index.",
+      "examples": [
+        {
+          "kind": "max_depth",
+          "max": 5,
+          "relations": [
+            "item"
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "max_depth",
+          "description": "Limit dependency depth in self-references to the primary index.",
+          "enum": [
+            "max_depth"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "relations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "relations",
+        "max"
+      ],
+      "title": "max_depth",
+      "type": "object"
+    },
+    "monotonic": {
+      "additionalProperties": false,
+      "description": "Check comparable scalar values within each group sorted by order_by.",
+      "examples": [
+        {
+          "field": "amount",
+          "kind": "monotonic",
+          "order_by": "level"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "direction": {
+          "default": "increasing",
+          "enum": [
+            "increasing",
+            "decreasing"
+          ],
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "monotonic",
+          "description": "Check comparable scalar values within each group sorted by order_by.",
+          "enum": [
+            "monotonic"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order_by": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "skip_equal_order_key": {
+          "default": false,
+          "type": "boolean"
+        },
+        "strict": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "field",
+        "order_by"
+      ],
+      "title": "monotonic",
+      "type": "object"
+    },
+    "mutually_exclusive": {
+      "additionalProperties": false,
+      "description": "Require at most one populated field among two or more distinct fields.",
+      "examples": [
+        {
+          "fields": [
+            "amount",
+            "coins"
+          ],
+          "kind": "mutually_exclusive"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "mutually_exclusive",
+          "description": "Require at most one populated field among two or more distinct fields.",
+          "enum": [
+            "mutually_exclusive"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind",
+        "fields"
+      ],
+      "title": "mutually_exclusive",
+      "type": "object"
+    },
+    "no_cycle": {
+      "additionalProperties": false,
+      "description": "Reject cycles in self-references to the primary index.",
+      "examples": [
+        {
+          "kind": "no_cycle",
+          "relations": [
+            "item"
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "no_cycle",
+          "description": "Reject cycles in self-references to the primary index.",
+          "enum": [
+            "no_cycle"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "relations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "relations"
+      ],
+      "title": "no_cycle",
+      "type": "object"
+    },
+    "no_gap": {
+      "additionalProperties": false,
+      "description": "Detect internal gaps in merged intervals.",
+      "examples": [
+        {
+          "end": "hi",
+          "kind": "no_gap",
+          "start": "lo"
+        }
+      ],
+      "properties": {
+        "bounds": {
+          "default": "left_closed",
+          "enum": [
+            "left_closed",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "end": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "no_gap",
+          "description": "Detect internal gaps in merged intervals.",
+          "enum": [
+            "no_gap"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "mode": {
+          "default": "numeric",
+          "enum": [
+            "numeric",
+            "datetime",
+            "unix_seconds",
+            "unix_millis"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "start": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end"
+      ],
+      "title": "no_gap",
+      "type": "object"
+    },
+    "no_isolated": {
+      "additionalProperties": false,
+      "description": "Reject nodes with no incoming or outgoing edges in the selected self-references.",
+      "examples": [
+        {
+          "kind": "no_isolated",
+          "relations": [
+            "item"
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "no_isolated",
+          "description": "Reject nodes with no incoming or outgoing edges in the selected self-references.",
+          "enum": [
+            "no_isolated"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "relations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "relations"
+      ],
+      "title": "no_isolated",
+      "type": "object"
+    },
+    "no_overlap": {
+      "additionalProperties": false,
+      "description": "Reject overlapping intervals within each group.",
+      "examples": [
+        {
+          "end": "hi",
+          "kind": "no_overlap",
+          "start": "lo"
+        }
+      ],
+      "properties": {
+        "bounds": {
+          "default": "left_closed",
+          "enum": [
+            "left_closed",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "end": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "no_overlap",
+          "description": "Reject overlapping intervals within each group.",
+          "enum": [
+            "no_overlap"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "mode": {
+          "default": "numeric",
+          "enum": [
+            "numeric",
+            "datetime",
+            "unix_seconds",
+            "unix_millis"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "start": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end"
+      ],
+      "title": "no_overlap",
+      "type": "object"
+    },
+    "placeholder": {
+      "additionalProperties": false,
+      "description": "Match placeholder names and counts across string or text fields. Escape braces with {{ and }}.",
+      "examples": [
+        {
+          "kind": "placeholder",
+          "source": "zh",
+          "translations": [
+            "en"
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "placeholder",
+          "description": "Match placeholder names and counts across string or text fields. Escape braces with {{ and }}.",
+          "enum": [
+            "placeholder"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "source": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "translations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "translations"
+      ],
+      "title": "placeholder",
+      "type": "object"
+    },
+    "range": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        }
+      ],
+      "description": "Bound an int or float field. Set min, max or both.",
+      "examples": [
+        {
+          "kind": "range",
+          "max": 100,
+          "min": 0
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "default": true,
+          "type": "boolean"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "exclusive_max": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclusive_min": {
+          "default": false,
+          "type": "boolean"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "range",
+          "description": "Bound an int or float field. Set min, max or both.",
+          "enum": [
+            "range"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "range",
+      "type": "object"
+    },
+    "reachable": {
+      "additionalProperties": false,
+      "description": "Require reachability from one or more primary keys through self-references.",
+      "examples": [
+        {
+          "kind": "reachable",
+          "relations": [
+            "item"
+          ],
+          "roots": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "direction": {
+          "default": "forward",
+          "enum": [
+            "forward",
+            "reverse"
+          ],
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "reachable",
+          "description": "Require reachability from one or more primary keys through self-references.",
+          "enum": [
+            "reachable"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "relations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "roots": {
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "relations",
+        "roots"
+      ],
+      "title": "reachable",
+      "type": "object"
+    },
+    "regex": {
+      "additionalProperties": false,
+      "description": "Match a string, text, asset or enum field against a regular expression.",
+      "examples": [
+        {
+          "kind": "regex",
+          "pattern": "^[a-z0-9_]+$"
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "default": true,
+          "type": "boolean"
+        },
+        "case_sensitive": {
+          "default": true,
+          "type": "boolean"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "regex",
+          "description": "Match a string, text, asset or enum field against a regular expression.",
+          "enum": [
+            "regex"
+          ],
+          "type": "string"
+        },
+        "match_mode": {
+          "default": "full",
+          "enum": [
+            "full",
+            "search"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "pattern"
+      ],
+      "title": "regex",
+      "type": "object"
+    },
+    "required_when": {
+      "additionalProperties": false,
+      "description": "Require a field when a row condition matches.",
+      "examples": [
+        {
+          "field": "amount",
+          "kind": "required_when",
+          "when": {
+            "equals": true,
+            "field": "enabled"
+          }
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "const": "required_when",
+          "description": "Require a field when a row condition matches.",
+          "enum": [
+            "required_when"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind",
+        "field",
+        "when"
+      ],
+      "title": "required_when",
+      "type": "object"
+    },
+    "string_length": {
+      "additionalProperties": false,
+      "description": "Count characters or bytes in a string, text or asset field. Set exact or at least one of min and max.",
+      "examples": [
+        {
+          "kind": "string_length",
+          "max": 32
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "exact"
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "default": true,
+          "type": "boolean"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "exact": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "string_length",
+          "description": "Count characters or bytes in a string, text or asset field. Set exact or at least one of min and max.",
+          "enum": [
+            "string_length"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "trim_before_count": {
+          "default": false,
+          "type": "boolean"
+        },
+        "unit": {
+          "default": "unicode_scalar",
+          "enum": [
+            "unicode_scalar",
+            "utf8_bytes"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "string_length",
+      "type": "object"
+    },
+    "sum": {
+      "additionalProperties": false,
+      "description": "Check a group sum. Set equals or at least one of min and max.",
+      "examples": [
+        {
+          "equals": 100,
+          "field": "weight",
+          "kind": "sum"
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "equals"
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "epsilon": {
+          "default": 0,
+          "minimum": 0,
+          "type": "number"
+        },
+        "equals": {
+          "type": "number"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "sum",
+          "description": "Check a group sum. Set equals or at least one of min and max.",
+          "enum": [
+            "sum"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "skip_empty": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "field"
+      ],
+      "title": "sum",
+      "type": "object"
+    },
+    "tableValidator": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/at_least_one"
+        },
+        {
+          "$ref": "#/definitions/compare"
+        },
+        {
+          "$ref": "#/definitions/continuous"
+        },
+        {
+          "$ref": "#/definitions/cross_table_compare"
+        },
+        {
+          "$ref": "#/definitions/date_range"
+        },
+        {
+          "$ref": "#/definitions/exactly_one"
+        },
+        {
+          "$ref": "#/definitions/interval_coverage"
+        },
+        {
+          "$ref": "#/definitions/max_depth"
+        },
+        {
+          "$ref": "#/definitions/monotonic"
+        },
+        {
+          "$ref": "#/definitions/mutually_exclusive"
+        },
+        {
+          "$ref": "#/definitions/no_cycle"
+        },
+        {
+          "$ref": "#/definitions/no_gap"
+        },
+        {
+          "$ref": "#/definitions/no_isolated"
+        },
+        {
+          "$ref": "#/definitions/no_overlap"
+        },
+        {
+          "$ref": "#/definitions/placeholder"
+        },
+        {
+          "$ref": "#/definitions/reachable"
+        },
+        {
+          "$ref": "#/definitions/required_when"
+        },
+        {
+          "$ref": "#/definitions/sum"
+        },
+        {
+          "$ref": "#/definitions/weighted_sum"
+        }
+      ]
+    },
+    "tags": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "any": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "none": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "unique_within_list": {
+      "additionalProperties": false,
+      "description": "Reject duplicate scalar list elements.",
+      "examples": [
+        {
+          "kind": "unique_within_list"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "unique_within_list",
+          "description": "Reject duplicate scalar list elements.",
+          "enum": [
+            "unique_within_list"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "unique_within_list",
+      "type": "object"
+    },
+    "vector": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        },
+        {
+          "required": [
+            "magnitude_min"
+          ]
+        },
+        {
+          "required": [
+            "magnitude_max"
+          ]
+        }
+      ],
+      "description": "Set at least one component or magnitude bound for a vector field.",
+      "examples": [
+        {
+          "kind": "vector",
+          "magnitude_max": 100
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "default": true,
+          "type": "boolean"
+        },
+        "components": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "exclusive_magnitude_max": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclusive_magnitude_min": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclusive_max": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclusive_min": {
+          "default": false,
+          "type": "boolean"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "vector",
+          "description": "Set at least one component or magnitude bound for a vector field.",
+          "enum": [
+            "vector"
+          ],
+          "type": "string"
+        },
+        "magnitude_max": {
+          "type": "number"
+        },
+        "magnitude_min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "vector",
+      "type": "object"
+    },
+    "weighted_sum": {
+      "additionalProperties": false,
+      "description": "Sum value times non-negative weight per group. Integer inputs require integer equals and tolerance.",
+      "examples": [
+        {
+          "equals": 340,
+          "group_by": [
+            "pool_id"
+          ],
+          "kind": "weighted_sum",
+          "value": "amount",
+          "weight": "weight"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "equals": {
+          "type": "number"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "weighted_sum",
+          "description": "Sum value times non-negative weight per group. Integer inputs require integer equals and tolerance.",
+          "enum": [
+            "weighted_sum"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "tolerance": {
+          "default": 0,
+          "minimum": 0,
+          "type": "number"
+        },
+        "value": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "weight": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value",
+        "weight",
+        "equals"
+      ],
+      "title": "weighted_sum",
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/definitions/fieldValidator"
+    },
+    {
+      "$ref": "#/definitions/tableValidator"
+    }
+  ],
+  "title": "ConfigForge Validator"
+}

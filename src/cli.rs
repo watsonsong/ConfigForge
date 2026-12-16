@@ -21,7 +21,7 @@ use crate::{
 #[command(
     name = "config-forge",
     version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Generate TOML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -199,7 +199,43 @@ impl Refs {
     }
 }
 
+#[derive(Debug, Parser)]
+#[command(
+    bin_name = "config-forge schema",
+    about = "Print a self-contained draft-07 JSON Schema for TOML input to stdout"
+)]
+struct Schema {
+    #[arg(value_enum)]
+    document: SchemaInput,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum SchemaInput {
+    /// ConfigForge.toml or an imported project fragment.
+    Project,
+    /// Standalone Meta definitions, without project settings.
+    Meta,
+    /// A single validator object, without the enclosing TOML table.
+    Validator,
+}
+
+impl Schema {
+    fn execute(self) -> anyhow::Result<bool> {
+        use crate::config_schema::{Document, generate};
+        let doc = match self.document {
+            SchemaInput::Project => Document::Project,
+            SchemaInput::Meta => Document::Meta,
+            SchemaInput::Validator => Document::Validator,
+        };
+        let mut out = std::io::stdout().lock();
+        serde_json::to_writer_pretty(&mut out, &generate(doc))?;
+        writeln!(out)?;
+        Ok(true)
+    }
+}
+
 enum Request {
+    Schema(Schema),
     Validators(validators::Validators),
     Refs(Refs),
     Build(Cli),
@@ -207,7 +243,9 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "validators") {
+        if args.get(1).is_some_and(|s| s == "schema") {
+            Schema::try_parse_from(&args[1..]).map(Self::Schema)
+        } else if args.get(1).is_some_and(|s| s == "validators") {
             validators::Validators::try_parse_from(&args[1..]).map(Self::Validators)
         } else if args.get(1).is_some_and(|s| s == "refs") {
             Refs::try_parse_from(&args[1..]).map(Self::Refs)
@@ -219,6 +257,7 @@ impl Request {
     }
     fn execute(self) -> anyhow::Result<bool> {
         match self {
+            Self::Schema(cli) => cli.execute(),
             Self::Build(cli) => run_with_args(cli).map(|_| true),
             Self::Validators(cli) => cli.execute(),
             Self::Refs(cli) => cli.execute(),
@@ -338,6 +377,7 @@ pub fn run_main() -> ExitCode {
         }
     };
     let diagnostic_format = match &cli {
+        Request::Schema(_) => CliDiagnosticFormat::Human,
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,

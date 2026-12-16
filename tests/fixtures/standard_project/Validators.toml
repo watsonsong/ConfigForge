@@ -1,0 +1,30 @@
+# Copyright (c) 2026 ConfigForge contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# 集中演示内置规则，附加表只由此入口加载。
+imports = [
+    "meta/common.toml",
+    "meta/items.toml",
+    "meta/characters.toml",
+    "meta/gameplay.toml",
+    "meta/misc.toml",
+    "meta/showcase.toml",
+]
+
+[project]
+name = "validator_showcase"
+input = "data"
+
+[[targets]]
+name = "showcase"
+tags = ["client"]
+
+[[targets.exports]]
+type = "json"
+output = "out/showcase/data"
+
+[[targets.exports]]
+type = "validation_report"
+format = "html"
+output = "out/showcase/reports"
+file_name = "validation.html"

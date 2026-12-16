@@ -59,6 +59,10 @@ vector_format = "array"
 required = true
 desc = "默认逻辑网格尺寸，覆盖内置 Vector2Int 类型导出。"
 
+[[tables.fields.validators]]
+kind = "vector"
+min = 1
+
 [[tables.fields]]
 name = "stamina_cap"
 type = "int"

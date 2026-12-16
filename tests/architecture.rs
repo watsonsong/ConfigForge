@@ -198,6 +198,17 @@ fn architecture_module_boundaries_match_outline() {
             forbidden_modules: &["code_artifact", "data_artifact"],
         },
         ModuleRule {
+            path: &["config_schema"],
+            forbidden_modules: &[
+                "build",
+                "cli",
+                "artifact",
+                "data",
+                "code_artifact",
+                "data_artifact",
+            ],
+        },
+        ModuleRule {
             path: &["cli.rs"],
             forbidden_modules: &[
                 "artifact",

@@ -39,6 +39,11 @@ jobs:
           npm test
       - name: Enable TypeScript compiler for generated-code tests
         run: echo "$GITHUB_WORKSPACE/runtime/typescript/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Validate configuration schemas and reference projects
+        working-directory: tools/docs
+        run: |
+          npm ci --include=dev --ignore-scripts
+          npm run schemas:check
       - name: Check code formatting
         run: cargo fmt --all --check
       - name: Run clippy lints

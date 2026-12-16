@@ -84,6 +84,15 @@ cargo run -- validators describe placeholder
 cargo run -- validators list --format markdown > validators.md
 ```
 
+## TOML schemas and validator showcase
+
+Open the repository root in a Taplo-enabled editor to load the local [TOML schemas](Documentation/Design/03-configuration.md#39-toml-编辑器配置). Use the project schema for imported fragments too. The [showcase](tests/fixtures/standard_project/Validators.toml) covers every built-in validator without adding tables to existing runtime targets.
+
+```bash
+cargo run -- schema project
+cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+```
+
 ## Documentation and development
 
 - [User workflows and QA](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).

@@ -35,7 +35,10 @@ def examples(work, destination, version, binary, guide):
     shutil.copy("tools/distribution/README.md", root)
     shutil.copy("LICENSE", root)
     fixture = Path("tests/fixtures/standard_project")
-    shutil.copy(fixture / "ConfigForge.toml", project)
+    for config in ("ConfigForge.toml", "Validators.toml"):
+        shutil.copy(fixture / config, project)
+    shutil.copytree("schemas", root / "schemas")
+    shutil.copy("tools/distribution/.taplo.toml", root)
     for folder in ("Content", "data", "i18n", "meta"):
         shutil.copytree(fixture / folder, project / folder)
 

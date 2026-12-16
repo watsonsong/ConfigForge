@@ -46,6 +46,21 @@ impl GeneratorRegistry {
         ])
     }
 
+    /// Export identifiers accepted by this registry, including compatibility aliases.
+    pub(crate) fn type_names(&self) -> Vec<&'static str> {
+        let mut names = self
+            .generators
+            .iter()
+            .flat_map(|generator| {
+                let descriptor = generator.descriptor();
+                std::iter::once(descriptor.type_id).chain(descriptor.aliases.iter().copied())
+            })
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
     fn matching_generators(&self, type_id: &str) -> Vec<&dyn ArtifactGenerator> {
         self.generators
             .iter()

@@ -711,6 +711,18 @@ config-forge validators list --format markdown > validators.md
 - 参数含 `name`、`type`、`required`、`default`、`choices`。类型和固定默认值为展示字符串，无固定默认值时为 null。required 表示该参数是否无条件必填。组合条件仍由各校验器编译检查，目录不替代 Meta 校验。
 - 成功返回 0，未知规则返回 1，参数解析失败返回 2。失败信息写 stderr。可用 `--diagnostic-format json` 请求结构化错误，`--format json` 也会启用 JSON 错误输出。
 
+### 6.6.3 生成配置 Schema
+
+无需工程或数据源。命令将一份独立的 JSON Schema 输出到 stdout，适用于 [TOML 配置](03-configuration.md#39-toml-编辑器配置)。三条命令可分别执行。
+
+```bash
+config-forge schema project > configforge-project.schema.json
+config-forge schema meta > configforge-meta.schema.json
+config-forge schema validator > configforge-validator.schema.json
+```
+
+`validators list --format json` 提供可阅读的规则目录。这里的 `schema validator` 生成机器可验证的单条规则约束。两者都独立于生成游戏数据表文档的 `schema_doc` 任务。
+
 ## 6.7 退出码
 
 | Exit Code | 含义 |
@@ -803,4 +815,4 @@ Skill 面向在游戏工程中使用工具的 Agent，说明如何确认项目�
 
 示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。
 
-示例包从标准工程选取 ConfigForge.toml、Content、data、i18n 和 meta，附上使用说明，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 目标执行 `--dry-run`。
+示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema 和 Taplo 配置，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 和 showcase 目标执行 `--dry-run`。

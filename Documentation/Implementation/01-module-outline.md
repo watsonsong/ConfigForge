@@ -17,6 +17,7 @@
 
 | 模块 | 路径 | 责任 | 主要输入 | 主要输出 | 模块文档 |
 | --- | --- | --- | --- | --- | --- |
+| Configuration Schema | `src/config_schema/` | 离线生成 Project、Meta 及 Validator 配置 Schema。仅依赖校验器目录及生成器注册表。 | 文档种类 | JSON Schema Draft 7 | [实现与校验](06-validation-module-detail-design.md#612-配置文件-schema) |
 | CLI | `src/cli.rs` / `src/main.rs` | 命令行参数、用户入口、错误展示。CLI 只做输入解析和调用 build，不承载业务流程。 | argv、环境变量。 | `BuildOptions`、用户可读输出。 | 本文档总览。 |
 | Diagnostic / Error | `src/diagnostic/` | 统一诊断基础类型、严重级别、位置、报告聚合、格式化，以及 crate 级错误桥接。 | 各模块诊断条目、底层错误。 | `DiagnosticSeverity`、`DiagnosticLocation`、`DiagnosticReport<T>`、`ConfigForgeError`。 | `02-diagnostic-module-detail-design.md` |
 | Project | `src/project/` | 加载 `ConfigForge.toml`、解析工程级配置、合并 imports、归一化路径、抽取 Meta。 | Project Config TOML。 | `ProjectConfig`、`TargetConfig`、`MetaModel`。 | `03-project-module-detail-design.md` |
@@ -48,6 +49,7 @@
 
 ```text
 main / cli
+  ├─ config_schema → validation catalog / generator registry
   └─ build
       ├─ project
       │   └─ meta

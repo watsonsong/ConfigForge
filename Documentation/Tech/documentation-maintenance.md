@@ -39,3 +39,18 @@ HTML 提供响应式目录、代码块、表格与打印样式，不加载外部
 5. 纯文档不需要重复运行无关的完整 Rust/runtime 测试；涉及代码、配置或 fixture 行为时仍遵守 [代码规范](../code-style.md)和 [测试矩阵](test-ci-matrix.md)。
 
 仓库内历史文件名 `08-exporter-*` / `09-codegen-*` 为链接稳定保留，正文分别使用 Data Artifact Toolkit / Code Artifact Toolkit；具体生成器在 `src/generator/<type_id>/`。不因术语收敛反复重命名专题文件。
+
+## TOML Schema 更新与校验
+
+`schemas/` 中三份文件是有意纳入版本管理的编辑器输入，可随示例 ZIP 一起分发。修改字段结构、导出类型或校验器时，从仓库根目录重新生成并检查。
+
+```bash
+cargo run --quiet -- schema project > schemas/configforge-project.schema.json
+cargo run --quiet -- schema meta > schemas/configforge-meta.schema.json
+cargo run --quiet -- schema validator > schemas/configforge-validator.schema.json
+npm ci --prefix tools/docs --include=dev --ignore-scripts
+npm run schemas:check --prefix tools/docs
+cargo test --test cli_integration validators::
+```
+
+使用 Node.js 20 以上版本。smol-toml 将工程片段解析为普通对象，Ajv 按 Draft 7 检查 Schema、全部内置示例及非法组合。版本由 tools/docs/package-lock.json 固定。两者只用于开发和 CI，已分发的 CLI 离线生成 Schema 无需 Node.js。新增规则需同时补充 [校验器示例](../../tests/fixtures/standard_project/Validators.toml)。

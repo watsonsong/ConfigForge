@@ -7,6 +7,7 @@ mod asset;
 mod build;
 mod cli;
 mod code_artifact;
+mod config_schema;
 mod data;
 mod data_artifact;
 mod diagnostic;

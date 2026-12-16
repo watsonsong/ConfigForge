@@ -228,6 +228,26 @@ config-forge --project ConfigForge.toml --target client_json_shipping
 - optional FK 空值跳过。
 - composite FK 部分为空报错。
 
+### 运行校验器示例
+
+[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml) 保留原有运行时表集合。[校验器示例](../../tests/fixtures/standard_project/Validators.toml) 复用同一组 Meta 和数据，再导入 [showcase.toml](../../tests/fixtures/standard_project/meta/showcase.toml)。在仓库根目录执行以下命令。
+
+```bash
+cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+```
+
+去掉 `--dry-run` 可以生成 `out/showcase/data` 和 `out/showcase/reports/validation.html`。校验示例使用 client 标签。建议在副本中每次只改一项，检查失败报告后恢复原值。
+
+| 示例 | 业务规则与验证方法 |
+| --- | --- |
+| class_levels | 按职业从 1 连续升级，正常增加 3 级可通过，只剩 3 级应失败 |
+| quests、FixedReward | 主线任务需职业，前置不能成环。推荐等级随展示顺序不下降。固定奖励经验和金币非负，道具不重复且最多八项 |
+| loot_pools、rarity_levels、game_rules | 掉落池内条目编号从 1 连续、权重总和 100。品质色为不透明 sRGB，逻辑网格各维度为正 |
+| events | 同渠道排期无重叠、无空档，允许等价时区衔接。译文占位符匹配，至少一种奖励，优惠券和直减互斥 |
+| rank_rewards | 前 100 名按整数闭区间分档，金币和道具二选一。把第三档起点 11 改为 12，检查缺失排名 11 |
+| talents | 菱形前置图由 1 反向可达、深度至多 2，不能出现孤点或环。清空 3 的前置会使其不可达 |
+| prize_pool | 30 × 2 + 70 × 4 = 340。结合权重总和 100，期望数量为 3.4。回收价不能高于关联道具的基础价 |
+
 ### 校验器目录回归
 
 在无工程文件的空目录运行 [validators](06-export-cli.md#662-查询内置校验器)。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。

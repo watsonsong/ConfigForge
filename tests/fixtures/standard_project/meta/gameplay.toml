@@ -26,8 +26,19 @@ row_export = { required_tags_field = "required_tags", excluded_tags_field = "exc
 desc = "任务配置表，覆盖主线、支线和日常任务；展示 enum、FixedReward expanded value、自引用 FK、row_export 和多种 validator 的组合。"
 
 [[tables.validators]]
+kind = "no_cycle"
+relations = ["prerequisite_quest"]
+
+[[tables.validators]]
+kind = "required_when"
+field = "required_class_id"
+when = { field = "quest_type", equals = "story" }
+
+# 推荐等级随任务展示顺序不下降，允许不同任务推荐同一等级。
+[[tables.validators]]
 kind = "monotonic"
-field = "sort_order"
+field = "recommended_level"
+strict = false
 order_by = "sort_order"
 
 [[tables.validators]]
@@ -118,11 +129,14 @@ required = true
 desc = "前置任务列表，自引用 quests.by_id。"
 foreign_key = { name = "prerequisite_quest", target_table = "quests", target_index = "by_id", allow_empty = true, linked_field = "prerequisite_quests" }
 
+[[tables.fields.validators]]
+kind = "unique_within_list"
+
 [[tables.fields]]
 name = "sort_order"
 type = "int"
 required = true
-desc = "任务列表排序字段，由 monotonic validator 保证递增。"
+desc = "任务展示顺序，作为推荐等级校验的排序依据。"
 
 [[tables.fields]]
 name = "required_tags"
@@ -161,10 +175,10 @@ group_by = ["pool_id"]
 equals = 100
 
 [[tables.validators]]
-kind = "monotonic"
+kind = "continuous"
 field = "entry_id"
 group_by = ["pool_id"]
-order_by = "entry_id"
+start = 1
 
 [[tables.validators]]
 kind = "compare"

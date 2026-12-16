@@ -30,6 +30,7 @@
 | 中文名词 | Recommended English | Recommended Code Symbol | 含义 / 说明 |
 | --- | --- | --- | --- |
 | 工程 | Project | `Project`, `ProjectConfig` | 一个 ConfigForge 工程，包含 Meta、Source、Target；Plugin 为 Planned。 |
+| 配置文件 Schema | Configuration Schema | `config_schema` | 约束 TOML 输入结构的 JSON Schema，供编辑器与工具读取。 |
 | 工程配置 | Project Config | `ProjectConfig` | ConfigForge 工程入口配置，通常是 `ConfigForge.toml`。 |
 | 版权信息 | Copyright | `copyright` | Project-level 文本元信息，可用于生成代码、schema、manifest 等文件头。 |
 | Meta / 元定义 | Meta | `Meta` | 数据结构定义，包含 table、field、type、index、foreign key、validator 等。 |

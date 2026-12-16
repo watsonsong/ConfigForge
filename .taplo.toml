@@ -1,0 +1,5 @@
+# ConfigForge inputs only. Cargo.toml and other tool configuration use their own schemas.
+[[rule]]
+include = ["tests/fixtures/**/ConfigForge.toml", "tests/fixtures/standard_project/Validators.toml", "tests/fixtures/standard_project/meta/*.toml"]
+[rule.schema]
+path = "schemas/configforge-project.schema.json"

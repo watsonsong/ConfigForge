@@ -142,6 +142,11 @@
 <td>已实现 <code>asset</code> 字段强制声明 <code>asset_kind</code>、Project <code>[assets]</code> / <code>[[assets.search_paths]]</code>、Meta <code>[[asset_kinds]]</code> + <code>extends</code>、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 <code>type = &quot;asset_manifest&quot;</code> 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 <code>CF_DATA_INVALID_ASSET_REF</code>，regex 支持 error/warning 收集；普通 struct 和 typed / inline fragment 内嵌套 Asset 已共用校验、补齐和 Manifest 字段路径遍历，见 <a href="#design-8-82-当前状态">Asset 当前状态</a>；单次校验内按 kind 与输入缓存解析结果，provider 扩展后续推进。</td>
 </tr>
 <tr>
+<td>TOML 编辑器支持</td>
+<td>Implemented MVP</td>
+<td><a href="#design-3-39-toml-编辑器配置">本地 JSON Schema 与 Taplo</a>、<a href="#design-7-运行校验器示例">可运行校验示例</a></td>
+</tr>
+<tr>
 <td>校验器目录</td>
 <td>Implemented MVP</td>
 <td><a href="#design-6-662-查询内置校验器">离线查询、JSON 元数据和 Markdown 参考手册</a></td>
@@ -503,6 +508,7 @@
 <li><a href="#design-3-36-target-tags-与导出条件配置">3.6 Target Tags 与导出条件配置</a></li>
 <li><a href="#design-3-37-row-export-policy-配置">3.7 Row Export Policy 配置</a></li>
 <li><a href="#design-3-38-field-基础配置">3.8 Field 基础配置</a></li>
+<li><a href="#design-3-39-toml-编辑器配置">3.9 TOML 编辑器配置</a></li>
 </ul>
 <h2 id="design-3-31-配置层次">3.1 配置层次</h2>
 <p>ConfigForge 推荐使用以下配置层次：</p>
@@ -1819,6 +1825,39 @@ export = false
 <td>控制是否可被特定聚合 data exporter 作为辅助字段读取。</td>
 </tr>
 </tbody></table>
+<h2 id="design-3-39-toml-编辑器配置">3.9 TOML 编辑器配置</h2>
+<p>配置文件使用 TOML。编辑器读取 JSON Schema Draft 7，提供键名、枚举值、必填项和部分参数组合的提示。仓库和示例 ZIP 均附带离线 Schema。用支持 Taplo 的编辑器打开仓库根目录或解压后的示例包根目录，使其发现 <code>.taplo.toml</code>。各文档只引用文件内的 definitions，可独立复制。</p>
+<table>
+<thead>
+<tr>
+<th>配置对象</th>
+<th>Schema</th>
+<th>应用范围</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Project Config</td>
+<td><a href="../../../schemas/configforge-project.schema.json">project</a></td>
+<td>工程入口和 imports 引入的工程片段，包括 project、assets、targets 和所有 Meta 声明</td>
+</tr>
+<tr>
+<td>Meta</td>
+<td><a href="../../../schemas/configforge-meta.schema.json">meta</a></td>
+<td>纯 tables、structs、enums、asset_kinds。含 assets 的 common.toml 要选 project</td>
+</tr>
+<tr>
+<td>Validator</td>
+<td><a href="../../../schemas/configforge-validator.schema.json">validator</a></td>
+<td>单条规则对象，用于表单或工具集成。工程内的规则已按字段或表声明位置约束</td>
+</tr>
+</tbody></table>
+<p>在自己的工程根目录放置如下 <code>.taplo.toml</code>，将 project Schema 复制到对应路径。按实际目录调整匹配范围，避免匹配 Cargo.toml 等无关文件。</p>
+<pre><code class="language-toml">[[rule]]
+include = [&quot;ConfigForge.toml&quot;, &quot;meta/*.toml&quot;]
+[rule.schema]
+path = &quot;schemas/configforge-project.schema.json&quot;
+</code></pre>
+<p>编辑器逐个文件检查。生成器的专属导出选项保留开放，字段类型允许自定义 Enum 和 Struct 名。跨文件引用、字段兼容性、动态默认值、大小关系、运行时数据与目标过滤仍需执行 <code>--dry-run</code>。生成命令见 <a href="#design-6-663-生成配置-schema">CLI</a>。</p>
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>
 <h2 id="design-4-文档导航">文档导航</h2>
@@ -4428,6 +4467,13 @@ config-forge validators list --format markdown &gt; validators.md
 <li>参数含 <code>name</code>、<code>type</code>、<code>required</code>、<code>default</code>、<code>choices</code>。类型和固定默认值为展示字符串，无固定默认值时为 null。required 表示该参数是否无条件必填。组合条件仍由各校验器编译检查，目录不替代 Meta 校验。</li>
 <li>成功返回 0，未知规则返回 1，参数解析失败返回 2。失败信息写 stderr。可用 <code>--diagnostic-format json</code> 请求结构化错误，<code>--format json</code> 也会启用 JSON 错误输出。</li>
 </ul>
+<h3 id="design-6-663-生成配置-schema">6.6.3 生成配置 Schema</h3>
+<p>无需工程或数据源。命令将一份独立的 JSON Schema 输出到 stdout，适用于 <a href="#design-3-39-toml-编辑器配置">TOML 配置</a>。三条命令可分别执行。</p>
+<pre><code class="language-bash">config-forge schema project &gt; configforge-project.schema.json
+config-forge schema meta &gt; configforge-meta.schema.json
+config-forge schema validator &gt; configforge-validator.schema.json
+</code></pre>
+<p><code>validators list --format json</code> 提供可阅读的规则目录。这里的 <code>schema validator</code> 生成机器可验证的单条规则约束。两者都独立于生成游戏数据表文档的 <code>schema_doc</code> 任务。</p>
 <h2 id="design-6-67-退出码">6.7 退出码</h2>
 <table>
 <thead>
@@ -4551,7 +4597,7 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 <p>Skill 面向在游戏工程中使用工具的 Agent，说明如何确认项目与目标、用 <code>doctor</code> 检查环境、用 <code>--dry-run</code> 和 JSON 诊断定位错误、用 <code>refs</code> 评估引用影响，以及何时执行写入。仓库根目录的 AGENTS.md 继续服务于 ConfigForge 自身开发。</p>
 <p>根帮助注明 Skill 路径相对于可执行文件所在目录，提供 <code>config-forge --version</code> 方便核对版本。Skill 以独立文件随平台包交付。打包测试检查指南及其引用文件，并验证示例命令。</p>
 <p>示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。</p>
-<p>示例包从标准工程选取 ConfigForge.toml、Content、data、i18n 和 meta，附上使用说明，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 目标执行 <code>--dry-run</code>。</p>
+<p>示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema 和 Taplo 配置，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 和 showcase 目标执行 <code>--dry-run</code>。</p>
 </article>
 <article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册与-qa-输入">07. 用户手册与 QA 输入</h1>
 <h2 id="design-7-71-最小用户工作流">7.1 最小用户工作流</h2>
@@ -4753,6 +4799,47 @@ output = &quot;Generated/Client&quot;
 <li>optional FK 空值跳过。</li>
 <li>composite FK 部分为空报错。</li>
 </ul>
+<h3 id="design-7-运行校验器示例">运行校验器示例</h3>
+<p><a href="../../../tests/fixtures/standard_project/ConfigForge.toml">标准工程</a> 保留原有运行时表集合。<a href="../../../tests/fixtures/standard_project/Validators.toml">校验器示例</a> 复用同一组 Meta 和数据，再导入 <a href="../../../tests/fixtures/standard_project/meta/showcase.toml">showcase.toml</a>。在仓库根目录执行以下命令。</p>
+<pre><code class="language-bash">cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+</code></pre>
+<p>去掉 <code>--dry-run</code> 可以生成 <code>out/showcase/data</code> 和 <code>out/showcase/reports/validation.html</code>。校验示例使用 client 标签。建议在副本中每次只改一项，检查失败报告后恢复原值。</p>
+<table>
+<thead>
+<tr>
+<th>示例</th>
+<th>业务规则与验证方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>class_levels</td>
+<td>按职业从 1 连续升级，正常增加 3 级可通过，只剩 3 级应失败</td>
+</tr>
+<tr>
+<td>quests、FixedReward</td>
+<td>主线任务需职业，前置不能成环。推荐等级随展示顺序不下降。固定奖励经验和金币非负，道具不重复且最多八项</td>
+</tr>
+<tr>
+<td>loot_pools、rarity_levels、game_rules</td>
+<td>掉落池内条目编号从 1 连续、权重总和 100。品质色为不透明 sRGB，逻辑网格各维度为正</td>
+</tr>
+<tr>
+<td>events</td>
+<td>同渠道排期无重叠、无空档，允许等价时区衔接。译文占位符匹配，至少一种奖励，优惠券和直减互斥</td>
+</tr>
+<tr>
+<td>rank_rewards</td>
+<td>前 100 名按整数闭区间分档，金币和道具二选一。把第三档起点 11 改为 12，检查缺失排名 11</td>
+</tr>
+<tr>
+<td>talents</td>
+<td>菱形前置图由 1 反向可达、深度至多 2，不能出现孤点或环。清空 3 的前置会使其不可达</td>
+</tr>
+<tr>
+<td>prize_pool</td>
+<td>30 × 2 + 70 × 4 = 340。结合权重总和 100，期望数量为 3.4。回收价不能高于关联道具的基础价</td>
+</tr>
+</tbody></table>
 <h3 id="design-7-校验器目录回归">校验器目录回归</h3>
 <p>在无工程文件的空目录运行 <a href="#design-6-662-查询内置校验器">validators</a>。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。</p>
 <h3 id="design-7-策划校验与关系图回归">策划校验与关系图回归</h3>
@@ -5892,7 +5979,7 @@ kind = &quot;range&quot;
 <li>可在 code review 中看懂。</li>
 </ul>
 <h2 id="design-9-94-当前规则分层">9.4 当前规则分层</h2>
-<p>运行 <code>config-forge validators list</code> 查看安装版本的规则，运行 <code>config-forge validators describe weighted_sum</code> 查看参数和示例。详见<a href="#design-6-662-查询内置校验器">查询内置校验器</a>。</p>
+<p><a href="#design-7-运行校验器示例">可运行的参考工程</a> 覆盖下表全部显式规则。运行 <code>config-forge validators list</code> 查看安装版本的规则，运行 <code>config-forge validators describe weighted_sum</code> 查看参数和示例。详见<a href="#design-6-662-查询内置校验器">查询内置校验器</a>。</p>
 <table>
 <thead>
 <tr>

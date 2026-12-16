@@ -155,3 +155,11 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 [规则目录](../../src/validation/catalog.rs) 定义每个 kind 的摘要、参数和示例体。内置工厂通过 validate_allowed_params 从目录读取专属参数白名单，公共参数由 ValidatorMeta 解析。参数值、字段兼容性、默认值与组合约束仍由各工厂执行。外部注册工厂无需实现新的 trait 方法。
 
 [命令行](../../src/cli/validators.rs) 查询 ValidatorRegistry 的有序内置工厂，从 scope 决定声明位置，拼接示例并渲染 human、JSON 或 Markdown。该路径不启动 build。新增内置规则需同步目录、工厂与测试样例。单测检查注册集合、参数名和默认选项，逐条将示例放入包含代表性字段及 FK 的 Meta 并编译校验计划。[集成测试](../../tests/cli_integration/validators.rs) 检查输出与错误契约。
+
+## 6.12 配置文件 Schema
+
+[生成入口](../../src/config_schema/mod.rs) 分别输出可独立加载的 Draft 7 JSON Schema。[配置模型](../../src/config_schema/model.rs) 显式映射 ProjectConfig、MetaModel 的 TOML 字段、别名、必填项与封闭对象策略。导出类型从 GeneratorRegistry 收集，目标专属参数保持开放。变更 serde 声明时应同步映射。
+
+[规则生成](../../src/config_schema/validators.rs) 读取内置目录，按 scope 分派到 fieldValidator 或 tableValidator。kind 用 const 和单值 enum，oneOf 约束不同规则分支。公共参数、示例、枚举及类型化默认值来自目录。范围至少一个边界、等值与范围互斥、递归条件及区间模式的参数类型由附加约束描述。动态字段关系继续由编译计划检查。
+
+[CLI 测试](../../tests/cli_integration/validators.rs) 比较生成内容与仓库文件，使用临时项目修改 CSV 验证业务失败。[Schema 检查脚本](../../tools/docs/check-schemas.mjs) 验证实际工程、示例及错误配置。更新流程见[文档维护](../Tech/documentation-maintenance.md)。

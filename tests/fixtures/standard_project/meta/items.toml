@@ -59,6 +59,12 @@ alpha = "default_opaque"
 required = true
 desc = "稀有度标准展示颜色，使用 sRGB 8-bit RGBA 表示；覆盖灰、白、绿、蓝、紫、金、暗金等常见品质色。"
 
+[[tables.fields.validators]]
+kind = "color"
+channel = "byte"
+space = "srgb"
+alpha_min = 255
+
 [[tables.fields]]
 name = "background_icon"
 type = "asset"

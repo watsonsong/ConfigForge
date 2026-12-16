@@ -1,0 +1,4 @@
+[[rule]]
+include = ["standard/ConfigForge.toml", "standard/Validators.toml", "standard/meta/*.toml"]
+[rule.schema]
+path = "schemas/configforge-project.schema.json"

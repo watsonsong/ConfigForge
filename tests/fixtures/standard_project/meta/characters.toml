@@ -62,16 +62,11 @@ source = "class_levels.csv"
 desc = "角色职业等级属性配置，class_id 与等级组成联合主键。"
 
 [[tables.validators]]
-kind = "sum"
+kind = "continuous"
 field = "level"
 group_by = ["class_id"]
-equals = 3
-
-[[tables.validators]]
-kind = "monotonic"
-field = "level"
-group_by = ["class_id"]
-order_by = "level"
+start = 1
+step = 1
 
 [[tables.fields]]
 name = "class_id"

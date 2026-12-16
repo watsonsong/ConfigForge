@@ -1,0 +1,5 @@
+id,channel,opens,closes,zh,en,bonus_gold,bonus_item,coupon,discount
+编号,渠道,开启,结束,中文,英文,金币奖励,道具奖励,优惠券,直减
+1,global,2026-01-01T00:00:00Z,2026-01-08T00:00:00Z,{days} 天内获得 {item},Get {item} within {days} days,100,,WELCOME,
+2,global,2026-01-08T08:00:00+08:00,2026-01-15T00:00:00Z,领取 {item},Claim {item},,2001,,5
+3,asia,2026-01-01T00:00:00Z,2026-01-10T00:00:00Z,领取 {item},Claim {item},50,2002,,

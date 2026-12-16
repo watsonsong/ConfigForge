@@ -33,6 +33,10 @@ required = true
 default = 0
 desc = "固定经验奖励。"
 
+[[structs.fields.validators]]
+kind = "range"
+min = 0
+
 [[structs.fields]]
 name = "gold"
 type = "int"
@@ -40,9 +44,21 @@ required = true
 default = 0
 desc = "固定金币奖励。"
 
+[[structs.fields.validators]]
+kind = "range"
+min = 0
+
 [[structs.fields]]
 name = "item_ids"
 type = "int[]"
 required = true
 default = []
 desc = "固定发放的道具 ID 列表。"
+
+# 固定奖励按道具种类发放，每种只列一次，最多占用八个奖励栏位。
+[[structs.fields.validators]]
+kind = "unique_within_list"
+
+[[structs.fields.validators]]
+kind = "list_length"
+max = 8

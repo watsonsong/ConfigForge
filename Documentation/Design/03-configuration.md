@@ -10,6 +10,7 @@
 - [3.6 Target Tags 与导出条件配置](#36-target-tags-与导出条件配置)
 - [3.7 Row Export Policy 配置](#37-row-export-policy-配置)
 - [3.8 Field 基础配置](#38-field-基础配置)
+- [3.9 TOML 编辑器配置](#39-toml-编辑器配置)
 
 ## 3.1 配置层次
 
@@ -988,3 +989,24 @@ export = false
 | `export` | `true` | 是否允许进入 runtime ExportView。`false` 表示强制不导出。 |
 | `export_when` | 未设置 | 按 target tags 判断字段是否进入当前 ExportView。 |
 | `data_exports` | 未设置 | 控制是否可被特定聚合 data exporter 作为辅助字段读取。 |
+
+## 3.9 TOML 编辑器配置
+
+配置文件使用 TOML。编辑器读取 JSON Schema Draft 7，提供键名、枚举值、必填项和部分参数组合的提示。仓库和示例 ZIP 均附带离线 Schema。用支持 Taplo 的编辑器打开仓库根目录或解压后的示例包根目录，使其发现 `.taplo.toml`。各文档只引用文件内的 definitions，可独立复制。
+
+| 配置对象 | Schema | 应用范围 |
+| --- | --- | --- |
+| Project Config | [project](../../schemas/configforge-project.schema.json) | 工程入口和 imports 引入的工程片段，包括 project、assets、targets 和所有 Meta 声明 |
+| Meta | [meta](../../schemas/configforge-meta.schema.json) | 纯 tables、structs、enums、asset_kinds。含 assets 的 common.toml 要选 project |
+| Validator | [validator](../../schemas/configforge-validator.schema.json) | 单条规则对象，用于表单或工具集成。工程内的规则已按字段或表声明位置约束 |
+
+在自己的工程根目录放置如下 `.taplo.toml`，将 project Schema 复制到对应路径。按实际目录调整匹配范围，避免匹配 Cargo.toml 等无关文件。
+
+```toml
+[[rule]]
+include = ["ConfigForge.toml", "meta/*.toml"]
+[rule.schema]
+path = "schemas/configforge-project.schema.json"
+```
+
+编辑器逐个文件检查。生成器的专属导出选项保留开放，字段类型允许自定义 Enum 和 Struct 名。跨文件引用、字段兼容性、动态默认值、大小关系、运行时数据与目标过滤仍需执行 `--dry-run`。生成命令见 [CLI](06-export-cli.md#663-生成配置-schema)。

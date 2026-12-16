@@ -84,6 +84,15 @@ cargo run -- validators describe placeholder
 cargo run -- validators list --format markdown > validators.md
 ```
 
+## TOML 配置补全与校验器示例
+
+在支持 Taplo 的编辑器中打开仓库根目录即可加载[本地 Schema](Documentation/Design/03-configuration.md#39-toml-编辑器配置)。导入的工程片段也使用 project Schema。[独立示例](tests/fixtures/standard_project/Validators.toml) 覆盖全部内置规则，现有运行时目标的表集合保持不变。
+
+```bash
+cargo run -- schema project
+cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+```
+
 ## 文档与开发
 
 - [用户工作流与 QA](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。
