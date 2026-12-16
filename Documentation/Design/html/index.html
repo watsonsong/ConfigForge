@@ -148,8 +148,8 @@
 </tr>
 <tr>
 <td>策划增强校验</td>
-<td>Partial</td>
-<td>已接入 <a href="#design-9-917-策划增强校验">Struct 子字段、列表、字段组合、连续性、环、深度、可达性、孤立校验和反向查询</a>及<a href="#design-9-918-时间与区间校验">时间与区间校验</a>，其余增强规则待实现。</td>
+<td>Implemented MVP</td>
+<td>已接入 <a href="#design-9-917-策划增强校验">Struct 子字段、列表、字段组合、连续性、环、深度、可达性、孤立校验和反向查询</a>、<a href="#design-9-918-时间与区间校验">时间与区间校验</a>以及<a href="#design-9-919-占位符跨表比较与加权求和">占位符、跨表比较与加权求和</a>。</td>
 </tr>
 <tr>
 <td>fragments</td>
@@ -3402,11 +3402,11 @@ default = 1
 <ul>
 <li><code>text</code> 原文非空规则仍遵循 required / optional field 规则；POT exporter 不负责把空文本升级为 required error。</li>
 <li>如果启用显式 context / key 列，validation 应检查同一 text field 的 key/context 语法合法、没有非法控制字符，且 optional text 的辅助列不会在主 text 为空时单独产生条目。</li>
-<li>如果启用 placeholder schema，validation 应检查 source text、translator comment 和未来外部 catalog 中的占位符集合一致，避免运行时格式化失败。</li>
+<li>同表原文和译文列可声明 <a href="#design-9-919-占位符跨表比较与加权求和">placeholder 校验</a>，检查名称、次数与语法。该规则不读取 POT 注释或外部译文。</li>
 <li>如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive <code>text</code> 的语义无限扩张。</li>
 <li>target-aware validation 只检查当前 ExportView 中可见 text；被 <code>row_export</code>、<code>export_when</code> 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。</li>
 </ul>
-<p>当前实现状态：<code>text</code> 仍按 string-like scalar 解析和 runtime data 导出；已实现 <code>type = &quot;gettext_pot&quot;</code> 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive <code>text</code> 原文作为 <code>msgid</code>，支持 <code>table.field</code> context、source location / raw record key reference、field <code>desc</code> 与自动 table/field/record translator comment、以及 <code>(msgctxt, msgid)</code> 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。</p>
+<p>当前实现状态：<code>text</code> 仍按 string-like scalar 解析和 runtime data 导出；已实现 <code>type = &quot;gettext_pot&quot;</code> 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive <code>text</code> 原文作为 <code>msgid</code>，支持 <code>table.field</code> context、source location / raw record key reference、field <code>desc</code> 与自动 table/field/record translator comment、以及 <code>(msgctxt, msgid)</code> 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、外部译文占位符与 plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。</p>
 <h2 id="design-5-510-聚合-data-exporter-输入">5.10 聚合 Data Exporter 输入</h2>
 <p>POT、asset manifest 等聚合 data exporter 默认读取 target 的 ExportView，而不是 Full DataSet。</p>
 <p>JSON、MessagePack、Lua、bin、POT 与 Asset Manifest 共享同一份可见行和类型化值。各格式独立编码，保留原有数值文本、二进制布局和辅助产物的引用格式。增加导出任务不会再次解析整张表或执行行过滤。</p>
@@ -5767,6 +5767,7 @@ assets/icons/classes/warrior.png
 <li><a href="#design-9-916-当前决策与后续边界">9.16 当前决策与后续边界</a></li>
 <li><a href="#design-9-917-策划增强校验">9.17 策划增强校验</a></li>
 <li><a href="#design-9-918-时间与区间校验">9.18 时间与区间校验</a></li>
+<li><a href="#design-9-919-占位符跨表比较与加权求和">9.19 占位符、跨表比较与加权求和</a></li>
 </ul>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-4"><code>04-meta-model.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
 <p>本文聚焦 当前支持的<strong>游戏常用内置 validators</strong>。目标不是替代 <code>05-data-validation.md</code> 的通用校验语义，而是在 validator registry 与既有 <code>range</code> validator 基础上，为 ConfigForge 提供一组更贴近游戏配置场景的内置规则，并明确它们的配置模型、作用域、目标视图语义、诊断口径和落地状态。</p>
@@ -5867,11 +5868,11 @@ kind = &quot;range&quot;
 </tr>
 <tr>
 <td>Record</td>
-<td><code>required_when</code>、<code>compare</code>、<code>mutually_exclusive</code>、<code>at_least_one</code>、<code>exactly_one</code>、<code>date_range</code></td>
+<td><code>required_when</code>、<code>compare</code>、<code>mutually_exclusive</code>、<code>at_least_one</code>、<code>exactly_one</code>、<code>date_range</code>、<code>placeholder</code>、<code>cross_table_compare</code></td>
 </tr>
 <tr>
 <td>Table</td>
-<td><code>sum</code>、<code>monotonic</code>、<code>continuous</code>、<code>no_cycle</code>、<code>max_depth</code>、<code>reachable</code>、<code>no_isolated</code>、<code>no_overlap</code>、<code>no_gap</code>、<code>interval_coverage</code></td>
+<td><code>sum</code>、<code>monotonic</code>、<code>continuous</code>、<code>no_cycle</code>、<code>max_depth</code>、<code>reachable</code>、<code>no_isolated</code>、<code>no_overlap</code>、<code>no_gap</code>、<code>interval_coverage</code>、<code>weighted_sum</code></td>
 </tr>
 </tbody></table>
 <p>后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。</p>
@@ -6610,7 +6611,7 @@ right = &quot;max_level&quot;
 <li><code>compare</code> 当前比较 field-vs-field；literal operand、grapheme 长度和跨表聚合均为未来扩展，需独立定义配置和测试契约。</li>
 </ul>
 <h2 id="design-9-917-策划增强校验">9.17 策划增强校验</h2>
-<p><strong>已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性以及时间与区间校验。</strong> 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。</p>
+<p><strong>已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性、时间与区间、占位符、跨表比较和加权求和校验。</strong> 以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。</p>
 <h3 id="design-9-9171-先选择业务关系">9.17.1 先选择业务关系</h3>
 <p>Schema 图展示表之间允许建立的关系。配方表引用自身很常见，只有沿实际配方逐行追踪，才能判断某个产品是否最终依赖自己。每条规则只选同一业务含义的命名 FK，避免把配方、图鉴跳转和奖励引用混在一起。</p>
 <p>假设每个物品一行，主索引为 <code>by_id</code>，<code>ingredient_ids</code> 是材料 ID 列表。原材料允许空列表。</p>
@@ -6740,28 +6741,6 @@ step = 1
 </code></pre>
 <p>等级无需按文件顺序排列。若同时指定两端，终点必须能从起点按步长到达。缺失的可选等级跳过，等级解析失败的组不推断缺口，其他组继续检查。若每行都必须填写等级，给字段设置 <code>required = true</code>。</p>
 <p>所有规则仅检查当前视图的行。列表字段隐藏时跳过。字段组合的 <code>fields</code> 和连续性的 <code>field</code> 必须是当前目标可见的顶层字段，隐藏时应通过 <code>export_when</code> 同步关闭规则，否则报配置错误。<code>when</code> 和 <code>group_by</code> 可引用隐藏辅助字段。六条规则均支持 <code>name</code>、<code>message</code> 和 <code>severity</code>，自定义消息不覆盖结构化实际值、期望值和关联位置。</p>
-<h4 id="design-9-待实现规则">待实现规则</h4>
-<table>
-<thead>
-<tr>
-<th>规则与位置</th>
-<th>建议参数与判定</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>weighted_sum</code> · 表</td>
-<td>单纯权重和继续用 <code>sum</code>。仅当需要按组计算 Σ(<code>value</code> × <code>weight</code>) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，<code>abs(actual - equals) &lt;= tolerance</code>，容差非负，默认 0。</td>
-</tr>
-<tr>
-<td><code>placeholder</code> · 记录</td>
-<td><code>source</code> 与 <code>translations</code> 指向同一行的文本字段。首版只识别 ASCII 标识符形式的 <code>{name}</code> 和数字形式的 <code>{0}</code>，双花括号转义。比较区分大小写的多重集，允许换序，报告缺少、多出、次数或语法错误。外部译文、ICU、printf 另行设计。</td>
-</tr>
-<tr>
-<td><code>cross_table_compare</code> · 记录</td>
-<td><code>relation</code> 选择单值 FK，以 <code>left</code> 和命中行的 <code>right</code> 按 <code>op</code> 复用 compare 类型和操作符。空引用按 FK 策略处理，未命中只报 FK 错误，比较失败附两行。</td>
-</tr>
-</tbody></table>
-<p>例如池内权重 30、70 的总和是 100。若对应奖励数量为 2、4，加权和是 340，期望数量是 3.4。建议先确认需要哪种约束，再决定是否实现乘积求和。</p>
 <h3 id="design-9-9173-struct-子字段">9.17.3 Struct 子字段</h3>
 <pre><code class="language-toml"># 在已声明的 Reward.count 字段下
 [[structs.fields.validators]]
@@ -6773,7 +6752,8 @@ min = 1
 <ol>
 <li>已接入 <code>no_cycle</code> 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。</li>
 <li>已接入列表、互斥、至少一个、恰好一个和连续性规则。共享关系图已支持深度、孤立、可达与反向引用查询。</li>
-<li>已接入时间与区间规则。后续增加占位符校验。确认实际数据布局后引入加权乘积和跨表比较。</li>
+<li>已接入时间与区间规则。</li>
+<li>已接入占位符、跨表比较与加权求和，见 9.19。</li>
 </ol>
 <p>实现与测试见 <a href="../../Implementation/06-validation-module-detail-design.md#68-共享关系图">Validation 模块</a>。</p>
 <h2 id="design-9-918-时间与区间校验">9.18 时间与区间校验</h2>
@@ -6843,6 +6823,45 @@ group_by = [&quot;season&quot;]
 <li>三条表规则可选 <code>group_by</code>，默认全表一组。默认 <code>bounds = &quot;left_closed&quot;</code> 表示 [start, end)，要求 start &lt; end。<code>closed</code> 表示 [start, end]，允许单点，两段共用端点算重叠。覆盖范围沿用相同边界。仅整数数值按离散名次处理，闭区间 [1,10] 和 [11,20] 连续。浮点和时间模式在两者之间有空档。</li>
 <li>只检查内部空档时用 <code>no_gap</code> 即可。已知范围时用 <code>interval_coverage</code>，两者同时启用会各自报告内部缺口。空表未分组时整个要求范围缺失，分组时只检查实际出现的组。</li>
 <li>两端都空时跳过该行，只填一端时报错。相同字段和模式的无效端点按行合并诊断，优先保留错误，同级优先 <code>date_range</code>。含无效区间的组暂停缺口和覆盖检查，仍检查有效行之间的重叠。修复后应重新执行校验。</li>
+</ul>
+<h2 id="design-9-919-占位符跨表比较与加权求和">9.19 占位符、跨表比较与加权求和</h2>
+<p>以下片段分别加入对应表。三条规则均支持 <code>name</code>、<code>severity</code>、<code>message</code> 和 <code>export_when</code>。只检查当前目标可见行。启用规则时，参与比较或求和的字段及选用的 FK 必须可见。用 <code>export_when</code> 让规则和字段同时生效，例如仅在客户端检查译文。</p>
+<h3 id="design-9-9191-同行译文占位符">9.19.1 同行译文占位符</h3>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;placeholder&quot;
+source = &quot;zh_cn&quot;
+translations = [&quot;en_us&quot;, &quot;ja_jp&quot;]
+</code></pre>
+<p>原文与至少一个译文必须是互不重复的 <code>string</code> 或 <code>text</code> 字段。逐列比较名称及出现次数，允许换序，区分大小写。标识符匹配 <code>[A-Za-z_][A-Za-z0-9_]*</code> 或纯 ASCII 数字，<code>{0}</code> 与 <code>{00}</code> 分别计数。用 <code>{{</code>、<code>}}</code> 表示字面花括号。</p>
+<ul>
+<li>原文 <code>获得 {count} 个 {item}</code>，译文 <code>{item} × {count}</code> 合法。若写成 <code>{Count}</code>，报告缺少 count、多出 Count。</li>
+<li>空文本含零个占位符。需要非空译文时另设 <code>required = true</code>。原文语法错误只报一次，译文错误关联原文列。语法位置按从零开始的 UTF-8 字节偏移报告。</li>
+<li>首版只处理表内列。ICU、printf、外部翻译文件不在解析范围内。</li>
+</ul>
+<h3 id="design-9-9192-沿外键比较字段">9.19.2 沿外键比较字段</h3>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;cross_table_compare&quot;
+relation = &quot;item&quot;
+left = &quot;purchase_limit&quot;
+op = &quot;&lt;=&quot;
+right = &quot;max_stack&quot;
+</code></pre>
+<p><code>relation</code> 填当前表声明的 FK 名。例如商品的 item 指向道具表，检查商品购买上限是否超过对应道具的堆叠上限。支持单列或复合键连接到唯一索引，拒绝列表引用。两侧沿用 <code>compare</code> 的可比较标量类型与运算符 <code>==</code>、<code>!=</code>、<code>&lt;</code>、<code>&lt;=</code>、<code>&gt;</code>、<code>&gt;=</code>。</p>
+<p>空引用按 FK 的 <code>allow_empty</code> 处理。未命中或目标键重复时由 FK 或索引校验报告。命中后任一参与比较的字段为空时默认跳过，配置 <code>skip_if_either_empty = false</code> 可使其失败。失败时主位置指向左列，关联位置指向目标行右列。</p>
+<h3 id="design-9-9193-分组加权求和">9.19.3 分组加权求和</h3>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;weighted_sum&quot;
+value = &quot;amount&quot;
+weight = &quot;weight&quot;
+equals = 340
+group_by = [&quot;pool_id&quot;]
+tolerance = 0
+</code></pre>
+<p>每组检查 <code>abs(Σ(value × weight) - equals) &lt;= tolerance</code>。例如 2 × 30 + 4 × 70 = 340。只检查权重总和是否为 100 时使用 <code>sum</code>。加权求和不除以总权重。</p>
+<ul>
+<li>两列均须填写，权重非负。可用隐藏辅助列分组，省略 <code>group_by</code> 时全表一组，仅检查有可见行的组。</li>
+<li><code>equals</code> 必填，容差非负，默认 0。两列均为整数时，目标和容差也用整数，乘法和累加都检查 i64 溢出。</li>
+<li>有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。大整数转换到浮点可能损失精度，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。</li>
 </ul>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>

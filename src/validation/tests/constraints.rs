@@ -366,3 +366,320 @@ fn presence_trims_blank_strings_and_list_validators_reject_scalar_fields() {
         );
     }
 }
+
+const TEXT_RULE: &str = r#"
+[[tables.fields]]
+name="zh"
+type="string"
+[[tables.fields]]
+name="en"
+type="string"
+[[tables.fields]]
+name="ja"
+type="string"
+[[tables.validators]]
+kind="placeholder"
+source="zh"
+translations=["en","ja"]
+"#;
+
+#[test]
+fn placeholder_matches_multisets_and_reports_source_once() {
+    let schema = format!("{TABLE}{TEXT_RULE}");
+    let report = evaluate(
+        &schema,
+        &[
+            &[
+                ("zh", "奖励 {n} {0}"),
+                ("en", "{0} {n}"),
+                ("ja", "{{literal}} {n}{0}"),
+            ],
+            &[("zh", "{n}{n}"), ("en", "{N}{n}"), ("ja", "{n}{n}")],
+            &[("zh", "{bad"), ("en", "{"), ("ja", "}")],
+            &[("zh", "{id}"), ("en", "{id"), ("ja", "")],
+            &[("zh", "{id}"), ("hide", "client")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 4, "{report:?}");
+    assert!(
+        report
+            .issues
+            .iter()
+            .all(|x| x.code == CF_VALIDATION_PLACEHOLDER)
+    );
+    let mismatch = report
+        .issues
+        .iter()
+        .find(|x| x.location.row_index == Some(1))
+        .unwrap();
+    assert_eq!(mismatch.location.field.as_deref(), Some("en"));
+    assert_eq!(mismatch.related_locations[0].field.as_deref(), Some("zh"));
+    assert_eq!(
+        mismatch.current_value.as_deref(),
+        Some(r#"missing {"n": 1}, extra {"N": 1}"#)
+    );
+    assert_eq!(
+        report
+            .issues
+            .iter()
+            .filter(|x| x.location.field.as_deref() == Some("zh"))
+            .count(),
+        1
+    );
+}
+
+const WEIGHT_RULE: &str = r#"
+[[tables.fields]]
+name="weight"
+type="int"
+[[tables.validators]]
+kind="weighted_sum"
+value="level"
+weight="weight"
+equals=340
+group_by=["category"]
+"#;
+
+#[test]
+fn weighted_sum_groups_exactly_and_skips_filtered_rows() {
+    let schema = format!("{TABLE}{WEIGHT_RULE}");
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "2"), ("weight", "30"), ("category", "A")],
+            &[("level", "4"), ("weight", "70"), ("category", "A")],
+            &[
+                ("level", "1"),
+                ("weight", "1"),
+                ("category", "A"),
+                ("hide", "client"),
+            ],
+            &[("level", "3"), ("weight", "100"), ("category", "B")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 1, "{report:?}");
+    let issue = &report.issues[0];
+    assert_eq!(issue.code, CF_VALIDATION_WEIGHTED_SUM);
+    assert_eq!(issue.context["group"], "category=B");
+    assert_eq!(issue.current_value.as_deref(), Some("300"));
+    let schema = schema.replace("340", "9007199254740993");
+    assert_eq!(
+        evaluate(
+            &schema,
+            &[&[("level", "9007199254740992"), ("weight", "1")]]
+        )
+        .issues
+        .len(),
+        1
+    );
+    assert!(
+        evaluate(
+            &format!("{schema}\ntolerance=1"),
+            &[&[("level", "9007199254740992"), ("weight", "1")]]
+        )
+        .issues
+        .is_empty()
+    );
+}
+
+#[test]
+fn weighted_sum_rejects_invalid_rows_without_mismatch_noise() {
+    let schema = format!("{TABLE}{WEIGHT_RULE}");
+    for row in [
+        &[("level", "9223372036854775807"), ("weight", "2")][..],
+        &[("level", "3"), ("weight", "-1")],
+        &[("level", "3")],
+        &[("weight", "1")],
+    ] {
+        let report = evaluate(&schema, &[row]);
+        assert_eq!(report.issues.len(), 1, "{report:?}");
+        assert_eq!(report.issues[0].code, CF_VALIDATION_WEIGHTED_SUM);
+    }
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "9223372036854775807"), ("weight", "1")],
+            &[("level", "1"), ("weight", "1")],
+        ],
+    );
+    assert_eq!(report.issues[0].location.row_index, Some(1));
+}
+
+#[test]
+fn weighted_float_handles_tolerance_negative_weights_and_overflow() {
+    let schema = format!(
+        "{TABLE}{}\ntolerance=0.01",
+        WEIGHT_RULE.replace("type=\"int\"", "type=\"float\"")
+    );
+    for (w, n) in [("0.99999", 0), ("0.95", 1), ("-1", 1), ("1e308", 1)] {
+        let report = evaluate(&schema, &[&[("level", "340"), ("weight", w)]]);
+        assert_eq!(report.issues.len(), n, "{report:?}");
+    }
+}
+
+const RELATION: &str = r#"
+[[tables.fields]]
+name="ref_id"
+type="int"
+[[tables.fields]]
+name="region"
+type="string"
+[[tables.indexes]]
+name="by_region"
+fields=["level","region"]
+unique=true
+[[tables.foreign_keys]]
+name="ref"
+fields=["ref_id","region"]
+target_table="items"
+target_index="by_region"
+allow_empty=true
+[[tables.validators]]
+kind="cross_table_compare"
+relation="ref"
+left="level"
+right="level"
+op="<="
+"#;
+
+#[test]
+fn cross_table_compare_matches_composite_keys_and_defers_unresolved_keys_to_fk() {
+    let schema = format!("{TABLE}{RELATION}");
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "1"), ("ref_id", "1"), ("region", "A")],
+            &[("level", "3"), ("ref_id", "1"), ("region", "A")],
+            &[("level", "3"), ("ref_id", "3"), ("region", "B")],
+            &[("level", "4"), ("ref_id", "99"), ("region", "A")],
+        ],
+    );
+    let issues: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|x| x.code == CF_VALIDATION_CROSS_TABLE_COMPARE)
+        .collect();
+    assert_eq!(issues.len(), 1, "{report:?}");
+    assert_eq!(issues[0].location.row_index, Some(1));
+    assert_eq!(issues[0].related_locations[0].row_index, Some(0));
+    assert_eq!(issues[0].context["relation"], "ref");
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|x| x.code == CF_DATA_INVALID_FOREIGN_KEY)
+    );
+}
+
+#[test]
+fn business_rules_validate_declarations_and_visibility() {
+    for bad in [
+        TEXT_RULE.replace("\"en\",\"ja\"", "\"en\",\"en\""),
+        TEXT_RULE.replace("\"en\",\"ja\"", "\"level\""),
+        TEXT_RULE.replace("\"en\",\"ja\"", ""),
+        RELATION.replace("relation=\"ref\"", "relation=\"unknown\""),
+        RELATION.replace("right=\"level\"", "right=\"region\""),
+        RELATION.replace("<=", "="),
+        WEIGHT_RULE.replace("340", "0.5"),
+        WEIGHT_RULE.replace("value=\"level\"", "value=\"flag\""),
+        format!("{WEIGHT_RULE}\ntolerance=-1"),
+        WEIGHT_RULE.replace("equals=340", ""),
+    ] {
+        let model = MetaModel::from_toml_str(&format!("{TABLE}{bad}")).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{bad}"
+        );
+    }
+    for rule in [
+        TEXT_RULE.replace("name=\"ja\"", "name=\"ja\"\nexport=false"),
+        RELATION.replace("allow_empty=true", "allow_empty=true\nexport=false"),
+    ] {
+        let report = evaluate(&format!("{TABLE}{rule}"), &[]);
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|x| x.code == CF_VALIDATION_INVALID_CONFIG),
+            "{report:?}"
+        );
+    }
+}
+
+#[test]
+fn cross_table_compare_handles_missing_operands_and_ambiguous_targets() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="amount"
+type="int"
+{RELATION}"#
+    )
+    .replace(r#"left="level""#, r#"left="amount""#);
+    let first = &[("level", "1"), ("region", "A"), ("ref_id", "1")][..];
+    let other = &[
+        ("level", "2"),
+        ("region", "A"),
+        ("ref_id", "1"),
+        ("amount", "2"),
+    ][..];
+    let report = evaluate(&schema, &[first]);
+    assert!(report.issues.is_empty(), "{report:?}");
+    let strict = evaluate(&format!("{schema}\nskip_if_either_empty=false"), &[first]);
+    assert_eq!(strict.issues[0].code, CF_VALIDATION_CROSS_TABLE_COMPARE);
+    for rows in [
+        vec![first, first, other],
+        vec![other],
+        vec![
+            &[
+                ("level", "1"),
+                ("region", "A"),
+                ("ref_id", "1"),
+                ("hide", "client"),
+            ][..],
+            other,
+        ],
+    ] {
+        let report = evaluate(&schema, &rows);
+        assert!(!report.issues.is_empty());
+        assert!(
+            report
+                .issues
+                .iter()
+                .all(|x| x.code != CF_VALIDATION_CROSS_TABLE_COMPARE),
+            "{report:?}"
+        );
+    }
+}
+
+#[test]
+fn cross_table_compare_rejects_list_relation() {
+    let schema = format!(
+        "{}\n[[tables.validators]]\nkind='cross_table_compare'\nrelation='ingredients'\nleft='id'\nright='id'\nop='=='",
+        RECIPE_RULE.split("[[tables.validators]]").next().unwrap()
+    );
+    let model = MetaModel::from_toml_str(&schema).unwrap();
+    let linked = model.link().unwrap();
+    assert!(
+        CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+            .is_err()
+    );
+}
+
+#[test]
+fn float_overflow_does_not_corrupt_later_rows() {
+    let schema = format!(
+        "{TABLE}{}",
+        WEIGHT_RULE.replace("type=\"int\"", "type=\"float\"")
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "100"), ("weight", "1e308")],
+            &[("level", "1"), ("weight", "1")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 1, "{report:?}");
+}

@@ -318,11 +318,11 @@ POT / text 相关校验目标态应补充：
 
 - `text` 原文非空规则仍遵循 required / optional field 规则；POT exporter 不负责把空文本升级为 required error。
 - 如果启用显式 context / key 列，validation 应检查同一 text field 的 key/context 语法合法、没有非法控制字符，且 optional text 的辅助列不会在主 text 为空时单独产生条目。
-- 如果启用 placeholder schema，validation 应检查 source text、translator comment 和未来外部 catalog 中的占位符集合一致，避免运行时格式化失败。
+- 同表原文和译文列可声明 [placeholder 校验](09-builtin-validators.md#919-占位符跨表比较与加权求和)，检查名称、次数与语法。该规则不读取 POT 注释或外部译文。
 - 如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive `text` 的语义无限扩张。
 - target-aware validation 只检查当前 ExportView 中可见 text；被 `row_export`、`export_when` 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。
 
-当前实现状态：`text` 仍按 string-like scalar 解析和 runtime data 导出；已实现 `type = "gettext_pot"` 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive `text` 原文作为 `msgid`，支持 `table.field` context、source location / raw record key reference、field `desc` 与自动 table/field/record translator comment、以及 `(msgctxt, msgid)` 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、placeholder / plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。
+当前实现状态：`text` 仍按 string-like scalar 解析和 runtime data 导出；已实现 `type = "gettext_pot"` 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive `text` 原文作为 `msgid`，支持 `table.field` context、source location / raw record key reference、field `desc` 与自动 table/field/record translator comment、以及 `(msgctxt, msgid)` 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、外部译文占位符与 plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。
 
 ## 5.10 聚合 Data Exporter 输入
 

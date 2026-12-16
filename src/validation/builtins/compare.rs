@@ -159,7 +159,7 @@ impl<'meta> CompareValidator<'meta> {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum CompareOp {
+pub(super) enum CompareOp {
     Eq,
     Ne,
     Lt,
@@ -169,7 +169,7 @@ enum CompareOp {
 }
 
 impl CompareOp {
-    fn parse(value: &str) -> Option<Self> {
+    pub(super) fn parse(value: &str) -> Option<Self> {
         match value {
             "==" => Some(Self::Eq),
             "!=" => Some(Self::Ne),
@@ -181,7 +181,7 @@ impl CompareOp {
         }
     }
 
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Eq => "==",
             Self::Ne => "!=",
@@ -192,7 +192,7 @@ impl CompareOp {
         }
     }
 
-    fn matches(self, ordering: Ordering) -> bool {
+    pub(super) fn matches(self, ordering: Ordering) -> bool {
         match self {
             Self::Eq => ordering == Ordering::Equal,
             Self::Ne => ordering != Ordering::Equal,

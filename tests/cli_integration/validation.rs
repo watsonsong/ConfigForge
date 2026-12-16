@@ -1112,3 +1112,137 @@ output="out"
         .success();
     assert!(root.join("out/events.json").exists());
 }
+
+#[test]
+fn business_validators_report_both_tables_and_recover_after_csv_fix() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"
+[project]
+input="."
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="max_stack"
+type="int"
+[[tables.indexes]]
+name="by_id"
+fields=["id"]
+unique=true
+[[tables]]
+name="shop"
+source="shop.csv"
+[[tables.fields]]
+name="item_id"
+type="int"
+foreign_key={name="item",target_table="items",allow_empty=true}
+[[tables.fields]]
+name="amount"
+type="int"
+[[tables.fields]]
+name="weight"
+type="int"
+[[tables.fields]]
+name="zh"
+type="text"
+[[tables.fields]]
+name="en"
+type="string"
+[[tables.validators]]
+kind="placeholder"
+source="zh"
+translations=["en"]
+[[tables.validators]]
+kind="cross_table_compare"
+relation="item"
+left="amount"
+op="<="
+right="max_stack"
+[[tables.validators]]
+kind="weighted_sum"
+value="amount"
+weight="weight"
+equals=340
+severity="warning"
+message="review pool"
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("items.csv"), "id,max_stack\nId,Max\n1,100\n2,4\n").unwrap();
+    let csv = root.join("shop.csv");
+    let header = "item_id,amount,weight,zh,en\nItem,Amount,Weight,Chinese,English\n";
+    fs::write(
+        &csv,
+        format!("{header}2,5,70,获得 {{n}},Get {{N}}\n1,2,30,道具,Item\n"),
+    )
+    .unwrap();
+    let report = root.join("report.json");
+    let mut previous = None;
+    for args in [&["--serial"][..], &["--jobs", "2"][..]] {
+        Command::cargo_bin("config-forge")
+            .unwrap()
+            .arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report)
+            .args(args)
+            .assert()
+            .failure();
+        assert!(!root.join("out/shop.json").exists());
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        let issues = json["issues"].as_array().unwrap();
+        assert_eq!(issues.len(), 3, "{issues:?}");
+        let find = |code: &str| issues.iter().find(|i| i["code"] == code).unwrap();
+        let cross = find("CF_VALIDATION_CROSS_TABLE_COMPARE");
+        assert_eq!(cross["source_row_number"], 3);
+        let related = &cross["related_locations"][0];
+        assert_eq!(related["table"], "items", "{related}");
+        assert_eq!(related["source_row_number"], 4);
+        assert_eq!(related["source_column_name"], "max_stack");
+        assert!(
+            related["source_path"]
+                .as_str()
+                .is_some_and(|path| path.ends_with("items.csv")),
+            "{related}"
+        );
+        let text = find("CF_VALIDATION_PLACEHOLDER");
+        assert_eq!(text["field"], "en");
+        assert_eq!(text["related_locations"][0]["source_column_name"], "zh");
+        let sum = find("CF_VALIDATION_WEIGHTED_SUM");
+        assert_eq!(sum["severity"], "warning");
+        assert_eq!(sum["message"], "review pool");
+        assert_eq!(sum["current_value"], "410");
+        if let Some(first) = previous {
+            assert_eq!(first, *issues);
+        }
+        previous = Some(issues.clone());
+    }
+    fs::write(
+        csv,
+        format!("{header}2,4,70,获得 {{n}},Get {{n}}\n1,2,30,道具,Item\n"),
+    )
+    .unwrap();
+    Command::cargo_bin("config-forge")
+        .unwrap()
+        .arg("--project")
+        .arg(project)
+        .args(["--target", "client"])
+        .assert()
+        .success();
+    assert!(root.join("out/shop.json").exists());
+}

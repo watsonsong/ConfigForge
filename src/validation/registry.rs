@@ -53,6 +53,7 @@ pub trait ValidatorFactory: Send + Sync {
 /// Scratch data scoped to a single plan run, never reused across targets.
 #[derive(Default)]
 pub struct ValidationCache {
+    pub(super) comparisons: super::builtins::constraints::cross_table_compare::Cache,
     pub(super) intervals: super::builtins::constraints::interval::Cache,
     pub(super) graphs: super::relation_graph::GraphCache,
 }

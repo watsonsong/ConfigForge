@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod continuous;
+pub(in crate::validation) mod cross_table_compare;
 pub(in crate::validation) mod interval;
 mod lists;
+mod placeholder;
 mod presence;
+mod weighted_sum;
 
 use crate::{
     Result,
@@ -32,6 +35,9 @@ enum Rule {
     NoOverlap,
     NoGap,
     Coverage,
+    WeightedSum,
+    CrossTableCompare,
+    Placeholder,
 }
 
 pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
@@ -46,6 +52,9 @@ pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
         Rule::NoOverlap,
         Rule::NoGap,
         Rule::Coverage,
+        Rule::WeightedSum,
+        Rule::CrossTableCompare,
+        Rule::Placeholder,
     ] {
         registry.register(rule);
     }
@@ -64,6 +73,9 @@ impl Rule {
             Self::DateRange => code::CF_VALIDATION_DATE_RANGE,
             Self::NoOverlap => code::CF_VALIDATION_INTERVAL_OVERLAP,
             Self::NoGap => code::CF_VALIDATION_INTERVAL_GAP,
+            Self::Placeholder => code::CF_VALIDATION_PLACEHOLDER,
+            Self::CrossTableCompare => code::CF_VALIDATION_CROSS_TABLE_COMPARE,
+            Self::WeightedSum => code::CF_VALIDATION_WEIGHTED_SUM,
             Self::Coverage => code::CF_VALIDATION_INTERVAL_COVERAGE,
         }
     }
@@ -81,6 +93,9 @@ impl ValidatorFactory for Rule {
             Self::DateRange => "date_range",
             Self::NoOverlap => "no_overlap",
             Self::NoGap => "no_gap",
+            Self::Placeholder => "placeholder",
+            Self::CrossTableCompare => "cross_table_compare",
+            Self::WeightedSum => "weighted_sum",
             Self::Coverage => "interval_coverage",
         }
     }
@@ -88,9 +103,11 @@ impl ValidatorFactory for Rule {
     fn scope(&self) -> ValidatorScope {
         match self {
             Self::Unique | Self::Length => ValidatorScope::Field,
-            Self::Continuous | Self::NoOverlap | Self::NoGap | Self::Coverage => {
-                ValidatorScope::Table
-            }
+            Self::WeightedSum
+            | Self::Continuous
+            | Self::NoOverlap
+            | Self::NoGap
+            | Self::Coverage => ValidatorScope::Table,
             _ => ValidatorScope::Record,
         }
     }
@@ -124,6 +141,29 @@ impl ValidatorFactory for Rule {
                 (
                     table_name,
                     Check::Interval(interval::Spec::compile(*self, meta, table)?),
+                )
+            }
+            (Self::Placeholder, ValidatorLocation::Table { table_name }) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::Placeholder(placeholder::Spec::compile(meta, table)?),
+                )
+            }
+            (Self::CrossTableCompare, ValidatorLocation::Table { table_name }) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::CrossTableCompare(cross_table_compare::Spec::compile(
+                        meta, table, model,
+                    )?),
+                )
+            }
+            (Self::WeightedSum, ValidatorLocation::Table { table_name }) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::WeightedSum(weighted_sum::Spec::compile(meta, table)?),
                 )
             }
             (Self::Continuous, ValidatorLocation::Table { table_name }) => {
@@ -169,6 +209,9 @@ enum Check<'a> {
     Presence(presence::Presence),
     Sequence(continuous::Sequence),
     Interval(interval::Spec),
+    WeightedSum(weighted_sum::Spec),
+    CrossTableCompare(cross_table_compare::Spec<'a>),
+    Placeholder(placeholder::Spec),
 }
 
 struct Constraint<'a> {
@@ -216,6 +259,9 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             issues,
         };
         match &self.check {
+            Check::Placeholder(spec) => spec.validate(&mut run),
+            Check::CrossTableCompare(spec) => spec.validate(&mut run, ctx, &mut cache.comparisons),
+            Check::WeightedSum(spec) => spec.validate(&mut run),
             Check::List(list) => list.validate(&mut run),
             Check::Presence(group) => group.validate(&mut run),
             Check::Sequence(sequence) => sequence.validate(&mut run),
@@ -258,17 +304,23 @@ impl Run<'_, '_, '_> {
     }
 
     fn location(&self, index: usize, field: &str) -> ValidationIssueLocation {
-        let row = &self.view.visible_rows[index];
+        Self::view_location(self.view, index, field)
+    }
+
+    fn view_location(
+        view: &ExportTableView<'_, '_>,
+        index: usize,
+        field: &str,
+    ) -> ValidationIssueLocation {
+        let row = &view.visible_rows[index];
         let mut location = ValidationIssueLocation {
-            table: Some(self.view.table.name.clone()),
+            table: Some(view.table.name.clone()),
             field: Some(field.into()),
             row_index: Some(row.row_index),
             source_row_number: row.source_row_number,
             ..Default::default()
         };
-        self.view
-            .table
-            .enrich_location(row.row_index, &mut location);
+        view.table.enrich_location(row.row_index, &mut location);
         location
     }
 

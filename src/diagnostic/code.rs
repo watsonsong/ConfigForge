@@ -47,6 +47,9 @@ pub const CF_VALIDATION_ISOLATED: &str = "CF_VALIDATION_ISOLATED";
 pub const CF_VALIDATION_UNREACHABLE: &str = "CF_VALIDATION_UNREACHABLE";
 pub const CF_VALIDATION_MISSING_ROOT: &str = "CF_VALIDATION_MISSING_ROOT";
 pub const CF_VALIDATION_REFERENCE_QUERY: &str = "CF_VALIDATION_REFERENCE_QUERY";
+pub const CF_VALIDATION_PLACEHOLDER: &str = "CF_VALIDATION_PLACEHOLDER";
+pub const CF_VALIDATION_CROSS_TABLE_COMPARE: &str = "CF_VALIDATION_CROSS_TABLE_COMPARE";
+pub const CF_VALIDATION_WEIGHTED_SUM: &str = "CF_VALIDATION_WEIGHTED_SUM";
 pub const CF_VALIDATION_DATE_RANGE: &str = "CF_VALIDATION_DATE_RANGE";
 pub const CF_VALIDATION_INVALID_INTERVAL: &str = "CF_VALIDATION_INVALID_INTERVAL";
 pub const CF_VALIDATION_INTERVAL_OVERLAP: &str = "CF_VALIDATION_INTERVAL_OVERLAP";
@@ -511,6 +514,30 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "反向引用查询失败",
         "查询无法唯一定位记录或完整读取引用。",
         Some("检查可见性、主键及引用字段。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_PLACEHOLDER,
+        "validation",
+        "文本占位符错误",
+        "占位符格式错误或译文与原文的占位符不一致。",
+        Some("检查花括号转义、名称大小写和重复次数。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_CROSS_TABLE_COMPARE,
+        "validation",
+        "跨表比较失败",
+        "当前字段与关联记录的字段不满足比较条件。",
+        Some("检查关联记录及比较运算符。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_WEIGHTED_SUM,
+        "validation",
+        "加权求和失败",
+        "加权和超出容差，或输入与运算结果无效。",
+        Some("检查分组、数值、非负权重、溢出和目标值。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

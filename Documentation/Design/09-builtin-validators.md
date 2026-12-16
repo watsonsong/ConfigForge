@@ -20,6 +20,7 @@
 - [9.16 当前决策与后续边界](#916-当前决策与后续边界)
 - [9.17 策划增强校验](#917-策划增强校验)
 - [9.18 时间与区间校验](#918-时间与区间校验)
+- [9.19 占位符、跨表比较与加权求和](#919-占位符跨表比较与加权求和)
 
 Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-model.md`](04-meta-model.md)、[`../Implementation/06-validation-module-detail-design.md`](../Implementation/06-validation-module-detail-design.md)。
 
@@ -126,8 +127,8 @@ kind = "range"
 | 作用域 | 已注册规则 |
 | --- | --- |
 | Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length` |
-| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range` |
-| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated`、`no_overlap`、`no_gap`、`interval_coverage` |
+| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range`、`placeholder`、`cross_table_compare` |
+| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated`、`no_overlap`、`no_gap`、`interval_coverage`、`weighted_sum` |
 
 后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。
 
@@ -716,7 +717,7 @@ range 当前支持边界和空值检查；后续扩展须保持以下规则：
 
 ## 9.17 策划增强校验
 
-**已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性以及时间与区间校验。** 其他增强规则仍是提案。以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
+**已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性、时间与区间、占位符、跨表比较和加权求和校验。** 以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。
 
 ### 9.17.1 先选择业务关系
 
@@ -830,16 +831,6 @@ step = 1
 
 所有规则仅检查当前视图的行。列表字段隐藏时跳过。字段组合的 `fields` 和连续性的 `field` 必须是当前目标可见的顶层字段，隐藏时应通过 `export_when` 同步关闭规则，否则报配置错误。`when` 和 `group_by` 可引用隐藏辅助字段。六条规则均支持 `name`、`message` 和 `severity`，自定义消息不覆盖结构化实际值、期望值和关联位置。
 
-#### 待实现规则
-
-| 规则与位置 | 建议参数与判定 |
-| --- | --- |
-| `weighted_sum` · 表 | 单纯权重和继续用 `sum`。仅当需要按组计算 Σ(`value` × `weight`) 时新增此规则。权重非负，整数乘加检查溢出，浮点拒绝非有限数，按稳定行序累加，`abs(actual - equals) <= tolerance`，容差非负，默认 0。 |
-| `placeholder` · 记录 | `source` 与 `translations` 指向同一行的文本字段。首版只识别 ASCII 标识符形式的 `{name}` 和数字形式的 `{0}`，双花括号转义。比较区分大小写的多重集，允许换序，报告缺少、多出、次数或语法错误。外部译文、ICU、printf 另行设计。 |
-| `cross_table_compare` · 记录 | `relation` 选择单值 FK，以 `left` 和命中行的 `right` 按 `op` 复用 compare 类型和操作符。空引用按 FK 策略处理，未命中只报 FK 错误，比较失败附两行。 |
-
-例如池内权重 30、70 的总和是 100。若对应奖励数量为 2、4，加权和是 340，期望数量是 3.4。建议先确认需要哪种约束，再决定是否实现乘积求和。
-
 ### 9.17.3 Struct 子字段
 
 ```toml
@@ -855,7 +846,8 @@ min = 1
 
 1. 已接入 `no_cycle` 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。
 2. 已接入列表、互斥、至少一个、恰好一个和连续性规则。共享关系图已支持深度、孤立、可达与反向引用查询。
-3. 已接入时间与区间规则。后续增加占位符校验。确认实际数据布局后引入加权乘积和跨表比较。
+3. 已接入时间与区间规则。
+4. 已接入占位符、跨表比较与加权求和，见 9.19。
 
 实现与测试见 [Validation 模块](../Implementation/06-validation-module-detail-design.md#68-共享关系图)。
 
@@ -911,3 +903,55 @@ group_by = ["season"]
 - 三条表规则可选 `group_by`，默认全表一组。默认 `bounds = "left_closed"` 表示 [start, end)，要求 start < end。`closed` 表示 [start, end]，允许单点，两段共用端点算重叠。覆盖范围沿用相同边界。仅整数数值按离散名次处理，闭区间 [1,10] 和 [11,20] 连续。浮点和时间模式在两者之间有空档。
 - 只检查内部空档时用 `no_gap` 即可。已知范围时用 `interval_coverage`，两者同时启用会各自报告内部缺口。空表未分组时整个要求范围缺失，分组时只检查实际出现的组。
 - 两端都空时跳过该行，只填一端时报错。相同字段和模式的无效端点按行合并诊断，优先保留错误，同级优先 `date_range`。含无效区间的组暂停缺口和覆盖检查，仍检查有效行之间的重叠。修复后应重新执行校验。
+
+## 9.19 占位符、跨表比较与加权求和
+
+以下片段分别加入对应表。三条规则均支持 `name`、`severity`、`message` 和 `export_when`。只检查当前目标可见行。启用规则时，参与比较或求和的字段及选用的 FK 必须可见。用 `export_when` 让规则和字段同时生效，例如仅在客户端检查译文。
+
+### 9.19.1 同行译文占位符
+
+```toml
+[[tables.validators]]
+kind = "placeholder"
+source = "zh_cn"
+translations = ["en_us", "ja_jp"]
+```
+
+原文与至少一个译文必须是互不重复的 `string` 或 `text` 字段。逐列比较名称及出现次数，允许换序，区分大小写。标识符匹配 `[A-Za-z_][A-Za-z0-9_]*` 或纯 ASCII 数字，`{0}` 与 `{00}` 分别计数。用 `{{`、`}}` 表示字面花括号。
+
+- 原文 `获得 {count} 个 {item}`，译文 `{item} × {count}` 合法。若写成 `{Count}`，报告缺少 count、多出 Count。
+- 空文本含零个占位符。需要非空译文时另设 `required = true`。原文语法错误只报一次，译文错误关联原文列。语法位置按从零开始的 UTF-8 字节偏移报告。
+- 首版只处理表内列。ICU、printf、外部翻译文件不在解析范围内。
+
+### 9.19.2 沿外键比较字段
+
+```toml
+[[tables.validators]]
+kind = "cross_table_compare"
+relation = "item"
+left = "purchase_limit"
+op = "<="
+right = "max_stack"
+```
+
+`relation` 填当前表声明的 FK 名。例如商品的 item 指向道具表，检查商品购买上限是否超过对应道具的堆叠上限。支持单列或复合键连接到唯一索引，拒绝列表引用。两侧沿用 `compare` 的可比较标量类型与运算符 `==`、`!=`、`<`、`<=`、`>`、`>=`。
+
+空引用按 FK 的 `allow_empty` 处理。未命中或目标键重复时由 FK 或索引校验报告。命中后任一参与比较的字段为空时默认跳过，配置 `skip_if_either_empty = false` 可使其失败。失败时主位置指向左列，关联位置指向目标行右列。
+
+### 9.19.3 分组加权求和
+
+```toml
+[[tables.validators]]
+kind = "weighted_sum"
+value = "amount"
+weight = "weight"
+equals = 340
+group_by = ["pool_id"]
+tolerance = 0
+```
+
+每组检查 `abs(Σ(value × weight) - equals) <= tolerance`。例如 2 × 30 + 4 × 70 = 340。只检查权重总和是否为 100 时使用 `sum`。加权求和不除以总权重。
+
+- 两列均须填写，权重非负。可用隐藏辅助列分组，省略 `group_by` 时全表一组，仅检查有可见行的组。
+- `equals` 必填，容差非负，默认 0。两列均为整数时，目标和容差也用整数，乘法和累加都检查 i64 溢出。
+- 有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。大整数转换到浮点可能损失精度，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。

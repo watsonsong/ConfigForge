@@ -130,7 +130,7 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 | 列表重复、空列表、0 和 false、分组缺级、整数边界 | 验证下标、计数、缺口和数值边界 |
 | [1,10)、[2,3)、[4,5)、[10,11) | 中间两行均与第一行冲突，末行合法 |
 | 等价时区、闰日、无偏移时间 | 按 UTC 比较，拒绝非法日期及缺失偏移 |
-| 计划：占位符换序和重复、跨表缺键 | 保留占位符次数，缺键无重复业务错误 |
+| 占位符换序和重复、跨表缺键 | 保留占位符次数，缺键无重复业务错误 |
 
 ## 6.9 时间与区间
 
@@ -139,3 +139,13 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 [扫描算法](../../src/validation/builtins/constraints/interval/analysis.rs) 按起点、原行顺序排序，保留合并段的首行和最远右端对应行。每个重叠行只关联一个冲突来源。求并集在目标范围内的补集时，整数端点通过 checked_add 和 checked_sub 转换为实际缺失名次。时间和浮点保留开闭边界。排序与扫描总时间 O(n log n)，空间 O(n)。报告通过 context.group 和 context.gap 携带组名和缺口。
 
 参见[配置语义](../Design/09-builtin-validators.md#918-时间与区间校验)、[单测](../../src/validation/tests/interval.rs)和 [CLI 报告回归](../../tests/cli_integration/validation.rs)。
+
+## 6.10 占位符、跨表比较与加权求和
+
+三个模块复用 [Constraint](../../src/validation/builtins/constraints/mod.rs) 的目标过滤、诊断和源位置转换。配置与空值语义见 [9.19](../Design/09-builtin-validators.md#919-占位符跨表比较与加权求和)。
+
+- [placeholder](../../src/validation/builtins/constraints/placeholder.rs) 逐行解析一次原文，以 BTreeMap 保存借用的标识符及次数。双向差集按名称稳定输出。语法错误使用字节位置。
+- [cross_table_compare](../../src/validation/builtins/constraints/cross_table_compare.rs) 使用 FK 相同的 raw_cell_key。ValidationCache 按目标表名和唯一索引名保存原始键到可见行下标的映射，重复键标记为无唯一命中。每个目标视图独立建表，查找结果按来源行顺序消费。复用 CompareOp 和 compare_values，关联位置使用目标表的源行映射。
+- [weighted_sum](../../src/validation/builtins/constraints/weighted_sum.rs) 使用 GroupedRows 和解析后的标量。纯整数路径用 checked_mul、checked_add 和 abs_diff。浮点候选和通过有限性检查后才写回。分组错误通过 context.group 标记。
+
+[规则测试](../../src/validation/tests/constraints.rs) 覆盖语法、配置、目标过滤、复合键及数值边界。[CLI 回归](../../tests/cli_integration/validation.rs) 比对串并行 JSON 报告和跨表源位置，并验证修正后可导出。
