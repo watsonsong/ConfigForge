@@ -330,6 +330,7 @@ pub(crate) fn verify_standard_generated_cpp_runtime(
                 virtual bool EnterOptionalField(const std::string& name) = 0;
                 virtual void ExitField() = 0;
                 virtual std::size_t ReadRowCount() = 0;
+                virtual std::size_t ReadListLength() = 0;
             };
 
             class IRuntimeDataLoader {

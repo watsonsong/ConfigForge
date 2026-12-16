@@ -91,3 +91,7 @@ commit `1ec57de` 的 quality job 在 Node `24.22.1` 下完成 typecheck / build 
 - Lua 使用 `lua -v` 查看版本。部分解释器会拒绝 `--version`。若运行时提示关系方法不存在，检查当前目标能否看到外键及 Meta 是否声明 `linked_field`。
 - 出现 `NETSDK1045` 时，在工程目录运行 `dotnet --version`、`dotnet --list-sdks` 和 `dotnet --list-runtimes`，核对 PATH 与 `global.json`。仓库的 net8.0 验证需能使用 SDK 8 或更高版本，并有 .NET 8 运行时。
 - 使用 [项目环境检查](../Design/06-export-cli.md#68-项目环境检查) 查看选中目标实际命中的工具路径。工具版本探测通过后，仍须检查对应运行时依赖和生成代码测试结果。
+
+## C++ 生成代码测试的 gettext 语言环境
+
+如果标准项目的 C++ 测试报 `item rarity relation failed`，先区分外键数据和翻译结果。该断言也检查 `Common` 是否翻译成“普通”。使用 libintl 时，测试通过 `setlocale(LC_ALL, "")` 读取环境，再用 `LANGUAGE=zh_CN` 选择翻译。在 macOS 上已复现 `LC_ALL=C.UTF-8` 下失败，改用已安装的 `LC_ALL=en_US.UTF-8` 后通过。可用 `locale -a` 检查可用语言环境，仅为测试进程设置该变量。
