@@ -13,7 +13,7 @@ use crate::{
     validation::{
         ExportTableView,
         diagnostic::ValidationErrors,
-        key_policy::{raw_cell_key, raw_cell_value},
+        key_policy::{raw_cell_key, raw_cell_ref},
     },
 };
 
@@ -94,7 +94,7 @@ fn validate_single_foreign_key_row(
     foreign_key: &LinkedForeignKeyMeta<'_>,
     target_keys: &ForeignKeyTargetKeySet,
 ) -> Result<()> {
-    let key = raw_cell_value(row, &foreign_key.fields[0].meta.name);
+    let key = raw_cell_ref(row, &foreign_key.fields[0].meta.name);
     if key.trim().is_empty() {
         if foreign_key.allow_empty {
             return Ok(());
@@ -111,16 +111,15 @@ fn validate_single_foreign_key_row(
             key,
         ));
     }
-    if !target_keys.contains_single(&key) {
-        let current_value = format!("{:?}", vec![key.as_str()]);
+    if !target_keys.contains_single(key) {
+        let current_value = format!("{:?}", [key]);
         let message = format!(
-            "table `{}` row {} foreign key `{}` references missing `{}.{}` key `{:?}`",
+            "table `{}` row {} foreign key `{}` references missing `{}.{}` key `{current_value}`",
             source_table_meta.meta.name,
             row_number,
             foreign_key.name,
             foreign_key.target_table_name,
             foreign_key.target_index_name,
-            vec![key.as_str()]
         );
         return Err(foreign_key_error(
             source_table_meta,

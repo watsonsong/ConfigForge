@@ -11,7 +11,7 @@ use super::common::{
     validate_allowed_params, validator_config_error,
 };
 use super::numeric::{Number, numeric_field, optional_numeric};
-use super::table_common::{GroupByConfig, GroupKey, GroupedRow, GroupedRows};
+use super::table_common::{GroupByConfig, GroupedRow, GroupedRows, RowGroupKey};
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
     CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorScope,
@@ -186,7 +186,7 @@ impl<'meta> SumValidator<'meta> {
     fn issue(
         &self,
         ctx: &ValidationContext<'meta, '_>,
-        group_key: &GroupKey,
+        group_key: &RowGroupKey<'_>,
         rows: &[GroupedRow],
         code: &'static str,
         actual: Number,

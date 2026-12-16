@@ -56,7 +56,7 @@ ValidationContext 持有 linked Meta、可选 owned tags、归一化后 DataSet 
 
 公开的 `ExportTableView::new(..., Option<ResolvedTable>)` 与 resolved accessors 保持兼容：`Some` 表示已准备，`None` 表示尚未准备；只有这类显式未准备视图在表级检查需要时调用 resolver，生产构造出的失败视图不会再次解析。对外的 `resolved_table()` 仍返回 `Option<&ResolvedTable>`，内部不再依靠这个 accessor 推断失败原因。
 
-VisibleRow.row_index 指向原始 DataTable 下标。full 和 target 共用表级检查。唯一字段和复合索引通过 `unique_key` 读取解析后的标量，表解析失败时单独解析相应键分量，保留首条记录位置。值检查按行收集错误，内置向量和颜色复用 DataResolver 的字段解析。结构体、fragment、FK 通过 `ValidationErrors` 汇总独立检查的结构化诊断，统一补齐来源后稳定排序。
+VisibleRow.row_index 指向原始 DataTable 下标。full 和 target 共用表级检查。唯一字段和复合索引通过 `unique_key` 读取解析后的标量，命中时跳过原始单元格查找，表解析失败时单独解析相应键分量，保留首条记录位置。值检查按行收集错误，内置向量和颜色复用 DataResolver 的字段解析。结构体、fragment、FK 通过 `ValidationErrors` 汇总独立检查的结构化诊断，统一补齐来源后稳定排序。
 
 ## 6.4 Registry 编译与执行
 
@@ -75,7 +75,7 @@ ValidatorMeta 使用公共 kind、name、desc、severity、message、export_when
 
 required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是从便捷字段生成的 registry implicit validators。`kind = "unique"`、`kind = "foreign_key"` 不是当前有效的显式配置。
 
-[numeric.rs](../../src/validation/builtins/numeric.rs) 负责读取 resolved scalar、保留 TOML 数值类型、整数溢出检查和混合比较。未解析的视图可按字段声明读取 raw cell。`range` 与 `sum` 直接消费 Number。`compare`、`cross_table_compare` 和 `monotonic` 复用 ComparisonKey。每行只提取一次排序键，数字缺失排在有效数字之前，相同键按原行号排序。字符串、枚举、条件匹配和分组保留标量导出文本语义。
+[numeric.rs](../../src/validation/builtins/numeric.rs) 负责读取 resolved scalar、保留 TOML 数值类型、整数溢出检查和混合比较。未解析的视图可按字段声明读取 raw cell。`range` 与 `sum` 直接消费 Number。`compare`、`cross_table_compare` 和 `monotonic` 复用 ComparisonKey。每行只提取一次排序键，数字缺失排在有效数字之前，相同键按原行号排序。字符串、枚举、条件匹配和分组保留标量导出文本语义。GroupedRows 的单字段键通过 Cow 借用字段名对应的导出文本，缺少现成文本时才分配。顶层字段可回退到原始单元格，缺失的嵌套路径仍按空串处理。多字段分组和区间缓存继续持有完整键。
 
 ## 6.5 Target-aware 规则
 

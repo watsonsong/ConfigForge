@@ -1,6 +1,8 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+use std::borrow::Cow;
+
 use crate::{
     data::{DataRow, DataTable, DataValue, ResolvedValue},
     meta::{LinkedFieldMeta, LinkedTableMeta, TableKind},
@@ -15,26 +17,25 @@ pub(crate) enum KeyPolicy {
     ScalarExport,
 }
 
-pub(crate) fn key_value_for_view(
+pub(crate) fn key_value_for_view<'a>(
     policy: KeyPolicy,
-    table_view: &ExportTableView<'_, '_>,
+    table_view: &'a ExportTableView<'_, '_>,
     visible_row_index: usize,
     field_name: &str,
-) -> String {
+) -> Cow<'a, str> {
+    let raw = || {
+        Cow::Borrowed(
+            table_view
+                .raw_cell(visible_row_index, field_name)
+                .unwrap_or_default(),
+        )
+    };
     match policy {
-        KeyPolicy::RawCell => table_view
-            .raw_cell(visible_row_index, field_name)
-            .unwrap_or_default()
-            .to_owned(),
+        KeyPolicy::RawCell => raw(),
         KeyPolicy::ScalarExport => table_view
             .resolved_value(visible_row_index, field_name)
-            .and_then(|value| value.scalar_export_string())
-            .or_else(|| {
-                table_view
-                    .raw_cell(visible_row_index, field_name)
-                    .map(str::to_owned)
-            })
-            .unwrap_or_default(),
+            .and_then(|value| value.scalar_export_text())
+            .unwrap_or_else(raw),
     }
 }
 
@@ -50,7 +51,6 @@ pub(super) fn unique_key(
         .iter()
         .map(|field| {
             let name = &field.meta.name;
-            let raw = row.get(name).map(String::as_str).unwrap_or_default();
             if let Some(ResolvedValue {
                 value: DataValue::Scalar(scalar),
                 ..
@@ -58,6 +58,7 @@ pub(super) fn unique_key(
             {
                 return canonical_scalar(scalar);
             }
+            let raw = raw_cell_ref(row, name);
             // A different invalid cell may have prevented resolution of the whole table.
             if view.visible_resolved_row(index).is_none()
                 && !raw.is_empty()
@@ -91,10 +92,11 @@ pub(crate) fn raw_cell_key(row: &DataRow, fields: &[LinkedFieldMeta<'_>]) -> Vec
 }
 
 pub(crate) fn raw_cell_value(row: &DataRow, field_name: &str) -> String {
-    row.get(field_name)
-        .map(String::as_str)
-        .unwrap_or_default()
-        .to_owned()
+    raw_cell_ref(row, field_name).to_owned()
+}
+
+pub(super) fn raw_cell_ref<'a>(row: &'a DataRow, field_name: &str) -> &'a str {
+    row.get(field_name).map(String::as_str).unwrap_or_default()
 }
 
 pub(crate) fn scalar_export_value(

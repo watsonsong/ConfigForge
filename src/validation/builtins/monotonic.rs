@@ -12,7 +12,7 @@ use super::common::{
     ComparisonKey, linked_field, optional_bool, optional_string, required_string,
     scalar_field_kind, validate_allowed_params, validator_config_error,
 };
-use super::table_common::{GroupByConfig, GroupKey, GroupedRows, OrderByConfig, OrderedRow};
+use super::table_common::{GroupByConfig, GroupedRows, OrderByConfig, OrderedRow, RowGroupKey};
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
     CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorScope,
@@ -162,7 +162,7 @@ impl<'meta> MonotonicValidator<'meta> {
     fn issue(
         &self,
         ctx: &ValidationContext<'meta, '_>,
-        group_key: &GroupKey,
+        group_key: &RowGroupKey<'_>,
         row: &OrderedRow,
         code: &'static str,
         violation: String,

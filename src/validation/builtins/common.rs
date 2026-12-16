@@ -423,10 +423,18 @@ pub(super) fn field_value(
     visible_row_index: usize,
     field_name: &str,
 ) -> String {
+    field_text(table_view, visible_row_index, field_name).into_owned()
+}
+
+pub(super) fn field_text<'a>(
+    table_view: &'a ExportTableView<'_, '_>,
+    visible_row_index: usize,
+    field_name: &str,
+) -> std::borrow::Cow<'a, str> {
     if field_name.contains('.') {
         return table_view
             .resolved_path_value(visible_row_index, field_name)
-            .and_then(|v| v.scalar_export_string())
+            .and_then(|v| v.scalar_export_text())
             .unwrap_or_default();
     }
     key_value_for_view(

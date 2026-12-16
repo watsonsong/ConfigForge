@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use std::{cmp::Ordering, collections::BTreeMap};
+use std::{borrow::Cow, cmp::Ordering, collections::BTreeMap};
 
 use crate::{
     Result,
@@ -11,7 +11,7 @@ use crate::{
 };
 
 use super::common::{
-    ComparisonKey, ScalarFieldKind, field_value, linked_field, optional_string_array,
+    ComparisonKey, ScalarFieldKind, field_text, field_value, linked_field, optional_string_array,
     scalar_field_kind, validator_config_error,
 };
 use crate::validation::ExportTableView;
@@ -116,15 +116,31 @@ pub(crate) struct GroupKeyPart {
     value: String,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct GroupedRows {
-    groups: BTreeMap<GroupKey, Vec<GroupedRow>>,
+// These groups live only for one validator run. Interval caches retain owned keys.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum RowGroupKey<'a> {
+    Single(&'a str, Cow<'a, str>),
+    Owned(GroupKey),
 }
 
-impl GroupedRows {
+impl RowGroupKey<'_> {
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Single(field, value) => format!("{field}={value}"),
+            Self::Owned(key) => key.label(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GroupedRows<'a> {
+    groups: BTreeMap<RowGroupKey<'a>, Vec<GroupedRow>>,
+}
+
+impl<'a> GroupedRows<'a> {
     pub(crate) fn from_table_view(
-        table_view: &ExportTableView<'_, '_>,
-        group_by: &GroupByConfig,
+        table_view: &'a ExportTableView<'_, '_>,
+        group_by: &'a GroupByConfig,
     ) -> Self {
         let mut groups = BTreeMap::new();
         for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
@@ -132,7 +148,13 @@ impl GroupedRows {
                 continue;
             }
             groups
-                .entry(group_by.key_for(table_view, visible_row_index))
+                .entry(match group_by.fields.as_slice() {
+                    [field] => RowGroupKey::Single(
+                        &field.name,
+                        field_text(table_view, visible_row_index, &field.name),
+                    ),
+                    _ => RowGroupKey::Owned(group_by.key_for(table_view, visible_row_index)),
+                })
                 .or_insert_with(Vec::new)
                 .push(GroupedRow {
                     visible_row_index,
@@ -143,7 +165,7 @@ impl GroupedRows {
         Self { groups }
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&GroupKey, &[GroupedRow])> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&RowGroupKey<'a>, &[GroupedRow])> {
         self.groups.iter().map(|(key, rows)| (key, rows.as_slice()))
     }
 }
@@ -237,4 +259,99 @@ pub(crate) struct OrderedRow {
     pub(crate) row_index: usize,
     pub(crate) source_row_number: Option<usize>,
     pub(super) order_value: ComparisonKey,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        data::{DataResolver, DataTable},
+        meta::MetaModel,
+        validation::VisibleRow,
+    };
+
+    #[test]
+    fn single_group_borrows_text_and_preserves_visible_order_and_defaults() {
+        let meta = MetaModel::from_toml_str(
+            r#"
+            [[tables]]
+            name = "items"
+            source = "items.csv"
+            [[tables.fields]]
+            name = "bucket"
+            type = "int"
+            default = 1
+        "#,
+        )
+        .unwrap();
+        let linked = meta.link().unwrap();
+        let schema = linked.table("items").unwrap();
+        let table = DataTable::new(
+            "items",
+            vec![
+                BTreeMap::from([("bucket".to_owned(), "01".to_owned())]),
+                BTreeMap::from([("bucket".to_owned(), "2".to_owned())]),
+                BTreeMap::new(),
+                BTreeMap::from([("bucket".to_owned(), "01".to_owned())]),
+            ],
+        );
+        let config = GroupByConfig {
+            fields: vec![GroupField {
+                name: "bucket".into(),
+            }],
+        };
+        let visible = [0, 2, 3];
+        let resolved =
+            DataResolver::resolve_table_rows(schema, &table, None, visible, |_, _, error| {
+                Err(error)
+            })
+            .unwrap();
+        for values in [Some(resolved), None] {
+            let typed = values.is_some();
+            let view = ExportTableView::new(
+                schema,
+                &table,
+                ["bucket"].into_iter().collect(),
+                visible
+                    .into_iter()
+                    .map(|row_index| VisibleRow {
+                        row_index,
+                        source_row_number: Some(row_index + 1),
+                    })
+                    .collect(),
+                values,
+            );
+            let grouped = GroupedRows::from_table_view(&view, &config);
+            let actual = grouped
+                .iter()
+                .map(|(key, rows)| {
+                    for row in rows {
+                        assert_eq!(
+                            key.label(),
+                            config.key_for(&view, row.visible_row_index).label()
+                        );
+                    }
+                    (
+                        key.label(),
+                        rows.iter().map(|r| r.row_index).collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            assert!(
+                grouped
+                    .groups
+                    .keys()
+                    .any(|key| matches!(key, RowGroupKey::Single("bucket", Cow::Borrowed("01"))))
+            );
+            let padded = ("bucket=01".to_owned(), vec![0, 3]);
+            assert_eq!(
+                actual,
+                if typed {
+                    vec![padded, ("bucket=1".to_owned(), vec![2])]
+                } else {
+                    vec![("bucket=".to_owned(), vec![2]), padded]
+                }
+            );
+        }
+    }
 }
