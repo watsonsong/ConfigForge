@@ -1,0 +1,3 @@
+interface:
+  display_name: "ConfigForge"
+  short_description: "Validate and export ConfigForge game configuration"

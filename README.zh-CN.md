@@ -7,6 +7,18 @@
 
 ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通过 TOML Meta 定义数据结构，校验策划维护的 CSV/XLSX 数据，并从同一份定义生成运行时数据、类型安全的访问代码和辅助文档。
 
+## 下载与试用
+
+从 [Releases](https://github.com/watsonsong/ConfigForge/releases) 或 [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) 的 main 成功推送记录下载对应平台包（CI 保留 14 天）。CI 下载后还需解压其中的归档。将可执行文件所在目录加入 PATH，保留其中的 `skills/config-forge/SKILL.md` 供 Agent 读取。Skill 不会自动安装。
+
+运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
+
+```sh
+config-forge --project standard/ConfigForge.toml --target client --dry-run
+```
+
+下文的 Cargo 命令适用于源码仓库。
+
 ## 核心能力
 
 - 表、枚举、结构体、标量列表、多态 fragment、索引、外键、默认值和 target tags。

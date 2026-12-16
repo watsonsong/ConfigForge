@@ -1,0 +1,40 @@
+name: Package ConfigForge
+description: Verify native archives and build one portable example on GNU Linux
+inputs:
+  target:
+    description: Native Rust target
+    required: true
+  platform:
+    description: Platform suffix used in downloads
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - name: Package and test extracted files
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        binary="target/$TARGET/release/config-forge"
+        options=()
+        if [[ "$RUNNER_OS" == Windows ]]; then binary+=".exe"; fi
+        if [[ "$PLATFORM" == linux-x64-gnu ]]; then options+=(--examples); fi
+        python tools/distribution/package.py "$binary" "$PLATFORM" "${options[@]}"
+    - uses: actions/upload-artifact@v7
+      if: github.event_name == 'push'
+      with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-${{ inputs.platform }}
+        path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-${{ inputs.platform }}.*
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      if: github.event_name == 'push' && inputs.platform == 'linux-x64-gnu'
+      with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-examples
+        path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-examples.zip
+        if-no-files-found: error
+        retention-days: 14

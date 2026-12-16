@@ -3466,6 +3466,7 @@ default = 1
 <li><a href="#design-6-67-退出码">6.7 退出码</a></li>
 <li><a href="#design-6-68-项目环境检查">6.8 项目环境检查</a></li>
 <li><a href="#design-6-69-反向引用查询">6.9 反向引用查询</a></li>
+<li><a href="#design-6-610-cli-分发与-agent-使用指南">6.10 CLI 分发与 Agent 使用指南</a></li>
 </ul>
 <h2 id="design-6-61-export-target">6.1 Export Target</h2>
 <p>一个 target 描述一次逻辑导出。</p>
@@ -4545,10 +4546,12 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 <li>JSON 成功结果写入 stdout，包含 <code>schema_version</code>、<code>status</code>、<code>target</code>、<code>table</code>、<code>key</code> 和 <code>references</code>。每条结果含引用方的 <code>record_key</code>、<code>relation</code> 和 <code>location</code>。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。</li>
 <li>查询只读取源数据，不写报告、生成文件或发布清单。无需配置图规则。该命令不运行完整业务校验，空结果仅表示所选目标中没有已声明的直接 FK 引用。</li>
 </ul>
-<h3 id="design-6-cli-分发与-agent-使用指南提案未实现">CLI 分发与 Agent 使用指南（提案，未实现）</h3>
-<p>建议让使用者从 main 的成功构建下载按平台和提交标识区分的短期试用包，正式版本继续从 GitHub Releases 获取。两者使用相同的目录结构，包含可执行文件、许可证、中英文 README 和可选用的 <code>skills/config-forge/SKILL.md</code>。解压时不自动安装 Skill。</p>
+<h2 id="design-6-610-cli-分发与-agent-使用指南">6.10 CLI 分发与 Agent 使用指南</h2>
+<p>main 推送的试用包按平台和提交标识区分，保留 14 天，正式版本继续从 GitHub Releases 获取。两者使用相同的目录结构，包含可执行文件、许可证、中英文 README 和可选用的 <code>skills/config-forge/SKILL.md</code>。解压时不自动安装 Skill。</p>
 <p>Skill 面向在游戏工程中使用工具的 Agent，说明如何确认项目与目标、用 <code>doctor</code> 检查环境、用 <code>--dry-run</code> 和 JSON 诊断定位错误、用 <code>refs</code> 评估引用影响，以及何时执行写入。仓库根目录的 AGENTS.md 继续服务于 ConfigForge 自身开发。</p>
-<p>建议根帮助只提供指南入口，增加 <code>config-forge --version</code> 和 <code>config-forge skill show</code>。后者无需项目参数，将同一份内嵌的 SKILL.md 原文输出到 stdout，方便只携带二进制的用户读取。打包测试应比对内嵌与随包文本，并在标准样例工程验证指南中的命令。</p>
+<p>根帮助注明 Skill 路径相对于可执行文件所在目录，提供 <code>config-forge --version</code> 方便核对版本。Skill 以独立文件随平台包交付。打包测试检查指南及其引用文件，并验证示例命令。</p>
+<p>示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。</p>
+<p>示例包从标准工程选取 ConfigForge.toml、Content、data、i18n 和 meta，附上使用说明，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 目标执行 <code>--dry-run</code>。</p>
 </article>
 <article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册与-qa-输入">07. 用户手册与 QA 输入</h1>
 <h2 id="design-7-71-最小用户工作流">7.1 最小用户工作流</h2>

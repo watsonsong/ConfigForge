@@ -20,7 +20,8 @@ use crate::{
 #[derive(Debug, Parser)]
 #[command(
     name = "config-forge",
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help."
+    version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {

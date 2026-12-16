@@ -11,6 +11,7 @@
 - [6.7 退出码](#67-退出码)
 - [6.8 项目环境检查](#68-项目环境检查)
 - [6.9 反向引用查询](#69-反向引用查询)
+- [6.10 CLI 分发与 Agent 使用指南](#610-cli-分发与-agent-使用指南)
 
 ## 6.1 Export Target
 
@@ -791,3 +792,15 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 - 按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。
 - JSON 成功结果写入 stdout，包含 `schema_version`、`status`、`target`、`table`、`key` 和 `references`。每条结果含引用方的 `record_key`、`relation` 和 `location`。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。
 - 查询只读取源数据，不写报告、生成文件或发布清单。无需配置图规则。该命令不运行完整业务校验，空结果仅表示所选目标中没有已声明的直接 FK 引用。
+
+## 6.10 CLI 分发与 Agent 使用指南
+
+main 推送的试用包按平台和提交标识区分，保留 14 天，正式版本继续从 GitHub Releases 获取。两者使用相同的目录结构，包含可执行文件、许可证、中英文 README 和可选用的 `skills/config-forge/SKILL.md`。解压时不自动安装 Skill。
+
+Skill 面向在游戏工程中使用工具的 Agent，说明如何确认项目与目标、用 `doctor` 检查环境、用 `--dry-run` 和 JSON 诊断定位错误、用 `refs` 评估引用影响，以及何时执行写入。仓库根目录的 AGENTS.md 继续服务于 ConfigForge 自身开发。
+
+根帮助注明 Skill 路径相对于可执行文件所在目录，提供 `config-forge --version` 方便核对版本。Skill 以独立文件随平台包交付。打包测试检查指南及其引用文件，并验证示例命令。
+
+示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。
+
+示例包从标准工程选取 ConfigForge.toml、Content、data、i18n 和 meta，附上使用说明，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，使用同次构建的 CLI 对 client 目标执行 `--dry-run`。

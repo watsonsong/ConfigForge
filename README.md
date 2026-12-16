@@ -7,6 +7,18 @@
 
 ConfigForge is a schema-driven game configuration export tool written in Rust. Define schemas in TOML Meta files, validate designer-authored CSV/XLSX data, and generate runtime data, typed access code, and supporting documents from the same definitions.
 
+## Download and run
+
+Choose your platform from [Releases](https://github.com/watsonsong/ConfigForge/releases) or a successful main push in [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) (14 days). Unpack the archive inside the CI artifact. Add the extracted executable directory to PATH and keep `skills/config-forge/SKILL.md` alongside it under `skills/`. The Skill is optional and is not installed automatically.
+
+Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
+
+```sh
+config-forge --project standard/ConfigForge.toml --target client --dry-run
+```
+
+The Cargo commands below assume a source checkout.
+
 ## Features
 
 - Tables, enums, structs, scalar lists, polymorphic fragments, indexes, foreign keys, defaults, and target tags.

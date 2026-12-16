@@ -193,9 +193,21 @@ fn help_describes_report_output_and_effective_resource_controls() {
         .stdout(predicate::str::contains(
             "does not override project artifact directories",
         ))
+        .stdout(predicate::str::contains("skills/config-forge/SKILL.md"))
         .stdout(predicate::str::contains("--jobs"))
         .stdout(predicate::str::contains("--serial"))
         .stdout(predicate::str::contains("--output").not())
         .stdout(predicate::str::contains("--io-concurrency").not())
         .stdout(predicate::str::contains("--network-concurrency").not());
+}
+
+#[test]
+fn version_requires_no_project() {
+    let version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    Command::cargo_bin("config-forge")
+        .expect("binary should build")
+        .arg("--version")
+        .assert()
+        .success()
+        .stdout(format!("config-forge {version}\n"));
 }
