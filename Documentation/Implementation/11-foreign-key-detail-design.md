@@ -356,7 +356,7 @@ pub fn foreign_key(&self, name: &str) -> Option<&LinkedForeignKeyMeta<'meta>>;
 
 ## 11.6 Meta Validation
 
-在 `src/meta/validate.rs` 增加 `validate_foreign_keys()`。
+`src/meta/validate/foreign_key.rs` 中的 `validate_foreign_keys()` 负责外键结构校验。
 
 检查规则：
 

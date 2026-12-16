@@ -2759,3 +2759,41 @@ fn rejects_empty_validator_kind() {
             && diagnostic.message.contains("kind must be non-empty")
     }));
 }
+
+#[test]
+fn structural_diagnostics_are_sorted_across_rules_and_tables() {
+    use MetaDiagnosticCode::{DuplicateEnumValueName, DuplicateFieldName, MissingFieldReference};
+
+    let mut model: MetaModel = toml::from_str(
+        r#"
+            [[enums]]
+            name = "Rarity"
+            values = [{ name = "common" }, { name = "common" }]
+
+            [[tables]]
+            name = "z_items"
+            source = "items.csv"
+            indexes = [{ name = "lookup", fields = ["missing"] }]
+
+            [[tables]]
+            name = "a_rewards"
+            source = "rewards.csv"
+            fields = [{ name = "id", type = "int" }, { name = "id", type = "int" }]
+        "#,
+    )
+    .expect("raw meta should deserialize");
+    let diagnostics = validate_meta_model(&model);
+    assert_eq!(
+        diagnostics
+            .iter()
+            .map(|issue| issue.code)
+            .collect::<Vec<_>>(),
+        [
+            DuplicateEnumValueName,
+            DuplicateFieldName,
+            MissingFieldReference
+        ]
+    );
+    model.tables.reverse();
+    assert_eq!(validate_meta_model(&model), diagnostics);
+}

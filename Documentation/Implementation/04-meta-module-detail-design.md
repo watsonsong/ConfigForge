@@ -62,7 +62,7 @@ src/meta/
     conditions.rs     # TargetTags、ExportCondition 等 target 条件模型
   loader.rs           # TOML 字符串/路径加载、显式多路径合并、加载后校验
   link.rs             # MetaModel -> LinkedMetaModel<'meta> 的链接过程
-  validate.rs         # Meta 结构校验
+  validate/           # Meta 结构校验
   diagnostic.rs       # MetaDiagnosticCode、MetaDiagnostic
   tests.rs            # Meta 单元测试
 ```
@@ -79,7 +79,7 @@ src/meta/
 | `model/conditions.rs` | 定义 target tags、export condition、条件匹配逻辑。 |
 | `loader.rs` | Meta 文件读取、TOML 反序列化、显式路径列表合并、加载后 link/validate。 |
 | `link.rs` | 构建 `LinkedMetaModel<'meta>`，解析字段类型和索引字段引用。 |
-| `validate.rs` | 独立结构校验；不构造运行时数据。 |
+| `validate/mod.rs` | 按名称、资源类型、枚举、结构体、表的固定顺序执行规则，按声明来源补全诊断。表和结构体共享字段规则，索引、外键、来源、默认值等规则由私有子模块实现。 |
 | `diagnostic.rs` | Meta 专属诊断 code 与 `MetaDiagnostic`；共享 severity、location 和格式化能力来自 `src/diagnostic/`。 |
 | `tests.rs` | 使用内联 TOML 和临时目录 fixture 测试 Meta 行为。 |
 
