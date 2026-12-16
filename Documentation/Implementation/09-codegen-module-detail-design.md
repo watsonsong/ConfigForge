@@ -52,7 +52,7 @@ ProjectConfig::from_path
   -> shared ArtifactSink
 ```
 
-本文档描述当前 `src/code_artifact/` 的 code artifact toolkit 实现边界。`codegen` 这个名称在历史上同时承载“具体语言 generator”和“共享代码产物 helper”，在统一 `ArtifactGenerator` 模型下容易误导为与 `generator` 平级的产物归属地；当前 Rust / C++ / TypeScript / C# / Java 等具体语言 export type 已迁入 `src/generator/<type_id>/`，当前 code artifact toolkit 只保留可复用的 CodeModel IR、CodeWriter、naming / formatting / keyword conflict、`CodeArtifactOptions` 和 runtime reader contract helper。
+[Code Artifact Toolkit](../../src/code_artifact/) 提供 CodeModel IR、CodeWriter、命名、格式化、关键字冲突处理、`CodeArtifactOptions` 和运行时读取契约。各语言的生成器见[内置生成器索引](10-build-module-detail-design.md#内置生成器索引)。
 
 language code-like generator 内部流程仍可继续演进为：
 
@@ -76,7 +76,7 @@ Data Load / Normalize / Validate
 
 ## 9.3 当前模块结构
 
-当前 `src/code_artifact/` 是 code artifact toolkit；具体语言 backend 已迁入 `src/generator/<type_id>/`：
+共享工具与具体后端的目录分工如下：
 
 ```text
 src/code_artifact/
@@ -208,7 +208,7 @@ ObjectTable 的 code artifact 语义并入 code artifact toolkit：
 横向约束：
 
 - 上表中的 format-agnostic backend 均使用 Meta-agnostic reader loader contract：接入方只提供通用 `open(path)` / `Open(path)` 和 reader cursor，生成代码负责 table / field / fragment / object parsing。
-- 上表中的 `MetaOnly` backend 当前都通过 direct `ArtifactGenerator` 进入 production 写出路径，并在内部复用 `CodeGenerator::generate_to_sink()` renderer facet，产物统一交给 `ArtifactSink`。
+- 六种语言后端通过 `ArtifactGenerator` 接入构建，在内部使用代码渲染接口。Schema Doc 独立渲染文档。两者都通过 `ArtifactSink` 写出。
 - Lua embedded data generator 是 `type = "lua_table"` 的 MetaAndData mixed generator，不属于本矩阵中的 format-agnostic `CodeGenerator` backend，但应复用 code artifact toolkit 的 option / writer helper。
 - `preserve_source_order` 的 generated access 语义仍为规划项：目标行为是 indexed CollectionTable 默认不生成 public source-order `rows` API；只有显式声明 `preserve_source_order = true` 的表生成 row count / row_at / rows 访问，服务随机角色名这类按表格顺序随机访问的配置。
 

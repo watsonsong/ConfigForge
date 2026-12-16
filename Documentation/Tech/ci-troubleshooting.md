@@ -95,3 +95,13 @@ commit `1ec57de` 的 quality job 在 Node `24.22.1` 下完成 typecheck / build 
 ## C++ 生成代码测试的 gettext 语言环境
 
 如果标准项目的 C++ 测试报 `item rarity relation failed`，先区分外键数据和翻译结果。该断言也检查 `Common` 是否翻译成“普通”。使用 libintl 时，测试通过 `setlocale(LC_ALL, "")` 读取环境，再用 `LANGUAGE=zh_CN` 选择翻译。在 macOS 上已复现 `LC_ALL=C.UTF-8` 下失败，改用已安装的 `LC_ALL=en_US.UTF-8` 后通过。可用 `locale -a` 检查可用语言环境，仅为测试进程设置该变量。
+
+若日志直接跳过标准 C++ 测试，先检查 [CMake 依赖查找](cpp-runtime-dependencies.md)。以下命令适用于 macOS 已有本地依赖缓存、Cargo 离线依赖齐全且已安装上述语言环境的情况。确认两个 include 目录分别含有 `rapidjson/document.h` 和 `msgpack.hpp`，其他构建目录请替换路径。
+
+```bash
+LC_ALL=en_US.UTF-8 \
+CMAKE_INCLUDE_PATH="$PWD/runtime/cpp/build/_deps/rapidjson-src/include:$PWD/runtime/cpp/build/_deps/msgpack_cxx-src/include" \
+CARGO_NET_OFFLINE=true cargo test --test cli_integration standard_project_generated_code_loads_exported_runtime_data -- --nocapture
+```
+
+检查输出中是否执行了 `standard generated C++ runtime test`，并核对末尾的 executed、skipped、failed 计数。该测试与 Unreal reader 测试分别计数。

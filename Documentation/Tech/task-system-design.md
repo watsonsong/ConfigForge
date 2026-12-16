@@ -20,7 +20,7 @@
 
 - 多 target 构建在同一局部线程池并行读取去重后的来源，依次执行各 target 分支；同一 target 的 data-backed generators 共享一次 source read、normalize、target resolution 和 validation。每张可见表的类型化行由视图持有至全部数据任务结束，任务只读借用，按格式独立编码。
 - 生产本地 CSV/XLSX 通过 DataLoader 在同一个局部 Rayon pool 中读取，后续 CPU 工作复用该 pool。
-- MetaOnly 分支与 source read 可以重叠执行；任何 generator 写出前，所有 export task 必须完成全 target 路径规划与预留。
+- 单目标构建允许 MetaOnly 分支与来源读取重叠。多目标构建先共享读取，再依次执行各目标分支。两者都先预留全部输出路径再生成，见 [Build 主流程](../Implementation/10-build-module-detail-design.md#104-build-主流程)。
 - generator 统一使用 ArtifactGenerator，按 needs_data 分组；validation_report 可在 validation error 时通过 report-only 输入写出。
 - Meta 与 DataSet 当前驻留内存；产物使用 streaming 写出，不代表输入已支持分页或 out-of-core 处理。
 
@@ -74,7 +74,7 @@ AsyncSourceReadShell 当前是 blocking scoped-thread 兼容 shell，未接入�
 - indexed Rayon iterator 的 collect 保留输入顺序，不额外包装 index 后重复排序；来自无序集合或完成队列的结果仍须稳定排序。
 - 路径规划按 export task 声明顺序合并，ArtifactSink entries 按 normalized path 输出。
 - validation 收集完整 report 后按稳定 key 排序，再决定 warning / error gate，不能退化为遇到第一个错误即返回。
-- LinkMeta / 全局规划 / MetaOnly generation 所在左支与 source read join 后，先返回左支错误，再返回 source 错误。具体规则与测试由 Build 实现维护。
+- 单目标构建中，LinkMeta / 全局规划 / MetaOnly generation 所在左支与 source read join 后，先返回左支错误，再返回 source 错误。具体规则与测试由 Build 实现维护。
 
 当前没有通用 cancellation token 或任务级重试。已启动的本地 source read 会在 join 时完成，即使另一分支失败。未来协作取消必须说明哪些任务可以停止、哪些诊断需要保留、临时产物如何清理，再决定接口。
 
@@ -101,7 +101,7 @@ AsyncSourceReadShell 当前是 blocking scoped-thread 兼容 shell，未接入�
 并发与准备流程修改至少验证：
 
 1. jobs 1 / serial 与多 worker 的文件内容、路径集合、report 顺序一致。
-2. MetaOnly target 无需 project.input；mixed target 的 MetaOnly generation 不等待 source read。
+2. MetaOnly target 无需 project.input；单目标混合构建的 MetaOnly generation 不等待 source read。
 3. 全内置 generator 在三种写入模式下共享完整计划，跨分支冲突在写文件前失败。
 4. source layout、target tags、override selection、validation warning / error、report-only 失败导出保持原语义。
 5. stream 失败与 drop、temp-commit 清理、sink 未完成计划均被拒绝。

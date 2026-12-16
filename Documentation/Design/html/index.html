@@ -17,11 +17,13 @@
 <a href="#design-4">04. Meta 模型设计</a>
 <a href="#design-5">05. 数据视图与校验设计</a>
 <a href="#design-6">06. 导出与 CLI 设计</a>
-<a href="#design-7">07. 用户手册与 QA 输入</a>
+<a href="#design-7">07. 用户手册</a>
 <a href="#design-8">08. Asset 引用校验、补齐与 Asset Manifest 设计</a>
 <a href="#design-9">09. 游戏常用内置 Validators 设计</a>
 <a href="#design-10">10. Designer Validation Report 设计</a>
-<a href="#design-11">11. Schema / Table 文档生成器设计</a></nav><main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-consolidated-design">ConfigForge Consolidated Design</h1>
+<a href="#design-11">11. Schema / Table 文档生成器设计</a>
+<a href="#design-12">12. QA 验收与诊断断言</a>
+<a href="#design-13">13. 内置值类型与引擎映射</a></nav><main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-consolidated-design">ConfigForge Consolidated Design</h1>
 <p>本目录是 ConfigForge 的<strong>收敛版设计说明</strong>。它是当前唯一的产品设计入口，作为后续技术概要设计、详细设计、用户手册和 QA 测试用例设计的共同输入。</p>
 <h2 id="design-0-文档定位">文档定位</h2>
 <ul>
@@ -31,44 +33,27 @@
 </ul>
 <h2 id="design-0-阅读顺序">阅读顺序</h2>
 <ol>
-<li><code>01-overview.md</code> — 工具目的、用户角色、要解决的问题、术语和范围。</li>
-<li><code>02-execution-pipeline.md</code> — CLI 从读取配置到生成产物的完整阶段、输入输出和阶段要求。</li>
-<li><code>03-configuration.md</code> — Project、Meta、Source、Target 的当前配置及未来插件边界。</li>
-<li><code>04-meta-model.md</code> — 表、字段、类型、默认值、索引、外键、多源、Fragment 等 Meta 语义。</li>
-<li><code>05-data-validation.md</code> — 数据视图、过滤、缺省值、校验规则、诊断和确定性要求。</li>
-<li><code>06-export-cli.md</code> — Data export format、artifact、CLI 命令和参数设计。</li>
-<li><code>07-user-manual-and-qa.md</code> — 用户工作流、错误处理期望和 QA 测试用例输入维度。</li>
-<li><code>08-asset-validation-and-manifest.md</code> — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。</li>
-<li><code>09-builtin-validators.md</code> — 字段、记录、列表、分组、依赖图校验及配置示例。</li>
-<li><code>10-designer-validation-report.md</code> — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。</li>
-<li><code>11-schema-doc-generator.md</code> — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 <code>schema_doc</code> export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。</li>
+<li><a href="#design-1">01-overview.md</a> — 工具目的、用户角色、要解决的问题、术语和范围。</li>
+<li><a href="#design-2">02-execution-pipeline.md</a> — CLI 从读取配置到生成产物的完整阶段、输入输出和阶段要求。</li>
+<li><a href="#design-3">03-configuration.md</a> — Project、Meta、Source、Target 的当前配置及未来插件边界。</li>
+<li><a href="#design-4">04-meta-model.md</a> — 表、字段、类型、默认值、索引、外键、多源、Fragment 等 Meta 语义。</li>
+<li><a href="#design-5">05-data-validation.md</a> — 数据视图、过滤、缺省值、校验规则、诊断和确定性要求。</li>
+<li><a href="#design-6">06-export-cli.md</a> — Data export format、artifact、CLI 命令和参数设计。</li>
+<li><a href="#design-7">07-user-manual-and-qa.md</a> — 最小工程、常见操作和校验器示例。</li>
+<li><a href="#design-8">08-asset-validation-and-manifest.md</a> — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。</li>
+<li><a href="#design-9">09-builtin-validators.md</a> — 字段、记录、列表、分组、依赖图校验及配置示例。</li>
+<li><a href="#design-10">10-designer-validation-report.md</a> — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。</li>
+<li><a href="#design-11">11-schema-doc-generator.md</a> — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 <code>schema_doc</code> export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。</li>
+<li><a href="#design-12">12-qa.md</a> — 验收维度、诊断与回归测试。</li>
+<li><a href="#design-13">13-engine-mappings.md</a> — 语言和引擎的值类型映射。</li>
 </ol>
 <h2 id="design-0-html-阅读版">HTML 阅读版</h2>
 <p><a href="index.html"><code>html/index.html</code></a> 是本目录 Markdown 的静态完整阅读版，包含目录、状态矩阵和所有设计正文。Markdown 是唯一编辑源；使用 <code>npm ci --prefix tools/docs --include=dev</code>、<code>npm run docs:build --prefix tools/docs</code> 从仓库根刷新 HTML，使用 <code>npm run docs:check --prefix tools/docs</code> 检查同步状态。工具仅用于维护文档，HTML 离线阅读无需 Node 或网络。详见 <a href="../../Tech/documentation-maintenance.md">文档维护流程</a>。</p>
 <h2 id="design-0-当前明确的设计决策">当前明确的设计决策</h2>
 <ul>
-<li>Project Config 支持顶层 <code>imports</code> 递归导入其他工程配置片段；Meta 文件本身不再声明 imports。</li>
-<li>Source 使用明确 provider：当前支持本地 <code>csv</code>、<code>xlsx</code>；<code>lark_sheet</code>、<code>google_sheet</code> 为未来扩展。字符串 source 始终是 CSV 简写，不按扩展名推断 provider。</li>
-<li><code>override_sources</code> 不再定义 <code>priority</code>；覆盖顺序由列表顺序决定，后声明的 override source 覆盖先声明的结果；source-level <code>export_when</code> 用 effective target tags 决定某个 override source 是否参与本次构建。</li>
-<li>取消 <code>primary_key</code> 概念，仅保留 <code>primary_index</code>；也允许在某个 index 上声明 <code>primary = true</code> 作为等价写法。</li>
-<li>字段可声明 <code>default</code>。当数据未提供值且存在 default 时使用 default；<code>required = true</code> 且无值、无 default 时为错误。</li>
-<li>Meta 各层级定义可声明 <code>desc</code>，作为结构化描述进入 MetaModel，并用于生成代码注释和辅助文档。</li>
-<li>禁止 <code>color_channel = &quot;auto&quot;</code>。颜色通道必须显式声明为 <code>byte</code> 或 <code>normalized</code>。</li>
-<li><code>vector3</code> 等常见数学类型优先作为 builtin value type，而不是 named struct。</li>
-<li>第一阶段不支持 fragment join mode；多态表只支持 variant source mode。</li>
-<li>暂不设计“独立子表式明细布局”作为当前必备布局能力；复合值布局统一描述为聚合书写或展开书写，具体物理方向由表类型决定。Struct source layout 由 CSV/source 中出现 parent path 还是 child paths 自动决定 JSON cell 或 expanded value；CollectionTable 展开表现为多列 <code>field.child</code>，ObjectTable 展开表现为多行 <code>field.child</code> key。</li>
-<li>Field path 保留字符为 <code>.</code>, <code>[</code>, <code>]</code>；table field、struct field、fragment name 第一阶段均不允许包含这些字符，特殊展示名应通过 header alias / source mapping 解决。</li>
-<li>Protobuf 暂作为未来扩展考量；如未来支持，应通过字段级 <code>field_number</code> 明确 Protobuf 编号。</li>
-<li>POT、asset manifest 等聚合 data-backed artifact generator 使用与目标导出一致的过滤后数据视图。被 shipping 等上下文排除的数据，其资源和国际化文本默认不进入最终聚合数据产物。</li>
-<li><code>asset</code> 字段必须显式声明 <code>asset_kind</code>；资源存在性校验、导出补齐和 Asset Manifest 默认只处理当前 target ExportView 中可见且非空的 asset 引用。Asset Manifest 已作为同级聚合 data-backed artifact generator 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV。</li>
-<li>Target 使用 <code>tags</code> 描述导出上下文；表、字段、索引用 <code>export_when</code> 匹配 target tags，collection 行用 <code>row_export</code> 控制行级导出。</li>
-<li>不再保留 <code>tool_only</code>、<code>validator_only</code>、<code>filter_field</code> 作为导出机制；用 <code>export = false</code>、<code>export_when</code>、<code>row_export</code> 替代。</li>
-<li>表格允许空行和空列；未映射到 field path 的行/列默认不进入导出，可作为表格注释或中间数据使用。</li>
-<li>本地 CSV/XLSX 读取和 CPU 工作复用局部 Rayon pool，artifact 使用同步 streaming sink；远端 I/O runtime 尚未引入。并行执行保持诊断和产物顺序确定，详见 <a href="../../Tech/task-system-design.md">并发策略</a>。</li>
-<li>Project Config 支持 <code>copyright</code> 元信息，供 artifact generator 生成文件头。</li>
-<li>Artifact Writer 的写入策略可配置为直接写入或临时文件提交；项目可按构建流程选择。</li>
-<li>内存模型采用“Meta 与 Data 全量物化到内存，artifact 内容通过 sink-first streaming 输出”的简化原则。也就是说，设计上不引入 row paging、out-of-core DataSet、按 target 反复读取 source 等复杂机制来降低 Meta/Data 驻留内存；后续优化应优先保持 parsed Meta/DataSet 的不可变共享模型，并只在 artifact 输出边界避免把完整文件内容重新 materialize 为 <code>String</code> / <code>Vec&lt;u8&gt;</code>。</li>
-<li>当前不引入通用配置版本兼容机制；表和字段依赖稳定字符串 <code>name</code>，Protobuf 等格式未来通过显式 <code>field_number</code> 处理格式兼容。</li>
+<li><a href="#design-3">配置与路径</a>定义工程导入、来源和目标。<a href="#design-4">Meta</a>定义表、字段、索引与变体。</li>
+<li><a href="#design-5">数据校验</a>定义哪些行与字段可见，以及如何应用默认值、校验引用和生成诊断。</li>
+<li><a href="#design-2">执行阶段</a>定义单目标与多目标的依赖关系。<a href="#design-6">导出与 CLI</a>定义任务、输出和发布规则。</li>
 </ul>
 <h2 id="design-0-当前实现状态矩阵">当前实现状态矩阵</h2>
 <p>本目录描述目标态设计与当前确认行为。为避免把目标态误解为已完成能力，当前实现状态按以下口径阅读：</p>
@@ -94,7 +79,7 @@
 <tr>
 <td>CSV source provider</td>
 <td>Stable</td>
-<td>已实现的本地 provider 之一。CollectionTable CSV source 支持 source-level <code>header_row</code> / <code>data_start_row</code>，均为 1-based 行号，默认 <code>header_row = 1</code>、<code>data_start_row = 3</code>，第 2 行默认保留给策划标题/说明；ObjectTable <code>key,value</code> source 则默认用标题列表达为 <code>key,title,value</code>，不额外占用标题行。<code>lark_sheet</code>、<code>google_sheet</code> 为 planned / not implemented。</td>
+<td><a href="#design-3-34-source-declaration">CSV 布局和行号</a>。仅支持本地来源，远端表格服务尚未实现。</td>
 </tr>
 <tr>
 <td><code>sources</code> 多源</td>
@@ -114,7 +99,7 @@
 <tr>
 <td>ObjectTable</td>
 <td>Stable</td>
-<td>当前稳定支持 CSV/XLSX <code>key,value</code> / <code>key,title,value</code> 行式常量表，<code>title</code> 列仅供策划阅读且不进入数据：每行一个 field path，导出单个 object；既支持 top-level field key，也支持 struct expanded value 的 dotted key，例如 <code>starter_reward.xp</code>、<code>starter_reward.gold</code>；list 字段既可用单个 JSON array cell，也可用 element-level path 展开为多行，例如 <code>starter_reward.item_ids[0]</code>、<code>starter_reward.item_ids[1]</code>。支持多个 CSV/XLSX base source 以互斥 field path split merge，支持 CSV/XLSX <code>override_sources</code> 按 exact field path patch 已存在字段，并支持 ObjectTable 作为 FK source 引用 CollectionTable unique/primary index；作为 FK target、独立明细子表/跨格区域式展开暂不实现。</td>
+<td><a href="#design-4">单例表</a>按字段路径组织，可作为外键来源，不能作为外键目标。</td>
 </tr>
 <tr>
 <td>primitive / enum fields</td>
@@ -124,7 +109,7 @@
 <tr>
 <td>struct/list fields</td>
 <td>Stable</td>
-<td>支持 named struct、JSON cell 校验和 nested object 导出；支持 CollectionTable/ObjectTable 中由 source path 自动判定的 struct expanded value、recursive nested struct、JSON/expanded 混用错误、target-aware child filtering 与 child default；支持 <code>T[]</code> / <code>list&lt;T&gt;</code> 标量数组的 JSON cell 书写、element-level expanded path 书写（如 <code>item_ids[0]</code> / <code>item_ids[1]</code>，含 struct child path <code>starter_reward.item_ids[0]</code>）、数组导出和代码生成；expanded list 要求从 0 开始连续编号。支持普通 Struct 递归子字段校验，map 暂未实现。</td>
+<td>支持 JSON 单元格和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">字段路径展开</a>。标量数组展开从 0 连续编号，暂不支持 map。</td>
 </tr>
 <tr>
 <td>scalar/list default</td>
@@ -139,7 +124,7 @@
 <tr>
 <td>asset validation / completion / manifest</td>
 <td>Implemented MVP</td>
-<td>已实现 <code>asset</code> 字段强制声明 <code>asset_kind</code>、Project <code>[assets]</code> / <code>[[assets.search_paths]]</code>、Meta <code>[[asset_kinds]]</code> + <code>extends</code>、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 <code>type = &quot;asset_manifest&quot;</code> 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 <code>CF_DATA_INVALID_ASSET_REF</code>，regex 支持 error/warning 收集；普通 struct 和 typed / inline fragment 内嵌套 Asset 已共用校验、补齐和 Manifest 字段路径遍历，见 <a href="#design-8-82-当前状态">Asset 当前状态</a>；单次校验内按 kind 与输入缓存解析结果，provider 扩展后续推进。</td>
+<td><a href="#design-8-82-当前状态">资源专题</a>涵盖目标可见性、引用补齐、嵌套字段和 JSON / Unreal CSV 清单。</td>
 </tr>
 <tr>
 <td>TOML 编辑器支持</td>
@@ -169,16 +154,16 @@
 <tr>
 <td>foreign keys</td>
 <td>Stable</td>
-<td>支持 field-level/table-level FK、link/meta validate、target-aware referential integrity 和 CodeModel IR；source table 可为 CollectionTable 或 ObjectTable，target table 必须是 CollectionTable unique/primary index；标量数组字段可作为单字段 FK，逐元素引用单字段 unique/primary index。FK 可声明 <code>linked_field</code>；各 codegen backend 的 relation helper 覆盖范围见 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>Codegen backend capability matrix</code></a>。</td>
+<td><a href="#design-5-58-foreign-key-validation">外键语义</a>支持字段、复合键和标量数组引用。生成代码的关联查询见<a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix">后端矩阵</a>。</td>
 </tr>
 <tr>
 <td>runtime data export</td>
 <td>Stable</td>
-<td>当前内置 JSON、MessagePack 与 <code>bin</code> artifact generator 可作为稳定 runtime table export 契约；<code>bin</code> 私有紧密二进制格式已实现 CFGB header、schema revision 与 positional typed payload；<code>gettext_pot</code> / <code>pot</code>、<code>lua_table</code> / <code>lua</code>、<code>asset_manifest</code> / <code>assets</code> 作为 data-backed / mixed generator 已接入同一 <code>GeneratorRegistry</code> 与 shared <code>ArtifactSink</code>。正常大表按“Meta/Data 内存驻留 + artifact 流式写出”处理；新增格式仍可作为扩展 generator 接入。</td>
+<td>JSON、MessagePack、bin 支持运行时表数据。其他聚合与混合类型见<a href="../../Implementation/10-build-module-detail-design.md#内置生成器索引">生成器索引</a>。</td>
 </tr>
 <tr>
 <td>codegen backends</td>
-<td>Implemented MVP + lazy + linked + text helpers</td>
+<td>Implemented MVP</td>
 <td>内置 backend、type id、输出形态、核心能力和测试/adapter 状态以 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>Codegen backend capability matrix</code></a> 为准。</td>
 </tr>
 <tr>
@@ -194,7 +179,7 @@
 <tr>
 <td>standard runtime helpers</td>
 <td>Stable</td>
-<td>顶层 <code>runtime/</code> 已有 Rust <code>reader_core</code> / JSON / MessagePack / binary Cargo packages、TypeScript core/JSON/MessagePack/binary/node-fs CommonJS workspace packages、C++ core header + RapidJSON / msgpack-cxx / binary CMake targets、C# JSON/MessagePack/binary copyable templates、Java JDK-only JSON/MessagePack/binary copyable templates。标准 helpers 已声明 reader contract version、required/supported contract range、package/template version 与 distribution mode；runtime reader 错误已升级为跨语言 structured kind/code exception/error，并由 shared negative corpus 覆盖。Rust、TypeScript、C++、C# 与 Java 标准 reader 已接入 runtime compliance runner；standard_project 已覆盖 Rust/C++ <code>runtime_interface_emit = &quot;reference&quot;</code> manifest、C++ install + <code>find_package</code> smoke，以及 C# / Java template metadata。adapter 支持级别单独维护，C# MessagePack、Java JSON/MessagePack 为 legacy-bootstrap，见 <a href="../../Implementation/09e-codegen-runtime-adapters.md#当前目录与支持矩阵">adapter 矩阵</a>。新增 release metadata drift test 防止 generated constants、runtime package/template metadata 与文档约定漂移；Rust package list、TypeScript <code>npm pack --dry-run</code> 与 C++ install / <code>find_package</code> smoke 已作为发布门禁。正式 registry 发布门禁与 core → adapters 顺序见 Runtime Adapter 专题，核心 generated code 仍不强依赖这些三方库。</td>
+<td>Rust、TypeScript、C++、C#、Java 均有标准 reader。各格式支持等级见<a href="../../Implementation/09e-codegen-runtime-adapters.md#当前目录与支持矩阵">适配器矩阵</a>，部署和验证见<a href="../../Guides/runtime-integration.md">运行时接入</a>。</td>
 </tr>
 <tr>
 <td>项目环境检查</td>
@@ -204,22 +189,22 @@
 <tr>
 <td>diagnostics</td>
 <td>Stable</td>
-<td><code>src/diagnostic/</code> 已提供 severity、location（含 source column）、entry formatting、report aggregation、code catalog、crate error facade、CLI 成功 / 失败 / 参数错误的 version 1 JSON 输出和 legacy fallback 债务护栏；保留 warning、主错误与附加写入失败，支持声明来源、record key、related locations 与 context。Project / Build / CLI、Data loading / resolver / validation、Asset resolver、Artifact writer、Generator registry / option / code artifact / data artifact 等用户可触发高价值错误已迁移为结构化 code/source/location/current/expected/hint；剩余 <code>ConfigForgeError::Validation</code> 匹配仅用于兼容旧错误解包或转译，不再作为 ConfigForge-produced 业务错误生成入口。</td>
+<td><a href="../../Implementation/02-diagnostic-module-detail-design.md">结构化诊断</a>支持来源、关联位置和上下文，CLI 提供版本 1 JSON。</td>
 </tr>
 <tr>
 <td><a href="#design-6-66-cli-总体形式">多 Target 构建</a></td>
-<td>Implemented</td>
+<td>Implemented MVP</td>
 <td>重复 <code>--target</code> 或指定 <code>--all-targets</code>，共享来源读取，独立校验，默认统一发布。</td>
 </tr>
 <tr>
 <td>designer validation report</td>
 <td>Implemented MVP</td>
-<td>已在 <code>ValidationReport</code> / <code>DiagnosticReport</code> 基础上实现 <code>DesignerValidationReport</code> enrichment、code catalog、HTML / Markdown / JSON / CSV renderer、CLI <code>--report/--report-output/--report-title</code> 导出，以及 build <code>type = &quot;validation_report&quot;</code> 附加产物。版本 1 模型保留 record key / context / related locations，根内 source path 相对化，并基于 schema + target tags 判断表与字段可见性；尚未统计行过滤或已检查数量。核心 data validation 与 generator/artifact 结构化诊断的 <code>current_value</code> / <code>expected</code> / <code>source_column</code> 已贯通到 report；当前 owner/domain 主要仍是 fallback，部分 producer 尚未补齐 enrichment，build task 尚未支持 <code>include_warnings</code> / <code>include_errors</code> / <code>group_by</code>。设计见 <a href="#design-10"><code>10-designer-validation-report.md</code></a>。</td>
+<td><a href="#design-10">策划报告</a>支持 CLI 附加报告和工程任务，输出 HTML、Markdown、JSON 或 CSV。分组和统计能力见专题限制。</td>
 </tr>
 <tr>
 <td>schema / table docs</td>
 <td>Stable</td>
-<td>已实现 <code>type = &quot;schema_doc&quot;</code> MetaOnly export task，可在 docs-only target 中生成 Markdown（<code>index.md</code> + 每表 <code>.md</code>）或 HTML（<code>index.html</code> + 每表 <code>.html</code>）文档，展示 fields、indexes、relations、target visibility、asset/POT/validator 摘要，以及 HTML relationship/source/fragment 图例；支持 <code>format = &quot;markdown&quot;</code> / <code>format = &quot;html&quot;</code>、<code>index_file</code>、<code>title</code>、<code>include_hidden</code>、<code>include_internal</code>、<code>include_struct_details</code>、<code>include_asset_rules</code>、<code>include_i18n</code>，未知 option 显式报错。Stable 契约覆盖 MetaOnly 调度、target-aware 可见性、deterministic 输出、路径冲突检查和标准 fixture 回归；JSON Schema、Mermaid/DOT、搜索过滤、Lark / Confluence 发布和 owner/domain 分组仍为后续扩展。设计见 <a href="#design-11"><code>11-schema-doc-generator.md</code></a>。</td>
+<td><a href="#design-11">表文档</a>只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。</td>
 </tr>
 </tbody></table>
 </article>
@@ -229,11 +214,11 @@
 <p>核心目标：</p>
 <ol>
 <li><strong>统一数据源真相</strong>：Meta 是导出数据结构、字段类型、索引、外键和校验规则的唯一结构真相。</li>
-<li><strong>降低策划表格维护成本</strong>：支持 CSV、XLSX、远程表格等来源，让策划保留熟悉的二维表编辑方式。</li>
+<li><strong>降低策划表格维护成本</strong>：支持本地 CSV 与 XLSX，让策划保留熟悉的二维表编辑方式。</li>
 <li><strong>在导出前发现配置错误</strong>：通过确定性的校验阶段发现缺字段、类型错误、索引冲突、外键缺失、资源缺失等问题。</li>
-<li><strong>生成运行时友好产物</strong>：输出 JSON、Lua table、SQLite 等运行时数据，以及代码、资源清单、国际化模板等辅助产物。</li>
+<li><strong>生成运行时友好产物</strong>：输出 JSON、MessagePack、bin、Lua table 等运行时数据，以及代码、资源清单、国际化模板等辅助产物。</li>
 <li><strong>支持多目标导出</strong>：同一份 Meta 与源数据可按不同 target、tag、平台、地区或构建模式导出不同结果。</li>
-<li><strong>支持长期扩展</strong>：Source Provider、Data Exporter、Code Generator、Validator 等能力可通过内置模块或插件扩展；POT、asset manifest 等辅助产物作为 Data Exporter 的聚合格式接入。</li>
+<li><strong>支持长期扩展</strong>：通过内置模块扩展来源、生成器和校验器。POT 和资源清单接入统一的<a href="../../Implementation/10-build-module-detail-design.md#内置生成器索引">生成器注册表</a>。</li>
 </ol>
 <h2 id="design-1-12-目标用户">1.2 目标用户</h2>
 <table>
@@ -261,20 +246,20 @@
 </tr>
 <tr>
 <td>工具开发者</td>
-<td>在稳定产品规格上实现插件、导出器、校验器和代码生成器。</td>
+<td>在稳定产品规格上扩展来源、校验器和生成器。</td>
 </tr>
 </tbody></table>
 <h2 id="design-1-13-预期解决的问题">1.3 预期解决的问题</h2>
 <h3 id="design-1-表结构与运行时代码脱节">表结构与运行时代码脱节</h3>
 <p>传统流程中，表格字段、解析代码、运行时访问 API 可能各自维护，容易出现字段改名、类型变更后忘记同步的问题。ConfigForge 要求 Meta 描述逻辑结构，再由工具导出运行时数据和类型感知代码，减少重复 schema。</p>
 <h3 id="design-1-表格拆分与多人协作冲突">表格拆分与多人协作冲突</h3>
-<p>大型配置表往往需要按功能、活动、版本拆分。ConfigForge 的目标态支持一个逻辑表读取多个 <code>sources</code>，按声明顺序组合为最终逻辑表；同时通过 <code>override_sources</code> 对已有行或对象字段进行覆盖，便于版本分支和热修。当前实现状态以 <code>Design/README.md</code> 中的状态矩阵为准：已稳定支持 CSV/XLSX CollectionTable variant source append、CSV CollectionTable <code>override_sources</code> 按 primary index 整行覆盖，以及 CSV/XLSX ObjectTable base split merge / field-path-level override patch；通用 CollectionTable split merge、base source <code>export_when</code> 与远端 provider 仍未实现。</p>
+<p>大型配置表往往需要按功能、活动、版本拆分。ConfigForge 的目标态支持一个逻辑表读取多个 <code>sources</code>，按声明顺序组合为最终逻辑表；同时通过 <code>override_sources</code> 对已有行或对象字段进行覆盖，便于版本分支和热修。当前实现状态以 <a href="#design-0-当前实现状态矩阵">状态矩阵</a>为准：已稳定支持 CSV/XLSX CollectionTable variant source append、CSV/XLSX CollectionTable <code>override_sources</code> 按 primary index 整行覆盖，以及 CSV/XLSX ObjectTable base split merge / field-path-level override patch；通用 CollectionTable split merge、base source <code>export_when</code> 与远端 provider 仍未实现。</p>
 <h3 id="design-1-发布包按上下文裁剪数据">发布包按上下文裁剪数据</h3>
 <p>例如 shipping 包不应包含测试数据，某地区包不应包含其他地区配置。ConfigForge 支持 target tags，并通过 <code>export_when</code> 和 <code>row_export</code> 生成目标专属数据视图。过滤后的数据视图同时影响常规运行时数据和 POT / asset manifest 等聚合数据产物。</p>
 <h3 id="design-1-表内表间一致性缺少自动检查">表内、表间一致性缺少自动检查</h3>
-<p>ConfigForge 支持 required/default、类型解析、枚举、索引唯一性、外键等检查，保证导出结果满足运行时约束。资源引用和更多集合级业务规则属于后续 validator/provider 扩展方向。</p>
+<p>ConfigForge 支持 required/default、类型解析、枚举、索引唯一性、外键等检查，保证导出结果满足运行时约束。<a href="#design-8">资源校验</a>和<a href="#design-9">内置校验器</a>进一步覆盖文件存在性、分组、关系图与时间区间等约束。</p>
 <h3 id="design-1-辅助产物依赖人工维护">辅助产物依赖人工维护</h3>
-<p>国际化 POT、资源清单、运行时代码、数据 manifest 等可从同一份 DataSet / ExportView 生成，减少手工维护。</p>
+<p>代码生成器根据 Meta 输出接口。POT 和资源清单复用目标的<a href="#design-5-51-数据视图">已校验视图</a>。</p>
 <h2 id="design-1-14-核心概念">1.4 核心概念</h2>
 <table>
 <thead>
@@ -285,7 +270,7 @@
 </thead>
 <tbody><tr>
 <td>Project</td>
-<td>一个 ConfigForge 工程，包含 Meta、Source、Target、Plugin 等配置。</td>
+<td>一个 ConfigForge 工程，包含 Meta、Source、Target 等配置。</td>
 </tr>
 <tr>
 <td>Meta</td>
@@ -293,7 +278,7 @@
 </tr>
 <tr>
 <td>Source</td>
-<td>物理数据来源，例如 CSV 文件、XLSX sheet、Lark Sheet、Google Sheet。</td>
+<td>物理数据来源，当前为 CSV 文件或 XLSX 工作表。</td>
 </tr>
 <tr>
 <td>Source Provider</td>
@@ -321,7 +306,7 @@
 </tr>
 <tr>
 <td>DataSet</td>
-<td>Source 读取、组合后的完整逻辑数据集合。</td>
+<td>保存表、单元格与来源信息的数据结构。</td>
 </tr>
 <tr>
 <td>ExportView</td>
@@ -332,8 +317,8 @@
 <td>一个导出目标，定义 tags、data 导出任务、代码生成任务、输出目录等。</td>
 </tr>
 <tr>
-<td>聚合 Data Exporter</td>
-<td>输出跨表辅助数据产物的 data exporter，例如 POT、asset manifest。</td>
+<td>聚合数据生成器</td>
+<td>输出跨表辅助数据产物的生成器，例如 POT、asset manifest。</td>
 </tr>
 </tbody></table>
 <h2 id="design-1-15-当前范围">1.5 当前范围</h2>
@@ -360,16 +345,17 @@
 </article>
 <article id="design-2"><p class="source"><a href="../02-execution-pipeline.md">Markdown 源文档：02-execution-pipeline.md</a></p><h1 id="design-2-02-执行阶段设计">02. 执行阶段设计</h1>
 <h2 id="design-2-21-总体流程">2.1 总体流程</h2>
-<p>一次 CLI 调用选择一个 Project Config 和一个或多个 target，构建各自声明的产物。以下是语义依赖，具体分支与调度以 <a href="../../Implementation/10-build-module-detail-design.md">Build 实现</a>为准：</p>
-<pre><code class="language-text">CLI -&gt; Project imports / merge -&gt; selected target + effective tags
-  -&gt; builtin GeneratorRegistry / ValidatorRegistry
-  -&gt; raw Meta -&gt; source plan + Meta link/validate
-  -&gt; all-task artifact path planning and reservation
-  -&gt; MetaOnly generation
-  -&gt; source read -&gt; normalize -&gt; Typed ExportView -&gt; validation + asset resolution
-  -&gt; Validated ExportView -&gt; MetaAndData generation -&gt; sink completion / commit -&gt; diagnostics
+<p>构建读取工程和导入片段，选定目标并合并标签。所有目标必须先完成输出路径规划和预留，生成器才能写出。只含 MetaOnly 任务的目标无需配置 <code>project.input</code>。按最终选中的目标数量区分两条执行路径，详见 <a href="../../Implementation/10-build-module-detail-design.md#104-build-主流程">Build 主流程</a>。</p>
+<p><strong>单目标</strong>。有数据任务时，下列两条分支可以重叠。MetaOnly 生成无需等待来源读取。</p>
+<pre><code class="language-text">准备输入 ┬─ 链接 Meta → 预留路径 → MetaOnly 生成 ─┐
+         └─ 按需读取来源 ─────────────────────────┴→ 按需执行数据分支 → 完成写出
 </code></pre>
-<p>Meta link 与 source read 可以重叠；全 target 规划是任何 generator 写出的前置屏障。MetaOnly generation 不等待 source read；它与数据分支的工作不代表新增 target 或重复读取 source。MetaOnly-only target 无需 project.input。</p>
+<p><strong>多目标</strong>。统一读取后按选择顺序处理目标。即使某个目标仅生成代码，它的 MetaOnly 任务也要等共享读取完成。</p>
+<pre><code class="language-text">链接 Meta → 预留全部目标路径 → 共享读取
+  → 逐目标执行（合并来源 → MetaOnly 生成 → 按需执行数据分支）
+  → 完成写出
+</code></pre>
+<p>数据分支依次执行归一化、构建 <code>TypedExportView</code>、校验与资源补齐。成功后将 <code>ValidatedExportView</code> 交给依赖数据的生成器。校验报告和 trace 的独立写入规则见 <a href="#design-6-66-cli-总体形式">CLI</a>。</p>
 <h2 id="design-2-22-配置解析阶段">2.2 配置解析阶段</h2>
 <p>输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。可重复指定 --target 或使用 --all-targets；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。</p>
 <p>相对 imports 以声明文件目录解析；Project input / output 等路径语义见 <a href="#design-3">配置设计</a>。配置错误使用现有诊断返回，不承诺所有解析错误都能批量报告。</p>
@@ -663,7 +649,7 @@ primary = true
 <td><code>uri</code> 或 sheet id，通常需要 <code>auth_ref</code></td>
 </tr>
 </tbody></table>
-<p>当前实现状态以 <code>Documentation/Design/README.md</code> 的状态矩阵为准：CSV/XLSX provider 已支持；同一逻辑表的多 source 支持 CollectionTable variant source append 与 ObjectTable field-path split merge；<code>override_sources</code> 已支持 CollectionTable 整行覆盖和 ObjectTable exact field path patch，并允许通过 source-level <code>export_when</code> 绑定到 effective target tags，用于赛季、热修或灰度包的临时覆盖。尚未实现的远程 provider、通用 CollectionTable split merge 和 base source <code>export_when</code> 仍会显式拒绝或不提供入口。</p>
+<p>当前实现状态以 <a href="#design-0-当前实现状态矩阵">状态矩阵</a>为准：CSV/XLSX provider 已支持；同一逻辑表的多 source 支持 CollectionTable variant source append 与 ObjectTable field-path split merge；<code>override_sources</code> 已支持 CollectionTable 整行覆盖和 ObjectTable exact field path patch，并允许通过 source-level <code>export_when</code> 绑定到 effective target tags，用于赛季、热修或灰度包的临时覆盖。尚未实现的远程 provider、通用 CollectionTable split merge 和 base source <code>export_when</code> 仍会显式拒绝或不提供入口。</p>
 <p>provider 声明属于每个 source，而不是 Project 的全局模式，因此配置模型允许不同表、同一表的不同 source 分别描述 provider；当前实现支持 CSV 与 XLSX 混用。多 source 的组合语义独立于 provider：CollectionTable 多 base source 目前仅允许带 fragments 的 polymorphic variant source mode，按记录追加；ObjectTable 多 base source 按互斥 field path 合并；override_sources 按已有记录或字段覆盖。不支持把不同 source 的部分列按 ID join 成同一条 CollectionTable 记录，也不支持 override insert/upsert。</p>
 <p>CollectionTable CSV source 使用 source-level 行布局参数决定哪一行是机器可读 header、哪一行开始进入数据。<code>header_row</code> 和 <code>data_start_row</code> 都是 <strong>1-based</strong> 行号，默认值为 <code>header_row = 1</code>、<code>data_start_row = 3</code>；因此第 2 行默认保留给策划标题、字段说明或其它可读提示，不进入导出数据。<code>data_start_row</code> 必须大于 <code>header_row</code>。ObjectTable 是按行组织的 <code>key,value</code> 常量表，因此标题说明默认使用额外列而不是额外行：可写成 <code>key,title,value</code>，其中 <code>title</code> 列仅供策划阅读，实际值仍来自 <code>value</code> 列。Source sheet 允许出现空行和空列。未映射到 field path 的行/列不会进入导出结果，可用于策划注释、公式中间结果或视觉分隔。</p>
 <p>单 source：</p>
@@ -780,7 +766,7 @@ domain = &quot;game_config&quot;
 </thead>
 <tbody><tr>
 <td><code>name</code></td>
-<td>单 export task 可省略，规范化为 <code>default</code></td>
+<td>单任务省略时为 <code>default</code>，多任务省略时取声明的 <code>type</code></td>
 <td>当前 target 内稳定唯一的 task 名称；用于诊断、trace、artifact manifest 和未来 task 间依赖引用。</td>
 </tr>
 <tr>
@@ -819,28 +805,9 @@ domain = &quot;game_config&quot;
 <td>requirements 包含 Data；需要 DataLoadPlan、normalized DataSet、target validation 和 target-aware ExportView。</td>
 </tr>
 </tbody></table>
-<p>这样 Lua 不需要被强行归入 “data exporter” 或 “code generator” 的继承分支：它是一个 <code>type = &quot;lua_table&quot;</code>、requirements 包含 Meta + Data、同时具备 code artifact facet 与 aggregate artifact facet 的 generator。Rust / C++ / TypeScript 是 requirements 只含 Meta 的 code artifact generator；<code>schema_doc</code> 是 requirements 只含 Meta 的 doc artifact generator。未来 schema manifest、asset manifest、doc generator、engine-specific bundle、binary schema 等都可以按同一套 task 模型接入，并各自组合 code / data / doc / report / manifest 等能力。</p>
+<p>Lua 把代码和数据写入同一组文件，属于 MetaAndData。Asset Manifest 与校验报告也需要数据。各类型参数见<a href="#design-6">导出与 CLI</a>。</p>
 <h3 id="design-3-352-依赖分支编排原则">3.5.2 依赖分支编排原则</h3>
-<p>统一 generator task 后，Build 不再写死 “先 data 后 code” 两段流程，而是按 generator requirements 建立 target-local execution view summary，并用阶段式 pipeline 执行两类分支：<code>SourceRead</code> 可与 <code>LinkMeta</code> 并行，<code>LinkMeta</code> 完成后立即启动不需要 Data 的 MetaOnly generator，因此 mixed target 中 format-agnostic codegen / schema docs 不再等待 source read / normalize / validation 完成。阶段式 tracing 已通过 <code>BuildTrace</code> / <code>--trace-tasks</code> 落地；当前不维护 node-level DAG key，也不引入完整通用 DAG 调度器。</p>
-<p>当前 target-local pipeline 形态：</p>
-<pre><code class="language-text">ProjectConfig
-  -&gt; RawMeta
-  -&gt; LinkedMeta(target tags)
-      -&gt; MetaOnly generator tasks
-      -&gt; DataLoadPlan(project input, target tags)
-          -&gt; DataSet(project input, target tags)
-          -&gt; NormalizedDataSet(project input, target tags)
-          -&gt; Validation(project input, target tags)
-          -&gt; MetaAndData generator tasks sharing project.input
-</code></pre>
-<p>若未来重新引入跨 target cache 或 node-level scheduler，cache key 必须包含 dependency 语义。涉及 target tags 的 key 应使用已经合并 CLI extra tags 后的 effective target tags，避免把不同 CLI tag 构建误判为同一结果：</p>
-<ul>
-<li><code>LinkedMeta</code> key：<code>(project config, effective target tags)</code>。</li>
-<li><code>DataLoadPlan</code> / <code>DataSet</code> / <code>Validation</code> key：<code>(project.input, effective target tags)</code>，不能只按 <code>project.input</code> 缓存，因为 <code>override_sources[].export_when</code> 会受 CLI extra tags 影响。</li>
-<li><code>ExporterTask</code> key：<code>(target name, task name)</code>。</li>
-<li>Artifact path 冲突检查是 shared sink / artifact writer 的全局步骤，不属于单个 exporter 私有逻辑。</li>
-</ul>
-<p>当前分支 pipeline 已获得主要收益：只依赖 Meta 的 codegen 可与 data load 并行；同一 target 下的 JSON/MessagePack/bin/Lua/POT 共享同一次 DataLoadPlan、加载、归一化和校验；artifact manifest 仍可使用 export task name 作为稳定标识。多 target 批量构建、增量缓存、远程执行若未来需要，再重新评估是否引入 node-level DAG；当前不保留会造成“双轨复杂度”的 ready queue 或 DAG skeleton。</p>
+<p>仅含 MetaOnly 任务的目标无需提供 <code>project.input</code>。同一目标的数据任务共享读取、归一化和校验结果。多个目标各自应用标签和覆盖来源，统一预留输出路径。详见<a href="#design-2">执行阶段</a>和<a href="../../Implementation/10-build-module-detail-design.md">单目标与多目标的调度实现</a>。</p>
 <p>路径基准规则：</p>
 <ul>
 <li><code>ConfigForge.toml</code> 是工程入口文件；工程根目录（project root）默认是入口文件所在目录。</li>
@@ -912,7 +879,7 @@ module_name = &quot;gameConfig&quot;
 name = &quot;client_shipping&quot;
 tags = [&quot;client&quot;, &quot;shipping&quot;]
 </code></pre>
-<p>执行 <code>config-forge --target client_shipping --tag s1</code> 时，effective target tags 为 <code>{ client, shipping, s1 }</code>。因此 <code>export_when = { all = [&quot;s1&quot;] }</code> 的 <code>override_sources</code> 会生效，<code>export_when = { none = [&quot;s1&quot;] }</code> 的表、字段或行级策略则不会生效。</p>
+<p>执行 <code>config-forge --project ConfigForge.toml --target client_shipping --tag s1</code> 时，effective target tags 为 <code>{ client, shipping, s1 }</code>。因此 <code>export_when = { all = [&quot;s1&quot;] }</code> 的 <code>override_sources</code> 会生效，<code>export_when = { none = [&quot;s1&quot;] }</code> 的表、字段或行级策略则不会生效。</p>
 <pre><code class="language-toml">[project]
 input = &quot;Data&quot;
 
@@ -991,7 +958,7 @@ readonly_fields = true
 </thead>
 <tbody><tr>
 <td><code>name</code></td>
-<td>单 export task 可省略，规范化为 <code>default</code>；多 task 省略时默认使用 <code>type</code></td>
+<td>单任务省略时为 <code>default</code>，多任务省略时取声明的 <code>type</code>；多 task 省略时默认使用 <code>type</code></td>
 <td>当前 target 内稳定唯一的 export task 名称。</td>
 </tr>
 <tr>
@@ -1188,7 +1155,7 @@ readonly_fields = true
 <td><code>item-id</code> -&gt; <code>ITEM_ID</code></td>
 </tr>
 </tbody></table>
-<p><code>targets.exports.formatting</code> 是语言生成器的通用格式配置。第一阶段统一支持以下 key：</p>
+<p><code>targets.exports.formatting</code> 是语言生成器的通用格式配置。支持以下字段：</p>
 <table>
 <thead>
 <tr>
@@ -1226,435 +1193,10 @@ readonly_fields = true
 <li>若配置中的命名策略导致同一作用域生成名冲突，必须在写文件前报错。</li>
 <li>同一 target 下多个 export task 的输出路径不能互相覆盖。</li>
 </ul>
-<p>推荐 runtime / aggregate / embedded data generator type：</p>
-<table>
-<thead>
-<tr>
-<th>Type</th>
-<th>状态</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>json</code></td>
-<td>Stable</td>
-<td>易调试，适合 Web/TS 和通用场景。</td>
-</tr>
-<tr>
-<td><code>messagepack</code></td>
-<td>Stable</td>
-<td>紧凑二进制格式，适合包体和加载性能更敏感的 runtime。</td>
-</tr>
-<tr>
-<td><code>bin</code></td>
-<td>Stable</td>
-<td>ConfigForge 私有紧密二进制 runtime data export type。</td>
-</tr>
-<tr>
-<td><code>gettext_pot</code> / <code>pot</code></td>
-<td>Stable</td>
-<td>聚合 data-backed generator，从 target 可见 <code>text</code> 字段抽取 POT。</td>
-</tr>
-<tr>
-<td><code>lua_table</code> / <code>lua</code></td>
-<td>Stable</td>
-<td>内嵌数据 generator；Lua 中代码和数据合一，作为 MetaAndData export task 生成 root facade 和每表 <code>.lua</code> 文件。</td>
-</tr>
-<tr>
-<td><code>yaml</code></td>
-<td>可扩展</td>
-<td>可读性高，但运行时解析成本需谨慎。</td>
-</tr>
-<tr>
-<td><code>sqlite</code></td>
-<td>可扩展</td>
-<td>适合查询型运行时。</td>
-</tr>
-<tr>
-<td><code>protobuf</code></td>
-<td>未来设计</td>
-<td>当前不要求实现；未来需要字段级 <code>field_number</code>。</td>
-</tr>
-</tbody></table>
-<p>不使用模糊的 <code>custom</code>。项目自定义格式必须注册明确的 generator type ID。</p>
+<p>已注册的类型和别名见<a href="#design-6">导出类型</a>。扩展格式必须声明明确的生成器类型标识。</p>
 <p>当前不引入通用配置 schema version 或自动兼容机制。表、字段、enum、struct 等定义依赖稳定字符串 <code>name</code> 作为长期身份；如果未来启用 Protobuf，则通过显式 <code>field_number</code> 和对应 schema evolution 策略处理二进制格式兼容。</p>
 <h3 id="design-3-353-builtin-value-type-与引擎类型映射当前能力与扩展方向">3.5.3 Builtin value type 与引擎类型映射（当前能力与扩展方向）</h3>
-<p><code>color</code>、<code>vector2</code>、<code>vector3</code>、<code>vector4</code> 及其 int 变体是 Meta 层的语言无关 builtin value type。Project Config 不改变它们的 schema 身份，而是在 codegen export task 上声明目标语言 / 引擎 profile 和类型映射。这样同一份 Meta 与 Data 可以同时生成通用 .NET、Unity、C++、Unreal 或自研引擎代码，而无需在业务 Meta 中写入 <code>UnityEngine.Vector3</code>、<code>System.Numerics.Vector3</code> 等平台类型名。</p>
-<p>标准游戏工程推荐同时保留 runtime data 与多个代码 target，例如客户端 Unity / Unreal / Cocos Creator / Godot、服务端 .NET 工具和设计文档共用同一份数据：</p>
-<pre><code class="language-toml">[project]
-name = &quot;ReferenceGame&quot;
-input = &quot;Data&quot;
-
-[[targets]]
-name = &quot;client_unity&quot;
-tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;unity&quot;]
-
-[[targets.exports]]
-name = &quot;msgpack&quot;
-type = &quot;messagepack&quot;
-output = &quot;Generated/Data/Client&quot;
-
-[[targets.exports]]
-name = &quot;unity_csharp&quot;
-type = &quot;csharp&quot;
-output = &quot;Generated/Code/Unity&quot;
-namespace = &quot;ReferenceGame.Config&quot;
-
-[targets.exports.csharp]
-profile = &quot;unity&quot;
-nullable = true
-
-[targets.exports.csharp.type_mappings]
-color = &quot;UnityEngine.Color&quot;
-vector2 = &quot;UnityEngine.Vector2&quot;
-vector3 = &quot;UnityEngine.Vector3&quot;
-vector4 = &quot;UnityEngine.Vector4&quot;
-vector2_int = &quot;UnityEngine.Vector2Int&quot;
-vector3_int = &quot;UnityEngine.Vector3Int&quot;
-
-[[targets]]
-name = &quot;client_unreal&quot;
-tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;unreal&quot;]
-
-[[targets.exports]]
-name = &quot;bin&quot;
-type = &quot;bin&quot;
-output = &quot;Generated/Data/Unreal&quot;
-
-[[targets.exports]]
-name = &quot;unreal_cpp&quot;
-type = &quot;cpp_unreal&quot;
-output = &quot;Generated/Code/Unreal&quot;
-
-[targets.exports.cpp_unreal]
-support = &quot;blueprint&quot;
-profile = &quot;unreal&quot;
-api_macro = &quot;REFERENCEGAME_API&quot;
-type_name_prefix = &quot;ReferenceGame&quot;
-
-[[targets]]
-name = &quot;client_cocos&quot;
-tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;cocos&quot;]
-
-[[targets.exports]]
-name = &quot;json&quot;
-type = &quot;json&quot;
-output = &quot;Generated/Data/Cocos&quot;
-
-[[targets.exports]]
-name = &quot;cocos_ts&quot;
-type = &quot;typescript&quot;
-output = &quot;Generated/Code/Cocos&quot;
-module_name = &quot;referenceGameConfig&quot;
-
-[targets.exports.typescript]
-profile = &quot;cocos_creator&quot;
-
-[[targets]]
-name = &quot;client_godot&quot;
-tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;godot&quot;]
-
-[[targets.exports]]
-name = &quot;json&quot;
-type = &quot;json&quot;
-output = &quot;Generated/Data/Godot&quot;
-
-[[targets.exports]]
-name = &quot;godot_csharp&quot;
-type = &quot;csharp&quot;
-output = &quot;Generated/Code/Godot&quot;
-namespace = &quot;ReferenceGame.Config&quot;
-
-[targets.exports.csharp]
-profile = &quot;godot&quot;
-
-[targets.exports.csharp.type_mappings]
-color = &quot;Godot.Color&quot;
-vector2 = &quot;Godot.Vector2&quot;
-vector3 = &quot;Godot.Vector3&quot;
-vector4 = &quot;Godot.Vector4&quot;
-vector2_int = &quot;Godot.Vector2I&quot;
-vector3_int = &quot;Godot.Vector3I&quot;
-
-[[targets]]
-name = &quot;server_dotnet&quot;
-tags = [&quot;server&quot;, &quot;shipping&quot;, &quot;dotnet&quot;]
-
-[[targets.exports]]
-name = &quot;json&quot;
-type = &quot;json&quot;
-output = &quot;Generated/Data/Server&quot;
-
-[[targets.exports]]
-name = &quot;dotnet_csharp&quot;
-type = &quot;csharp&quot;
-output = &quot;Generated/Code/DotNet&quot;
-namespace = &quot;ReferenceGame.Config&quot;
-
-[targets.exports.csharp]
-profile = &quot;dotnet&quot;
-
-[targets.exports.csharp.type_mappings]
-color = &quot;ReferenceGame.Math.RgbaColor&quot;
-vector2 = &quot;System.Numerics.Vector2&quot;
-vector3 = &quot;System.Numerics.Vector3&quot;
-vector4 = &quot;System.Numerics.Vector4&quot;
-
-[[targets]]
-name = &quot;schema_docs&quot;
-tags = [&quot;client&quot;, &quot;server&quot;, &quot;docs&quot;]
-
-[[targets.exports]]
-name = &quot;schema&quot;
-type = &quot;schema_doc&quot;
-output = &quot;Generated/Docs/Schema&quot;
-</code></pre>
-<p>C# backend 的规划字段：</p>
-<table>
-<thead>
-<tr>
-<th>字段</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>[targets.exports.csharp].profile</code></td>
-<td><code>dotnet</code></td>
-<td>C# runtime profile。<code>dotnet</code> 只假设 BCL / <code>System.Numerics</code> 可用；<code>unity</code> 允许映射到 <code>UnityEngine.*</code> 类型并生成 Unity/AOT 友好的构造代码。</td>
-</tr>
-<tr>
-<td><code>[targets.exports.csharp.type_mappings]</code></td>
-<td>profile 默认</td>
-<td>builtin value type 到目标 C# 类型名的覆盖表。值必须是目标语言原样类型名，可含 namespace，例如 <code>UnityEngine.Vector3</code>。</td>
-</tr>
-<tr>
-<td><code>[targets.exports.csharp.using]</code></td>
-<td><code>[]</code></td>
-<td>可选 using 列表。若类型映射使用 fully qualified name，可不配置；若配置短类型名则应补充 using。</td>
-</tr>
-<tr>
-<td><code>[targets.exports.cpp.type_mappings]</code></td>
-<td>generated fallback</td>
-<td>builtin value type 到目标 C++ 类型名的覆盖表，例如 <code>Engine::Vec3</code>。映射类型需支持 generated reader 使用的 positional constructor / aggregate 初始化。</td>
-</tr>
-<tr>
-<td><code>[targets.exports.java.type_mappings]</code></td>
-<td>generated fallback</td>
-<td>builtin value type 到目标 Java 类型名的覆盖表，例如 <code>com.badlogic.gdx.math.Vector3</code> 或 Android math 类型。映射类型需支持 generated reader 使用的 positional constructor。</td>
-</tr>
-<tr>
-<td><code>[targets.exports.typescript].cocos_import</code></td>
-<td><code>&quot;cc&quot;</code></td>
-<td><code>profile = &quot;cocos_creator&quot;</code> 时 Cocos <code>Color</code> / <code>Vec*</code> 的 import path，可覆盖为项目内 re-export 模块。</td>
-</tr>
-</tbody></table>
-<p>跨语言 profile 语义：</p>
-<table>
-<thead>
-<tr>
-<th>Generator</th>
-<th>Profile</th>
-<th>目标生态</th>
-<th>Builtin mapping 默认策略</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>csharp</code></td>
-<td><code>dotnet</code></td>
-<td>.NET runtime / 服务端 / 工具链</td>
-<td><code>System.Numerics.Vector2/3/4</code>，Color 与 int vector fallback generated value type。</td>
-</tr>
-<tr>
-<td><code>csharp</code></td>
-<td><code>unity</code></td>
-<td>Unity C#</td>
-<td><code>UnityEngine.Color</code>、<code>Vector2/3/4</code>、<code>Vector2Int/Vector3Int</code>，<code>Vector4Int</code> fallback。</td>
-</tr>
-<tr>
-<td><code>csharp</code></td>
-<td><code>godot</code></td>
-<td>Godot C#</td>
-<td><code>Godot.Color</code>、<code>Vector2/3/4</code>、<code>Vector2I/Vector3I</code>，<code>Vector4Int</code> fallback。</td>
-</tr>
-<tr>
-<td><code>cpp_unreal</code></td>
-<td><code>unreal</code></td>
-<td>Unreal C++ / Blueprint</td>
-<td><code>FLinearColor</code>、<code>FVector2D</code>、<code>FVector</code>、<code>FVector4</code>、<code>FIntPoint</code>、<code>FIntVector</code>，Blueprint support 下生成可反射字段。</td>
-</tr>
-<tr>
-<td><code>cpp</code></td>
-<td><code>standard</code></td>
-<td>通用 C++ runtime / 自研引擎</td>
-<td>fallback generated POD struct；用户可通过 <code>type_mappings</code> 指向引擎数学库。</td>
-</tr>
-<tr>
-<td><code>typescript</code></td>
-<td><code>standard</code></td>
-<td>Web / Node / 通用 TS</td>
-<td>fallback readonly object type，例如 <code>{ x: number; y: number; z: number }</code>。</td>
-</tr>
-<tr>
-<td><code>typescript</code></td>
-<td><code>cocos_creator</code></td>
-<td>Cocos Creator TypeScript</td>
-<td><code>Color</code>、<code>Vec2</code>、<code>Vec3</code>、<code>Vec4</code>，默认从 <code>cc</code> import，可通过 <code>cocos_import</code> 指向项目 re-export 模块。</td>
-</tr>
-<tr>
-<td><code>java</code></td>
-<td><code>standard</code></td>
-<td>JVM / Android 工具链</td>
-<td>fallback generated value class；Android / LibGDX 等可通过 <code>type_mappings</code> 接入。</td>
-</tr>
-</tbody></table>
-<p>profile 只能提供默认 mapping、构造表达式和 import/include 约定；不能改变 Meta builtin type 的语义和 runtime data canonical shape。没有明确 runtime adapter 的生态（例如 Cocos Creator / Godot）第一阶段可以先生成 typed API 与 source assertion，runtime loader adapter 作为后续扩展独立落地。</p>
-<p>默认映射建议：</p>
-<table>
-<thead>
-<tr>
-<th>Builtin type</th>
-<th><code>csharp/dotnet</code></th>
-<th><code>csharp/unity</code></th>
-<th><code>csharp/godot</code></th>
-<th><code>cpp_unreal/unreal</code></th>
-<th><code>typescript/cocos_creator</code></th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>color</code></td>
-<td>generated <code>ConfigForgeColor</code> 或用户显式映射</td>
-<td><code>UnityEngine.Color</code></td>
-<td><code>Godot.Color</code></td>
-<td><code>FLinearColor</code></td>
-<td><code>Color</code></td>
-</tr>
-<tr>
-<td><code>vector2</code></td>
-<td><code>System.Numerics.Vector2</code></td>
-<td><code>UnityEngine.Vector2</code></td>
-<td><code>Godot.Vector2</code></td>
-<td><code>FVector2D</code></td>
-<td><code>Vec2</code></td>
-</tr>
-<tr>
-<td><code>vector3</code></td>
-<td><code>System.Numerics.Vector3</code></td>
-<td><code>UnityEngine.Vector3</code></td>
-<td><code>Godot.Vector3</code></td>
-<td><code>FVector</code></td>
-<td><code>Vec3</code></td>
-</tr>
-<tr>
-<td><code>vector4</code></td>
-<td><code>System.Numerics.Vector4</code></td>
-<td><code>UnityEngine.Vector4</code></td>
-<td><code>Godot.Vector4</code></td>
-<td><code>FVector4</code></td>
-<td><code>Vec4</code></td>
-</tr>
-<tr>
-<td><code>vector2_int</code></td>
-<td>generated <code>ConfigForgeVector2Int</code> 或用户显式映射</td>
-<td><code>UnityEngine.Vector2Int</code></td>
-<td><code>Godot.Vector2I</code></td>
-<td><code>FIntPoint</code></td>
-<td>generated fallback</td>
-</tr>
-<tr>
-<td><code>vector3_int</code></td>
-<td>generated <code>ConfigForgeVector3Int</code> 或用户显式映射</td>
-<td><code>UnityEngine.Vector3Int</code></td>
-<td><code>Godot.Vector3I</code></td>
-<td><code>FIntVector</code></td>
-<td>generated fallback</td>
-</tr>
-<tr>
-<td><code>vector4_int</code></td>
-<td>generated <code>ConfigForgeVector4Int</code> 或用户显式映射</td>
-<td>generated fallback</td>
-<td>generated fallback</td>
-<td>generated fallback</td>
-<td>generated fallback</td>
-</tr>
-</tbody></table>
-<p>type mapping 只影响生成代码的 public API 与 decode 构造表达式；runtime data canonical shape 仍由 Meta 字段类型和数据 exporter 决定。若用户映射到外部类型，backend 必须知道如何构造该类型；内置 profile 只内置常见构造规则（例如 <code>new Vector3(x, y, z)</code>、<code>new Color(r, g, b, a)</code>）。无法识别构造规则的外部类型必须额外声明 factory/constructor policy，或退回 generated value struct/class。</p>
-<p>引入 Color/Vector 字段的标准 Meta 片段示例：</p>
-<pre><code class="language-toml">[[tables]]
-name = &quot;ui_themes&quot;
-kind = &quot;object&quot;
-source = &quot;ui_themes.csv&quot;
-desc = &quot;客户端 UI 主题色与动效参数。&quot;
-
-[[tables.fields]]
-name = &quot;primary_color&quot;
-type = &quot;color&quot;
-color_format = &quot;hex_rgba&quot;
-color_channel = &quot;byte&quot;
-color_space = &quot;srgb&quot;
-default = &quot;#FFFFFFFF&quot;
-desc = &quot;主按钮颜色。&quot;
-
-[[tables.fields]]
-name = &quot;danger_color&quot;
-type = &quot;color&quot;
-color_format = &quot;rgba_tuple&quot;
-color_channel = &quot;normalized&quot;
-default = &quot;1.0,0.2,0.1,1.0&quot;
-desc = &quot;危险操作颜色。&quot;
-
-[[tables.fields]]
-name = &quot;toast_offset&quot;
-type = &quot;vector2&quot;
-vector_format = &quot;expanded&quot;
-unit = &quot;pixel&quot;
-desc = &quot;Toast 相对锚点偏移。&quot;
-
-[[tables]]
-name = &quot;spawn_points&quot;
-kind = &quot;collection&quot;
-source = &quot;spawn_points.csv&quot;
-primary_index = &quot;by_id&quot;
-desc = &quot;关卡出生点。&quot;
-
-[[tables.fields]]
-name = &quot;id&quot;
-type = &quot;int&quot;
-required = true
-unique = true
-
-[[tables.fields]]
-name = &quot;scene&quot;
-type = &quot;string&quot;
-required = true
-
-[[tables.fields]]
-name = &quot;position&quot;
-type = &quot;vector3&quot;
-required = true
-vector_format = &quot;tuple&quot;
-unit = &quot;meter&quot;
-
-[[tables.fields]]
-name = &quot;rotation_euler&quot;
-type = &quot;vector3&quot;
-required = true
-vector_format = &quot;tuple&quot;
-unit = &quot;degree&quot;
-
-[[tables.fields]]
-name = &quot;gizmo_color&quot;
-type = &quot;color&quot;
-color_format = &quot;hex_rgb&quot;
-alpha = &quot;default_opaque&quot;
-export_when = { any = [&quot;debug&quot;] }
-
-[[tables.indexes]]
-name = &quot;by_id&quot;
-fields = [&quot;id&quot;]
-unique = true
-primary = true
-</code></pre>
+<p>见<a href="#design-13">内置值类型与引擎映射</a>，包括 Unity、Godot、Unreal、Cocos Creator 与 .NET 的配置片段和构造要求。</p>
 <h2 id="design-3-36-target-tags-与导出条件配置">3.6 Target Tags 与导出条件配置</h2>
 <p>表、字段和索引都可以声明 <code>export_when</code>，用于按 target tags 生成导出视图。<code>export_when</code> 是结构化条件，不使用字符串表达式。</p>
 <pre><code class="language-toml">export_when = { any = [&quot;client&quot;], all = [&quot;shipping&quot;], none = [&quot;debug&quot;] }
@@ -1866,17 +1408,35 @@ path = &quot;schemas/configforge-project.schema.json&quot;
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>
 <h2 id="design-4-文档导航">文档导航</h2>
-<p>Related docs：<a href="../../Implementation/11-foreign-key-detail-design.md"><code>11-foreign-key-detail-design.md</code></a>、<a href="../../Implementation/12-struct-expanded-value-detail-design.md"><code>12-struct-expanded-value-detail-design.md</code></a>、<a href="#design-5"><code>05-data-validation.md</code></a>。</p>
-<ul>
-<li><a href="#design-4-40-状态来源">4.0 状态来源</a></li>
-<li><a href="#design-4-43-table">4.3 Table</a></li>
-<li><a href="#design-4-49-字段类型">4.9 字段类型</a></li>
-<li><a href="#design-4-410-复合值书写方式">4.10 复合值书写方式</a></li>
-<li><a href="#design-4-411-index-与-primary-index">4.11 Index 与 Primary Index</a></li>
-<li><a href="#design-4-412-foreign-key">4.12 Foreign Key</a></li>
-<li><a href="#design-4-413-multi-source-与-override">4.13 Multi-source 与 Override</a></li>
-<li><a href="#design-4-414-polymorphic-fragment">4.14 Polymorphic Fragment</a></li>
-</ul>
+<table>
+<thead>
+<tr>
+<th>要解决的问题</th>
+<th>章节</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>理解模型与支持状态</td>
+<td><a href="#design-4-40-状态来源">状态来源</a>、<a href="#design-4-41-metamodel">MetaModel</a>、<a href="#design-4-42-desc-描述字段">描述字段</a></td>
+</tr>
+<tr>
+<td>定义表与字段</td>
+<td><a href="#design-4-43-table">Table</a>、<a href="#design-4-44-field">Field</a>、<a href="#design-4-48-missingdefaultrequired">缺失、默认与必填</a>、<a href="#design-4-49-字段类型">字段类型</a></td>
+</tr>
+<tr>
+<td>控制导出范围</td>
+<td><a href="#design-4-45-target-tags-与-exportview-过滤">目标标签</a>、<a href="#design-4-46-row-export-policy">行过滤</a>、<a href="#design-4-47-unsupported-导出字段">不支持导出的字段</a></td>
+</tr>
+<tr>
+<td>组织复杂数据</td>
+<td><a href="#design-4-410-复合值书写方式">复合值</a>、<a href="#design-4-413-multi-source-与-override">多源与覆盖</a>、<a href="#design-4-414-polymorphic-fragment">多态 Fragment</a></td>
+</tr>
+<tr>
+<td>建立表间关系</td>
+<td><a href="#design-4-411-index-与-primary-index">索引与主索引</a>、<a href="#design-4-412-foreign-key">外键</a></td>
+</tr>
+</tbody></table>
+<p>声明完成后，见<a href="#design-5">数据校验</a>。实现细节见 <a href="../../Implementation/04-meta-module-detail-design.md">Meta 模块</a>、<a href="../../Implementation/11-foreign-key-detail-design.md">外键</a>和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">结构体展开</a>。</p>
 <h2 id="design-4-40-状态来源">4.0 状态来源</h2>
 <p>本文档描述 Meta 模型的目标语义和当前约束，不再维护独立的实现状态矩阵。全局能力状态以 <a href="#design-0"><code>Design/README.md</code></a> 的 implementation status matrix 为准；涉及 codegen backend 覆盖范围、relation helper 支持和 runtime harness 状态时，以 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>Codegen backend capability matrix</code></a> 为准。</p>
 <h2 id="design-4-41-metamodel">4.1 MetaModel</h2>
@@ -2409,7 +1969,7 @@ export = false
 </tr>
 <tr>
 <td><code>validator_only = true</code></td>
-<td><code>export = false</code>；校验仍基于 Full DataSet 或目标 ExportView 执行。</td>
+<td><code>export = false</code>；校验范围见<a href="#design-5-51-数据视图">全量与目标视图</a>。</td>
 </tr>
 <tr>
 <td><code>filter_field = true</code></td>
@@ -3138,33 +2698,13 @@ items_usable.csv    只提供 id/cooldown
 </article>
 <article id="design-5"><p class="source"><a href="../05-data-validation.md">Markdown 源文档：05-data-validation.md</a></p><h1 id="design-5-05-数据视图与校验设计">05. 数据视图与校验设计</h1>
 <h2 id="design-5-51-数据视图">5.1 数据视图</h2>
-<p>ConfigForge 使用两个主要数据视图。</p>
+<p><a href="../../glossary.md">数据集与视图</a>描述两个不同的问题。<a href="../../../src/data/model.rs"><code>DataSet</code></a> 保存表、单元格和来源，读取阶段和归一化阶段都使用这个结构。校验范围由入口决定，不能从类型名推断是否已应用默认值或完成类型解析。</p>
 <h3 id="design-5-full-dataset">Full DataSet</h3>
-<p>Full DataSet 是所有 source 读取、解析、默认值应用、base merge、override 之后得到的完整逻辑数据集。</p>
-<p>它保留：</p>
-<ul>
-<li>所有记录；</li>
-<li>所有字段；</li>
-<li><code>export = false</code> 字段；</li>
-<li>不匹配当前 target 的字段；</li>
-<li>source location；</li>
-<li>override 来源信息。</li>
-</ul>
+<p>库调用 <code>validate_data_set</code> 或 <code>validate_data_set_with_report</code> 时，校验传入数据集的全部表和记录，不按目标标签过滤。全量范围以调用者提供的数据为限，校验不会补读未加载的来源。见<a href="../../../src/validation/entry.rs">校验入口</a>。</p>
 <h3 id="design-5-exportview">ExportView</h3>
-<p>ExportView 是针对某个 target tags 派生的视图。</p>
-<p>它会应用：</p>
-<ul>
-<li>table <code>export_when</code>；</li>
-<li>source-level <code>override_sources[].export_when</code>；</li>
-<li>field <code>export_when</code>；</li>
-<li>collection <code>row_export</code>；</li>
-<li>fragment filters；</li>
-<li><code>export = false</code> 常规运行时裁剪；</li>
-<li>target-specific type mapping。</li>
-</ul>
-<p>常规 runtime data exporter、POT / asset manifest 等聚合 data exporter 和 target-specific validation 默认读取 ExportView。</p>
-<p>每个 target 在归一化后建立一次 <strong>Typed ExportView</strong>。每张可见表的 <code>VisibleRow</code> 把过滤后的行映射回归一化表，<code>ResolvedTable</code> 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。</p>
-<p>顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 <strong>Validated ExportView</strong>。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。</p>
+<p>ExportView 表示一个目标的可见数据范围。加载阶段先按生效标签选择 override 并合并数据，随后按<a href="#design-5-52-exportview-过滤规则">过滤规则</a>确定可见表、字段、行和 Fragment。不同目标可以使用不同的覆盖数据。</p>
+<p>需要数据的目标在归一化后建立<a href="../../../src/data/export_view.rs">类型化导出视图 <code>TypedExportView</code></a>。每张可见表的 <code>VisibleRow</code> 把过滤后的行映射回归一化表，<code>ResolvedTable</code> 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。</p>
+<p>顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 <a href="../../Implementation/06-validation-module-detail-design.md">已校验导出视图 <code>ValidatedExportView</code></a>。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。</p>
 <h2 id="design-5-52-exportview-过滤规则">5.2 ExportView 过滤规则</h2>
 <p>表、字段和 override source 使用 <code>export_when</code> 匹配 effective target tags；collection 行使用 <code>row_export</code> 匹配数据行中的 tags。</p>
 <pre><code class="language-toml">[[tables]]
@@ -3273,7 +2813,7 @@ match = &quot;any&quot;
 <li>CollectionTable 与 ObjectTable override 在 target-specific source materialization 阶段应用：只加载并应用匹配 effective target tags 的 override source；覆盖后的最终行 / singleton object 再进入 required/default/type、row_export、index、foreign key 等校验。</li>
 <li>override row 找不到 base primary index 时默认报错；后续若支持 insert 必须显式配置策略。</li>
 <li>集合级检查默认对过滤后的 ExportView 执行。</li>
-<li>validate 命令若未指定 target，可默认检查 Full DataSet；如果指定 target，则检查对应 ExportView。</li>
+<li>CLI 使用 <a href="#design-6-66-cli-总体形式">目标构建</a> 校验 ExportView。预览时选择包含数据任务的目标并加 <code>--dry-run</code>。仅依赖 Meta 的目标不会触发数据校验。全量校验见<a href="#design-5-full-dataset">库入口</a>。</li>
 </ul>
 <h2 id="design-5-55-required-与-default">5.5 Required 与 Default</h2>
 <p>校验步骤：</p>
@@ -3421,7 +2961,7 @@ default = 1
 <li>composite FK 部分为空时报错；</li>
 <li>非空 FK 必须解析到一条 target record。</li>
 </ul>
-<p>默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象，除非 target policy 明确要求使用 Full DataSet 解析。</p>
+<p>默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象。详见<a href="../../Implementation/11-foreign-key-detail-design.md#1172-full-validation-与-target-validation">外键校验范围</a>。</p>
 <p>字段 <code>unique</code>、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 <code>01</code>、<code>1</code>、<code>+1</code> 会冲突，布尔值 <code>1</code> 与 <code>true</code> 也会冲突。希望保留前导零差异的标识符应使用 <code>string</code>。重复项使用 <code>CF_DATA_DUPLICATE_KEY</code>，诊断保留输入写法。</p>
 <p>FK 与 override 的匹配继续沿用原始文本。例如，整数外键 <code>01</code> 不匹配目标记录 <code>1</code>，主表、覆盖表和引用列应使用一致的写法。内置校验器的 group/order key 保留 resolved scalar export string 语义。</p>
 <p>FK 上的 <code>linked_field</code> 不引入新的数据校验规则；它只是要求生成代码为已校验通过的 FK 关系生成关联访问和缓存 API。Validation 仍只检查 source fields、target table/index、类型兼容、empty/partial key 与 target record 是否存在。若某个 target 中 FK 因 <code>export_when</code> 不匹配、source/target 字段不可见或 target row 被 <code>row_export</code> 过滤而不进入 ExportView，则对应 <code>linked_field</code> helper 也不得进入该 target 的 generated API。换言之，<code>linked_field</code> 的可见性完全继承 FK 本身在当前 ExportView 中的可见性，不应让运行时代码访问到当前 target 未导出的表、字段或行。</p>
@@ -3439,24 +2979,8 @@ default = 1
 <p>Asset 的校验、补齐和 Manifest 使用相同的可见字段路径遍历，覆盖普通 struct、typed / inline fragment 内的 nested Asset，详见 <a href="#design-8-82-当前状态">Asset 当前状态</a>。resolved value 用于读取显式值与 default；raw key 和来源定位保持原有语义。</p>
 <p>当前实现已支持 asset ref 校验、导出补齐和 Asset Manifest。<code>asset</code> 字段必须声明 <code>asset_kind</code>；Meta 顶层 <code>[[asset_kinds]]</code> 支持 <code>extends</code> 继承；Project <code>[assets]</code> / <code>[[assets.search_paths]]</code> 提供 filesystem search path；validation 只检查当前 target ExportView 中可见且非空的 asset 字段；runtime JSON / MessagePack / bin 导出前会通过同一 resolver 把可补齐引用物化为 canonical asset string。标准参考工程已用 <code>meta/common.toml</code> 存放公共 Unreal 基础规则，并用伪造 <code>.uasset</code> fixture 覆盖存在性校验，同时在 client target 中导出 <code>asset_manifest</code> JSON 与 CSV 清单。Asset Manifest exporter 作为同级聚合 data exporter 接入，支持 deterministic JSON 与 Unreal DataTable 兼容 CSV，并复用共享视图中的可见行、补齐后的资源引用和 raw record-key policy。目标态细节见 <a href="#design-8"><code>08-asset-validation-and-manifest.md</code></a>。</p>
 <h3 id="design-5-text">Text</h3>
-<p>Text 字段第一阶段推荐使用原文驱动模型：</p>
-<ul>
-<li>source cell 默认表示待翻译原文；</li>
-<li>可选 text key/context 由字段或 target policy 补充；</li>
-<li>POT exporter 使用 ExportView 中的 text 生成 msgid 和 source reference；</li>
-<li>source reference 默认使用 source 表名和行列号，确保翻译人员和策划可以定位原始表格位置；</li>
-<li>text 字段可以通过额外的映射列或映射行提供 translator comment，用于解释翻译语境、语气、变量含义或 UI 使用场景；</li>
-<li>被 filter 排除的记录不进入该 target 的 POT。</li>
-</ul>
-<p>POT / text 相关校验目标态应补充：</p>
-<ul>
-<li><code>text</code> 原文非空规则仍遵循 required / optional field 规则；POT exporter 不负责把空文本升级为 required error。</li>
-<li>如果启用显式 context / key 列，validation 应检查同一 text field 的 key/context 语法合法、没有非法控制字符，且 optional text 的辅助列不会在主 text 为空时单独产生条目。</li>
-<li>同表原文和译文列可声明 <a href="#design-9-919-占位符跨表比较与加权求和">placeholder 校验</a>，检查名称、次数与语法。该规则不读取 POT 注释或外部译文。</li>
-<li>如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive <code>text</code> 的语义无限扩张。</li>
-<li>target-aware validation 只检查当前 ExportView 中可见 text；被 <code>row_export</code>、<code>export_when</code> 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。</li>
-</ul>
-<p>当前实现状态：<code>text</code> 仍按 string-like scalar 解析和 runtime data 导出；已实现 <code>type = &quot;gettext_pot&quot;</code> 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive <code>text</code> 原文作为 <code>msgid</code>，支持 <code>table.field</code> context、source location / raw record key reference、field <code>desc</code> 与自动 table/field/record translator comment、以及 <code>(msgctxt, msgid)</code> 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、外部译文占位符与 plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。</p>
+<p>运行时将 <code>text</code> 作为字符串处理。必填与可选规则仍由校验阶段执行。需要对照同表原文与译文时，可声明 <a href="#design-9-919-占位符跨表比较与加权求和">placeholder 校验</a>。</p>
+<p><a href="#design-6-gettext-pot">gettext POT</a> 从目标视图中抽取顶层 <code>text</code> 字段的非空原文，跳过被过滤的记录。额外的注释列、显式翻译键、外部译文目录、复数形式及 Fragment 或 Struct 子字段的深层抽取均为后续扩展。</p>
 <h2 id="design-5-510-聚合-data-exporter-输入">5.10 聚合 Data Exporter 输入</h2>
 <p>POT、asset manifest 等聚合 data exporter 默认读取 target 的 ExportView，而不是 Full DataSet。</p>
 <p>JSON、MessagePack、Lua、bin、POT 与 Asset Manifest 共享同一份可见行和类型化值。各格式独立编码，保留原有数值文本、二进制布局和辅助产物的引用格式。增加导出任务不会再次解析整张表或执行行过滤。</p>
@@ -3630,7 +3154,7 @@ namespace = &quot;game::config&quot;
 <li><code>file_header</code> 是文本模板，支持 <code>{{project.name}}</code>、<code>{{project.desc}}</code>、<code>{{project.copyright}}</code>、<code>{{datetime}}</code>。</li>
 <li><code>keyword_conflict</code> 控制 Meta 名称转换成目标语言标识符后碰到关键字时如何处理。</li>
 </ul>
-<p>CLI 可以通过 <code>--tag &lt;tag&gt;</code> 为本次构建追加 extra tags。实际参与 table/field/index <code>export_when</code>、<code>row_export</code>、<code>override_sources[].export_when</code>、runtime export 和 codegen 的是 effective target tags：<code>target.tags ∪ CLI extra tags</code>。例如 <code>config-forge --target client_shipping --tag s1</code> 会在 <code>client_shipping</code> 原有 tags 上追加 <code>s1</code>，从而启用只在 S1 赛季生效的 <code>materials_s1.csv</code> override source。</p>
+<p>CLI 可以通过 <code>--tag &lt;tag&gt;</code> 为本次构建追加 extra tags。实际参与 table/field/index <code>export_when</code>、<code>row_export</code>、<code>override_sources[].export_when</code>、runtime export 和 codegen 的是 effective target tags：<code>target.tags ∪ CLI extra tags</code>。例如 <code>config-forge --project ConfigForge.toml --target client_shipping --tag s1</code> 会在 <code>client_shipping</code> 原有 tags 上追加 <code>s1</code>，从而启用只在 S1 赛季生效的 <code>materials_s1.csv</code> override source。</p>
 <ul>
 <li><code>naming</code> 控制 type、field、function、constant 等符号的大小写组织。</li>
 <li>语言生成器可以声明额外配置，但必须放在该 export task 内对应语言子表中，不能污染其他语言任务；实现层应按语言使用 tagged enum / 多态配置承载这些差异。</li>
@@ -4168,38 +3692,45 @@ deduplicate = true
 </tbody></table>
 <p>所有 export task 产物，无论是 runtime table data、POT / manifest 还是 codegen，都必须一起进入 artifact plan，最终由 Artifact Writer 统一检查路径冲突并写入。当前实现的冲突检查是 lexical path level：会折叠 <code>.</code> / <code>..</code>，但不会解析 symlink，也不会按大小写不敏感文件系统折叠 path key；平台增强策略见 Implementation / Tech 文档。</p>
 <h3 id="design-6-gettext-pot">gettext POT</h3>
-<p><code>gettext_pot</code> 是面向 <code>text</code> 字段的国际化模板导出器。<code>text</code> 在 Meta 中表示“国际化文本逻辑值”，source cell 第一阶段默认存储待翻译原文；POT exporter 从当前 target 的 ExportView 中抽取所有可见 <code>text</code> 值，生成 gettext 兼容的 <code>.pot</code> 模板，供后续 <code>msginit</code> / 翻译平台 / PO 编辑器生成各语言 <code>.po</code>。</p>
-<p>输入：ExportView 中未被过滤的 <code>text</code> 字段，以及 exporter policy 明确允许的 text 辅助元数据。</p>
-<p>输出：<code>.pot</code>。</p>
-<p>应包含：</p>
-<ul>
-<li><code>msgid</code>：默认等于 source cell 原文。空字符串默认不导出；required 校验仍由 validation 处理。</li>
-<li>optional <code>msgctxt</code>：用于区分相同原文在不同 UI 语境下的翻译。</li>
-<li>source reference：gettext <code>#:</code> 行，定位到源表、row、column 或 logical record。</li>
-<li>table / field / record key：可作为 extracted comment 或 reference 附加信息，便于翻译系统回写和排查。</li>
-<li>translator comments：gettext <code>#.</code> 行，用于说明语气、变量含义、UI 场景、长度限制等。</li>
-<li>flags：例如后续支持插值占位符时可写 <code>#, c-format</code> / 自定义 flag；第一阶段默认不生成格式 flag。</li>
-</ul>
-<p>规则：</p>
-<ul>
-<li>source reference 默认来自 source path 和 row 坐标；当前 CSV resolver 保留 source path / row，尚不保留列坐标，因此首版输出形如 <code>data/items.csv:2</code>。<code>source_reference = &quot;record_key&quot;</code> 当前不生成 gettext <code>#:</code> 行，而是将 record key 写入 translator comment（例如 <code>record=id=2001</code>）；<code>both</code> 当前只合并 source location，record key 仍作为 translator comment 输出。若 ObjectTable key-value layout 无自然列坐标，则使用 logical field path 或 record key comment 作为补充定位信息。</li>
-<li><code>msgid</code> 默认使用原文驱动模式，即 source cell 文本本身。未来可配置 key-driven 模式，此时 <code>text</code> cell 可表示稳定 key，而默认语言原文来自伴随列/外部 catalog。</li>
-<li><code>msgctxt</code> 默认可由 <code>table.field_path</code> 派生；也可由 Meta 字段参数、target policy 或 source 中显式 context 列覆盖。不同 context 下相同 msgid 必须产生不同 POT entry。</li>
-<li>translator comments 可来自字段 <code>desc</code>、未来 text 字段声明、source 中显式映射的额外注释列/行、以及 exporter 生成的 table/field/record 描述；如果多个来源同时存在，应按 exporter policy 稳定合并并去重。</li>
-<li>被 ExportView 过滤掉的 row / field / fragment 不产生 POT 条目，也不产生 translator comments。<code>export = false</code> 的字段默认不进入 runtime data；若未来字段策略显式允许 <code>type = &quot;gettext_pot&quot;</code> 读取某个辅助字段，POT exporter 可读取它，但仍必须遵守 target tags 与 row filter。</li>
-<li>dedup 规则必须稳定：<code>deduplicate = true</code> 时，相同 <code>(msgctxt, msgid)</code> 合并为一个 entry，source references 和 translator comments 按 table order、row order、field order 稳定追加；如果相同 <code>(msgctxt, msgid)</code> 的 comments 冲突，默认合并而不报错，严格模式可升级为 warning / error。<code>deduplicate = false</code> 时按抽取顺序原样输出 entries，调用方需自行处理 gettext 工具对重复 key 的行为。</li>
-<li>输出编码固定 UTF-8；字符串必须按 gettext 规范转义双引号、反斜杠、换行和控制字符。多行 msgid 应使用标准多段字符串表示。</li>
-<li>header entry <code>msgid &quot;&quot;</code> 必须稳定生成，包含 <code>Project-Id-Version</code>、<code>Content-Type: text/plain; charset=UTF-8</code>、<code>Content-Transfer-Encoding: 8bit</code> 等基础字段；首版为 deterministic 输出，不写 <code>POT-Creation-Date</code>。若未来增加 generated_at/build timestamp，应遵循 deterministic / generated_at 策略。</li>
-</ul>
-<p>推荐输出示例：</p>
+<p><code>gettext_pot</code> 从当前目标的可见数据中<a href="../../../src/generator/gettext_pot/extract.rs">抽取顶层 <code>text</code> 原文</a>，生成供翻译平台和 PO 编辑器使用的 <code>.pot</code> 模板。空字符串不导出，必填约束由校验阶段处理。</p>
+<table>
+<thead>
+<tr>
+<th>内容</th>
+<th><a href="../../../src/generator/gettext_pot/options.rs">任务选项</a>与输出</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>原文 <code>msgid</code></td>
+<td>使用解析后的原文，换行等字符按 gettext 格式转义。</td>
+</tr>
+<tr>
+<td>上下文 <code>msgctxt</code></td>
+<td><code>context = &quot;table_field&quot;</code> 默认生成 <code>表名.字段名</code>，<code>field</code> 只用字段名，<code>none</code> 省略上下文。</td>
+</tr>
+<tr>
+<td>来源 <code>#:</code></td>
+<td><code>source_reference</code> 默认为 <code>source_location</code>。该模式和 <code>both</code> 在有行来源时写出文件路径和行号，如 <code>data/items.csv:3</code>。<code>record_key</code> 和 <code>none</code> 均省略此行。</td>
+</tr>
+<tr>
+<td>注释 <code>#.</code></td>
+<td>默认包含字段 <code>desc</code>。<code>include_translator_comments = false</code> 仅关闭字段描述，表名、字段名和可用的记录键仍作为注释写出。</td>
+</tr>
+<tr>
+<td>去重</td>
+<td><code>deduplicate = true</code> 默认按 <code>(msgctxt, msgid)</code> 合并并收集来源和注释。设为 <code>false</code> 时保留抽取顺序和重复条目。</td>
+</tr>
+</tbody></table>
+<p><a href="../../../src/generator/gettext_pot/render.rs">模板头</a>使用 <code>domain</code> 作为项目标识，默认值为 <code>messages</code>，不写入创建时间。以下示例使用 <code>domain = &quot;demo&quot;</code>。</p>
 <pre><code class="language-po">msgid &quot;&quot;
 msgstr &quot;&quot;
-&quot;Project-Id-Version: demo\\n&quot;
-&quot;Content-Type: text/plain; charset=UTF-8\\n&quot;
+&quot;Project-Id-Version: demo\n&quot;
+&quot;Content-Type: text/plain; charset=UTF-8\n&quot;
+&quot;Content-Transfer-Encoding: 8bit\n&quot;
 
 #. 物品在背包和详情界面展示的名称。
 #. table=items field=name record=id=2001
-#: data/items.csv:2:3
+#: data/items.csv:3
 msgctxt &quot;items.name&quot;
 msgid &quot;Iron Ore&quot;
 msgstr &quot;&quot;
@@ -4445,12 +3976,12 @@ config-forge --project ConfigForge.toml --all-targets
 <p>执行行为：</p>
 <ol>
 <li>解析 Project Config，并递归加载其顶层 <code>imports</code> 指向的工程配置片段。</li>
-<li>按 <code>--target</code> 找到目标 target。</li>
-<li>合并所有配置片段中的 <code>enums</code>、<code>structs</code>、<code>tables</code> 并完成 link/validate。</li>
-<li>根据 <code>[[targets.exports]]</code> 与 generator requirements 构造 target-local execution summary；当前实现按 MetaAndData / MetaOnly 两类输入需求执行，而不是完整通用 DAG 调度器。若 target 同时包含两类任务，source read 会与 Meta link 并行。Meta link 完成后，先规划所有 export task 的输出路径（包含配套源文件、manifest、report/doc），按声明顺序交给共享 <code>ArtifactSink</code> 统一检查并预留；规划失败时任何 generator 都不写文件，Direct 模式也保留已有产物。规划成功后 MetaOnly 分支运行格式无关 codegen / schema docs 等不需要 Data 的 generator，不等待 source read、归一化、校验或数据相关 generator。MetaAndData 分支继续读取 <code>project.input</code>、归一化、校验并运行数据相关 generator。</li>
-<li>同 <code>(project.input, effective_tags)</code> 且 requirements 包含 Data 的 export task 复用加载、归一化和校验结果。</li>
+<li>根据重复的 <code>--target</code> 或 <code>--all-targets</code> 选择目标，分别计算生效标签。</li>
+<li>按生成器的输入需求划分 MetaOnly 和 MetaAndData 任务，链接合并后的 Meta。</li>
+<li>统一检查并预留全部任务及附属文件的输出路径。规划失败时，即使使用 Direct 模式也不会开始生成。分支顺序见<a href="#design-2-21-总体流程">单目标与多目标流程</a>。</li>
+<li>同一目标内的数据任务复用归一化与校验结果。跨目标只共享读取计划完全相同的来源，各自应用覆盖、过滤并校验。</li>
 <li>生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。</li>
-<li>按 <code>--dry-run</code> / <code>--write-mode</code> 写出 artifact，或在 dry-run 模式下只返回写入计划；artifact writer 通过 shared <code>ArtifactSink</code> 管理 path reservation、Direct / TempCommit / DryRun 生命周期与 result entries。当前 runtime table / aggregate / code-like generator 已走 sink-first streaming 输出；设计上接受 Meta/DataSet 全量驻留内存，避免为了大表额外引入 out-of-core DataSet 或按 target 重读 source 的复杂机制。</li>
+<li>按选定的写入模式处理产物。dry-run 返回写入计划，显式 trace 仍受路径检查约束。</li>
 <li>如果传入 <code>--trace-tasks</code>，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 <code>failed</code>，未开始的后续阶段不会出现在 trace 中。单目标构建的 <code>run_exporters</code> 包含分支准备（<code>prepare_export_branches</code>）以及按需执行的归一化（<code>normalize_data</code>）、校验（<code>validate_data</code>）和数据产物生成（<code>generate_data_artifacts</code>）。分析总耗时时不要重复累加父子阶段。</li>
 <li>未声明的任务不产生对应输出。例如 MetaOnly-only target 不读取 Data。</li>
 </ol>
@@ -4615,7 +4146,8 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 <p>示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。</p>
 <p>示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema 和 Taplo 配置，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，逐字节比对三份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 <code>--dry-run</code>。</p>
 </article>
-<article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册与-qa-输入">07. 用户手册与 QA 输入</h1>
+<article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册">07. 用户手册</h1>
+<p>从<a href="#design-7-71-最小用户工作流">最小工程</a>开始，也可直接查看<a href="#design-7-72-用户常见任务">常见操作</a>、<a href="#design-7-运行校验器示例">校验器示例</a>或 <a href="#design-7-76-使用-xlsx-工作簿">XLSX</a>。验收用例集中在 <a href="#design-12">QA 专题</a>。</p>
 <h2 id="design-7-71-最小用户工作流">7.1 最小用户工作流</h2>
 <h3 id="design-7-1-编写数据表">1. 编写数据表</h3>
 <p>此示例不预留第 2 行说明，因此下方显式设置 data_start_row = 2。</p>
@@ -4762,59 +4294,6 @@ output = &quot;Generated/Client&quot;
 <li>在 target 中配置 <code>tags = [&quot;client&quot;, &quot;shipping&quot;]</code> 等上下文。</li>
 <li>通过不同 target tags 验证行级过滤效果。</li>
 </ol>
-<h2 id="design-7-73-qa-测试维度">7.3 QA 测试维度</h2>
-<h3 id="design-7-配置解析">配置解析</h3>
-<ul>
-<li>Project Config 不存在。</li>
-<li>Project Config 中 meta 路径不存在。</li>
-<li>import 路径不存在。</li>
-<li>import 循环。</li>
-<li>TOML / XML 语法错误。</li>
-<li>TOML 与 XML equivalent semantics。</li>
-</ul>
-<h3 id="design-7-source-provider">Source Provider</h3>
-<ul>
-<li>CSV 正常读取。</li>
-<li>CSV 文件不存在。</li>
-<li>CSV header 缺失。</li>
-<li>CSV 重复 header。</li>
-<li>空行、空列和未映射注释列不会进入 DataSet。</li>
-<li>XLSX 多 sheet 未指定 sheet。</li>
-<li>远程 provider 缺少 auth_ref。</li>
-</ul>
-<h3 id="design-7-field-type">Field Type</h3>
-<ul>
-<li>int/float/bool/string 正常解析。</li>
-<li>required 缺失报错。</li>
-<li>default 补齐成功。</li>
-<li>default 类型错误报错。</li>
-<li>color channel byte / normalized 成功。</li>
-<li>color_channel = auto 报 Meta error。</li>
-<li>vector3 正常解析。</li>
-<li>datetime 缺 timezone policy 的错误场景。</li>
-</ul>
-<h3 id="design-7-multi-source">Multi-source</h3>
-<ul>
-<li>多 base sources 正常合并。</li>
-<li>base sources unique index 冲突。</li>
-<li>ObjectTable override field path 成功。</li>
-<li>ObjectTable base sources 重复 field path 报错。</li>
-<li>ObjectTable override field path 找不到 base target 报错。</li>
-<li>CollectionTable override 整行替换成功。</li>
-<li>override source 找不到 base row 报错。</li>
-<li>后声明 override source 覆盖先声明结果。</li>
-</ul>
-<h3 id="design-7-index--foreign-key">Index / Foreign Key</h3>
-<ul>
-<li>unique index 无重复。</li>
-<li>unique index 重复报错。</li>
-<li><code>primary_index</code> 指向不存在 index 报错。</li>
-<li><code>primary = true</code> 多个 index 报错。</li>
-<li>FK 指向存在记录成功。</li>
-<li>required FK 缺失报 required error。</li>
-<li>optional FK 空值跳过。</li>
-<li>composite FK 部分为空报错。</li>
-</ul>
 <h3 id="design-7-运行校验器示例">运行校验器示例</h3>
 <p><a href="../../../tests/fixtures/standard_project/ConfigForge.toml">标准工程</a> 保留原有运行时表集合。<a href="../../../tests/fixtures/standard_project/Validators.toml">校验器示例</a> 复用同一组 Meta 和数据，再导入 <a href="../../../tests/fixtures/standard_project/meta/showcase.toml">showcase.toml</a>。在仓库根目录执行以下命令。</p>
 <pre><code class="language-bash">cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
@@ -4856,143 +4335,12 @@ output = &quot;Generated/Client&quot;
 <td>30 × 2 + 70 × 4 = 340。结合权重总和 100，期望数量为 3.4。回收价不能高于关联道具的基础价</td>
 </tr>
 </tbody></table>
-<h3 id="design-7-校验器目录回归">校验器目录回归</h3>
-<p>在无工程文件的空目录运行 <a href="#design-6-662-查询内置校验器">validators</a>。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。</p>
-<h3 id="design-7-策划校验与关系图回归">策划校验与关系图回归</h3>
-<p>配置示例见 <a href="#design-9-917-策划增强校验">增强校验</a>。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。</p>
-<table>
-<thead>
-<tr>
-<th>输入</th>
-<th>验收条件</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>带偏移的起止时间表示同一时刻，或缺失时区</td>
-<td><code>date_range</code> 报错，检查原始列及关联列</td>
-</tr>
-<tr>
-<td>同组闭区间排名 1–10、10–20、25–100，要求覆盖 1–200</td>
-<td><code>no_overlap</code> 关联前两行，<code>no_gap</code> 报 21–24，<code>interval_coverage</code> 另外报告 101–200</td>
-</tr>
-<tr>
-<td>不同组排期重合，或同组左闭右开排期首尾相接</td>
-<td>均允许。排除中间一行后重新检查目标下的缺口</td>
-</tr>
-<tr>
-<td>原文含两个 <code>{n}</code>，译文含 <code>{N}</code>、<code>{n}</code></td>
-<td>报缺一个 n、多一个 N，关联原文列。换序及双花括号转义合法</td>
-</tr>
-<tr>
-<td>商品数量超过道具堆叠上限，另有一条外键缺失</td>
-<td>比较失败关联道具表上限所在行和列。缺键行只报 FK 错误</td>
-</tr>
-<tr>
-<td>数量 2、4，权重 30、70</td>
-<td>组内加权和为 340。负权重、乘加溢出应定位到行，不再报告该组总数不符</td>
-</tr>
-<tr>
-<td>整数列表 7、007、7</td>
-<td><code>unique_within_list</code> 报两处重复，均关联下标 0。检查 JSON、展开列和 Struct 子列表。</td>
-</tr>
-<tr>
-<td>可选列表缺失、空数组、长度刚好等于上下界</td>
-<td><code>list_length</code> 跳过缺失值，空数组长度为 0，边界允许。</td>
-</tr>
-<tr>
-<td>备选字段分别填 0、1、2 项</td>
-<td><code>mutually_exclusive</code> 仅拒绝 2 项，<code>at_least_one</code> 仅拒绝 0 项，<code>exactly_one</code> 仅允许 1 项。数字零、false 和非空默认值计入，空白和空数组不计入。</td>
-</tr>
-<tr>
-<td>同一英雄等级乱序、重复、过滤后缺级</td>
-<td><code>continuous</code> 按组排序，检查首尾、步长和重复值，关联实际来源行。</td>
-</tr>
-<tr>
-<td>A→B、A→C、B→D、C→D，另有 E</td>
-<td><code>max_depth</code> 设为 2 时通过，设为 1 时给出两条边的路径。从 A 正向或 D 反向遍历均只有 E 不可达，孤立记录只有 E。</td>
-</tr>
-<tr>
-<td>根缺失、悬空 FK、自环</td>
-<td>根缺失时不批量报告不可达。悬空引用保留 FK 错误。环与深度规则共同启用时同一闭环只报一次。</td>
-</tr>
-<tr>
-<td><a href="#design-6-69-反向引用查询">反查</a> D</td>
-<td>返回 B、C 的来源；另测列表重复、复合键、跨表唯一索引、无引用与目标过滤。工程中不产生输出文件。</td>
-</tr>
-</tbody></table>
-<h3 id="design-7-export-filtering">Export Filtering</h3>
-<ul>
-<li>shipping tag 排除 <code>exclude_tags</code> 包含 <code>shipping</code> 的行。</li>
-<li>debug target 导出 <code>export_tags</code> 包含 <code>debug</code> 的行。</li>
-<li>client/server target 分别只导出匹配对应 tag 的表、字段和行。</li>
-<li><code>export = false</code> 字段不进入 runtime data，但可以被 <code>row_export</code> 显式引用。</li>
-<li><code>row_export</code> 引用不存在字段时报错。</li>
-<li>过滤后 collection validator 只检查剩余记录。</li>
-</ul>
-<h3 id="design-7-聚合-data-exporter">聚合 Data Exporter</h3>
-<ul>
-<li>POT 只包含 ExportView 中 text。</li>
-<li>Asset manifest 只包含 ExportView 中 asset。</li>
-<li>被 shipping filter 排除的记录不进入 POT / asset manifest。</li>
-<li>POT source reference 使用 source 表名和行列号。</li>
-<li>text 字段的额外注释列/行能进入 translator comments。</li>
-<li>聚合 data exporter 输出路径冲突报错。</li>
-</ul>
-<h3 id="design-7-artifact-writer">Artifact Writer</h3>
-<ul>
-<li>默认 <code>temp-commit</code>。验证人工修改冲突、未变化文件时间戳、撤下旧产物、失败回滚和下次启动恢复。显式 <code>--write-mode direct</code> 会直接覆盖计划文件且不清理旧产物。</li>
-<li><code>direct</code> 模式下按项目配置直接写目标路径；已有最终文件会被截断并覆盖。</li>
-<li>路径冲突在任何写入前报错。</li>
-<li>并行 artifact 生成不影响 manifest 稳定排序。</li>
-</ul>
-<h3 id="design-7-cli">CLI</h3>
-<ul>
-<li>构建或 dry-run 成功退出码 0。</li>
-<li>构建或 dry-run 有 error 退出码 1。</li>
-<li>CLI 参数错误退出码 2。</li>
-<li><code>--diagnostic-format json</code> 输出可解析 JSON。</li>
-<li><code>--target</code> 多 target 选择。</li>
-<li><code>--tag</code> 与 target 默认 tags 合并为 effective target tags，并驱动 table/field/index <code>export_when</code>、<code>row_export</code>、<code>override_sources[].export_when</code>、runtime export 和 codegen。</li>
-<li>对 S1 赛季覆盖用例，未传 <code>--tag s1</code> 时 Oak 材料保持 base 售价 3；传入 <code>--tag s1</code> 时 <code>materials_s1.csv</code> 覆盖 Oak row，售价变为 5。</li>
-</ul>
-<h3 id="design-7-desc--code-comments">Desc / Code Comments</h3>
-<ul>
-<li>table <code>desc</code> 出现在生成的表类型或访问模块注释中。</li>
-<li>field <code>desc</code> 出现在生成字段、属性或 getter 注释中。</li>
-<li>enum <code>desc</code> 出现在生成 enum 类型注释中。</li>
-<li>enum value <code>desc</code> 出现在生成 enum member 注释中。</li>
-<li>named struct / struct field <code>desc</code> 出现在生成结构体和成员注释中。</li>
-<li>多行 <code>desc</code> 被正确拆分和转义。</li>
-<li>包含目标语言注释结束符的 <code>desc</code> 不应生成非法代码。</li>
-<li>修改 <code>desc</code> 不应改变 runtime data 内容，只影响生成代码注释或辅助文档。</li>
-</ul>
+<h2 id="design-7-73-qa-测试维度">7.3 QA 测试维度</h2>
+<p>见 <a href="#design-12-121-qa-测试维度">QA 测试维度与回归入口</a>。</p>
 <h2 id="design-7-74-qa-断言建议">7.4 QA 断言建议</h2>
-<p>QA 测试不应只断言文本 message，应优先断言：</p>
-<ul>
-<li>exit code；</li>
-<li>diagnostic code；</li>
-<li>severity；</li>
-<li>table；</li>
-<li>field_path；</li>
-<li>record_key；</li>
-<li>artifact path；</li>
-<li>output manifest 内容；</li>
-<li>runtime data 中是否包含/排除某 record/field。</li>
-</ul>
+<p>见 <a href="#design-12-122-qa-断言建议">QA 断言建议</a>。</p>
 <h2 id="design-7-75-用户可见错误质量要求">7.5 用户可见错误质量要求</h2>
-<p>错误必须尽量回答：</p>
-<ol>
-<li>哪里错了？表、字段、行列、source 文件。</li>
-<li>为什么错？类型、required、重复、引用不存在等。</li>
-<li>应该怎么修？提供 hint。</li>
-<li>是否还有关联位置？例如重复 key 的另一行。</li>
-</ol>
-<p>示例：</p>
-<pre><code class="language-text">error[index.unique_duplicate]: duplicate key &quot;1001&quot; for unique index items.by_id
-  first: Data/items_base.csv:12:1
-  second: Data/items_event.csv:8:1
-  hint: keep item IDs unique across all base sources, or move replacement rows to override_sources
-</code></pre>
+<p>见 <a href="#design-12-123-用户可见错误质量要求">错误定位与修复提示</a>。</p>
 <h2 id="design-7-76-使用-xlsx-工作簿">7.6 使用 XLSX 工作簿</h2>
 <p>将工作簿放入 project.input 目录，Meta 显式选择 provider 和 sheet：</p>
 <pre><code class="language-toml">[[tables]]
@@ -5006,7 +4354,6 @@ required = true
 </code></pre>
 <p>第一行填字段名，第二行可填中文说明，第三行起填数据；可用 header_row/data_start_row 改位置。单 sheet 可省略 sheet，多 sheet 必须指定名称。其他表继续用 CSV；同表混用仍须满足既有 variant / ObjectTable / override 规则。</p>
 <p>字符串 ID（如 0012）在 Excel 中保存为文本；日期/时长也以约定文本填写。公式在保存前重算，工具只读缓存。空 header 列及整行空数据跳过；诊断和报告保留原始 Excel 行列，不因空行列压缩而改变位置。</p>
-<p>QA 应验证：中文 sheet、多 sheet 未指定/名称不存在、偏移表头、空行列、文本前导零、布尔和数字、公式有效缓存/空字符串/缺失缓存/错误值、ObjectTable value 单元格定位、CSV/XLSX 双向覆盖、inactive override、source 路径逃逸、并行与串行输出一致。</p>
 </article>
 <article id="design-8"><p class="source"><a href="../08-asset-validation-and-manifest.md">Markdown 源文档：08-asset-validation-and-manifest.md</a></p><h1 id="design-8-08-asset-引用校验补齐与-asset-manifest-设计">08. Asset 引用校验、补齐与 Asset Manifest 设计</h1>
 <h2 id="design-8-文档导航">文档导航</h2>
@@ -5685,7 +5032,7 @@ include_referenced_by = true
 </tbody></table>
 <p>当前实现的 validation 诊断统一使用 <code>asset.reference</code> code，并包含 target、table、field_path、source row 和 resolver 失败信息。上表中的细粒度 code 是后续诊断增强目标；增强时应继续包含 target、table、field_path、record_key、asset_kind、asset_ref、resolved_path、source location，以及相关 asset kind / search path 定义位置。</p>
 <h2 id="design-8-87-asset-manifest-导出">8.7 Asset Manifest 导出</h2>
-<p>Asset Manifest 是已实现的聚合 data exporter，读取当前 target ExportView 中所有可见且非空的 <code>asset</code> 字段。它与 JSON、MessagePack、bin、POT、Lua 等 export task 同级，使用 <code>[[targets.exports]] type = &quot;asset_manifest&quot;</code> 启用；它消费导出前已经 canonicalize 的 asset string，因此不会重新定义资源解析语义。</p>
+<p>使用 <code>[[targets.exports]]</code> 下的 <code>type = &quot;asset_manifest&quot;</code> 启用<a href="../../../src/generator/asset_manifest/mod.rs">资源清单生成器</a>。它遍历<a href="#design-5-51-数据视图">类型化导出视图</a>中目标可见且非空的资源字段，与运行时数据共用校验时补齐的资源引用，保留原始来源供定位。</p>
 <h3 id="design-8-export-task">Export task</h3>
 <p>当前 exporter type：</p>
 <pre><code class="language-toml">[[targets.exports]]
@@ -5910,26 +5257,9 @@ assets/icons/classes/warrior.png
 <li><a href="#design-9-919-占位符跨表比较与加权求和">9.19 占位符、跨表比较与加权求和</a></li>
 <li><a href="#design-9-920-fragment-与整数算术">9.20 Fragment 与整数算术</a></li>
 </ul>
-<p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-4"><code>04-meta-model.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
-<p>本文聚焦 当前支持的<strong>游戏常用内置 validators</strong>。目标不是替代 <code>05-data-validation.md</code> 的通用校验语义，而是在 validator registry 与既有 <code>range</code> validator 基础上，为 ConfigForge 提供一组更贴近游戏配置场景的内置规则，并明确它们的配置模型、作用域、目标视图语义、诊断口径和落地状态。</p>
+<p><a href="#design-4">Meta 模型</a>定义字段与表，<a href="#design-5">数据校验</a>定义校验范围。本文说明显式规则的组合约束和业务语义，编译与执行流程见<a href="../../Implementation/06-validation-module-detail-design.md">校验模块</a>。</p>
 <h2 id="design-9-91-当前状态">9.1 当前状态</h2>
-<p>当前代码与设计基线：</p>
-<ul>
-<li>validator registry、<code>ValidatorMeta</code>、field/table validator TOML 承载方式已实现。</li>
-<li>当前支持的规则按声明位置列于 9.4，列表、字段组合和连续性校验的配置见 9.17.2。</li>
-<li>required / type / enum / unique / foreign key integrity 仍主要由 validation 主流程或专门模块承担，不是完整的 registry built-in 集合。</li>
-<li>因此 validator 能力的当前状态是 <strong>Implemented MVP</strong>：显式 built-in validator 已覆盖 常见规则，基础 required/type/enum/unique/FK 仍保留在原有校验路径中。</li>
-</ul>
-<p>当前已把最常见、最稳定、最不依赖表达式语言的游戏规则沉淀为内置 validators，覆盖：</p>
-<ol>
-<li><code>range</code> 增强；</li>
-<li><code>regex</code>；</li>
-<li><code>string_length</code>；</li>
-<li><code>sum</code>；</li>
-<li><code>monotonic</code>；</li>
-<li><code>required_when</code>；</li>
-<li><code>compare</code>。</li>
-</ol>
+<p>显式规则通过 <code>ValidatorMeta</code> 和注册表启用，见<a href="#design-9-94-当前规则分层">按作用域查询</a>。基础必填、类型、枚举、唯一性及外键完整性由校验主流程或专门模块检查。支持状态见<a href="#design-0-当前实现状态矩阵">能力矩阵</a>。</p>
 <h2 id="design-9-92-设计目标">9.2 设计目标</h2>
 <h3 id="design-9-921-要解决的问题">9.2.1 要解决的问题</h3>
 <p>这些 validator 主要服务游戏配置中的高频场景：</p>
@@ -5996,28 +5326,35 @@ kind = &quot;range&quot;
 <li>可在 code review 中看懂。</li>
 </ul>
 <h2 id="design-9-94-当前规则分层">9.4 当前规则分层</h2>
-<p><a href="#design-7-运行校验器示例">可运行的参考工程</a> 覆盖下表全部显式规则。运行 <code>config-forge validators list</code> 查看安装版本的规则，运行 <code>config-forge validators describe weighted_sum</code> 查看参数和示例。详见<a href="#design-6-662-查询内置校验器">查询内置校验器</a>。</p>
+<p>使用安装版本的 <a href="#design-6-662-查询内置校验器">CLI 生成参数手册</a>，可获得当前规则、参数类型、必填项、默认值、枚举和 TOML 示例。按声明位置缩小查询范围：</p>
 <table>
 <thead>
 <tr>
-<th>作用域</th>
-<th>已注册规则</th>
+<th>检查范围</th>
+<th>声明位置</th>
+<th>查询当前版本</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Field</td>
-<td><code>range</code>、<code>regex</code>、<code>string_length</code>、<code>vector</code>、<code>color</code>、<code>unique_within_list</code>、<code>list_length</code>、<code>foreign_key</code></td>
+<td>字段</td>
+<td><code>[[tables.fields.validators]]</code> 或<a href="#design-9-9173-struct-子字段">普通 Struct 子字段</a></td>
+<td><code>config-forge validators list --scope field</code></td>
 </tr>
 <tr>
-<td>Record</td>
-<td><code>required_when</code>、<code>compare</code>、<code>mutually_exclusive</code>、<code>at_least_one</code>、<code>exactly_one</code>、<code>date_range</code>、<code>placeholder</code>、<code>cross_table_compare</code>、<code>fragment_presence</code>、<code>arithmetic</code></td>
+<td>同一行内的字段关系</td>
+<td><code>[[tables.validators]]</code></td>
+<td><code>config-forge validators list --scope record</code></td>
 </tr>
 <tr>
-<td>Table</td>
-<td><code>sum</code>、<code>monotonic</code>、<code>continuous</code>、<code>no_cycle</code>、<code>max_depth</code>、<code>reachable</code>、<code>no_isolated</code>、<code>no_overlap</code>、<code>no_gap</code>、<code>interval_coverage</code>、<code>weighted_sum</code></td>
+<td>跨行、分组与关系图</td>
+<td><code>[[tables.validators]]</code></td>
+<td><code>config-forge validators list --scope table</code></td>
 </tr>
 </tbody></table>
-<p>后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。</p>
+<pre><code class="language-bash">config-forge validators describe weighted_sum
+config-forge validators list --format markdown &gt; validators.md
+</code></pre>
+<p><a href="#design-7-运行校验器示例">参考工程运行方法</a>覆盖各显式规则。新增规则时同步检查<a href="../../../src/validation/catalog.rs">规则目录</a>、<a href="../../../tests/fixtures/standard_project/Validators.toml">可运行示例</a>和<a href="../../../tests/cli_integration/validators.rs">校验器集成测试</a>。</p>
 <h2 id="design-9-95-通用配置约定">9.5 通用配置约定</h2>
 <p>所有新增 built-in validators 都复用现有公共字段：</p>
 <pre><code class="language-toml">[[tables.fields.validators]]
@@ -6098,12 +5435,10 @@ pattern = &quot;^[a-z0-9_]+$&quot;
 </ul>
 <h3 id="design-9-962-组合条件">9.6.2 组合条件</h3>
 <p>建议支持轻量布尔组合：</p>
-<pre><code class="language-toml">when = {
-  all = [
+<pre><code class="language-toml">when = { all = [
     { field = &quot;type&quot;, equals = &quot;active&quot; },
     { field = &quot;enabled&quot;, equals = true }
-  ]
-}
+  ] }
 </code></pre>
 <p>支持字段：</p>
 <ul>
@@ -6135,40 +5470,7 @@ pattern = &quot;^[A-Z][A-Za-z0-9_]*$&quot;
 message = &quot;skill class name must use UpperCamelCase&quot;
 </code></pre>
 <h3 id="design-9-973-参数">9.7.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>pattern</code></td>
-<td>string</td>
-<td>必填</td>
-<td>Rust regex 语法。</td>
-</tr>
-<tr>
-<td><code>case_sensitive</code></td>
-<td>bool</td>
-<td><code>true</code></td>
-<td>是否区分大小写。</td>
-</tr>
-<tr>
-<td><code>allow_empty</code></td>
-<td>bool</td>
-<td>跟随字段 optional 语义</td>
-<td>空值是否跳过。</td>
-</tr>
-<tr>
-<td><code>match_mode</code></td>
-<td><code>full</code> / <code>search</code></td>
-<td><code>full</code></td>
-<td><code>full</code> 要求整个字符串匹配；<code>search</code> 只要求存在匹配片段。</td>
-</tr>
-</tbody></table>
+<p><code>pattern</code> 使用 Rust regex 语法。<code>allow_empty</code> 默认跳过空白值，字段必填检查仍独立生效。参数与示例见 <code>config-forge validators describe regex</code>。</p>
 <h3 id="design-9-974-支持类型">9.7.4 支持类型</h3>
 <p>首版建议支持：</p>
 <ul>
@@ -6221,52 +5523,7 @@ max = 64
 unit = &quot;unicode_scalar&quot;
 </code></pre>
 <h3 id="design-9-983-参数">9.8.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>min</code></td>
-<td>integer</td>
-<td>无</td>
-<td>最小长度。</td>
-</tr>
-<tr>
-<td><code>max</code></td>
-<td>integer</td>
-<td>无</td>
-<td>最大长度。</td>
-</tr>
-<tr>
-<td><code>exact</code></td>
-<td>integer</td>
-<td>无</td>
-<td>固定长度；与 <code>min</code> / <code>max</code> 互斥。</td>
-</tr>
-<tr>
-<td><code>allow_empty</code></td>
-<td>bool</td>
-<td>跟随字段 optional 语义</td>
-<td>空值是否跳过。</td>
-</tr>
-<tr>
-<td><code>unit</code></td>
-<td><code>unicode_scalar</code> / <code>utf8_bytes</code></td>
-<td><code>unicode_scalar</code></td>
-<td>长度计量单位。</td>
-</tr>
-<tr>
-<td><code>trim_before_count</code></td>
-<td>bool</td>
-<td><code>false</code></td>
-<td>是否在计数前做首尾空白裁剪。</td>
-</tr>
-</tbody></table>
+<p>至少设置一项长度限制。<code>exact</code> 与 <code>min</code>、<code>max</code> 互斥。<code>allow_empty</code> 默认跳过空白值，<code>trim_before_count</code> 控制计数前是否裁掉首尾空白。参数与示例见 <code>config-forge validators describe string_length</code>。</p>
 <h3 id="design-9-984-长度单位选择">9.8.4 长度单位选择</h3>
 <p>首版建议：</p>
 <ul>
@@ -6316,58 +5573,7 @@ max = 1.001
 epsilon = 0.000001
 </code></pre>
 <h3 id="design-9-993-参数">9.9.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>field</code></td>
-<td>string</td>
-<td>必填</td>
-<td>参与求和的 numeric field。</td>
-</tr>
-<tr>
-<td><code>group_by</code></td>
-<td>string array</td>
-<td><code>[]</code></td>
-<td>分组键；空数组表示整表一组。</td>
-</tr>
-<tr>
-<td><code>equals</code></td>
-<td>int/float</td>
-<td>无</td>
-<td>要求 sum 等于某个值。</td>
-</tr>
-<tr>
-<td><code>min</code></td>
-<td>int/float</td>
-<td>无</td>
-<td>要求 sum 不小于该值。</td>
-</tr>
-<tr>
-<td><code>max</code></td>
-<td>int/float</td>
-<td>无</td>
-<td>要求 sum 不大于该值。</td>
-</tr>
-<tr>
-<td><code>epsilon</code></td>
-<td>float</td>
-<td><code>0.0</code></td>
-<td>float 比较容差。</td>
-</tr>
-<tr>
-<td><code>skip_empty</code></td>
-<td>bool</td>
-<td><code>false</code></td>
-<td>value 为空时是否跳过该 row。</td>
-</tr>
-</tbody></table>
+<p>省略分组时整表为一组。<code>epsilon</code> 控制浮点比较容差，<code>skip_empty</code> 控制是否跳过空值。参数与示例见 <code>config-forge validators describe sum</code>。</p>
 <p>约束：</p>
 <ul>
 <li><code>equals</code> 与 <code>min</code>/<code>max</code> 可二选一；</li>
@@ -6423,52 +5629,7 @@ direction = &quot;increasing&quot;
 strict = true
 </code></pre>
 <h3 id="design-9-9103-参数">9.10.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>field</code></td>
-<td>string</td>
-<td>必填</td>
-<td>被检查的 numeric/comparable 字段。</td>
-</tr>
-<tr>
-<td><code>group_by</code></td>
-<td>string array</td>
-<td><code>[]</code></td>
-<td>分组键；空数组表示整表。</td>
-</tr>
-<tr>
-<td><code>order_by</code></td>
-<td>string</td>
-<td>必填</td>
-<td>组内排序字段。</td>
-</tr>
-<tr>
-<td><code>direction</code></td>
-<td><code>increasing</code> / <code>decreasing</code></td>
-<td>必填</td>
-<td>单调方向。</td>
-</tr>
-<tr>
-<td><code>strict</code></td>
-<td>bool</td>
-<td><code>true</code></td>
-<td>是否要求严格单调。</td>
-</tr>
-<tr>
-<td><code>skip_equal_order_key</code></td>
-<td>bool</td>
-<td><code>false</code></td>
-<td>是否允许组内出现相同 <code>order_by</code> 值并跳过后续比较。</td>
-</tr>
-</tbody></table>
+<p>省略分组时整表为一组。方向默认递增，降序检查使用 <code>direction = &quot;decreasing&quot;</code>。参数与示例见 <code>config-forge validators describe monotonic</code>。</p>
 <h3 id="design-9-9104-支持类型">9.10.4 支持类型</h3>
 <ul>
 <li><code>field</code>：首版建议支持 <code>int</code>、<code>float</code>、<code>string</code>、<code>text</code>、<code>asset</code>、enum；</li>
@@ -6527,42 +5688,13 @@ when = { field = &quot;type&quot;, equals = &quot;active&quot; }
 <pre><code class="language-toml">[[tables.validators]]
 kind = &quot;required_when&quot;
 field = &quot;price&quot;
-when = {
-  all = [
+when = { all = [
     { field = &quot;type&quot;, equals = &quot;shop_item&quot; },
     { field = &quot;currency_type&quot;, not_empty = true }
-  ]
-}
+  ] }
 </code></pre>
 <h3 id="design-9-9113-参数">9.11.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>field</code></td>
-<td>string</td>
-<td>必填</td>
-<td>条件满足时必须填写的字段。</td>
-</tr>
-<tr>
-<td><code>when</code></td>
-<td>condition object</td>
-<td>必填</td>
-<td>条件表达式。</td>
-</tr>
-<tr>
-<td><code>treat_empty_string_as_missing</code></td>
-<td>bool</td>
-<td><code>true</code></td>
-<td>空字符串是否视为缺失。</td>
-</tr>
-</tbody></table>
+<p><code>field</code> 指定条件成立时必须填写的字段，<code>when</code> 采用<a href="#design-9-96-共享条件模型when">共享条件模型</a>。参数与示例见 <code>config-forge validators describe required_when</code>。</p>
 <h3 id="design-9-9114-执行规则">9.11.4 执行规则</h3>
 <ul>
 <li>对当前 target visible rows 逐行执行；</li>
@@ -6593,40 +5725,7 @@ op = &quot;&lt;=&quot;
 right = &quot;max_level&quot;
 </code></pre>
 <h3 id="design-9-9123-参数">9.12.3 参数</h3>
-<table>
-<thead>
-<tr>
-<th>参数</th>
-<th>类型</th>
-<th>默认值</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>left</code></td>
-<td>string</td>
-<td>必填</td>
-<td>左字段。</td>
-</tr>
-<tr>
-<td><code>op</code></td>
-<td>string</td>
-<td>必填</td>
-<td><code>==</code> / <code>!=</code> / <code>&lt;</code> / <code>&lt;=</code> / <code>&gt;</code> / <code>&gt;=</code>。</td>
-</tr>
-<tr>
-<td><code>right</code></td>
-<td>string</td>
-<td>必填</td>
-<td>右字段。</td>
-</tr>
-<tr>
-<td><code>skip_if_either_empty</code></td>
-<td>bool</td>
-<td><code>true</code></td>
-<td>任一侧为空时是否跳过。</td>
-</tr>
-</tbody></table>
+<p><code>left</code> 和 <code>right</code> 均为字段引用，<code>op</code> 指定比较运算符。参数与示例见 <code>config-forge validators describe compare</code>。</p>
 <h3 id="design-9-9124-支持类型">9.12.4 支持类型</h3>
 <p>首版建议支持：</p>
 <ul>
@@ -7108,6 +6207,7 @@ format = &quot;html&quot;
 </ul>
 <h2 id="design-10-103-入口设计">10.3 入口设计</h2>
 <h3 id="design-10-1031-cli-报告参数">10.3.1 CLI 报告参数</h3>
+<p>附加报告仅适用于单目标构建。多目标构建在各目标分别声明输出路径不同的 <code>validation_report</code> 任务，见<a href="#design-6-66-cli-总体形式">多目标构建</a>。</p>
 <p>CLI 提供以下报告参数。报告路径使用 report-output，与工程产物目录区分；命名和兼容边界见 <a href="#design-6-661-命名与兼容边界">CLI 设计</a>。</p>
 <table>
 <thead>
@@ -7126,7 +6226,7 @@ format = &quot;html&quot;
 </tr>
 <tr>
 <td><code>--report-title &lt;title&gt;</code></td>
-<td>可选。覆盖报告标题，默认使用 project name + target + timestamp。</td>
+<td>可选。覆盖报告标题，默认格式为 <code>{project} validation report: {target}</code>。</td>
 </tr>
 <tr>
 <td><code>--include-passed</code></td>
@@ -7136,7 +6236,7 @@ format = &quot;html&quot;
 <p>行为：</p>
 <ul>
 <li><code>--report</code> 未设置时，维持当前 CLI 输出。</li>
-<li><code>--report</code> 设置时，仍正常输出 CLI 摘要；同时把完整 report 写入 <code>--report-output</code>。</li>
+<li><code>--report</code> 设置时，仍正常输出 CLI 摘要；非 dry-run 构建同时把完整 report 写入 <code>--report-output</code>。</li>
 <li>如果 validation 有 error：<ul>
 <li>报告文件仍应尽量写出；</li>
 <li>CLI 退出码仍为失败；</li>
@@ -7261,7 +6361,7 @@ file_name = &quot;client-validation.html&quot;
 </tr>
 <tr>
 <td><code>target</code></td>
-<td>target 名称；Full DataSet validate 时为空或 <code>&lt;full&gt;</code>。</td>
+<td>CLI 构建填写目标名。库调用未提供目标时，该字段为空，默认报告标题使用 <code>&lt;full&gt;</code>，见<a href="../../../src/validation/report/model.rs">报告模型</a>。</td>
 </tr>
 <tr>
 <td><code>target_tags</code></td>
@@ -7709,7 +6809,7 @@ Generated at: 2026-06-07T12:34:56Z
 <p>当前实现状态：<strong>Implemented MVP</strong>。</p>
 <p>已实现内容：</p>
 <ul>
-<li><code>src/validation/report.rs</code> 提供 <code>DesignerValidationReport</code>、<code>ReportMetadata</code>、<code>ReportSummary</code>、<code>DesignerValidationIssue</code>、<code>IssueGroup</code> 和 <code>DesignerReportFormat</code>。</li>
+<li><a href="../../../src/validation/report/mod.rs">报告模块</a> 提供 <code>DesignerValidationReport</code>、<code>ReportMetadata</code>、<code>ReportSummary</code>、<code>DesignerValidationIssue</code>、<code>IssueGroup</code> 和 <code>DesignerReportFormat</code>。</li>
 <li>报告模型可从 <code>ValidationReport</code> / <code>DiagnosticReport</code> enrichment 生成，保留 stable code、severity、table、field、row/source row/source column、target、hint、current_value、expected、explanation、owner 和 domain，并生成稳定 issue id（如 <code>E0001</code> / <code>W0001</code>）。</li>
 <li>顶层提供 <code>schema_version = 1</code>，保留 record_key、context、related_locations；四种格式共用字段，source path 按 project root 归一化。</li>
 <li>内置 code catalog 已覆盖当前常用 validator code 和基础 required/type/enum/unique/FK/asset code；未知 code fallback 到原始 message/hint。</li>
@@ -8476,6 +7576,613 @@ title = &quot;Client Config Schema&quot;
 <li>JSON Schema、Mermaid、DOT、ER 图导出、内联 SVG、HTML 单页 bundle、搜索、过滤、排序等属于新增格式或阅读体验增强，不改变当前 Markdown / HTML 多页静态文档 Stable 契约。</li>
 <li>Lark / Confluence 方言发布、owner/domain 分组、读取真实数据后的 asset reference / text value 清单可作为独立 feature 推进；当前 schema_doc 保持只读 Meta / Project / TargetTags，不读取 source/runtime data。</li>
 </ul>
+</article>
+<article id="design-12"><p class="source"><a href="../12-qa.md">Markdown 源文档：12-qa.md</a></p><h1 id="design-12-12-qa-验收与诊断断言">12. QA 验收与诊断断言</h1>
+<p>用<a href="#design-7-71-最小用户工作流">最小工程</a>或<a href="#design-7-运行校验器示例">校验器示例</a>建立成功基线，再逐项改变输入。下列清单是验收维度，自动化覆盖范围见<a href="../../Tech/test-ci-matrix.md">测试矩阵</a>。</p>
+<table>
+<thead>
+<tr>
+<th>验收范围</th>
+<th>回归入口</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>来源与可见性</td>
+<td><a href="../../../tests/cli_integration/xlsx.rs">XLSX</a>、<a href="../../../tests/cli_integration/target_filtering.rs">目标过滤</a></td>
+</tr>
+<tr>
+<td>校验与关系</td>
+<td><a href="../../../tests/cli_integration/validators.rs">校验器</a>、<a href="../../../tests/cli_integration/relations.rs">关系查询</a></td>
+</tr>
+<tr>
+<td>构建与发布</td>
+<td><a href="../../../tests/cli_integration/multi_target.rs">多目标</a>、<a href="../../../tests/cli_integration/artifact_modes.rs">写入策略</a></td>
+</tr>
+<tr>
+<td>错误输出</td>
+<td><a href="../../../tests/cli_integration/diagnostics.rs">结构化诊断</a>、<a href="../../../tests/doctor.rs">环境检查</a></td>
+</tr>
+</tbody></table>
+<h2 id="design-12-121-qa-测试维度">12.1 QA 测试维度</h2>
+<h3 id="design-12-配置解析">配置解析</h3>
+<ul>
+<li>Project Config 不存在。</li>
+<li>import 路径不存在。</li>
+<li>import 循环。</li>
+<li>TOML 语法错误应定位到文件。当前配置只支持 TOML。</li>
+</ul>
+<h3 id="design-12-source-provider">Source Provider</h3>
+<ul>
+<li>CSV 正常读取。</li>
+<li>CSV 文件不存在。</li>
+<li>CSV header 缺失。</li>
+<li>CSV 重复 header。</li>
+<li>空行、空列和未映射注释列不会进入 DataSet。</li>
+<li>XLSX 多 sheet 未指定 sheet。</li>
+<li>声明未实现的远程 provider 应失败。</li>
+</ul>
+<p>XLSX 补充场景包括中文 sheet、多 sheet 未指定/名称不存在、偏移表头、空行列、文本前导零、布尔和数字、公式有效缓存/空字符串/缺失缓存/错误值、ObjectTable value 单元格定位、CSV/XLSX 双向覆盖、inactive override、source 路径逃逸、并行与串行输出一致。</p>
+<h3 id="design-12-field-type">Field Type</h3>
+<ul>
+<li>int/float/bool/string 正常解析。</li>
+<li>required 缺失报错。</li>
+<li>default 补齐成功。</li>
+<li>default 类型错误报错。</li>
+<li>color channel byte / normalized 成功。</li>
+<li>color_channel = auto 报 Meta error。</li>
+<li>vector3 正常解析。</li>
+<li>按<a href="#design-9-918-时间与区间校验">时间与区间校验</a>验证字符串时间与整数时间戳的类型约束。</li>
+</ul>
+<h3 id="design-12-multi-source">Multi-source</h3>
+<ul>
+<li>CollectionTable 变体按声明顺序追加，ObjectTable 按互斥字段路径合并。</li>
+<li>base sources unique index 冲突。</li>
+<li>ObjectTable override field path 成功。</li>
+<li>ObjectTable base sources 重复 field path 报错。</li>
+<li>ObjectTable override field path 找不到 base target 报错。</li>
+<li>CollectionTable override 整行替换成功。</li>
+<li>override source 找不到 base row 报错。</li>
+<li>后声明 override source 覆盖先声明结果。</li>
+</ul>
+<h3 id="design-12-index--foreign-key">Index / Foreign Key</h3>
+<ul>
+<li>unique index 无重复。</li>
+<li>unique index 重复报错。</li>
+<li><code>primary_index</code> 指向不存在 index 报错。</li>
+<li><code>primary = true</code> 多个 index 报错。</li>
+<li>FK 指向存在记录成功。</li>
+<li>required FK 缺失报 required error。</li>
+<li>optional FK 空值跳过。</li>
+<li>composite FK 部分为空报错。</li>
+</ul>
+<h3 id="design-12-校验器目录回归">校验器目录回归</h3>
+<p>在无工程文件的空目录运行 <a href="#design-6-662-查询内置校验器">validators</a>。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。</p>
+<h3 id="design-12-策划校验与关系图回归">策划校验与关系图回归</h3>
+<p>配置示例见 <a href="#design-9-917-策划增强校验">增强校验</a>。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。</p>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>验收条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>带偏移的起止时间表示同一时刻，或缺失时区</td>
+<td><code>date_range</code> 报错，检查原始列及关联列</td>
+</tr>
+<tr>
+<td>同组闭区间排名 1–10、10–20、25–100，要求覆盖 1–200</td>
+<td><code>no_overlap</code> 关联前两行，<code>no_gap</code> 报 21–24，<code>interval_coverage</code> 另外报告 101–200</td>
+</tr>
+<tr>
+<td>不同组排期重合，或同组左闭右开排期首尾相接</td>
+<td>均允许。排除中间一行后重新检查目标下的缺口</td>
+</tr>
+<tr>
+<td>原文含两个 <code>{n}</code>，译文含 <code>{N}</code>、<code>{n}</code></td>
+<td>报缺一个 n、多一个 N，关联原文列。换序及双花括号转义合法</td>
+</tr>
+<tr>
+<td>商品数量超过道具堆叠上限，另有一条外键缺失</td>
+<td>比较失败关联道具表上限所在行和列。缺键行只报 FK 错误</td>
+</tr>
+<tr>
+<td>数量 2、4，权重 30、70</td>
+<td>组内加权和为 340。负权重、乘加溢出应定位到行，不再报告该组总数不符</td>
+</tr>
+<tr>
+<td>整数列表 7、007、7</td>
+<td><code>unique_within_list</code> 报两处重复，均关联下标 0。检查 JSON、展开列和 Struct 子列表。</td>
+</tr>
+<tr>
+<td>可选列表缺失、空数组、长度刚好等于上下界</td>
+<td><code>list_length</code> 跳过缺失值，空数组长度为 0，边界允许。</td>
+</tr>
+<tr>
+<td>备选字段分别填 0、1、2 项</td>
+<td><code>mutually_exclusive</code> 仅拒绝 2 项，<code>at_least_one</code> 仅拒绝 0 项，<code>exactly_one</code> 仅允许 1 项。数字零、false 和非空默认值计入，空白和空数组不计入。</td>
+</tr>
+<tr>
+<td>同一英雄等级乱序、重复、过滤后缺级</td>
+<td><code>continuous</code> 按组排序，检查首尾、步长和重复值，关联实际来源行。</td>
+</tr>
+<tr>
+<td>A→B、A→C、B→D、C→D，另有 E</td>
+<td><code>max_depth</code> 设为 2 时通过，设为 1 时给出两条边的路径。从 A 正向或 D 反向遍历均只有 E 不可达，孤立记录只有 E。</td>
+</tr>
+<tr>
+<td>根缺失、悬空 FK、自环</td>
+<td>根缺失时不批量报告不可达。悬空引用保留 FK 错误。环与深度规则共同启用时同一闭环只报一次。</td>
+</tr>
+<tr>
+<td><a href="#design-6-69-反向引用查询">反查</a> D</td>
+<td>返回 B、C 的来源；另测列表重复、复合键、跨表唯一索引、无引用与目标过滤。工程中不产生输出文件。</td>
+</tr>
+</tbody></table>
+<h3 id="design-12-export-filtering">Export Filtering</h3>
+<ul>
+<li>shipping tag 排除 <code>exclude_tags</code> 包含 <code>shipping</code> 的行。</li>
+<li>debug target 导出 <code>export_tags</code> 包含 <code>debug</code> 的行。</li>
+<li>client/server target 分别只导出匹配对应 tag 的表、字段和行。</li>
+<li><code>export = false</code> 字段不进入 runtime data，但可以被 <code>row_export</code> 显式引用。</li>
+<li><code>row_export</code> 引用不存在字段时报错。</li>
+<li>过滤后 collection validator 只检查剩余记录。</li>
+</ul>
+<h3 id="design-12-聚合产物">聚合产物</h3>
+<ul>
+<li>POT 只包含 ExportView 中 text。</li>
+<li>Asset manifest 只包含 ExportView 中 asset。</li>
+<li>被 shipping filter 排除的记录不进入 POT / asset manifest。</li>
+<li><a href="#design-6-gettext-pot">POT 来源</a>默认显示源文件路径与行号。</li>
+<li>关闭字段描述注释时，表名、字段名和可用的记录键仍保留。</li>
+<li>聚合产物 输出路径冲突报错。</li>
+</ul>
+<h3 id="design-12-artifact-writer">Artifact Writer</h3>
+<ul>
+<li>默认 <code>temp-commit</code>。验证人工修改冲突、未变化文件时间戳、撤下旧产物、失败回滚和下次启动恢复。显式 <code>--write-mode direct</code> 会直接覆盖计划文件且不清理旧产物。</li>
+<li><code>direct</code> 模式下按项目配置直接写目标路径；已有最终文件会被截断并覆盖。</li>
+<li>路径冲突在任何写入前报错。</li>
+<li>并行 artifact 生成不影响 manifest 稳定排序。</li>
+</ul>
+<h3 id="design-12-cli">CLI</h3>
+<ul>
+<li>构建或 dry-run 成功退出码 0。</li>
+<li>构建或 dry-run 有 error 退出码 1。</li>
+<li>CLI 参数错误退出码 2。</li>
+<li><code>--diagnostic-format json</code> 输出可解析 JSON。</li>
+<li>重复 <code>--target</code> 保持选择顺序，<code>--all-targets</code> 使用声明顺序。两者互斥。验证跨目标路径冲突和后续目标校验失败时的统一回滚边界。</li>
+<li><code>--tag</code> 与 target 默认 tags 合并为 effective target tags，并驱动 table/field/index <code>export_when</code>、<code>row_export</code>、<code>override_sources[].export_when</code>、runtime export 和 codegen。</li>
+<li>对 S1 赛季覆盖用例，未传 <code>--tag s1</code> 时 Oak 材料保持 base 售价 3；传入 <code>--tag s1</code> 时 <code>materials_s1.csv</code> 覆盖 Oak row，售价变为 5。</li>
+</ul>
+<h3 id="design-12-desc--code-comments">Desc / Code Comments</h3>
+<ul>
+<li>table <code>desc</code> 出现在生成的表类型或访问模块注释中。</li>
+<li>field <code>desc</code> 出现在生成字段、属性或 getter 注释中。</li>
+<li>enum <code>desc</code> 出现在生成 enum 类型注释中。</li>
+<li>enum value <code>desc</code> 出现在生成 enum member 注释中。</li>
+<li>named struct / struct field <code>desc</code> 出现在生成结构体和成员注释中。</li>
+<li>多行 <code>desc</code> 被正确拆分和转义。</li>
+<li>包含目标语言注释结束符的 <code>desc</code> 不应生成非法代码。</li>
+<li>修改 <code>desc</code> 不应改变 runtime data 内容，只影响生成代码注释或辅助文档。</li>
+</ul>
+<h2 id="design-12-122-qa-断言建议">12.2 QA 断言建议</h2>
+<p>QA 测试不应只断言文本 message，应优先断言：</p>
+<ul>
+<li>exit code；</li>
+<li>diagnostic code；</li>
+<li>severity；</li>
+<li>table；</li>
+<li>field_path；</li>
+<li>record_key；</li>
+<li>artifact path；</li>
+<li>output manifest 内容；</li>
+<li>runtime data 中是否包含/排除某 record/field。</li>
+</ul>
+<h2 id="design-12-123-用户可见错误质量要求">12.3 用户可见错误质量要求</h2>
+<p>错误必须尽量回答：</p>
+<ol>
+<li>哪里错了？表、字段、行列、source 文件。</li>
+<li>为什么错？类型、required、重复、引用不存在等。</li>
+<li>应该怎么修？提供 hint。</li>
+<li>是否还有关联位置？例如重复 key 的另一行。</li>
+</ol>
+<p>例如唯一键冲突应检查 <code>CF_DATA_DUPLICATE_KEY</code> 和冲突位置。诊断字段与可用的上下文见<a href="../../Implementation/02-diagnostic-module-detail-design.md">诊断实现</a>。</p>
+</article>
+<article id="design-13"><p class="source"><a href="../13-engine-mappings.md">Markdown 源文档：13-engine-mappings.md</a></p><h1 id="design-13-13-内置值类型与引擎映射">13. 内置值类型与引擎映射</h1>
+<p><a href="#design-3-35-target-config">导出任务</a> · <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix">生成器能力矩阵</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
+<p><code>color</code>、<code>vector2</code>、<code>vector3</code>、<code>vector4</code> 及其 int 变体是 Meta 层的语言无关 builtin value type。Project Config 不改变它们的 schema 身份，而是在 codegen export task 上声明目标语言 / 引擎 profile 和类型映射。这样同一份 Meta 与 Data 可以同时生成通用 .NET、Unity、C++、Unreal 或自研引擎代码，而无需在业务 Meta 中写入 <code>UnityEngine.Vector3</code>、<code>System.Numerics.Vector3</code> 等平台类型名。</p>
+<h2 id="design-13-131-工程配置片段">13.1 工程配置片段</h2>
+<p>以下片段展示不同目标如何共用 Meta，需另行提供表声明与数据。可运行的 Unity 和 .NET 示例见<a href="../../../tests/fixtures/standard_project/ConfigForge.toml">标准工程</a>的 <code>client_unity</code> 与 <code>server_dotnet</code>。</p>
+<pre><code class="language-toml">[project]
+name = &quot;ReferenceGame&quot;
+input = &quot;Data&quot;
+
+[[targets]]
+name = &quot;client_unity&quot;
+tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;unity&quot;]
+
+[[targets.exports]]
+name = &quot;msgpack&quot;
+type = &quot;messagepack&quot;
+output = &quot;Generated/Data/Client&quot;
+
+[[targets.exports]]
+name = &quot;unity_csharp&quot;
+type = &quot;csharp&quot;
+output = &quot;Generated/Code/Unity&quot;
+namespace = &quot;ReferenceGame.Config&quot;
+
+[targets.exports.csharp]
+profile = &quot;unity&quot;
+nullable = true
+
+[targets.exports.csharp.type_mappings]
+color = &quot;UnityEngine.Color&quot;
+vector2 = &quot;UnityEngine.Vector2&quot;
+vector3 = &quot;UnityEngine.Vector3&quot;
+vector4 = &quot;UnityEngine.Vector4&quot;
+vector2_int = &quot;UnityEngine.Vector2Int&quot;
+vector3_int = &quot;UnityEngine.Vector3Int&quot;
+
+[[targets]]
+name = &quot;client_unreal&quot;
+tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;unreal&quot;]
+
+[[targets.exports]]
+name = &quot;bin&quot;
+type = &quot;bin&quot;
+output = &quot;Generated/Data/Unreal&quot;
+
+[[targets.exports]]
+name = &quot;unreal_cpp&quot;
+type = &quot;cpp_unreal&quot;
+output = &quot;Generated/Code/Unreal&quot;
+
+[targets.exports.cpp_unreal]
+support = &quot;blueprint&quot;
+api_macro = &quot;REFERENCEGAME_API&quot;
+type_name_prefix = &quot;ReferenceGame&quot;
+
+[[targets]]
+name = &quot;client_cocos&quot;
+tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;cocos&quot;]
+
+[[targets.exports]]
+name = &quot;json&quot;
+type = &quot;json&quot;
+output = &quot;Generated/Data/Cocos&quot;
+
+[[targets.exports]]
+name = &quot;cocos_ts&quot;
+type = &quot;typescript&quot;
+output = &quot;Generated/Code/Cocos&quot;
+module_name = &quot;referenceGameConfig&quot;
+
+[targets.exports.typescript]
+profile = &quot;cocos_creator&quot;
+
+[[targets]]
+name = &quot;client_godot&quot;
+tags = [&quot;client&quot;, &quot;shipping&quot;, &quot;godot&quot;]
+
+[[targets.exports]]
+name = &quot;json&quot;
+type = &quot;json&quot;
+output = &quot;Generated/Data/Godot&quot;
+
+[[targets.exports]]
+name = &quot;godot_csharp&quot;
+type = &quot;csharp&quot;
+output = &quot;Generated/Code/Godot&quot;
+namespace = &quot;ReferenceGame.Config&quot;
+
+[targets.exports.csharp]
+profile = &quot;godot&quot;
+
+[targets.exports.csharp.type_mappings]
+color = &quot;Godot.Color&quot;
+vector2 = &quot;Godot.Vector2&quot;
+vector3 = &quot;Godot.Vector3&quot;
+vector4 = &quot;Godot.Vector4&quot;
+vector2_int = &quot;Godot.Vector2I&quot;
+vector3_int = &quot;Godot.Vector3I&quot;
+
+[[targets]]
+name = &quot;server_dotnet&quot;
+tags = [&quot;server&quot;, &quot;shipping&quot;, &quot;dotnet&quot;]
+
+[[targets.exports]]
+name = &quot;json&quot;
+type = &quot;json&quot;
+output = &quot;Generated/Data/Server&quot;
+
+[[targets.exports]]
+name = &quot;dotnet_csharp&quot;
+type = &quot;csharp&quot;
+output = &quot;Generated/Code/DotNet&quot;
+namespace = &quot;ReferenceGame.Config&quot;
+
+[targets.exports.csharp]
+profile = &quot;dotnet&quot;
+
+[targets.exports.csharp.type_mappings]
+color = &quot;ReferenceGame.Math.RgbaColor&quot;
+vector2 = &quot;System.Numerics.Vector2&quot;
+vector3 = &quot;System.Numerics.Vector3&quot;
+vector4 = &quot;System.Numerics.Vector4&quot;
+
+[[targets]]
+name = &quot;schema_docs&quot;
+tags = [&quot;client&quot;, &quot;server&quot;, &quot;docs&quot;]
+
+[[targets.exports]]
+name = &quot;schema&quot;
+type = &quot;schema_doc&quot;
+output = &quot;Generated/Docs/Schema&quot;
+</code></pre>
+<h2 id="design-13-132-映射选项">13.2 映射选项</h2>
+<p><code>profile</code> 仅用于支持该字段的生成器。Unreal 直接使用 <code>type = &quot;cpp_unreal&quot;</code>，在子表内配置 <code>support</code>。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>默认值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>[targets.exports.csharp].profile</code></td>
+<td><code>dotnet</code></td>
+<td>C# runtime profile。<code>dotnet</code> 只假设 BCL / <code>System.Numerics</code> 可用；<code>unity</code> 允许映射到 <code>UnityEngine.*</code> 类型并生成 Unity/AOT 友好的构造代码。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.csharp.type_mappings]</code></td>
+<td>profile 默认</td>
+<td>builtin value type 到目标 C# 类型名的覆盖表。值必须是目标语言原样类型名，可含 namespace，例如 <code>UnityEngine.Vector3</code>。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.csharp.using]</code></td>
+<td><code>[]</code></td>
+<td>可选 using 列表。若类型映射使用 fully qualified name，可不配置；若配置短类型名则应补充 using。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.cpp.type_mappings]</code></td>
+<td>generated fallback</td>
+<td>builtin value type 到目标 C++ 类型名的覆盖表，例如 <code>Engine::Vec3</code>。映射类型需支持 generated reader 使用的 positional constructor / aggregate 初始化。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.java.type_mappings]</code></td>
+<td>generated fallback</td>
+<td>builtin value type 到目标 Java 类型名的覆盖表，例如 <code>com.badlogic.gdx.math.Vector3</code> 或 Android math 类型。映射类型需支持 generated reader 使用的 positional constructor。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.typescript].cocos_import</code></td>
+<td><code>&quot;cc&quot;</code></td>
+<td><code>profile = &quot;cocos_creator&quot;</code> 时 Cocos <code>Color</code> / <code>Vec*</code> 的 import path，可覆盖为项目内 re-export 模块。</td>
+</tr>
+</tbody></table>
+<h2 id="design-13-133-各语言的默认映射">13.3 各语言的默认映射</h2>
+<table>
+<thead>
+<tr>
+<th>Generator</th>
+<th>Profile</th>
+<th>目标生态</th>
+<th>Builtin mapping 默认策略</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>csharp</code></td>
+<td><code>dotnet</code></td>
+<td>.NET runtime / 服务端 / 工具链</td>
+<td><code>System.Numerics.Vector2/3/4</code>，Color 与 int vector fallback generated value type。</td>
+</tr>
+<tr>
+<td><code>csharp</code></td>
+<td><code>unity</code></td>
+<td>Unity C#</td>
+<td><code>UnityEngine.Color</code>、<code>Vector2/3/4</code>、<code>Vector2Int/Vector3Int</code>，<code>Vector4Int</code> fallback。</td>
+</tr>
+<tr>
+<td><code>csharp</code></td>
+<td><code>godot</code></td>
+<td>Godot C#</td>
+<td><code>Godot.Color</code>、<code>Vector2/3/4</code>、<code>Vector2I/Vector3I</code>，<code>Vector4Int</code> fallback。</td>
+</tr>
+<tr>
+<td><code>cpp_unreal</code></td>
+<td>无</td>
+<td>Unreal C++ / Blueprint</td>
+<td><code>FLinearColor</code>、<code>FVector2D</code>、<code>FVector</code>、<code>FVector4</code>、<code>FIntPoint</code>、<code>FIntVector</code>，Blueprint support 下生成可反射字段。</td>
+</tr>
+<tr>
+<td><code>cpp</code></td>
+<td>无</td>
+<td>通用 C++ runtime / 自研引擎</td>
+<td>fallback generated POD struct；用户可通过 <code>type_mappings</code> 指向引擎数学库。</td>
+</tr>
+<tr>
+<td><code>typescript</code></td>
+<td><code>standard</code></td>
+<td>Web / Node / 通用 TS</td>
+<td>fallback readonly object type，例如 <code>{ x: number; y: number; z: number }</code>。</td>
+</tr>
+<tr>
+<td><code>typescript</code></td>
+<td><code>cocos_creator</code></td>
+<td>Cocos Creator TypeScript</td>
+<td><code>Color</code>、<code>Vec2</code>、<code>Vec3</code>、<code>Vec4</code>，默认从 <code>cc</code> import，可通过 <code>cocos_import</code> 指向项目 re-export 模块。</td>
+</tr>
+<tr>
+<td><code>java</code></td>
+<td>无</td>
+<td>JVM / Android 工具链</td>
+<td>fallback generated value class；Android / LibGDX 等可通过 <code>type_mappings</code> 接入。</td>
+</tr>
+</tbody></table>
+<p>profile 只能提供默认 mapping、构造表达式和 import/include 约定；不能改变 Meta builtin type 的语义和 runtime data canonical shape。没有明确 runtime adapter 的生态（例如 Cocos Creator / Godot）第一阶段可以先生成 typed API 与 source assertion，runtime loader adapter 作为后续扩展独立落地。</p>
+<p>默认映射建议：</p>
+<table>
+<thead>
+<tr>
+<th>Builtin type</th>
+<th><code>csharp/dotnet</code></th>
+<th><code>csharp/unity</code></th>
+<th><code>csharp/godot</code></th>
+<th><code>cpp_unreal</code></th>
+<th><code>typescript/cocos_creator</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>color</code></td>
+<td>generated <code>ConfigForgeColor</code> 或用户显式映射</td>
+<td><code>UnityEngine.Color</code></td>
+<td><code>Godot.Color</code></td>
+<td><code>FLinearColor</code></td>
+<td><code>Color</code></td>
+</tr>
+<tr>
+<td><code>vector2</code></td>
+<td><code>System.Numerics.Vector2</code></td>
+<td><code>UnityEngine.Vector2</code></td>
+<td><code>Godot.Vector2</code></td>
+<td><code>FVector2D</code></td>
+<td><code>Vec2</code></td>
+</tr>
+<tr>
+<td><code>vector3</code></td>
+<td><code>System.Numerics.Vector3</code></td>
+<td><code>UnityEngine.Vector3</code></td>
+<td><code>Godot.Vector3</code></td>
+<td><code>FVector</code></td>
+<td><code>Vec3</code></td>
+</tr>
+<tr>
+<td><code>vector4</code></td>
+<td><code>System.Numerics.Vector4</code></td>
+<td><code>UnityEngine.Vector4</code></td>
+<td><code>Godot.Vector4</code></td>
+<td><code>FVector4</code></td>
+<td><code>Vec4</code></td>
+</tr>
+<tr>
+<td><code>vector2_int</code></td>
+<td>generated <code>ConfigForgeVector2Int</code> 或用户显式映射</td>
+<td><code>UnityEngine.Vector2Int</code></td>
+<td><code>Godot.Vector2I</code></td>
+<td><code>FIntPoint</code></td>
+<td>generated fallback</td>
+</tr>
+<tr>
+<td><code>vector3_int</code></td>
+<td>generated <code>ConfigForgeVector3Int</code> 或用户显式映射</td>
+<td><code>UnityEngine.Vector3Int</code></td>
+<td><code>Godot.Vector3I</code></td>
+<td><code>FIntVector</code></td>
+<td>generated fallback</td>
+</tr>
+<tr>
+<td><code>vector4_int</code></td>
+<td>generated <code>ConfigForgeVector4Int</code> 或用户显式映射</td>
+<td>generated fallback</td>
+<td>generated fallback</td>
+<td>generated fallback</td>
+<td>generated fallback</td>
+</tr>
+</tbody></table>
+<p>type mapping 只影响生成代码的 public API 与 decode 构造表达式；runtime data canonical shape 仍由 Meta 字段类型和数据 exporter 决定。若用户映射到外部类型，backend 必须知道如何构造该类型；内置 profile 只内置常见构造规则（例如 <code>new Vector3(x, y, z)</code>、<code>new Color(r, g, b, a)</code>）。外部类型必须兼容生成的构造表达式。若不能满足，使用默认生成类型。</p>
+<h2 id="design-13-134-meta-字段片段">13.4 Meta 字段片段</h2>
+<pre><code class="language-toml">[[tables]]
+name = &quot;ui_themes&quot;
+kind = &quot;object&quot;
+source = &quot;ui_themes.csv&quot;
+desc = &quot;客户端 UI 主题色与动效参数。&quot;
+
+[[tables.fields]]
+name = &quot;primary_color&quot;
+type = &quot;color&quot;
+color_format = &quot;hex_rgba&quot;
+color_channel = &quot;byte&quot;
+color_space = &quot;srgb&quot;
+default = &quot;#FFFFFFFF&quot;
+desc = &quot;主按钮颜色。&quot;
+
+[[tables.fields]]
+name = &quot;danger_color&quot;
+type = &quot;color&quot;
+color_format = &quot;rgba_tuple&quot;
+color_channel = &quot;normalized&quot;
+default = &quot;1.0,0.2,0.1,1.0&quot;
+desc = &quot;危险操作颜色。&quot;
+
+[[tables.fields]]
+name = &quot;toast_offset&quot;
+type = &quot;vector2&quot;
+vector_format = &quot;expanded&quot;
+unit = &quot;pixel&quot;
+desc = &quot;Toast 相对锚点偏移。&quot;
+
+[[tables]]
+name = &quot;spawn_points&quot;
+kind = &quot;collection&quot;
+source = &quot;spawn_points.csv&quot;
+primary_index = &quot;by_id&quot;
+desc = &quot;关卡出生点。&quot;
+
+[[tables.fields]]
+name = &quot;id&quot;
+type = &quot;int&quot;
+required = true
+unique = true
+
+[[tables.fields]]
+name = &quot;scene&quot;
+type = &quot;string&quot;
+required = true
+
+[[tables.fields]]
+name = &quot;position&quot;
+type = &quot;vector3&quot;
+required = true
+vector_format = &quot;tuple&quot;
+unit = &quot;meter&quot;
+
+[[tables.fields]]
+name = &quot;rotation_euler&quot;
+type = &quot;vector3&quot;
+required = true
+vector_format = &quot;tuple&quot;
+unit = &quot;degree&quot;
+
+[[tables.fields]]
+name = &quot;gizmo_color&quot;
+type = &quot;color&quot;
+color_format = &quot;hex_rgb&quot;
+color_channel = &quot;byte&quot;
+alpha = &quot;default_opaque&quot;
+export_when = { any = [&quot;debug&quot;] }
+
+[[tables.indexes]]
+name = &quot;by_id&quot;
+fields = [&quot;id&quot;]
+unique = true
+primary = true
+</code></pre>
+<h2 id="design-13-135-验证六个目标">13.5 验证六个目标</h2>
+<p>将 13.1 和 13.4 的两个 TOML 片段依次放入同一份 <code>ConfigForge.toml</code>。在工程根目录下准备以下两个文件。出生点表的第二行是说明行，向量中的逗号用 CSV 双引号保护。</p>
+<p><code>Data/ui_themes.csv</code></p>
+<pre><code class="language-csv">key,value
+toast_offset.x,1
+toast_offset.y,2
+</code></pre>
+<p><code>Data/spawn_points.csv</code></p>
+<pre><code class="language-csv">id,scene,position,rotation_euler
+编号,场景,位置,旋转
+1,home,&quot;1,2,3&quot;,&quot;0,0,0&quot;
+</code></pre>
+<pre><code class="language-bash">config-forge --project ConfigForge.toml --all-targets --dry-run
+</code></pre>
+<p>预览应覆盖五套代码与数据以及一套表文档。此步骤验证配置、数据与生成过程。实际引擎编译还需对应 SDK 和示例中引用的自定义类型。</p>
 </article></main></div>
 </body>
 </html>

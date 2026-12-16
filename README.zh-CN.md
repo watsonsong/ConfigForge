@@ -117,7 +117,8 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 
 ## 文档与开发
 
-- [用户工作流与 QA](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。
+- [策划改表与排错](Documentation/Guides/README.md)、[运行时接入](Documentation/Guides/runtime-integration.md)、[QA 验收](Documentation/Design/12-qa.md)。
+- [最小工程](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。
 - [完整文档地图](Documentation/README.md)、[当前实现状态](Documentation/Design/README.md)、[Design HTML 阅读版](Documentation/Design/html/index.html)。
 - [模块架构](Documentation/Implementation/01-module-outline.md)、[代码与 commit 规范](Documentation/code-style.md)、[测试/CI 矩阵](Documentation/Tech/test-ci-matrix.md)。
 - [AGENTS.md](AGENTS.md) 是简短的 agent 入口索引；人工与 AI 辅助开发使用同一套设计与实现文档。

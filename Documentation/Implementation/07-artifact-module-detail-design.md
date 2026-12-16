@@ -297,7 +297,7 @@ streaming path 不要求一次性持有完整 artifact bytes；`write()` 直接�
 
 ## 7.5 与 data-backed generator / data artifact toolkit 的关系
 
-当前 exporter 的职责从“序列化并写文件”收敛为“向 generator 提供 data artifact 写入 helper”。目标模型中具体 JSON / MessagePack / `bin` / POT / Lua / Asset Manifest 都是 `src/generator/<type_id>/` 下的 data-backed generator；data artifact toolkit 不再返回完整 `Vec<u8>` / `String` 内容，而是接收 `ArtifactSink` 或受限写入 context，为每个输出 path 打开 stream 并直接写入：
+当前 JSON / MessagePack / `bin` / POT / Lua / Asset Manifest 都是 [src/generator](../../src/generator/) 下的 data-backed generator；data artifact toolkit 不再返回完整 `Vec<u8>` / `String` 内容，而是接收 `ArtifactSink` 或受限写入 context，为每个输出 path 打开 stream 并直接写入：
 
 ```rust
 pub(crate) fn export_runtime_data_to_sink(

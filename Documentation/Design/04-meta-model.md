@@ -2,17 +2,15 @@
 
 ## 文档导航
 
-Related docs：[`11-foreign-key-detail-design.md`](../Implementation/11-foreign-key-detail-design.md)、[`12-struct-expanded-value-detail-design.md`](../Implementation/12-struct-expanded-value-detail-design.md)、[`05-data-validation.md`](05-data-validation.md)。
+| 要解决的问题 | 章节 |
+| --- | --- |
+| 理解模型与支持状态 | [状态来源](#40-状态来源)、[MetaModel](#41-metamodel)、[描述字段](#42-desc-描述字段) |
+| 定义表与字段 | [Table](#43-table)、[Field](#44-field)、[缺失、默认与必填](#48-missingdefaultrequired)、[字段类型](#49-字段类型) |
+| 控制导出范围 | [目标标签](#45-target-tags-与-exportview-过滤)、[行过滤](#46-row-export-policy)、[不支持导出的字段](#47-unsupported-导出字段) |
+| 组织复杂数据 | [复合值](#410-复合值书写方式)、[多源与覆盖](#413-multi-source-与-override)、[多态 Fragment](#414-polymorphic-fragment) |
+| 建立表间关系 | [索引与主索引](#411-index-与-primary-index)、[外键](#412-foreign-key) |
 
-- [4.0 状态来源](#40-状态来源)
-- [4.3 Table](#43-table)
-- [4.9 字段类型](#49-字段类型)
-- [4.10 复合值书写方式](#410-复合值书写方式)
-- [4.11 Index 与 Primary Index](#411-index-与-primary-index)
-- [4.12 Foreign Key](#412-foreign-key)
-- [4.13 Multi-source 与 Override](#413-multi-source-与-override)
-- [4.14 Polymorphic Fragment](#414-polymorphic-fragment)
-
+声明完成后，见[数据校验](05-data-validation.md)。实现细节见 [Meta 模块](../Implementation/04-meta-module-detail-design.md)、[外键](../Implementation/11-foreign-key-detail-design.md)和[结构体展开](../Implementation/12-struct-expanded-value-detail-design.md)。
 
 ## 4.0 状态来源
 
@@ -494,7 +492,7 @@ Meta 导出机制使用 `export`、`export_when` 与 `row_export`；以下字段
 | 字段 | 推荐表达 |
 | --- | --- |
 | `tool_only = true` | `export = false`，或通过工具专用 target tags 单独导出。 |
-| `validator_only = true` | `export = false`；校验仍基于 Full DataSet 或目标 ExportView 执行。 |
+| `validator_only = true` | `export = false`；校验范围见[全量与目标视图](05-data-validation.md#51-数据视图)。 |
 | `filter_field = true` | `row_export.required_tags_field` / `row_export.excluded_tags_field` 显式引用字段。 |
 
 实现应对这些字段输出 unsupported 诊断，避免用户误以为它们会参与 ExportView 构造。

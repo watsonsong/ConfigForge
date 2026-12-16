@@ -20,7 +20,7 @@ Build 模块需要解决：
 非目标：
 
 - 不把 Project Config schema 放在 build 内；schema 属于 `project`，export task 的具体 option 解析属于对应 generator 或其 toolkit helper。
-- 不把 runtime data export type 实现放在 build 内；具体 JSON / MessagePack / `bin` 等格式属于 `generator/<type_id>`，共享 payload / serialization 能力属于 data artifact toolkit。
+- 不把 runtime data export type 实现放在 build 内；具体 JSON / MessagePack / `bin` 等格式属于 `src/generator/`，共享 payload / serialization 能力属于 data artifact toolkit。
 - 不把语言生成器实现放在 build 内；具体 Rust / C++ / TypeScript 等语言产物属于 `generator/<language>`，共享 CodeModel / writer 能力属于 code artifact toolkit。
 
 ## 10.2 模块结构
@@ -47,11 +47,11 @@ src/build/
 | `runtime.rs` | MetaAndData export task 执行：消费已准备的 `RawSourceData`、共享 ValidatedExportView、收集 validation warning、调用 data-backed generator。 |
 | `artifact_plan.rs` | 在任何 generator 执行前并行收集整个 target 的输出路径，按 export task 声明顺序交给共享 `ArtifactSink` 一次性检查并预留。 |
 | `plan.rs` | 保存两类任务 indices；从原始 exports 声明顺序生成 trace summary。 |
-| `pipeline.rs` | 准备可选 SourceReadPlan；join 左支 link / planning / MetaOnly generation 与右支 source read，再执行 Data 分支。 |
+| [pipeline.rs](../../src/build/pipeline.rs) | 根据目标数量执行单目标并行分支或多目标共享读取，见 [Build 主流程](#104-build-主流程)。 |
 | `trace.rs` | 稳定阶段的计时、结果状态与 trace detail。 |
 | `mod.rs` | `build_target()` 入口、共享 `ArtifactSink` 创建与 finish、错误 facade。 |
 
-当前 `target.rs` 输出 `NormalizedExportTask`；`plan.rs` 使用 generator requirements 中的 `needs_data` 拆分 MetaAndData / MetaOnly 两类分支，由 `pipeline.rs` 执行阶段式 pipeline。`build_execution_view` 是 trace/debug summary，只记录 target、是否需要 data、两类 export 数量和声明顺序，不再维护或测试 node-level DAG key。`BuildTraceRecorder` 在现有阶段式 executor 边界记录 stage name、relative start、duration 和 result state，并通过 `BuildOutput.trace` 暴露给 CLI 的 `--trace-tasks` JSON 输出。`SourceReadPlan` 构造保留在 build input preparation；`MetaModel::link()`、`SourceReadPlan -> RawSourceData` 与 MetaOnly generators 在 `run_exporters` 阶段按依赖 pipeline 执行：source read 与 link 并行，link 完成后先统一规划并预留所有产物路径，再运行 MetaOnly generators，normalize / validation 等待 link + raw sources join。当前不维护通用 DAG executor 的迁移 skeleton；只有未来出现 multi-target cache、远程执行或更细粒度调度需求时，才重新设计 node-level model。
+[target.rs](../../src/build/target.rs) 输出 `NormalizedExportTask`。[plan.rs](../../src/build/plan.rs) 按 `needs_data` 将任务分组。`build_execution_view` 仅记录目标、数据需求、两组任务数量与声明顺序，供 trace 和调试使用。
 
 ## 10.2a 统一 Export Task 与依赖分支
 
@@ -73,7 +73,7 @@ pub(crate) struct NormalizedExportTask {
 }
 ```
 
-`requirements` 不应由用户手写，而应来自 artifact generator registry。Build normalization 阶段会按 `type_id` / alias 查询已注册 generator 的 input requirements，并写入 `NormalizedExportTask.requirements`。当前实现通过统一 `GeneratorRegistry` facade 查询 build-facing `ArtifactGenerator`；language code generator、data-backed generator 和 direct artifact generator 都直接实现同一种调度接口。所有具体 export type 位于 `src/generator/<type_id>/` 并直接注册，`code_artifact` / `data_artifact` 仅作为 toolkit：
+`requirements` 不应由用户手写，而应来自 artifact generator registry。Build normalization 阶段会按 `type_id` / alias 查询已注册 generator 的 input requirements，并写入 `NormalizedExportTask.requirements`。当前实现通过统一 `GeneratorRegistry` facade 查询 build-facing `ArtifactGenerator`；language code generator、data-backed generator 和 direct artifact generator 都直接实现同一种调度接口。所有具体 export type 位于 `src/generator/` 并直接注册，`code_artifact` / `data_artifact` 仅作为 toolkit：
 
 - [`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator：`MetaOnly`。
 - JSON / MessagePack / bin runtime data exporter：`MetaAndData`。
@@ -93,23 +93,42 @@ pub(crate) struct NormalizedExportTask {
 | dependency plan | normalized target | `TargetBuildPlan` | 只记录 MetaOnly / MetaAndData export indices；由 Data 分支是否为空判断是否需要加载数据。target tags 与 input 仍由执行 context 提供，不复制到计划或构造未消费的 cache key。 |
 | build execution view | `TargetBuildPlan` | trace detail string | 仅用于 `--trace-tasks` debug，不作为调度或缓存权威。 |
 | artifact planning barrier | linked Meta + target tags + all export task options | shared sink path reservations | 并行调用所有 generator 的 `plan_artifacts(common)`，按声明顺序合并；任何冲突或规划错误均在写文件前失败。 |
-| MetaOnly branch | linked Meta + target tags + artifact reservations | codegen / doc / manifest artifacts / warnings | `LinkMeta` 和全局产物规划完成后运行不需要 Data 的 generator，不等待 source read / normalize / validation。 |
+| MetaOnly branch | linked Meta + target tags + artifact reservations | codegen / doc / manifest artifacts / warnings | `LinkMeta` 和全局产物规划完成后运行不需要 Data 的 generator。单目标时可与读取重叠，多目标时等待共享读取。 |
 | MetaAndData branch | linked Meta + raw sources + target tags | runtime / aggregate / mixed artifacts / warnings | 共享一次 source read、normalize 和 validation；validation 成功后执行 requirements 包含 Data 的 generator。 |
 | finish artifacts | shared `ArtifactSink` | `BuildOutput` | 由 `ArtifactSink::finish()` 完成 dry-run / direct / temp-commit。 |
 
 当前 branch executor 已满足的执行约束：
 
-1. `MetaOnly` generator 的业务输入只依赖 `LinkMeta` 和 `EffectiveTargetTags`；mixed target 中 link 后先完成全 target 产物规划与预留，再启动 MetaOnly codegen / schema doc 等任务，不等待 source read / normalize / validation。SourceRead 仍与 link / planning / MetaOnly generation 并行。
+1. 单目标构建中，`MetaOnly` generator 的业务输入只依赖 `LinkMeta` 和 `EffectiveTargetTags`；mixed target 中 link 后先完成全 target 产物规划与预留，再启动 MetaOnly codegen / schema doc 等任务，不等待 source read / normalize / validation。SourceRead 仍与 link / planning / MetaOnly generation 并行。
 2. `MetaAndData` generator 依赖对应 `(project.input, effective_tags)` 的 validation 成功结果。
 3. 同一 target 下的 JSON / MessagePack / bin / gettext / Lua 等 data-backed generator 共享一次 DataLoadPlan、DataSet、normalize 和 validation。
-4. data-backed target 在 raw `MetaModel` 和 effective tags 可用后即可构造 `SourceReadPlan` 并读取 `RawSourceData`，不等待 `LinkedMetaModel`；normalize 必须等待 `LinkMeta + RawSourceData` join。
+4. 单目标构建中，数据任务在 raw `MetaModel` 和 effective tags 可用后即可构造 `SourceReadPlan` 并读取 `RawSourceData`，不等待 `LinkedMetaModel`；normalize 必须等待 `LinkMeta + RawSourceData` join。
 5. 当前 Build 在 `build_target()` 创建共享 `ArtifactSink` 并传入 generator 分支；分支执行只按 export task 的 `type_id` 调用 `GeneratorRegistry::require_generator()`，再根据 requirements 传入 common input 或 data input。内置 data-backed generators（JSON / MessagePack / bin / POT / Lua / Asset Manifest 等）、language codegen、`schema_doc`、`validation_report` 均已作为 direct `ArtifactGenerator` 注册；不再保留 registry adapter 或多输入 compatibility constructor。各 concrete generator 内部继续复用 table serialization、code writer、doc renderer 等 toolkit 能力。
 6. dry-run artifact plan 由 `ArtifactSink::finish()` 返回的 entries 按 normalized path 稳定排序；诊断仍按稳定阶段边界合并。
 7. `ArtifactGenerator::plan_artifacts()` 必须显式实现；所有路径在生成前确定，包括语言生成器的主文件、C++ / Unreal C++ 的配套源文件、Rust / C++ 的可选 runtime interface manifest、schema docs 和 validation report。Build 不维护独立 lexical 冲突集合，path normalization、filesystem alias 与 root containment 均由 sink 统一处理。严格计划模式拒绝未规划的输出，成功 finish 要求预留路径全部完成。
 
-当前状态：Project Config 使用 `[[targets.exports]]`；normalize 阶段全部转换为 `NormalizedExportTask`；`GeneratorRegistry` 统一提供 type / alias 到 `GeneratorRequirements` 的查询；branch pipeline 按 `requirements.needs_data` 拆成 MetaAndData / MetaOnly 两类分支，并在阶段式执行器中提前启动只依赖 Meta 的 generator。通用 node-level DAG scheduler 不是当前默认执行模型，也不保留容易误导为“已 DAG 化”的 skeleton。
+单目标的错误优先级：scoped join 后先返回左支 LinkMeta / 全局规划 / MetaOnly generation 的错误，再返回 source read 错误。相关测试覆盖 code-only 不启动读取、mixed target 的 MetaOnly 提前执行，以及双分支失败时的稳定优先级。历史迁移步骤见 [phase-0008](../DevLogs/phase-0008.md)。
 
-错误优先级属于当前执行契约：scoped join 后先返回左支 LinkMeta / 全局规划 / MetaOnly generation 的错误，再返回 source read 错误。相关测试覆盖 code-only 不启动读取、mixed target 的 MetaOnly 提前执行，以及双分支失败时的稳定优先级。历史迁移步骤见 [phase-0008](../DevLogs/phase-0008.md)。
+### 内置生成器索引
+
+[注册表](../../src/generator/registry.rs) 按配置标识和别名查找生成器。目录名以实现为准，尤其注意 `bin` 和 `lua_table`。语言能力和运行时支持见[后端矩阵](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
+
+| 配置标识 | 别名 | 实现模块 |
+| --- | --- | --- |
+| `rust` | — | [rust](../../src/generator/rust/mod.rs) |
+| `cpp` | `c++` | [cpp](../../src/generator/cpp/mod.rs) |
+| `cpp_unreal` | — | [cpp_unreal](../../src/generator/cpp_unreal/mod.rs) |
+| `csharp` | `cs` | [csharp](../../src/generator/csharp/mod.rs) |
+| `java` | `jvm` | [java](../../src/generator/java/mod.rs) |
+| `typescript` | `ts` | [typescript](../../src/generator/typescript/mod.rs) |
+| `json` | — | [json](../../src/generator/json/mod.rs) |
+| `messagepack` | `msgpack` | [messagepack](../../src/generator/messagepack/mod.rs) |
+| `bin` | `binary` | [binary](../../src/generator/binary/mod.rs) |
+| `gettext_pot` | `pot` | [gettext_pot](../../src/generator/gettext_pot/mod.rs) |
+| `lua_table` | `lua` | [lua](../../src/generator/lua/mod.rs) |
+| `asset_manifest` | `assets` | [asset_manifest](../../src/generator/asset_manifest/mod.rs) |
+| `schema_doc` | — | [schema_doc](../../src/generator/schema_doc/mod.rs) |
+| `validation_report` | — | [validation_report](../../src/generator/validation_report/mod.rs) |
 
 ## 10.3 Target normalization
 
@@ -127,6 +146,10 @@ Build 把 project-level `TargetConfig` 归一化为 10.2a 中的内部结构。
 - CLI extra tags 只能追加，不能删除 Project Config 中声明的 target tags。
 
 ## 10.4 Build 主流程
+
+[构建入口](../../src/build/mod.rs) 根据最终选中的目标数量选择执行路径，包括使用 `--all-targets` 只选中一个目标的情况。两条路径都通过共享的 `ArtifactSink` 预留全部输出，成功后统一调用一次 `finish()`。
+
+**单目标**调用 [execute_target_pipeline](../../src/build/pipeline.rs)。下图中并行分支的错误顺序仅适用于此路径。
 
 ```text
 build_target(options)
@@ -151,7 +174,17 @@ build_target(options)
   -> BuildOutput { diagnostics, warnings, artifacts, trace }
 ```
 
-Build 不再强制 “runtime data 阶段整体先于 codegen 阶段”。data-backed target 会先构造 `SourceReadPlan`，然后在 `run_exporters`（命名保留为历史实现细节，语义上是 run generators）中并行执行 `MetaModel::link()` 与 raw source read；`LinkMeta` 与全局产物规划完成后启动 MetaOnly generator，因此 mixed target 的代码生成 / schema docs 可以覆盖 source I/O 等待时间。normalize / validation 仍等待 `LinkedMetaModel + RawSourceData` join 后执行；normalize 在 table 粒度通过 CPU pool 并行，并按 raw `DataSet.tables()` 顺序稳定 merge；validation 先全量收集 `ValidationReport`，再按 stable key 排序并通过 error gate 阻断 data-backed export。validation 模块已提供 full `DataSet` table-local validation 的 CPU pool 入口；当前 single-target runtime path 的 source read 仍按 effective target tags 过滤 raw tables，因此 build 主流程继续对 target-scoped normalized data 执行 target-aware report-backed validation。runtime path 调用 `validate_target_for_export()`，并行构建 target `TypedExportView`、按 visible table 并行执行 target table validation，再稳定合并 report；真正跨 target 共享 full normalized DataSet 的调度仍留给 multi-target build。MetaAndData branch 在 validation gate 通过后按 export task 并行执行 requirements 包含 Data 的 generator；`validation_report` 是特殊 data-backed 附加产物，它消费同一次 validation report，并在 validation error 阻塞 runtime / code-like generator 时仍尽量通过共享 `ArtifactSink` 写出 HTML/Markdown/JSON/CSV report artifact。runtime table、aggregate、language codegen、schema doc、validation report 均通过 direct `ArtifactGenerator` 写入共享 `ArtifactSink`。MetaOnly branch 对 artifact generator 构造 `GeneratorCommonInput`，language generator 内部再派生 `CodeExportInput` 并调用 code artifact renderer facet，因此 build 层不再持有或排序 `GeneratedFile` 内容。artifact path 冲突在任何 generator 执行前由 shared sink 的 `reserve_paths()` 统一检查；`create()` 校验预留契约并再次检查 filesystem key。code-only target 不启动 source read，因此缺失 `project.input` 或 data files 不会影响 MetaOnly code-like generator / docs。dry-run entries 由 `finish()` 按 path 稳定输出。
+**多目标**调用同一文件的 `execute_multiple`。共享工程、线程池、链接后的 Meta 和时间戳。链接与路径规划成功后，按各目标的生效标签制定读取计划。[共享读取](05-data-module-detail-design.md#55-csvxlsx-reader)完成后才进入目标循环。
+
+```text
+link → plan_artifacts → read_shared
+  → for each target: merge_sources → meta_only → optional runtime
+  → sink.finish()
+```
+
+目标按选择顺序执行，遇错停止。每条受管路径保留目标和任务名。不同目标独立归一化、构建视图并校验。验证失败时仍可单独写出报告。默认发布与回滚规则见 [CLI](../Design/06-export-cli.md#66-cli-总体形式)。
+
+回归入口包括[单目标分支测试](../../src/build/mod.rs)、[多目标隔离、冲突与回滚测试](../../tests/cli_integration/multi_target.rs)和[写入模式测试](../../tests/cli_integration/artifact_modes.rs)。
 
 ### 10.4a Build tracing / metrics
 
@@ -177,7 +210,9 @@ pub struct BuildTraceStage {
 }
 ```
 
-已记录的阶段包括：`create_cpu_pool`、`load_project`、`normalize_target`、`plan_dependencies`、`build_execution_view`、`prepare_build_inputs`、`run_exporters`、`collect_export_diagnostics`、`finish_artifacts`。其中 `build_execution_view` 只记录 summary detail，不暴露或承诺 DAG node 形状；`prepare_build_inputs` 记录 dependency plan / 可选 `SourceReadPlan` 准备；`run_exporters` 记录 `LinkMeta -> MetaOnly generators` 与 source read 的 pipeline 以及后续 MetaAndData generators，并且 generator 在该阶段写入共享 `ArtifactSink`；`collect_export_diagnostics` 合并 warning / metadata side effects；`finish_artifacts` 记录 `ArtifactSink::finish()`。CLI 传入 `--trace-tasks <FILE>` 时，`src/cli.rs` 会把成功路径的 `BuildOutput.trace` 或失败路径的 `BuildErrorWithTrace.trace` 以 pretty JSON 写入指定路径；stdout 仍保持原有成功 / dry-run 输出，避免破坏 integration golden。单目标的 `run_exporters` 保留总耗时，其后按执行顺序列出子阶段。`prepare_export_branches` 覆盖 link、路径规划、MetaOnly 和并行的 source read。数据分支按需记录 `normalize_data`、`validate_data` 和 `generate_data_artifacts`。验证失败时，报告写出计入 `validate_data`，跳过常规产物生成。父阶段包含子阶段及资源释放等额外耗时，不可累加。失败阶段记录为 `failed`，未开始的后续阶段不会出现在 trace 中。该 trace 只描述阶段级耗时，不承诺 node-level critical path、resource wait、cancellation propagation 或 per-generator span；这些能力只有在未来确实需要完整 DAG executor 时再引入。
+多目标的 `link_meta`、`plan_artifacts` 和 `load_shared_sources` 位于逐目标的 `run_exporters` 之前。每个目标记录 `merge_sources`、`meta_only` 和按需执行的数据阶段。
+
+单目标已记录的阶段包括：`create_cpu_pool`、`load_project`、`normalize_target`、`plan_dependencies`、`build_execution_view`、`prepare_build_inputs`、`run_exporters`、`collect_export_diagnostics`、`finish_artifacts`。其中 `build_execution_view` 只记录 summary detail，不暴露或承诺 DAG node 形状；`prepare_build_inputs` 记录 dependency plan / 可选 `SourceReadPlan` 准备；`run_exporters` 记录 `LinkMeta -> MetaOnly generators` 与 source read 的 pipeline 以及后续 MetaAndData generators，并且 generator 在该阶段写入共享 `ArtifactSink`；`collect_export_diagnostics` 合并 warning / metadata side effects；`finish_artifacts` 记录 `ArtifactSink::finish()`。CLI 传入 `--trace-tasks <FILE>` 时，`src/cli.rs` 会把成功路径的 `BuildOutput.trace` 或失败路径的 `BuildErrorWithTrace.trace` 以 pretty JSON 写入指定路径；stdout 仍保持原有成功 / dry-run 输出，避免破坏 integration golden。单目标的 `run_exporters` 保留总耗时，其后按执行顺序列出子阶段。`prepare_export_branches` 覆盖 link、路径规划、MetaOnly 和并行的 source read。数据分支按需记录 `normalize_data`、`validate_data` 和 `generate_data_artifacts`。验证失败时，报告写出计入 `validate_data`，跳过常规产物生成。父阶段包含子阶段及资源释放等额外耗时，不可累加。失败阶段记录为 `failed`，未开始的后续阶段不会出现在 trace 中。该 trace 只描述阶段级耗时，不承诺 node-level critical path、resource wait、cancellation propagation 或 per-generator span；这些能力只有在未来确实需要完整 DAG executor 时再引入。
 
 ## 10.5 MetaAndData export task 编排
 
@@ -185,18 +220,16 @@ pub struct BuildTraceStage {
 
 - 使用 build input preparation 已读取的 `RawSourceData`；`runtime.rs` 不再负责 source I/O，只负责 normalize / validation / export。
 - normalize 使用 `normalize_data_set_with_pool()` 将默认值填充和来源记录拆成 table 粒度 CPU task，并按 `RawSourceData.as_data_set().tables()` 顺序稳定合并。当前 normalize 规则保持 table-local：ObjectTable singleton、struct expanded value、defaults、typed fragment payload 等规则不访问跨表可变状态。
-- build input preparation 为当前 target 可见 raw `TableMeta` 构造 `SourceReadPlan`，再通过 `DataLoader::read_sources_with_pool()` 读取 `RawSourceData`。
+- 单目标读取调用 `DataLoader::read_sources_with_pool()`，多目标调用 `DataLoader::read_shared()` 后逐目标合并来源。
 - 构造 `SourceReadPlan` 时传入 effective target tags，用于过滤 `override_sources[].export_when`。例如 Project target 只有 `client, shipping`，CLI 传入 `--tag s1` 后，`materials_s1.csv` 才会进入 plan 并覆盖 Oak row；ObjectTable 的 tag-gated override source 同样只在匹配时读取并按 exact field path patch singleton object。
 - 同一个 target 内多个 MetaAndData export task 基于 `(project.input, effective target tags)` 复用同一个 `RawSourceData` 和 normalized `DataSet`，避免重复读取和重复 validation。
 - `runtime.rs` 在整个并行导出阶段持有 `ValidatedExportView`，各任务只读借用同一份表解析结果。资源补齐仅改变视图中的类型化字符串，归一化的 `DataSet` 保留文本键和来源信息。
 - 每个 export task 可使用不同 `type` 和 `output`，例如 JSON + MessagePack + Lua。
 - 单个 export task 直接返回 generator 的 `Result<()>`；runtime 分支只聚合 warnings / diagnostics，不回传任务名或数量供 pipeline 与输入比对。indexed Rayon `collect::<Vec<_>>()` 等待所有任务执行结束，并按声明顺序检查结果，保证多个任务失败时仍返回声明顺序中首个失败任务的错误。产物契约由共享 `ArtifactSink` 的路径预留、写入检查和 `finish()` 完整性检查负责，遗漏预留产物仍导致 build 失败。
-- runtime table data generators 当前作为 `src/generator/<type_id>` 下的 concrete `ArtifactGenerator` 直接注册到 `GeneratorRegistry`，并复用 data artifact toolkit 的 `export_runtime_data_to_sink()` / `RuntimeTableFormat::serialize_table_to_stream()` 生成 runtime artifacts；写出时直接通过 `sink.create(path)` 打开 shared sink stream 后 `stream.finish()`，并保留 `RuntimeDataFile` 列表供未来 manifest 或诊断使用。code-like generator 不绑定该列表。同一 target 内多个 MetaAndData export task 通过 Rayon `par_iter()` 并行执行；JSON / MessagePack 已使用 writer-style serializer，binary serializer 也直接写 stream，不再为最终 artifact 先构建完整 `Vec<u8>`。POT、Lua、Asset Manifest 等 aggregate / mixed generator 也已作为 concrete `ArtifactGenerator` 注册并直接写入 shared sink；不再存在 legacy data-backed registry adapter。
+- runtime table data generators 当前作为 `src/generator/` 下的 concrete `ArtifactGenerator` 直接注册到 `GeneratorRegistry`，并复用 data artifact toolkit 的 `export_runtime_data_to_sink()` / `RuntimeTableFormat::serialize_table_to_stream()` 生成 runtime artifacts；写出时直接通过 `sink.create(path)` 打开 shared sink stream 后 `stream.finish()`，并保留 `RuntimeDataFile` 列表供未来 manifest 或诊断使用。code-like generator 不绑定该列表。同一 target 内多个 MetaAndData export task 通过 Rayon `par_iter()` 并行执行；JSON / MessagePack 已使用 writer-style serializer，binary serializer 也直接写 stream，不再为最终 artifact 先构建完整 `Vec<u8>`。POT、Lua、Asset Manifest 等 aggregate / mixed generator 也已作为 concrete `ArtifactGenerator` 注册并直接写入 shared sink；不再存在 legacy data-backed registry adapter。
 - validation 使用 target-aware `TargetValidation` 入口：基础 required/type/enum/unique、registry validator、FK 与 target-aware checks 会先尽量收集为原始 `ValidationReport`，再统一判断 error / warning。`BuildOutput.diagnostics` 保留结构化诊断，`warnings` 保留兼容的 human 字符串；export / sink finish 或 CLI trace 写入失败时带回已收集的 validation diagnostics。error 仍以 `ConfigForgeError::ValidationReport` 阻断依赖该 Validated ExportView 的 data-backed export，但 runtime 会先把显式 `validation_report` export task（包括 CLI `--report` 注入的 `cli-validation-report`）通过 generator 共享 helper 逐个尝试写出，写入失败附加到主错误。所有报告遵守共享路径预留，单份写入失败不阻止后续报告。失败路径不从通用 `DiagnosticReport` 回转或重复解析 report options。
 
-错误顺序按 10.2a 的左支优先契约执行。当前本地 CSV `DataLoader` 无 cancellation token，左支失败时已启动的 source read 会等待完成并丢弃结果；未来远端 provider 的取消机制按实际 transport 需求设计。
-
-库入口 `build_target` 保持单目标契约。CLI 多目标分支 `execute_multiple` 共享工程、局部线程池、LinkedMetaModel、时间戳和 ArtifactSink。按各自 effective tags 规划任务与来源，统一预留输出，再通过 `read_shared` 复用相同来源。按选择顺序逐目标合并、归一化、校验并生成，遇错停止。每条受管路径携带 target 和 task 名，所有目标成功后仅调用一次 `sink.finish()`。
+单目标错误顺序按 10.2a 的左支优先契约执行。当前本地 CSV `DataLoader` 无 cancellation token，左支失败时已启动的 source read 会等待完成并丢弃结果；未来远端 provider 的取消机制按实际 transport 需求设计。
 
 路径冲突分层：
 
@@ -236,7 +269,7 @@ pub(crate) trait ArtifactGenerator: Send + Sync {
 }
 ```
 
-Build-facing registry 只暴露 `require_generator(type_id) -> &dyn ArtifactGenerator` 和 `requirements(type_id) -> GeneratorRequirements`，不再把调度入口拆成 `code_generators`、`direct_generators`、`RuntimeTableFormat` 等多种调用路径；这些分类仅作为 toolkit 内部复用实现，具体 generator 归属 `src/generator/<type_id>/`。领域复用应通过 facet / helper 表达：
+构建通过 `requirements` 查询输入需求，通过 `require_generator` 定位任务实现。配置 Schema 使用 `type_names` 枚举标识与别名。模块位置见[内置生成器索引](#内置生成器索引)。
 
 - `CodeArtifactOptions` / `CodeWriter` / naming / formatting / keyword conflict：供 Rust/C++/TypeScript/Java/C# 和 Lua 这类 code-like generator 复用。
 - `RuntimeTableFormat` 与 runtime table / payload helpers：供 JSON / MessagePack / bin 复用逐表导出算法。

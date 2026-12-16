@@ -23,28 +23,11 @@
 - [9.19 占位符、跨表比较与加权求和](#919-占位符跨表比较与加权求和)
 - [9.20 Fragment 与整数算术](#920-fragment-与整数算术)
 
-Related docs：[`05-data-validation.md`](05-data-validation.md)、[`04-meta-model.md`](04-meta-model.md)、[`../Implementation/06-validation-module-detail-design.md`](../Implementation/06-validation-module-detail-design.md)。
-
-本文聚焦 当前支持的**游戏常用内置 validators**。目标不是替代 `05-data-validation.md` 的通用校验语义，而是在 validator registry 与既有 `range` validator 基础上，为 ConfigForge 提供一组更贴近游戏配置场景的内置规则，并明确它们的配置模型、作用域、目标视图语义、诊断口径和落地状态。
+[Meta 模型](04-meta-model.md)定义字段与表，[数据校验](05-data-validation.md)定义校验范围。本文说明显式规则的组合约束和业务语义，编译与执行流程见[校验模块](../Implementation/06-validation-module-detail-design.md)。
 
 ## 9.1 当前状态
 
-当前代码与设计基线：
-
-- validator registry、`ValidatorMeta`、field/table validator TOML 承载方式已实现。
-- 当前支持的规则按声明位置列于 9.4，列表、字段组合和连续性校验的配置见 9.17.2。
-- required / type / enum / unique / foreign key integrity 仍主要由 validation 主流程或专门模块承担，不是完整的 registry built-in 集合。
-- 因此 validator 能力的当前状态是 **Implemented MVP**：显式 built-in validator 已覆盖 常见规则，基础 required/type/enum/unique/FK 仍保留在原有校验路径中。
-
-当前已把最常见、最稳定、最不依赖表达式语言的游戏规则沉淀为内置 validators，覆盖：
-
-1. `range` 增强；
-2. `regex`；
-3. `string_length`；
-4. `sum`；
-5. `monotonic`；
-6. `required_when`；
-7. `compare`。
+显式规则通过 `ValidatorMeta` 和注册表启用，见[按作用域查询](#94-当前规则分层)。基础必填、类型、枚举、唯一性及外键完整性由校验主流程或专门模块检查。支持状态见[能力矩阵](README.md#当前实现状态矩阵)。
 
 ## 9.2 设计目标
 
@@ -125,15 +108,20 @@ kind = "range"
 
 ## 9.4 当前规则分层
 
-[可运行的参考工程](07-user-manual-and-qa.md#运行校验器示例) 覆盖下表全部显式规则。运行 `config-forge validators list` 查看安装版本的规则，运行 `config-forge validators describe weighted_sum` 查看参数和示例。详见[查询内置校验器](06-export-cli.md#662-查询内置校验器)。
+使用安装版本的 [CLI 生成参数手册](06-export-cli.md#662-查询内置校验器)，可获得当前规则、参数类型、必填项、默认值、枚举和 TOML 示例。按声明位置缩小查询范围：
 
-| 作用域 | 已注册规则 |
-| --- | --- |
-| Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length`、`foreign_key` |
-| Record | `required_when`、`compare`、`mutually_exclusive`、`at_least_one`、`exactly_one`、`date_range`、`placeholder`、`cross_table_compare`、`fragment_presence`、`arithmetic` |
-| Table | `sum`、`monotonic`、`continuous`、`no_cycle`、`max_depth`、`reachable`、`no_isolated`、`no_overlap`、`no_gap`、`interval_coverage`、`weighted_sum` |
+| 检查范围 | 声明位置 | 查询当前版本 |
+| --- | --- | --- |
+| 字段 | `[[tables.fields.validators]]` 或[普通 Struct 子字段](#9173-struct-子字段) | `config-forge validators list --scope field` |
+| 同一行内的字段关系 | `[[tables.validators]]` | `config-forge validators list --scope record` |
+| 跨行、分组与关系图 | `[[tables.validators]]` | `config-forge validators list --scope table` |
 
-后续新增规则应复用 typed compile、target view 与结构化诊断，不引入通用表达式语言。
+```bash
+config-forge validators describe weighted_sum
+config-forge validators list --format markdown > validators.md
+```
+
+[参考工程运行方法](07-user-manual-and-qa.md#运行校验器示例)覆盖各显式规则。新增规则时同步检查[规则目录](../../src/validation/catalog.rs)、[可运行示例](../../tests/fixtures/standard_project/Validators.toml)和[校验器集成测试](../../tests/cli_integration/validators.rs)。
 
 ## 9.5 通用配置约定
 
@@ -205,12 +193,10 @@ when = { field = "type", equals = "active" }
 建议支持轻量布尔组合：
 
 ```toml
-when = {
-  all = [
+when = { all = [
     { field = "type", equals = "active" },
     { field = "enabled", equals = true }
-  ]
-}
+  ] }
 ```
 
 支持字段：
@@ -251,12 +237,7 @@ message = "skill class name must use UpperCamelCase"
 
 ### 9.7.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `pattern` | string | 必填 | Rust regex 语法。 |
-| `case_sensitive` | bool | `true` | 是否区分大小写。 |
-| `allow_empty` | bool | 跟随字段 optional 语义 | 空值是否跳过。 |
-| `match_mode` | `full` / `search` | `full` | `full` 要求整个字符串匹配；`search` 只要求存在匹配片段。 |
+`pattern` 使用 Rust regex 语法。`allow_empty` 默认跳过空白值，字段必填检查仍独立生效。参数与示例见 `config-forge validators describe regex`。
 
 ### 9.7.4 支持类型
 
@@ -321,14 +302,7 @@ unit = "unicode_scalar"
 
 ### 9.8.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `min` | integer | 无 | 最小长度。 |
-| `max` | integer | 无 | 最大长度。 |
-| `exact` | integer | 无 | 固定长度；与 `min` / `max` 互斥。 |
-| `allow_empty` | bool | 跟随字段 optional 语义 | 空值是否跳过。 |
-| `unit` | `unicode_scalar` / `utf8_bytes` | `unicode_scalar` | 长度计量单位。 |
-| `trim_before_count` | bool | `false` | 是否在计数前做首尾空白裁剪。 |
+至少设置一项长度限制。`exact` 与 `min`、`max` 互斥。`allow_empty` 默认跳过空白值，`trim_before_count` 控制计数前是否裁掉首尾空白。参数与示例见 `config-forge validators describe string_length`。
 
 ### 9.8.4 长度单位选择
 
@@ -390,15 +364,7 @@ epsilon = 0.000001
 
 ### 9.9.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `field` | string | 必填 | 参与求和的 numeric field。 |
-| `group_by` | string array | `[]` | 分组键；空数组表示整表一组。 |
-| `equals` | int/float | 无 | 要求 sum 等于某个值。 |
-| `min` | int/float | 无 | 要求 sum 不小于该值。 |
-| `max` | int/float | 无 | 要求 sum 不大于该值。 |
-| `epsilon` | float | `0.0` | float 比较容差。 |
-| `skip_empty` | bool | `false` | value 为空时是否跳过该 row。 |
+省略分组时整表为一组。`epsilon` 控制浮点比较容差，`skip_empty` 控制是否跳过空值。参数与示例见 `config-forge validators describe sum`。
 
 约束：
 
@@ -462,14 +428,7 @@ strict = true
 
 ### 9.10.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `field` | string | 必填 | 被检查的 numeric/comparable 字段。 |
-| `group_by` | string array | `[]` | 分组键；空数组表示整表。 |
-| `order_by` | string | 必填 | 组内排序字段。 |
-| `direction` | `increasing` / `decreasing` | 必填 | 单调方向。 |
-| `strict` | bool | `true` | 是否要求严格单调。 |
-| `skip_equal_order_key` | bool | `false` | 是否允许组内出现相同 `order_by` 值并跳过后续比较。 |
+省略分组时整表为一组。方向默认递增，降序检查使用 `direction = "decreasing"`。参数与示例见 `config-forge validators describe monotonic`。
 
 ### 9.10.4 支持类型
 
@@ -532,21 +491,15 @@ when = { field = "type", equals = "active" }
 [[tables.validators]]
 kind = "required_when"
 field = "price"
-when = {
-  all = [
+when = { all = [
     { field = "type", equals = "shop_item" },
     { field = "currency_type", not_empty = true }
-  ]
-}
+  ] }
 ```
 
 ### 9.11.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `field` | string | 必填 | 条件满足时必须填写的字段。 |
-| `when` | condition object | 必填 | 条件表达式。 |
-| `treat_empty_string_as_missing` | bool | `true` | 空字符串是否视为缺失。 |
+`field` 指定条件成立时必须填写的字段，`when` 采用[共享条件模型](#96-共享条件模型when)。参数与示例见 `config-forge validators describe required_when`。
 
 ### 9.11.4 执行规则
 
@@ -583,12 +536,7 @@ right = "max_level"
 
 ### 9.12.3 参数
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `left` | string | 必填 | 左字段。 |
-| `op` | string | 必填 | `==` / `!=` / `<` / `<=` / `>` / `>=`。 |
-| `right` | string | 必填 | 右字段。 |
-| `skip_if_either_empty` | bool | `true` | 任一侧为空时是否跳过。 |
+`left` 和 `right` 均为字段引用，`op` 指定比较运算符。参数与示例见 `config-forge validators describe compare`。
 
 ### 9.12.4 支持类型
 

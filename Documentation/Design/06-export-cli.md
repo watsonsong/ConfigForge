@@ -115,7 +115,7 @@ namespace = "game::config"
 - `file_header` 是文本模板，支持 `{{project.name}}`、`{{project.desc}}`、`{{project.copyright}}`、`{{datetime}}`。
 - `keyword_conflict` 控制 Meta 名称转换成目标语言标识符后碰到关键字时如何处理。
 
-CLI 可以通过 `--tag <tag>` 为本次构建追加 extra tags。实际参与 table/field/index `export_when`、`row_export`、`override_sources[].export_when`、runtime export 和 codegen 的是 effective target tags：`target.tags ∪ CLI extra tags`。例如 `config-forge --target client_shipping --tag s1` 会在 `client_shipping` 原有 tags 上追加 `s1`，从而启用只在 S1 赛季生效的 `materials_s1.csv` override source。
+CLI 可以通过 `--tag <tag>` 为本次构建追加 extra tags。实际参与 table/field/index `export_when`、`row_export`、`override_sources[].export_when`、runtime export 和 codegen 的是 effective target tags：`target.tags ∪ CLI extra tags`。例如 `config-forge --project ConfigForge.toml --target client_shipping --tag s1` 会在 `client_shipping` 原有 tags 上追加 `s1`，从而启用只在 S1 赛季生效的 `materials_s1.csv` override source。
 - `naming` 控制 type、field、function、constant 等符号的大小写组织。
 - 语言生成器可以声明额外配置，但必须放在该 export task 内对应语言子表中，不能污染其他语言任务；实现层应按语言使用 tagged enum / 多态配置承载这些差异。
 - 生成代码必须暴露 runtime data 加载抽象接口，不直接绑定本地文件系统、引擎资源系统、网络或包内资源。
@@ -479,43 +479,28 @@ deduplicate = true
 
 ### gettext POT
 
-`gettext_pot` 是面向 `text` 字段的国际化模板导出器。`text` 在 Meta 中表示“国际化文本逻辑值”，source cell 第一阶段默认存储待翻译原文；POT exporter 从当前 target 的 ExportView 中抽取所有可见 `text` 值，生成 gettext 兼容的 `.pot` 模板，供后续 `msginit` / 翻译平台 / PO 编辑器生成各语言 `.po`。
+`gettext_pot` 从当前目标的可见数据中[抽取顶层 `text` 原文](../../src/generator/gettext_pot/extract.rs)，生成供翻译平台和 PO 编辑器使用的 `.pot` 模板。空字符串不导出，必填约束由校验阶段处理。
 
-输入：ExportView 中未被过滤的 `text` 字段，以及 exporter policy 明确允许的 text 辅助元数据。
+| 内容 | [任务选项](../../src/generator/gettext_pot/options.rs)与输出 |
+| --- | --- |
+| 原文 `msgid` | 使用解析后的原文，换行等字符按 gettext 格式转义。 |
+| 上下文 `msgctxt` | `context = "table_field"` 默认生成 `表名.字段名`，`field` 只用字段名，`none` 省略上下文。 |
+| 来源 `#:` | `source_reference` 默认为 `source_location`。该模式和 `both` 在有行来源时写出文件路径和行号，如 `data/items.csv:3`。`record_key` 和 `none` 均省略此行。 |
+| 注释 `#.` | 默认包含字段 `desc`。`include_translator_comments = false` 仅关闭字段描述，表名、字段名和可用的记录键仍作为注释写出。 |
+| 去重 | `deduplicate = true` 默认按 `(msgctxt, msgid)` 合并并收集来源和注释。设为 `false` 时保留抽取顺序和重复条目。 |
 
-输出：`.pot`。
-
-应包含：
-
-- `msgid`：默认等于 source cell 原文。空字符串默认不导出；required 校验仍由 validation 处理。
-- optional `msgctxt`：用于区分相同原文在不同 UI 语境下的翻译。
-- source reference：gettext `#:` 行，定位到源表、row、column 或 logical record。
-- table / field / record key：可作为 extracted comment 或 reference 附加信息，便于翻译系统回写和排查。
-- translator comments：gettext `#.` 行，用于说明语气、变量含义、UI 场景、长度限制等。
-- flags：例如后续支持插值占位符时可写 `#, c-format` / 自定义 flag；第一阶段默认不生成格式 flag。
-
-规则：
-
-- source reference 默认来自 source path 和 row 坐标；当前 CSV resolver 保留 source path / row，尚不保留列坐标，因此首版输出形如 `data/items.csv:2`。`source_reference = "record_key"` 当前不生成 gettext `#:` 行，而是将 record key 写入 translator comment（例如 `record=id=2001`）；`both` 当前只合并 source location，record key 仍作为 translator comment 输出。若 ObjectTable key-value layout 无自然列坐标，则使用 logical field path 或 record key comment 作为补充定位信息。
-- `msgid` 默认使用原文驱动模式，即 source cell 文本本身。未来可配置 key-driven 模式，此时 `text` cell 可表示稳定 key，而默认语言原文来自伴随列/外部 catalog。
-- `msgctxt` 默认可由 `table.field_path` 派生；也可由 Meta 字段参数、target policy 或 source 中显式 context 列覆盖。不同 context 下相同 msgid 必须产生不同 POT entry。
-- translator comments 可来自字段 `desc`、未来 text 字段声明、source 中显式映射的额外注释列/行、以及 exporter 生成的 table/field/record 描述；如果多个来源同时存在，应按 exporter policy 稳定合并并去重。
-- 被 ExportView 过滤掉的 row / field / fragment 不产生 POT 条目，也不产生 translator comments。`export = false` 的字段默认不进入 runtime data；若未来字段策略显式允许 `type = "gettext_pot"` 读取某个辅助字段，POT exporter 可读取它，但仍必须遵守 target tags 与 row filter。
-- dedup 规则必须稳定：`deduplicate = true` 时，相同 `(msgctxt, msgid)` 合并为一个 entry，source references 和 translator comments 按 table order、row order、field order 稳定追加；如果相同 `(msgctxt, msgid)` 的 comments 冲突，默认合并而不报错，严格模式可升级为 warning / error。`deduplicate = false` 时按抽取顺序原样输出 entries，调用方需自行处理 gettext 工具对重复 key 的行为。
-- 输出编码固定 UTF-8；字符串必须按 gettext 规范转义双引号、反斜杠、换行和控制字符。多行 msgid 应使用标准多段字符串表示。
-- header entry `msgid ""` 必须稳定生成，包含 `Project-Id-Version`、`Content-Type: text/plain; charset=UTF-8`、`Content-Transfer-Encoding: 8bit` 等基础字段；首版为 deterministic 输出，不写 `POT-Creation-Date`。若未来增加 generated_at/build timestamp，应遵循 deterministic / generated_at 策略。
-
-推荐输出示例：
+[模板头](../../src/generator/gettext_pot/render.rs)使用 `domain` 作为项目标识，默认值为 `messages`，不写入创建时间。以下示例使用 `domain = "demo"`。
 
 ```po
 msgid ""
 msgstr ""
-"Project-Id-Version: demo\\n"
-"Content-Type: text/plain; charset=UTF-8\\n"
+"Project-Id-Version: demo\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 
 #. 物品在背包和详情界面展示的名称。
 #. table=items field=name record=id=2001
-#: data/items.csv:2:3
+#: data/items.csv:3
 msgctxt "items.name"
 msgid "Iron Ore"
 msgstr ""
@@ -676,12 +661,12 @@ config-forge --project ConfigForge.toml --all-targets
 执行行为：
 
 1. 解析 Project Config，并递归加载其顶层 `imports` 指向的工程配置片段。
-2. 按 `--target` 找到目标 target。
-3. 合并所有配置片段中的 `enums`、`structs`、`tables` 并完成 link/validate。
-4. 根据 `[[targets.exports]]` 与 generator requirements 构造 target-local execution summary；当前实现按 MetaAndData / MetaOnly 两类输入需求执行，而不是完整通用 DAG 调度器。若 target 同时包含两类任务，source read 会与 Meta link 并行。Meta link 完成后，先规划所有 export task 的输出路径（包含配套源文件、manifest、report/doc），按声明顺序交给共享 `ArtifactSink` 统一检查并预留；规划失败时任何 generator 都不写文件，Direct 模式也保留已有产物。规划成功后 MetaOnly 分支运行格式无关 codegen / schema docs 等不需要 Data 的 generator，不等待 source read、归一化、校验或数据相关 generator。MetaAndData 分支继续读取 `project.input`、归一化、校验并运行数据相关 generator。
-5. 同 `(project.input, effective_tags)` 且 requirements 包含 Data 的 export task 复用加载、归一化和校验结果。
+2. 根据重复的 `--target` 或 `--all-targets` 选择目标，分别计算生效标签。
+3. 按生成器的输入需求划分 MetaOnly 和 MetaAndData 任务，链接合并后的 Meta。
+4. 统一检查并预留全部任务及附属文件的输出路径。规划失败时，即使使用 Direct 模式也不会开始生成。分支顺序见[单目标与多目标流程](02-execution-pipeline.md#21-总体流程)。
+5. 同一目标内的数据任务复用归一化与校验结果。跨目标只共享读取计划完全相同的来源，各自应用覆盖、过滤并校验。
 6. 生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。
-7. 按 `--dry-run` / `--write-mode` 写出 artifact，或在 dry-run 模式下只返回写入计划；artifact writer 通过 shared `ArtifactSink` 管理 path reservation、Direct / TempCommit / DryRun 生命周期与 result entries。当前 runtime table / aggregate / code-like generator 已走 sink-first streaming 输出；设计上接受 Meta/DataSet 全量驻留内存，避免为了大表额外引入 out-of-core DataSet 或按 target 重读 source 的复杂机制。
+7. 按选定的写入模式处理产物。dry-run 返回写入计划，显式 trace 仍受路径检查约束。
 8. 如果传入 `--trace-tasks`，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 `failed`，未开始的后续阶段不会出现在 trace 中。单目标构建的 `run_exporters` 包含分支准备（`prepare_export_branches`）以及按需执行的归一化（`normalize_data`）、校验（`validate_data`）和数据产物生成（`generate_data_artifacts`）。分析总耗时时不要重复累加父子阶段。
 9. 未声明的任务不产生对应输出。例如 MetaOnly-only target 不读取 Data。
 

@@ -59,7 +59,7 @@ ProjectConfig::from_path
   -> Target normalize
   -> DataLoadPlan / DataLoader / normalize / validation
   -> GeneratorRegistry dispatch(type = "lua_table")
-  -> LuaTableGenerator(meta + export view + resolved data, code artifact options)
+  -> LuaTableExporter (ValidatedExportView + code artifact options)
   -> ArtifactWriter
 ```
 

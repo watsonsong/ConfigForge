@@ -408,9 +408,11 @@ FK 内部仍可能在首个引用错误处返回；entry 会继续合并 asset /
 
 ### 11.7.2 Full validation 与 target validation
 
-Full validation：
+[校验入口](../../src/validation/entry.rs)根据[校验范围](../Design/05-data-validation.md#51-数据视图)构建视图。
 
-- 使用全量 `DataSet`；
+库级全量校验：
+
+- 使用 `ExportValidationView::full_with_pool(...)`；
 - source table 所有 rows 参与；
 - ObjectTable source 以归一化后的 singleton logical row 参与；
 - target table 所有 rows 参与；
@@ -418,7 +420,7 @@ Full validation：
 
 Target validation：
 
-- 使用 `ExportValidationView::for_target(...)`；
+- 使用 `ExportValidationView::for_target(...)` 或 `for_target_with_pool(...)`；
 - FK 本身 `is_exported_for(target_tags)` 为 false 时跳过；
 - source table 当前 target 不可见时，该 table 不在 view 中，因此无需执行其 FK；
 - ObjectTable source 当前 target 可见时，以 ExportView 中的 singleton logical row 参与；

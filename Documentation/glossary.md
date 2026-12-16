@@ -12,13 +12,13 @@
 - 使用 `Field` 作为 ObjectTable 和 CollectionTable 共享的基础 Meta 单元。
 - 使用 `FieldType` 表示逻辑值类型；使用 `layout` 表示复合值在 source 中的书写方式。
 - 使用 `scalar_cell`、`json_cell`、`expanded_value` 描述复合值书写方式，不再使用 `expanded_columns` / `expanded_rows` 作为 canonical layout 名称。
-- 使用 `DataSet` 表示 source 读取、组合、覆盖后的完整逻辑数据集合。
+- 使用 `DataSet` 表示表、单元格与来源信息的承载结构。校验范围见[数据视图](Design/05-data-validation.md#51-数据视图)。
 - 使用 `ExportView` 表示针对某个 target/context 派生的过滤后导出视图，不再使用 `ExportDataset` 作为正式术语。
 - 使用 `PrimaryIndex` / `primary_index` 表示主索引；不再使用 `PrimaryKey` / `primary_key`。
 - 使用 `sources` 表示基础 source，使用 `override_sources` 表示覆盖 source；覆盖顺序由列表顺序决定，不再使用 `priority`。
 - 使用 `desc` 表示进入 MetaModel 的结构化描述，可用于 inspect、代码注释和辅助文档。
 - 使用 `text` 表示国际化文本，使用 `string` 表示普通非本地化字符串。
-- `text` 的 POT source reference 默认使用 source 表名和行列号；当前 translator comment 来自 desc/record 元信息；额外 source comment 映射为未来扩展。
+- `text` 的 POT source reference 默认使用 源文件路径和行号；当前 translator comment 来自 desc/record 元信息；额外 source comment 映射为未来扩展。
 - 使用 `asset` 表示资源引用。
 - 常见数学/游戏值优先使用 builtin value type，当前为 `color`、`vector3` 等；rotation/datetime 为 Planned。
 - 颜色通道策略只允许明确值，例如 `byte` 或 `normalized`；不使用 `auto`。
@@ -104,10 +104,10 @@
 
 | 中文名词 | Recommended English | Recommended Code Symbol | 含义 / 说明 |
 | --- | --- | --- | --- |
-| 数据源 | Source | `Source`, `source` | 物理数据来源，例如 CSV、XLSX、Lark Sheet、Google Sheet。 |
-| Source Provider | Source Provider | `SourceProvider`, `provider` | 读取 Source 并归一化为二维 Sheet 的加载器。 |
-| CSV Source | CSV Source | `CsvSource`, `provider = "csv"` | 本地 CSV 文件 source。 |
-| XLSX Source | XLSX Source | `XlsxSource`, `provider = "xlsx"` | 本地 Excel workbook source。 |
+| 数据源 | Source | [`SourceRef`](../src/meta/model/raw.rs), `source` | 当前支持本地 CSV、XLSX。 |
+| Source Provider | Source Provider | [`DataProvider`](../src/data/plan.rs), `provider` | 选择读取来源的方式。 |
+| CSV Source | CSV Source | `DataProvider::Csv`, `provider = "csv"` | 本地 CSV 文件 source。 |
+| XLSX Source | XLSX Source | `DataProvider::Xlsx`, `provider = "xlsx"` | 本地 Excel workbook source。 |
 | 飞书表格 Source | Lark Sheet Source | `LarkSheetSource`, `provider = "lark_sheet"` | Planned：远程飞书表格 source。 |
 | Google Sheet Source | Google Sheet Source | `GoogleSheetSource`, `provider = "google_sheet"` | Planned：远程 Google Sheet source。 |
 | Source URI | Source URI | `SourceUri`, `uri` | Planned：provider-specific 定位信息。 |
@@ -119,7 +119,7 @@
 | Sheet 单元格 | Sheet Cell | `SheetCell` | 一个 raw cell，包含 row/column/source location。 |
 | Source 位置 | Source Location | `RowSourceInfo`, `CellSourceInfo`, `DiagnosticLocation` | 文件路径、可选 source_sheet 与物理行列；logical row index 单独保存。 |
 | 工作表 | Worksheet | `sheet`, `source_sheet` | XLSX sheet 选择与来源，不拼入真实文件路径。 |
-| 原始数据 | Raw Source Data | `RawSourceData`, `DataSet` | 读取/组合后的文本与来源。 |
+| 原始数据 | Raw Source Data | `RawSourceData` | 包装读取和组合后的数据集，尚未归一化。 |
 | 解析值 | Resolved Value | `ResolvedTable`, `ResolvedValue` | Meta-aware typed companion，与 target 可见 raw rows 对齐。 |
 | 未映射行/列 | Unmapped Row / Column | `UnmappedRow`, `UnmappedColumn` | 没有关联 field path 的空行、空列、注释行或中间数据列，不进入 DataSet。 |
 | 表头 | Header | `Header`, `SheetHeader` | 映射 field path 的 header。 |
@@ -136,7 +136,8 @@
 | 中文名词 | Recommended English | Recommended Code Symbol | 含义 / 说明 |
 | --- | --- | --- | --- |
 | 数据值 | Data Value | `DataValue` | 按 FieldType 解析后的 typed value。 |
-| 完整数据集 | Full DataSet | `DataSet` | Source 读取、解析、默认值应用、base merge、override 后的完整逻辑数据。 |
+| 数据集 | Data Set | [`DataSet`](../src/data/model.rs) | 承载表、行、单元格及来源，归一化后还记录默认值来源。 |
+| 全量校验范围 | Full DataSet | 概念 | [库级校验](Design/05-data-validation.md#full-dataset)覆盖传入的数据集，不按目标过滤。 |
 | 表数据 | Table Data | `TableData` | 单张逻辑表的数据。 |
 | 对象数据 | Object Data | `ObjectData` | ObjectTable 的 typed object。 |
 | 集合数据 | Collection Data | `CollectionData` | CollectionTable 的 records 和 indexes。 |
@@ -145,7 +146,7 @@
 | 缺失 | Missing | `Missing` | source 中没有提供字段或 field path。 |
 | 空值 | Empty | `Empty` | 提供了空字符串、空数组、空对象等。 |
 | Null | Null | JSON `null` | 显式 null 通常出现在 JSON cell 中；当前在解析/校验阶段按 missing/empty 语义处理，不进入 `DataValue`。 |
-| 导出视图 | Export View | `ExportView` | 针对 target/context 从 DataSet 派生的过滤后视图。 |
+| 导出视图 | Export View | 概念 | 针对 target/context 从 DataSet 派生的过滤后视图。 |
 | 类型化导出视图 | Typed Export View | `TypedExportView` | 按可见表保留类型化值、行映射、字段错误和来源。 |
 | 已校验导出视图 | Validated Export View | `ValidatedExportView` | 通过校验并完成资源补齐的只读视图，附带同次校验报告。 |
 | 导出上下文 | Export Context | `ExportContext` | 一次导出的 target、tags、variables。 |
@@ -195,7 +196,7 @@
 | 集合级校验 | Collection Validation | `CollectionValidator` | 检查当前验证视图中的集合。 |
 | 多集合校验 | Multi-Collection Validation | `MultiCollectionValidator` | 跨表检查，例如 foreign key。 |
 | 导出级校验 | Export Validation | `ExportValidator` | 检查 target mapping、artifact 路径等。 |
-| 校验视图 | Validation View | `ValidationView` | 当前校验使用的 DataSet 或 ExportView。 |
+| 校验视图 | Validation View | 概念 | 当前校验使用的 DataSet 或 ExportView。 |
 | 诊断 | Diagnostic | `Diagnostic` | 面向用户和机器的错误/警告/信息。 |
 | 诊断码 | Diagnostic Code | `DiagnosticCode` | 稳定机器可读错误码，例如 `CF_DATA_MISSING_REQUIRED_FIELD`。 |
 | 诊断严重级别 | Diagnostic Severity | `DiagnosticSeverity` | `error`、`warning`、`info`。 |
@@ -215,14 +216,13 @@
 | 生成器描述符 | Generator Descriptor | `GeneratorDescriptor` | 聚合 generator type id、aliases 和 requirements 的调度侧描述；registry 通过 descriptor 做匹配并读取 requirements。 |
 | Artifact 生成器 | Artifact Generator | `ArtifactGenerator` | 根据声明的 input requirements 生成一个或多个 artifact 的 build-facing 抽象；requirements 决定调度，code/data/doc/report 等能力通过 facet/helper 组合。 |
 | 生成器输入需求 | Generator Requirements | `GeneratorRequirements` | 描述 generator 需要哪些输入，例如 Meta、Data、assets、validation report；当前 branch pipeline 直接用 `needs_data` 拆分 MetaOnly / MetaAndData 执行分组。 |
-| 生成器能力 Facet | Generator Facet | `CodeArtifactOptions`, `DocArtifactFacet` | 可组合的领域能力或选项集合，例如代码文本选项、runtime table serialization、聚合 artifact、文档渲染。 |
+| 生成器能力 Facet | Generator Facet | `CodeArtifactOptions` | 可组合的领域能力或选项集合，例如代码文本选项、runtime table serialization、聚合 artifact、文档渲染。 |
 | Code Artifact Toolkit | Code Artifact Toolkit | `code_artifact` | 供 code-like generator 复用的工具箱，包括 CodeModel IR、CodeWriter、naming / formatting / keyword conflict、`CodeArtifactOptions` 和 runtime reader contract helper。物理路径为 `src/code_artifact/`；不再作为具体语言 generator 的归属地。 |
 | Data Artifact Toolkit | Data Artifact Toolkit | `data_artifact` | 供 data-backed generator 复用的工具箱，包括 target-aware payload、`ExportedTablePayload` / `ExportedValue`、runtime table serialization、binary layout 和 aggregate data artifact facet。物理路径为 `src/data_artifact/`；不再作为具体 export type generator 的归属地。 |
 | 运行时表格式 | Runtime Table Format | `RuntimeTableFormat` | Data artifact toolkit facet，负责单表 runtime payload 的扩展名、路径规划与 streaming serialization；不是 build-facing registry 输入。JSON / MessagePack / `bin` generator 可复用该 facet。 |
-| 运行时数据格式 | Runtime Data Format | `RuntimeDataFormat` | 当前 runtime table data export type 支持 `json`、`messagepack`、`bin`；当前内置聚合 / 内嵌数据 export type 支持 `gettext_pot` / `pot`、`lua_table` / `lua`；未来可扩展 `yaml`、`sqlite`、`protobuf`。 |
+| 运行时数据格式 | Runtime Data Format | 概念 | 当前 runtime table data export type 支持 `json`、`messagepack`、`bin`；当前内置聚合 / 内嵌数据 export type 支持 `gettext_pot` / `pot`、`lua_table` / `lua`；未来可扩展 `yaml`、`sqlite`、`protobuf`。 |
 | JSON 导出 | JSON Export | `JsonDataExporter` | 输出 JSON runtime data。 |
-| Lua Table 导出 | Lua Table Export | `LuaTableExporter` | 输出 Lua table；Lua 中代码和数据可合一。 |
-| Lua 内嵌数据生成器 | Lua Embedded Data Generator | `LuaTableGenerator` / `LuaEmbeddedDataExporter` | `type = "lua_table"` 的 data-backed mixed generator；requirements 包含 Meta + Data，输出 code-like Lua artifact，生成 root facade 与每表 `.lua` 文件。 |
+| Lua 内嵌数据生成器 | Lua Embedded Data Generator | [`LuaTableExporter`](../src/generator/lua/mod.rs) | `type = "lua_table"` 的 data-backed mixed generator；requirements 包含 Meta + Data，输出 code-like Lua artifact，生成 root facade 与每表 `.lua` 文件。 |
 | YAML 导出 | YAML Export | `YamlDataExporter` | Planned：可扩展 runtime data exporter。 |
 | MessagePack 导出 | MessagePack Export | `MessagePackDataExporter` | 当前支持的紧凑二进制 runtime data exporter，配置规范名为 `messagepack`。 |
 | SQLite 导出 | SQLite Export | `SqliteDataExporter` | Planned：可扩展数据库 exporter。 |
@@ -252,7 +252,7 @@
 | 动态库插件 | Dynamic Library Plugin | `DynamicPlugin`, `PluginLibrary` | Planned：`.dylib`、`.so`、`.dll` 动态插件。 |
 | 插件清单 | Plugin Manifest | `PluginManifest` | Planned：插件 ID、版本、API 版本和能力声明。 |
 | 插件能力 | Plugin Capability | `PluginCapability` | SourceProvider、ArtifactGenerator、Validator、BuiltinType 等能力。 |
-| Generator Registry | Generator Registry | `GeneratorRegistry` | build-facing artifact generator 注册表 / facade；根据 export type 查询 concrete `ArtifactGenerator` 及其 requirements。当前直接注册 `src/generator/<type_id>/` 下的 concrete generator，不再适配 data exporter registry 或 code generator registry。 |
+| 生成器注册表 | Generator Registry | [`GeneratorRegistry`](../src/generator/registry.rs) | 根据导出类型查询 `ArtifactGenerator` 及其输入需求。[实现目录](../src/generator/)名可与类型标识不同，例如 `bin` 对应 `binary/`。 |
 | Source Provider Registry | Source Provider Registry | `SourceProviderRegistry` | Planned；当前 CSV/XLSX 在 DataProvider 分发。 |
 | Validator Registry | Validator Registry | `ValidatorRegistry` | validator kind 到 validator factory 的注册表。 |
 | Builtin Type Registry | Builtin Type Registry | `BuiltinTypeRegistry` | Planned；当前使用内置 enum 与 parser。 |

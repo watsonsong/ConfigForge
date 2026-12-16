@@ -490,7 +490,7 @@ Shipping / region / platform 规则不建议写成硬编码 target 名称；应�
 
 ## 8.7 Asset Manifest 导出
 
-Asset Manifest 是已实现的聚合 data exporter，读取当前 target ExportView 中所有可见且非空的 `asset` 字段。它与 JSON、MessagePack、bin、POT、Lua 等 export task 同级，使用 `[[targets.exports]] type = "asset_manifest"` 启用；它消费导出前已经 canonicalize 的 asset string，因此不会重新定义资源解析语义。
+使用 `[[targets.exports]]` 下的 `type = "asset_manifest"` 启用[资源清单生成器](../../src/generator/asset_manifest/mod.rs)。它遍历[类型化导出视图](05-data-validation.md#51-数据视图)中目标可见且非空的资源字段，与运行时数据共用校验时补齐的资源引用，保留原始来源供定位。
 
 ### Export task
 

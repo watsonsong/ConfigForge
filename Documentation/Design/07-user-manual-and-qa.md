@@ -1,4 +1,6 @@
-# 07. 用户手册与 QA 输入
+# 07. 用户手册
+
+从[最小工程](#71-最小用户工作流)开始，也可直接查看[常见操作](#72-用户常见任务)、[校验器示例](#运行校验器示例)或 [XLSX](#76-使用-xlsx-工作簿)。验收用例集中在 [QA 专题](12-qa.md)。
 
 ## 7.1 最小用户工作流
 
@@ -174,60 +176,6 @@ config-forge --project ConfigForge.toml --target client_json_shipping
 3. 在 target 中配置 `tags = ["client", "shipping"]` 等上下文。
 4. 通过不同 target tags 验证行级过滤效果。
 
-## 7.3 QA 测试维度
-
-### 配置解析
-
-- Project Config 不存在。
-- Project Config 中 meta 路径不存在。
-- import 路径不存在。
-- import 循环。
-- TOML / XML 语法错误。
-- TOML 与 XML equivalent semantics。
-
-### Source Provider
-
-- CSV 正常读取。
-- CSV 文件不存在。
-- CSV header 缺失。
-- CSV 重复 header。
-- 空行、空列和未映射注释列不会进入 DataSet。
-- XLSX 多 sheet 未指定 sheet。
-- 远程 provider 缺少 auth_ref。
-
-### Field Type
-
-- int/float/bool/string 正常解析。
-- required 缺失报错。
-- default 补齐成功。
-- default 类型错误报错。
-- color channel byte / normalized 成功。
-- color_channel = auto 报 Meta error。
-- vector3 正常解析。
-- datetime 缺 timezone policy 的错误场景。
-
-### Multi-source
-
-- 多 base sources 正常合并。
-- base sources unique index 冲突。
-- ObjectTable override field path 成功。
-- ObjectTable base sources 重复 field path 报错。
-- ObjectTable override field path 找不到 base target 报错。
-- CollectionTable override 整行替换成功。
-- override source 找不到 base row 报错。
-- 后声明 override source 覆盖先声明结果。
-
-### Index / Foreign Key
-
-- unique index 无重复。
-- unique index 重复报错。
-- `primary_index` 指向不存在 index 报错。
-- `primary = true` 多个 index 报错。
-- FK 指向存在记录成功。
-- required FK 缺失报 required error。
-- optional FK 空值跳过。
-- composite FK 部分为空报错。
-
 ### 运行校验器示例
 
 [标准工程](../../tests/fixtures/standard_project/ConfigForge.toml) 保留原有运行时表集合。[校验器示例](../../tests/fixtures/standard_project/Validators.toml) 复用同一组 Meta 和数据，再导入 [showcase.toml](../../tests/fixtures/standard_project/meta/showcase.toml)。在仓库根目录执行以下命令。
@@ -248,107 +196,17 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 | talents | 菱形前置图由 1 反向可达、深度至多 2，不能出现孤点或环。清空 3 的前置会使其不可达 |
 | prize_pool | 30 × 2 + 70 × 4 = 340。结合权重总和 100，期望数量为 3.4。回收价不能高于关联道具的基础价 |
 
-### 校验器目录回归
+## 7.3 QA 测试维度
 
-在无工程文件的空目录运行 [validators](06-export-cli.md#662-查询内置校验器)。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。
-
-### 策划校验与关系图回归
-
-配置示例见 [增强校验](09-builtin-validators.md#917-策划增强校验)。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。
-
-| 输入 | 验收条件 |
-| --- | --- |
-| 带偏移的起止时间表示同一时刻，或缺失时区 | `date_range` 报错，检查原始列及关联列 |
-| 同组闭区间排名 1–10、10–20、25–100，要求覆盖 1–200 | `no_overlap` 关联前两行，`no_gap` 报 21–24，`interval_coverage` 另外报告 101–200 |
-| 不同组排期重合，或同组左闭右开排期首尾相接 | 均允许。排除中间一行后重新检查目标下的缺口 |
-| 原文含两个 `{n}`，译文含 `{N}`、`{n}` | 报缺一个 n、多一个 N，关联原文列。换序及双花括号转义合法 |
-| 商品数量超过道具堆叠上限，另有一条外键缺失 | 比较失败关联道具表上限所在行和列。缺键行只报 FK 错误 |
-| 数量 2、4，权重 30、70 | 组内加权和为 340。负权重、乘加溢出应定位到行，不再报告该组总数不符 |
-| 整数列表 7、007、7 | `unique_within_list` 报两处重复，均关联下标 0。检查 JSON、展开列和 Struct 子列表。 |
-| 可选列表缺失、空数组、长度刚好等于上下界 | `list_length` 跳过缺失值，空数组长度为 0，边界允许。 |
-| 备选字段分别填 0、1、2 项 | `mutually_exclusive` 仅拒绝 2 项，`at_least_one` 仅拒绝 0 项，`exactly_one` 仅允许 1 项。数字零、false 和非空默认值计入，空白和空数组不计入。 |
-| 同一英雄等级乱序、重复、过滤后缺级 | `continuous` 按组排序，检查首尾、步长和重复值，关联实际来源行。 |
-| A→B、A→C、B→D、C→D，另有 E | `max_depth` 设为 2 时通过，设为 1 时给出两条边的路径。从 A 正向或 D 反向遍历均只有 E 不可达，孤立记录只有 E。 |
-| 根缺失、悬空 FK、自环 | 根缺失时不批量报告不可达。悬空引用保留 FK 错误。环与深度规则共同启用时同一闭环只报一次。 |
-| [反查](06-export-cli.md#69-反向引用查询) D | 返回 B、C 的来源；另测列表重复、复合键、跨表唯一索引、无引用与目标过滤。工程中不产生输出文件。 |
-
-### Export Filtering
-
-- shipping tag 排除 `exclude_tags` 包含 `shipping` 的行。
-- debug target 导出 `export_tags` 包含 `debug` 的行。
-- client/server target 分别只导出匹配对应 tag 的表、字段和行。
-- `export = false` 字段不进入 runtime data，但可以被 `row_export` 显式引用。
-- `row_export` 引用不存在字段时报错。
-- 过滤后 collection validator 只检查剩余记录。
-
-### 聚合 Data Exporter
-
-- POT 只包含 ExportView 中 text。
-- Asset manifest 只包含 ExportView 中 asset。
-- 被 shipping filter 排除的记录不进入 POT / asset manifest。
-- POT source reference 使用 source 表名和行列号。
-- text 字段的额外注释列/行能进入 translator comments。
-- 聚合 data exporter 输出路径冲突报错。
-
-### Artifact Writer
-
-- 默认 `temp-commit`。验证人工修改冲突、未变化文件时间戳、撤下旧产物、失败回滚和下次启动恢复。显式 `--write-mode direct` 会直接覆盖计划文件且不清理旧产物。
-- `direct` 模式下按项目配置直接写目标路径；已有最终文件会被截断并覆盖。
-- 路径冲突在任何写入前报错。
-- 并行 artifact 生成不影响 manifest 稳定排序。
-
-### CLI
-
-- 构建或 dry-run 成功退出码 0。
-- 构建或 dry-run 有 error 退出码 1。
-- CLI 参数错误退出码 2。
-- `--diagnostic-format json` 输出可解析 JSON。
-- `--target` 多 target 选择。
-- `--tag` 与 target 默认 tags 合并为 effective target tags，并驱动 table/field/index `export_when`、`row_export`、`override_sources[].export_when`、runtime export 和 codegen。
-- 对 S1 赛季覆盖用例，未传 `--tag s1` 时 Oak 材料保持 base 售价 3；传入 `--tag s1` 时 `materials_s1.csv` 覆盖 Oak row，售价变为 5。
-
-### Desc / Code Comments
-
-- table `desc` 出现在生成的表类型或访问模块注释中。
-- field `desc` 出现在生成字段、属性或 getter 注释中。
-- enum `desc` 出现在生成 enum 类型注释中。
-- enum value `desc` 出现在生成 enum member 注释中。
-- named struct / struct field `desc` 出现在生成结构体和成员注释中。
-- 多行 `desc` 被正确拆分和转义。
-- 包含目标语言注释结束符的 `desc` 不应生成非法代码。
-- 修改 `desc` 不应改变 runtime data 内容，只影响生成代码注释或辅助文档。
+见 [QA 测试维度与回归入口](12-qa.md#121-qa-测试维度)。
 
 ## 7.4 QA 断言建议
 
-QA 测试不应只断言文本 message，应优先断言：
-
-- exit code；
-- diagnostic code；
-- severity；
-- table；
-- field_path；
-- record_key；
-- artifact path；
-- output manifest 内容；
-- runtime data 中是否包含/排除某 record/field。
+见 [QA 断言建议](12-qa.md#122-qa-断言建议)。
 
 ## 7.5 用户可见错误质量要求
 
-错误必须尽量回答：
-
-1. 哪里错了？表、字段、行列、source 文件。
-2. 为什么错？类型、required、重复、引用不存在等。
-3. 应该怎么修？提供 hint。
-4. 是否还有关联位置？例如重复 key 的另一行。
-
-示例：
-
-```text
-error[index.unique_duplicate]: duplicate key "1001" for unique index items.by_id
-  first: Data/items_base.csv:12:1
-  second: Data/items_event.csv:8:1
-  hint: keep item IDs unique across all base sources, or move replacement rows to override_sources
-```
+见 [错误定位与修复提示](12-qa.md#123-用户可见错误质量要求)。
 
 ## 7.6 使用 XLSX 工作簿
 
@@ -368,5 +226,3 @@ required = true
 第一行填字段名，第二行可填中文说明，第三行起填数据；可用 header_row/data_start_row 改位置。单 sheet 可省略 sheet，多 sheet 必须指定名称。其他表继续用 CSV；同表混用仍须满足既有 variant / ObjectTable / override 规则。
 
 字符串 ID（如 0012）在 Excel 中保存为文本；日期/时长也以约定文本填写。公式在保存前重算，工具只读缓存。空 header 列及整行空数据跳过；诊断和报告保留原始 Excel 行列，不因空行列压缩而改变位置。
-
-QA 应验证：中文 sheet、多 sheet 未指定/名称不存在、偏移表头、空行列、文本前导零、布尔和数字、公式有效缓存/空字符串/缺失缓存/错误值、ObjectTable value 单元格定位、CSV/XLSX 双向覆盖、inactive override、source 路径逃逸、并行与串行输出一致。

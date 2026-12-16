@@ -7,11 +7,11 @@ ConfigForge 是面向游戏配置生产流程的命令行工具。它把策划�
 核心目标：
 
 1. **统一数据源真相**：Meta 是导出数据结构、字段类型、索引、外键和校验规则的唯一结构真相。
-2. **降低策划表格维护成本**：支持 CSV、XLSX、远程表格等来源，让策划保留熟悉的二维表编辑方式。
+2. **降低策划表格维护成本**：支持本地 CSV 与 XLSX，让策划保留熟悉的二维表编辑方式。
 3. **在导出前发现配置错误**：通过确定性的校验阶段发现缺字段、类型错误、索引冲突、外键缺失、资源缺失等问题。
-4. **生成运行时友好产物**：输出 JSON、Lua table、SQLite 等运行时数据，以及代码、资源清单、国际化模板等辅助产物。
+4. **生成运行时友好产物**：输出 JSON、MessagePack、bin、Lua table 等运行时数据，以及代码、资源清单、国际化模板等辅助产物。
 5. **支持多目标导出**：同一份 Meta 与源数据可按不同 target、tag、平台、地区或构建模式导出不同结果。
-6. **支持长期扩展**：Source Provider、Data Exporter、Code Generator、Validator 等能力可通过内置模块或插件扩展；POT、asset manifest 等辅助产物作为 Data Exporter 的聚合格式接入。
+6. **支持长期扩展**：通过内置模块扩展来源、生成器和校验器。POT 和资源清单接入统一的[生成器注册表](../Implementation/10-build-module-detail-design.md#内置生成器索引)。
 
 ## 1.2 目标用户
 
@@ -21,7 +21,7 @@ ConfigForge 是面向游戏配置生产流程的命令行工具。它把策划�
 | 游戏客户端 / 服务器工程师 | 定义 Meta、索引、类型映射和导出目标，得到类型明确的运行时数据和访问代码。 |
 | 构建 / 发布工程师 | 在 CI 中运行校验和导出，生成稳定产物、资源清单、国际化模板。 |
 | QA | 基于明确规则设计测试用例，验证导出结果、错误提示和过滤行为。 |
-| 工具开发者 | 在稳定产品规格上实现插件、导出器、校验器和代码生成器。 |
+| 工具开发者 | 在稳定产品规格上扩展来源、校验器和生成器。 |
 
 ## 1.3 预期解决的问题
 
@@ -31,7 +31,7 @@ ConfigForge 是面向游戏配置生产流程的命令行工具。它把策划�
 
 ### 表格拆分与多人协作冲突
 
-大型配置表往往需要按功能、活动、版本拆分。ConfigForge 的目标态支持一个逻辑表读取多个 `sources`，按声明顺序组合为最终逻辑表；同时通过 `override_sources` 对已有行或对象字段进行覆盖，便于版本分支和热修。当前实现状态以 `Design/README.md` 中的状态矩阵为准：已稳定支持 CSV/XLSX CollectionTable variant source append、CSV CollectionTable `override_sources` 按 primary index 整行覆盖，以及 CSV/XLSX ObjectTable base split merge / field-path-level override patch；通用 CollectionTable split merge、base source `export_when` 与远端 provider 仍未实现。
+大型配置表往往需要按功能、活动、版本拆分。ConfigForge 的目标态支持一个逻辑表读取多个 `sources`，按声明顺序组合为最终逻辑表；同时通过 `override_sources` 对已有行或对象字段进行覆盖，便于版本分支和热修。当前实现状态以 [状态矩阵](README.md#当前实现状态矩阵)为准：已稳定支持 CSV/XLSX CollectionTable variant source append、CSV/XLSX CollectionTable `override_sources` 按 primary index 整行覆盖，以及 CSV/XLSX ObjectTable base split merge / field-path-level override patch；通用 CollectionTable split merge、base source `export_when` 与远端 provider 仍未实现。
 
 ### 发布包按上下文裁剪数据
 
@@ -39,29 +39,29 @@ ConfigForge 是面向游戏配置生产流程的命令行工具。它把策划�
 
 ### 表内、表间一致性缺少自动检查
 
-ConfigForge 支持 required/default、类型解析、枚举、索引唯一性、外键等检查，保证导出结果满足运行时约束。资源引用和更多集合级业务规则属于后续 validator/provider 扩展方向。
+ConfigForge 支持 required/default、类型解析、枚举、索引唯一性、外键等检查，保证导出结果满足运行时约束。[资源校验](08-asset-validation-and-manifest.md)和[内置校验器](09-builtin-validators.md)进一步覆盖文件存在性、分组、关系图与时间区间等约束。
 
 ### 辅助产物依赖人工维护
 
-国际化 POT、资源清单、运行时代码、数据 manifest 等可从同一份 DataSet / ExportView 生成，减少手工维护。
+代码生成器根据 Meta 输出接口。POT 和资源清单复用目标的[已校验视图](05-data-validation.md#51-数据视图)。
 
 ## 1.4 核心概念
 
 | 概念 | 含义 |
 | --- | --- |
-| Project | 一个 ConfigForge 工程，包含 Meta、Source、Target、Plugin 等配置。 |
+| Project | 一个 ConfigForge 工程，包含 Meta、Source、Target 等配置。 |
 | Meta | 数据结构定义，包含 table、field、type、index、foreign key、validator 等。 |
-| Source | 物理数据来源，例如 CSV 文件、XLSX sheet、Lark Sheet、Google Sheet。 |
+| Source | 物理数据来源，当前为 CSV 文件或 XLSX 工作表。 |
 | Source Provider | 负责读取 Source 并归一化为二维 Sheet 的加载器。 |
 | ObjectTable | 对象表。导出一个常量对象，常用于全局配置。 |
 | CollectionTable | 集合表。导出多行记录，常用于 item、level、quest 等配置。 |
 | Field | 字段。由 Meta 声明名称、类型、是否必填、默认值、导出策略等。 |
 | Index | 集合表查询入口，可 unique 或 non-unique，可声明为 primary index。 |
 | Primary Index | 表的主索引。用于默认外键目标和 override identity，不是 primary key。 |
-| DataSet | Source 读取、组合后的完整逻辑数据集合。 |
+| DataSet | 保存表、单元格与来源信息的数据结构。 |
 | ExportView | 针对某个 target tags 过滤后的导出数据视图。 |
 | Target | 一个导出目标，定义 tags、data 导出任务、代码生成任务、输出目录等。 |
-| 聚合 Data Exporter | 输出跨表辅助数据产物的 data exporter，例如 POT、asset manifest。 |
+| 聚合数据生成器 | 输出跨表辅助数据产物的生成器，例如 POT、asset manifest。 |
 
 ## 1.5 当前范围
 

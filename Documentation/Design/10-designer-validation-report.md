@@ -63,19 +63,21 @@ format = "html"
 
 ### 10.3.1 CLI 报告参数
 
+附加报告仅适用于单目标构建。多目标构建在各目标分别声明输出路径不同的 `validation_report` 任务，见[多目标构建](06-export-cli.md#66-cli-总体形式)。
+
 CLI 提供以下报告参数。报告路径使用 report-output，与工程产物目录区分；命名和兼容边界见 [CLI 设计](06-export-cli.md#661-命名与兼容边界)。
 
 | 参数 | 说明 |
 | --- | --- |
 | `--report <format>` | 可选。启用报告导出，取值 `html` / `markdown` / `json` / `csv`。 |
 | `--report-output <path>` | 当前为额外验证报告的文件路径，四种格式均输出单个文件；不覆盖工程 export task 的输出目录。 |
-| `--report-title <title>` | 可选。覆盖报告标题，默认使用 project name + target + timestamp。 |
+| `--report-title <title>` | 可选。覆盖报告标题，默认格式为 `{project} validation report: {target}`。 |
 | `--include-passed` | 未实现。默认只输出 warning/error；未来可输出通过项统计。 |
 
 行为：
 
 - `--report` 未设置时，维持当前 CLI 输出。
-- `--report` 设置时，仍正常输出 CLI 摘要；同时把完整 report 写入 `--report-output`。
+- `--report` 设置时，仍正常输出 CLI 摘要；非 dry-run 构建同时把完整 report 写入 `--report-output`。
 - 如果 validation 有 error：
   - 报告文件仍应尽量写出；
   - CLI 退出码仍为失败；
@@ -150,7 +152,7 @@ DesignerValidationReport
 | --- | --- |
 | `project_name` | Project Config 中的项目名。 |
 | `project_path` | 本次使用的 ConfigForge.toml。 |
-| `target` | target 名称；Full DataSet validate 时为空或 `<full>`。 |
+| `target` | CLI 构建填写目标名。库调用未提供目标时，该字段为空，默认报告标题使用 `<full>`，见[报告模型](../../src/validation/report/model.rs)。 |
 | `target_tags` | effective target tags。 |
 | `generated_at` | 报告生成时间。 |
 | `config_forge_version` | 工具版本，便于 QA 留档。 |
@@ -480,7 +482,7 @@ Owner/domain 的项目映射、剩余 producer enrichment 和可配置分组仍�
 
 已实现内容：
 
-- `src/validation/report.rs` 提供 `DesignerValidationReport`、`ReportMetadata`、`ReportSummary`、`DesignerValidationIssue`、`IssueGroup` 和 `DesignerReportFormat`。
+- [报告模块](../../src/validation/report/mod.rs) 提供 `DesignerValidationReport`、`ReportMetadata`、`ReportSummary`、`DesignerValidationIssue`、`IssueGroup` 和 `DesignerReportFormat`。
 - 报告模型可从 `ValidationReport` / `DiagnosticReport` enrichment 生成，保留 stable code、severity、table、field、row/source row/source column、target、hint、current_value、expected、explanation、owner 和 domain，并生成稳定 issue id（如 `E0001` / `W0001`）。
 - 顶层提供 `schema_version = 1`，保留 record_key、context、related_locations；四种格式共用字段，source path 按 project root 归一化。
 - 内置 code catalog 已覆盖当前常用 validator code 和基础 required/type/enum/unique/FK/asset code；未知 code fallback 到原始 message/hint。

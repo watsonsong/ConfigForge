@@ -2,40 +2,19 @@
 
 ## 5.1 数据视图
 
-ConfigForge 使用两个主要数据视图。
+[数据集与视图](../glossary.md)描述两个不同的问题。[`DataSet`](../../src/data/model.rs) 保存表、单元格和来源，读取阶段和归一化阶段都使用这个结构。校验范围由入口决定，不能从类型名推断是否已应用默认值或完成类型解析。
 
 ### Full DataSet
 
-Full DataSet 是所有 source 读取、解析、默认值应用、base merge、override 之后得到的完整逻辑数据集。
-
-它保留：
-
-- 所有记录；
-- 所有字段；
-- `export = false` 字段；
-- 不匹配当前 target 的字段；
-- source location；
-- override 来源信息。
+库调用 `validate_data_set` 或 `validate_data_set_with_report` 时，校验传入数据集的全部表和记录，不按目标标签过滤。全量范围以调用者提供的数据为限，校验不会补读未加载的来源。见[校验入口](../../src/validation/entry.rs)。
 
 ### ExportView
 
-ExportView 是针对某个 target tags 派生的视图。
+ExportView 表示一个目标的可见数据范围。加载阶段先按生效标签选择 override 并合并数据，随后按[过滤规则](#52-exportview-过滤规则)确定可见表、字段、行和 Fragment。不同目标可以使用不同的覆盖数据。
 
-它会应用：
+需要数据的目标在归一化后建立[类型化导出视图 `TypedExportView`](../../src/data/export_view.rs)。每张可见表的 `VisibleRow` 把过滤后的行映射回归一化表，`ResolvedTable` 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。
 
-- table `export_when`；
-- source-level `override_sources[].export_when`；
-- field `export_when`；
-- collection `row_export`；
-- fragment filters；
-- `export = false` 常规运行时裁剪；
-- target-specific type mapping。
-
-常规 runtime data exporter、POT / asset manifest 等聚合 data exporter 和 target-specific validation 默认读取 ExportView。
-
-每个 target 在归一化后建立一次 **Typed ExportView**。每张可见表的 `VisibleRow` 把过滤后的行映射回归一化表，`ResolvedTable` 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。
-
-顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 **Validated ExportView**。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。
+顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 [已校验导出视图 `ValidatedExportView`](../Implementation/06-validation-module-detail-design.md)。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。
 
 ## 5.2 ExportView 过滤规则
 
@@ -126,7 +105,7 @@ Struct expanded value 与 polymorphic fragment validation 共享 dotted key 形�
 - CollectionTable 与 ObjectTable override 在 target-specific source materialization 阶段应用：只加载并应用匹配 effective target tags 的 override source；覆盖后的最终行 / singleton object 再进入 required/default/type、row_export、index、foreign key 等校验。
 - override row 找不到 base primary index 时默认报错；后续若支持 insert 必须显式配置策略。
 - 集合级检查默认对过滤后的 ExportView 执行。
-- validate 命令若未指定 target，可默认检查 Full DataSet；如果指定 target，则检查对应 ExportView。
+- CLI 使用 [目标构建](06-export-cli.md#66-cli-总体形式) 校验 ExportView。预览时选择包含数据任务的目标并加 `--dry-run`。仅依赖 Meta 的目标不会触发数据校验。全量校验见[库入口](#full-dataset)。
 
 ## 5.5 Required 与 Default
 
@@ -275,7 +254,7 @@ runtime payload 应固定 fragment 表达方式。第一阶段推荐直接用 fr
 - composite FK 部分为空时报错；
 - 非空 FK 必须解析到一条 target record。
 
-默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象，除非 target policy 明确要求使用 Full DataSet 解析。
+默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象。详见[外键校验范围](../Implementation/11-foreign-key-detail-design.md#1172-full-validation-与-target-validation)。
 
 字段 `unique`、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 `01`、`1`、`+1` 会冲突，布尔值 `1` 与 `true` 也会冲突。希望保留前导零差异的标识符应使用 `string`。重复项使用 `CF_DATA_DUPLICATE_KEY`，诊断保留输入写法。
 
@@ -305,24 +284,9 @@ Asset 的校验、补齐和 Manifest 使用相同的可见字段路径遍历，�
 
 ### Text
 
-Text 字段第一阶段推荐使用原文驱动模型：
+运行时将 `text` 作为字符串处理。必填与可选规则仍由校验阶段执行。需要对照同表原文与译文时，可声明 [placeholder 校验](09-builtin-validators.md#919-占位符跨表比较与加权求和)。
 
-- source cell 默认表示待翻译原文；
-- 可选 text key/context 由字段或 target policy 补充；
-- POT exporter 使用 ExportView 中的 text 生成 msgid 和 source reference；
-- source reference 默认使用 source 表名和行列号，确保翻译人员和策划可以定位原始表格位置；
-- text 字段可以通过额外的映射列或映射行提供 translator comment，用于解释翻译语境、语气、变量含义或 UI 使用场景；
-- 被 filter 排除的记录不进入该 target 的 POT。
-
-POT / text 相关校验目标态应补充：
-
-- `text` 原文非空规则仍遵循 required / optional field 规则；POT exporter 不负责把空文本升级为 required error。
-- 如果启用显式 context / key 列，validation 应检查同一 text field 的 key/context 语法合法、没有非法控制字符，且 optional text 的辅助列不会在主 text 为空时单独产生条目。
-- 同表原文和译文列可声明 [placeholder 校验](09-builtin-validators.md#919-占位符跨表比较与加权求和)，检查名称、次数与语法。该规则不读取 POT 注释或外部译文。
-- 如果启用 plural / gender / select 等高级国际化类型，应由对应 field type 或 validator 明确承担结构校验，不应把 primitive `text` 的语义无限扩张。
-- target-aware validation 只检查当前 ExportView 中可见 text；被 `row_export`、`export_when` 或 fragment visibility 排除的文本不产生 POT 条目，也不产生 POT 相关错误。
-
-当前实现状态：`text` 仍按 string-like scalar 解析和 runtime data 导出；已实现 `type = "gettext_pot"` 的首版聚合 exporter，按当前 target 可见 table / row / field 抽取 primitive `text` 原文作为 `msgid`，支持 `table.field` context、source location / raw record key reference、field `desc` 与自动 table/field/record translator comment、以及 `(msgctxt, msgid)` 去重。POT exporter 遍历共享视图的可见行，并从 resolved text value 读取 msgid 与 source reference；国际化 key/context 显式列、外部译文占位符与 plural 诊断、fragment / struct child text 深度抽取和外部 catalog 导入仍属于后续扩展。标准参考游戏 fixture 中 item/class name、class description 等字段用于表达目标语义：客户端需要 text，服务器通常不需要；target ExportView 过滤后，server target 不应输出这些字段，也不应把它们送入未来 POT / text validation。
+[gettext POT](06-export-cli.md#gettext-pot) 从目标视图中抽取顶层 `text` 字段的非空原文，跳过被过滤的记录。额外的注释列、显式翻译键、外部译文目录、复数形式及 Fragment 或 Struct 子字段的深层抽取均为后续扩展。
 
 ## 5.10 聚合 Data Exporter 输入
 

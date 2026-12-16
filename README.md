@@ -124,7 +124,8 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 
 ## Documentation and development
 
-- [User workflows and QA](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).
+- [Designer workflow](Documentation/Guides/README.md), [runtime integration](Documentation/Guides/runtime-integration.md), [QA](Documentation/Design/12-qa.md) (Chinese).
+- [Minimal project](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).
 - [Documentation map](Documentation/README.md), [feature status](Documentation/Design/README.md), and [Design HTML reading edition](Documentation/Design/html/index.html).
 - [Architecture](Documentation/Implementation/01-module-outline.md), [code/commit conventions](Documentation/code-style.md), and [test/CI matrix](Documentation/Tech/test-ci-matrix.md).
 - [AGENTS.md](AGENTS.md) is the short agent entry index; human and AI-assisted contributions use the same canonical docs.

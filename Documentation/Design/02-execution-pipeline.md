@@ -2,19 +2,23 @@
 
 ## 2.1 总体流程
 
-一次 CLI 调用选择一个 Project Config 和一个或多个 target，构建各自声明的产物。以下是语义依赖，具体分支与调度以 [Build 实现](../Implementation/10-build-module-detail-design.md)为准：
+构建读取工程和导入片段，选定目标并合并标签。所有目标必须先完成输出路径规划和预留，生成器才能写出。只含 MetaOnly 任务的目标无需配置 `project.input`。按最终选中的目标数量区分两条执行路径，详见 [Build 主流程](../Implementation/10-build-module-detail-design.md#104-build-主流程)。
+
+**单目标**。有数据任务时，下列两条分支可以重叠。MetaOnly 生成无需等待来源读取。
 
 ```text
-CLI -> Project imports / merge -> selected target + effective tags
-  -> builtin GeneratorRegistry / ValidatorRegistry
-  -> raw Meta -> source plan + Meta link/validate
-  -> all-task artifact path planning and reservation
-  -> MetaOnly generation
-  -> source read -> normalize -> Typed ExportView -> validation + asset resolution
-  -> Validated ExportView -> MetaAndData generation -> sink completion / commit -> diagnostics
+准备输入 ┬─ 链接 Meta → 预留路径 → MetaOnly 生成 ─┐
+         └─ 按需读取来源 ─────────────────────────┴→ 按需执行数据分支 → 完成写出
 ```
 
-Meta link 与 source read 可以重叠；全 target 规划是任何 generator 写出的前置屏障。MetaOnly generation 不等待 source read；它与数据分支的工作不代表新增 target 或重复读取 source。MetaOnly-only target 无需 project.input。
+**多目标**。统一读取后按选择顺序处理目标。即使某个目标仅生成代码，它的 MetaOnly 任务也要等共享读取完成。
+
+```text
+链接 Meta → 预留全部目标路径 → 共享读取
+  → 逐目标执行（合并来源 → MetaOnly 生成 → 按需执行数据分支）
+  → 完成写出
+```
+数据分支依次执行归一化、构建 `TypedExportView`、校验与资源补齐。成功后将 `ValidatedExportView` 交给依赖数据的生成器。校验报告和 trace 的独立写入规则见 [CLI](06-export-cli.md#66-cli-总体形式)。
 
 ## 2.2 配置解析阶段
 
