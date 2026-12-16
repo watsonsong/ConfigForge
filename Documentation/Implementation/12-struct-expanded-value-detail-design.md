@@ -8,7 +8,7 @@ Struct JSON cell / expanded value、recursive nested struct、typed fragment pay
 
 | 实现 | 职责 |
 | --- | --- |
-| [data/resolver.rs](../../src/data/resolver.rs) | path 分类、occurrence、default、visibility 与结构化值。 |
+| [data/resolver/](../../src/data/resolver/) | path 分类、occurrence、default、visibility 与结构化值。 |
 | [data/typed_value.rs](../../src/data/typed_value.rs) | scalar/enum/list/color/vector parse。 |
 | [validation/struct_value.rs](../../src/validation/struct_value.rs) | required、unknown child 和结构错误边界。 |
 | [validation/context.rs](../../src/validation/context.rs) | raw/resolved companion 的共享入口。 |

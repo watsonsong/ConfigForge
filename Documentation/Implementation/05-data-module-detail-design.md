@@ -29,7 +29,11 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 | [model.rs](../../src/data/model.rs) | Raw DataSet / DataTable / DataRow 与 row/cell 来源。 |
 | [export_view.rs](../../src/data/export_view.rs) | TypedExportView、ExportTableView、可见行映射、字段错误与来源。 |
 | [resolved.rs](../../src/data/resolved.rs) | ResolvedTable / ResolvedValue / DataValue 和值来源。 |
-| [resolver.rs](../../src/data/resolver.rs) | scalar、struct、fragment、list、color/vector 的结构化解析。 |
+| [resolver.rs](../../src/data/resolver.rs) | 按表和行调度解析，维护来源、可见性与诊断上下文，处理 fragment。 |
+| [resolver/schema.rs](../../src/data/resolver/schema.rs) | 校验列路径、展开布局及混用冲突。 |
+| [resolver/structure.rs](../../src/data/resolver/structure.rs) | 分派字段，递归处理 JSON 和展开结构体，判断嵌套值是否存在。 |
+| [resolver/cells.rs](../../src/data/resolver/cells.rs) | 选择显式值或默认值，组装列表和向量，调用 typed_value 解析。 |
+| [source_path.rs](../../src/data/source_path.rs) | Resolver 与 Validation 共用展开向量分量识别、列表路径解析和下标排序，各自保留错误报告策略。 |
 | [typed_value.rs](../../src/data/typed_value.rs)、[value_conversion.rs](../../src/data/value_conversion.rs) | 共享 typed parse 与 JSON/TOML/cell 转换。 |
 | [provider.rs](../../src/data/provider.rs) | 保留的 SourceProvider / blocking shell 兼容接口；不用于生产 build。 |
 

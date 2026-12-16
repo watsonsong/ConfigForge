@@ -6,6 +6,10 @@ use crate::{
     ConfigForgeError, Result,
     data::{
         DataRow, DataValue, ResolvedValue, ValueSourceKind,
+        source_path::{
+            indexed_list_cells, is_expanded_vector_component, list_element_path,
+            parse_list_element_path,
+        },
         typed_value::{
             parse_list_cell_value, parse_list_json_value, parse_scalar_field_value,
             parse_scalar_for_type,
@@ -23,7 +27,6 @@ use crate::{
     },
     meta::{
         LinkedField, LinkedFieldMeta, LinkedStructType, LinkedTableMeta, TargetTags, ValueLayout,
-        VectorFormat,
     },
 };
 
@@ -592,19 +595,6 @@ fn child_is_visible(field: &LinkedFieldMeta<'_>, target_tags: Option<&TargetTags
         .unwrap_or(true)
 }
 
-fn is_expanded_vector_component(field: &LinkedFieldMeta<'_>, component: &str) -> bool {
-    field.meta.vector_format == Some(VectorFormat::Expanded)
-        && field
-            .primitive_type()
-            .is_some_and(|primitive| primitive.vector_dimension().is_some())
-        && !component.contains('.')
-        && field
-            .meta
-            .vector_component_names()
-            .iter()
-            .any(|name| name == component)
-}
-
 fn non_empty_row_value<'a>(row: &'a DataRow, field_path: &str) -> Option<&'a str> {
     row.get(field_path)
         .map(String::as_str)
@@ -913,49 +903,4 @@ fn validate_indexed_list_cells(
         )?;
     }
     Ok(())
-}
-
-fn indexed_list_cells(row: &DataRow, field_path: &str) -> Vec<(usize, String, String)> {
-    let mut cells = row
-        .iter()
-        .filter_map(|(key, raw)| {
-            list_index_for_field_path(key, field_path)
-                .map(|index| (index, raw.clone(), key.clone()))
-        })
-        .collect::<Vec<_>>();
-    cells.sort_by_key(|(index, _, _)| *index);
-    cells
-}
-
-fn list_index_for_field_path(key: &str, field_path: &str) -> Option<usize> {
-    let suffix = key.strip_prefix(field_path)?.strip_prefix('[')?;
-    let index_text = suffix.strip_suffix(']')?;
-    if index_text.is_empty()
-        || !index_text
-            .chars()
-            .all(|character| character.is_ascii_digit())
-    {
-        return None;
-    }
-    index_text.parse().ok()
-}
-
-fn parse_list_element_path(path: &str) -> Option<(&str, usize)> {
-    let open = path.rfind('[')?;
-    let close = path.strip_suffix(']')?;
-    let field_path = &path[..open];
-    let index_text = &close[open + 1..];
-    if field_path.is_empty()
-        || index_text.is_empty()
-        || !index_text
-            .chars()
-            .all(|character| character.is_ascii_digit())
-    {
-        return None;
-    }
-    Some((field_path, index_text.parse().ok()?))
-}
-
-fn list_element_path(field_path: &str, index: usize) -> String {
-    format!("{field_path}[{index}]")
 }

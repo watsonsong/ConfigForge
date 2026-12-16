@@ -3,7 +3,10 @@
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticSeverity, Result,
-    data::{DataResolver, DataRow, DataTable, DataValue, ResolvedRow},
+    data::{
+        DataResolver, DataRow, DataTable, DataValue, ResolvedRow,
+        source_path::is_expanded_vector_component,
+    },
     diagnostic::{
         DiagnosticLocation,
         code::{
@@ -633,19 +636,6 @@ fn expanded_vector_component_paths(field: &LinkedFieldMeta<'_>) -> Vec<String> {
         .into_iter()
         .map(|component| format!("{}.{}", field.meta.name, component))
         .collect()
-}
-
-fn is_expanded_vector_component(field: &LinkedFieldMeta<'_>, component: &str) -> bool {
-    field.meta.vector_format == Some(VectorFormat::Expanded)
-        && field
-            .primitive_type()
-            .is_some_and(|primitive| primitive.vector_dimension().is_some())
-        && !component.contains('.')
-        && field
-            .meta
-            .vector_component_names()
-            .iter()
-            .any(|name| name == component)
 }
 
 fn validate_fragment_values_view(
