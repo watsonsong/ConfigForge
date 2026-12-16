@@ -1,12 +1,15 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod arithmetic;
 mod continuous;
 pub(in crate::validation) mod cross_table_compare;
+mod fragments;
 pub(in crate::validation) mod interval;
 mod lists;
 mod placeholder;
 mod presence;
+mod reference;
 mod weighted_sum;
 
 use crate::{
@@ -25,6 +28,9 @@ use super::common::{linked_table, validator_config_error};
 
 #[derive(Clone, Copy)]
 enum Rule {
+    Arithmetic,
+    Fragment,
+    Reference,
     Unique,
     Length,
     Exclusive,
@@ -42,6 +48,9 @@ enum Rule {
 
 pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
     for rule in [
+        Rule::Arithmetic,
+        Rule::Fragment,
+        Rule::Reference,
         Rule::Unique,
         Rule::Length,
         Rule::Exclusive,
@@ -64,6 +73,9 @@ impl Rule {
     fn code(self) -> &'static str {
         use crate::diagnostic::code;
         match self {
+            Self::Arithmetic => code::CF_VALIDATION_ARITHMETIC,
+            Self::Fragment => code::CF_VALIDATION_FRAGMENT,
+            Self::Reference => code::CF_VALIDATION_FOREIGN_KEY,
             Self::Unique => code::CF_VALIDATION_DUPLICATE_LIST_ELEMENT,
             Self::Length => code::CF_VALIDATION_LIST_LENGTH,
             Self::Exclusive => code::CF_VALIDATION_MUTUALLY_EXCLUSIVE,
@@ -84,6 +96,9 @@ impl Rule {
 impl ValidatorFactory for Rule {
     fn kind(&self) -> &'static str {
         match self {
+            Self::Arithmetic => "arithmetic",
+            Self::Fragment => "fragment_presence",
+            Self::Reference => "foreign_key",
             Self::Unique => "unique_within_list",
             Self::Length => "list_length",
             Self::Exclusive => "mutually_exclusive",
@@ -102,7 +117,7 @@ impl ValidatorFactory for Rule {
 
     fn scope(&self) -> ValidatorScope {
         match self {
-            Self::Unique | Self::Length => ValidatorScope::Field,
+            Self::Reference | Self::Unique | Self::Length => ValidatorScope::Field,
             Self::WeightedSum
             | Self::Continuous
             | Self::NoOverlap
@@ -141,6 +156,35 @@ impl ValidatorFactory for Rule {
                 (
                     table_name,
                     Check::Interval(interval::Spec::compile(*self, meta, table)?),
+                )
+            }
+            (Self::Arithmetic, ValidatorLocation::Table { table_name }) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::Arithmetic(arithmetic::Spec::compile(meta, table)?),
+                )
+            }
+            (Self::Fragment, ValidatorLocation::Table { table_name }) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::Fragment(fragments::Spec::compile(meta, table)?),
+                )
+            }
+            (
+                Self::Reference,
+                ValidatorLocation::Field {
+                    table_name,
+                    field_name,
+                },
+            ) => {
+                let table = linked_table(model, kind, table_name)?;
+                (
+                    table_name,
+                    Check::Reference(Box::new(reference::Spec::compile(
+                        meta, table, field_name, model,
+                    )?)),
                 )
             }
             (Self::Placeholder, ValidatorLocation::Table { table_name }) => {
@@ -205,6 +249,9 @@ fn invalid(kind: &str, parameter: &str, expected: &str) -> crate::ConfigForgeErr
 }
 
 enum Check<'a> {
+    Arithmetic(arithmetic::Spec),
+    Fragment(fragments::Spec),
+    Reference(Box<reference::Spec<'a>>),
     List(lists::List<'a>),
     Presence(presence::Presence),
     Sequence(continuous::Sequence),
@@ -259,6 +306,9 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             issues,
         };
         match &self.check {
+            Check::Arithmetic(spec) => spec.validate(&mut run),
+            Check::Fragment(spec) => spec.validate(&mut run),
+            Check::Reference(spec) => spec.validate(&mut run, ctx),
             Check::Placeholder(spec) => spec.validate(&mut run),
             Check::CrossTableCompare(spec) => spec.validate(&mut run, ctx, &mut cache.comparisons),
             Check::WeightedSum(spec) => spec.validate(&mut run),
@@ -280,6 +330,21 @@ struct Run<'r, 'meta, 'data> {
 }
 
 impl Run<'_, '_, '_> {
+    fn config_error(&mut self, field: &str, expected: &str) {
+        let mut issue = self.issue(
+            ValidationIssueLocation {
+                table: Some(self.view.table.name.clone()),
+                field: Some(field.to_owned()),
+                ..Default::default()
+            },
+            "hidden operand".into(),
+            expected.into(),
+        );
+        issue.code = crate::diagnostic::code::CF_VALIDATION_INVALID_CONFIG.into();
+        issue.severity = crate::meta::ValidationSeverity::Error;
+        self.issues.push(issue);
+    }
+
     fn operands_visible<'a>(&mut self, mut fields: impl Iterator<Item = &'a str>) -> bool {
         let Some(field) = fields.find(|f| !self.view.is_field_visible(f)) else {
             return true;

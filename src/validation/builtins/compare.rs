@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::common::{
-    ComparisonKey, linked_field, optional_bool, required_string, scalar_field_kind,
-    validate_allowed_params, validator_config_error,
+    ComparisonKey, optional_bool, required_string, scalar_field_kind, validate_allowed_params,
+    validator_config_error, validator_field,
 };
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
@@ -82,8 +82,21 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
         let Some(table_view) = ctx.export_view.table(self.table_name) else {
             return;
         };
+        let paths = [&self.config.left, &self.config.right];
+        if paths.iter().any(|path| {
+            path.contains('.')
+                && !super::common::field_visible(table_view, path, ctx.target_tags.as_ref())
+        }) {
+            return;
+        }
         for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
             if table_view.table.rows.get(visible_row.row_index).is_none() {
+                continue;
+            }
+            if paths
+                .iter()
+                .any(|path| super::common::parent_missing(table_view, visible_row_index, path))
+            {
                 continue;
             }
             let left = ComparisonKey::read(
@@ -237,8 +250,8 @@ impl CompareConfig {
                 "Use a supported comparison operator.",
             )
         })?;
-        let left_field = linked_field(table, "compare", &left)?;
-        let right_field = linked_field(table, "compare", &right)?;
+        let left_field = validator_field(table, "compare", &left)?;
+        let right_field = validator_field(table, "compare", &right)?;
         let left_kind = scalar_field_kind(left_field).ok_or_else(|| {
             validator_config_error(
                 "compare",

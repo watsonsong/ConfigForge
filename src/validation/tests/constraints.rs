@@ -738,3 +738,263 @@ epsilon=1
                 && issue.context["group"] == "category=b")
     );
 }
+
+const FRAGMENTS: &str = r#"
+[[structs]]
+name="Stats"
+[[structs.fields]]
+name="max"
+type="int"
+[[structs.fields.validators]]
+kind="range"
+min=1
+allow_empty=false
+[[structs.fields]]
+name="min"
+type="int"
+[[tables]]
+name="items"
+primary_index="by_id"
+polymorphic=true
+sources=[{provider="csv",path="items.csv",fragments=["equipment","upgrade"]},{provider="csv",path="stack.csv",fragments=["stack"]}]
+[[tables.indexes]]
+name="by_id"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fragments]]
+name="equipment"
+type="Stats"
+[[tables.fragments]]
+name="stack"
+[[tables.fragments.fields]]
+name="count"
+type="int"
+[[tables.fragments.fields.validators]]
+kind="range"
+min=1
+allow_empty=false
+[[tables.fragments]]
+name="upgrade"
+[[tables.fragments.fields]]
+name="material"
+type="int"
+"#;
+
+fn fragment_report(extra: &str, active: &[&str], material: &str) -> ValidationReport {
+    let model = MetaModel::from_toml_str(&format!("{FRAGMENTS}{extra}")).unwrap();
+    let linked = model.link().unwrap();
+    let mut row = BTreeMap::from([
+        ("id".into(), "1".into()),
+        ("upgrade.material".into(), material.into()),
+    ]);
+    if active.contains(&"equipment") {
+        row.insert("equipment.min".into(), "2".into());
+        row.insert("equipment.max".into(), "0".into());
+    }
+    if active.contains(&"stack") {
+        row.insert("stack.count".into(), "3".into());
+    }
+    let table = DataTable::new_with_sources(
+        "items",
+        vec![
+            row,
+            BTreeMap::from([
+                ("id".into(), "2".into()),
+                ("stack.count".into(), "0".into()),
+            ]),
+        ],
+        vec![
+            fragment_row_source(3, active),
+            fragment_row_source(4, &["stack"]),
+        ],
+    )
+    .unwrap();
+    validation_report_error(validate_data_set_for_target(
+        &linked,
+        &TargetTags::new(["client"]),
+        &DataSet::new(vec![table]),
+    ))
+}
+
+#[test]
+fn fragment_fields_compare_and_skip_inactive_instances() {
+    let report = fragment_report(
+        r#"
+[[tables.validators]]
+kind="compare"
+left="equipment.min"
+op="<="
+right="equipment.max"
+skip_if_either_empty=false
+"#,
+        &["equipment", "upgrade"],
+        "2",
+    );
+    let mut fields = report
+        .issues
+        .iter()
+        .map(|issue| issue.location.field.as_deref().unwrap())
+        .collect::<Vec<_>>();
+    fields.sort();
+    assert_eq!(
+        fields,
+        [
+            "equipment.max",
+            "equipment.min,equipment.max",
+            "stack.count"
+        ]
+    );
+}
+
+#[test]
+fn fragment_dependencies_exclusions_and_conditional_references() {
+    let rule = r#"
+[[tables.fragments.fields.validators]]
+kind="foreign_key"
+target_table="items"
+excludes=["equipment"]
+target_when={field="id",equals=2}
+[[tables.validators]]
+kind="fragment_presence"
+fragment="upgrade"
+requires=["equipment"]
+excludes=["stack"]
+"#;
+    for (active, id, dependency, reference) in [
+        (vec!["upgrade"], "2", true, false),
+        (vec!["upgrade", "stack", "equipment"], "1", true, true),
+        (vec!["upgrade", "equipment"], "99", false, true),
+        (vec!["upgrade", "equipment"], "2", false, false),
+        (vec!["upgrade"], "1", true, true),
+    ] {
+        let report = fragment_report(rule, &active, id);
+        let has = |code: &str| report.issues.iter().any(|i| i.code == code);
+        assert_eq!(has(CF_VALIDATION_FRAGMENT), dependency, "{report:?}");
+        assert_eq!(has(CF_VALIDATION_FOREIGN_KEY), reference, "{report:?}");
+    }
+    let report = fragment_report("foreign_key={target_table='items'}", &["upgrade"], "999");
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|i| i.code == CF_VALIDATION_FOREIGN_KEY
+                && i.location.field.as_deref() == Some("upgrade.material"))
+    );
+}
+
+#[test]
+fn integer_arithmetic_checks_u32_boundary_and_intermediate_overflow() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="arithmetic"
+fields=["level","level"]
+op="product"
+add_field="level"
+min=0
+max=4294967295
+"#
+    );
+    let report = evaluate(&schema, &[&[("level", "65535")], &[("level", "65536")]]);
+    assert_eq!(report.issues.len(), 1);
+    assert_eq!(report.issues[0].code, CF_VALIDATION_ARITHMETIC);
+    assert_eq!(
+        report.issues[0].current_value.as_deref(),
+        Some("4295032832")
+    );
+    let report = evaluate(
+        &schema.replace("[\"level\",\"level\"]", "[\"level\",\"level\",\"level\"]"),
+        &[&[("level", "9223372036854775807")]],
+    );
+    assert_eq!(
+        report.issues[0].current_value.as_deref(),
+        Some("integer overflow")
+    );
+}
+
+#[test]
+fn fragment_validators_skip_hidden_fields_and_hidden_fragments() {
+    let model = MetaModel::from_toml_str(
+        &FRAGMENTS
+            .replace(
+                "name=\"equipment\"",
+                "name=\"equipment\"\nexport_when={any=['server']}",
+            )
+            .replace(
+                "name=\"count\"",
+                "name=\"count\"\nexport_when={any=['server']}",
+            ),
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let table = DataTable::new_with_sources(
+        "items",
+        vec![
+            BTreeMap::from([("id".into(), "1".into())]),
+            BTreeMap::from([
+                ("id".into(), "2".into()),
+                ("stack.count".into(), "0".into()),
+            ]),
+        ],
+        vec![
+            fragment_row_source(1, &["equipment"]),
+            fragment_row_source(2, &["stack"]),
+        ],
+    )
+    .unwrap();
+    let data = DataSet::new(vec![table]);
+    validate_data_set_for_target(&linked, &TargetTags::new(["client"]), &data).unwrap();
+    let report = validation_report_error(validate_data_set_for_target(
+        &linked,
+        &TargetTags::new(["server"]),
+        &data,
+    ));
+    assert_eq!(report.issues.len(), 2, "{report:?}");
+}
+
+#[test]
+fn fragment_rules_reject_invalid_declarations_before_loading_data() {
+    for extra in [
+        "[[tables.validators]]\nkind='fragment_presence'\nfragment='upgrade'\nrequires=['stack']\nexcludes=['stack']",
+        "[[tables.validators]]\nkind='fragment_presence'\nfragment='upgrade'\nrequires=['unknown']",
+        "[[tables.validators]]\nkind='compare'\nleft='equipment.bad'\nright='equipment.max'\nop='<='",
+        "[[tables.validators]]\nkind='arithmetic'\nfields=['id','equipment.max']\nmax=1\nmin=2",
+        "foreign_key={target_table='items',target_index='unknown'}",
+        "[[tables.fragments.fields.validators]]\nkind='foreign_key'\ntarget_table='items'\ntarget_when={field='missing',equals=1}",
+    ] {
+        let model = MetaModel::from_toml_str(&format!("{FRAGMENTS}{extra}")).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn arithmetic_accepts_exact_u32_limit_and_rejects_one_more() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="arithmetic"
+fields=["level","level","level"]
+op="difference"
+min=0
+max=4294967295
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[&[("level", "-4294967295")], &[("level", "-4294967296")]],
+    );
+    assert_eq!(report.issues.len(), 1);
+    assert_eq!(
+        report.issues[0].current_value.as_deref(),
+        Some("4294967296")
+    );
+}

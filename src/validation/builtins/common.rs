@@ -267,7 +267,17 @@ fn path_field<'a, 'meta>(
     tags: Option<&crate::meta::TargetTags>,
 ) -> Option<&'a LinkedFieldMeta<'meta>> {
     let mut names = path.split('.');
-    let mut field = table.field(names.next()?)?;
+    let root = names.next()?;
+    let mut field = if let Some(fragment) = table.fragment(root) {
+        if tags.is_some_and(|tags| !fragment.meta.is_exported_for(tags)) {
+            return None;
+        }
+        fragment
+            .field(names.next()?)
+            .filter(|f| tags.is_none_or(|t| f.meta.is_exported_for(t)))?
+    } else {
+        table.field(root)?
+    };
     for name in names {
         let LinkedField::Struct(parent) = &field.linked_field else {
             return None;
@@ -297,7 +307,8 @@ pub(super) fn field_visible(
     tags: Option<&crate::meta::TargetTags>,
 ) -> bool {
     let root = path.split('.').next().unwrap_or(path);
-    view.is_field_visible(root) && path_field(view.meta, path, tags).is_some()
+    (view.is_field_visible(root) || view.meta.fragment(root).is_some())
+        && path_field(view.meta, path, tags).is_some()
 }
 
 pub(super) fn parent_missing(view: &ExportTableView<'_, '_>, index: usize, path: &str) -> bool {

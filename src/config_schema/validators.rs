@@ -84,7 +84,8 @@ fn present(names: &[&str]) -> Vec<Value> {
 
 fn constraints(kind: &str, schema: &mut Value) {
     match kind {
-        "range" | "list_length" => schema["anyOf"] = json!(present(&["min", "max"])),
+        "fragment_presence" => schema["anyOf"] = json!(present(&["requires", "excludes"])),
+        "arithmetic" | "range" | "list_length" => schema["anyOf"] = json!(present(&["min", "max"])),
         "color" => schema["anyOf"] = json!(present(&["min", "max", "alpha_min", "alpha_max"])),
         "vector" => {
             schema["anyOf"] = json!(present(&["min", "max", "magnitude_min", "magnitude_max"]))

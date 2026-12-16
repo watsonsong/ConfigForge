@@ -88,6 +88,15 @@ impl RowCondition {
         )?))
     }
 
+    pub(super) fn visible(&self, view: &ExportTableView<'_, '_>) -> bool {
+        match self {
+            Self::Leaf(leaf) => view.is_field_visible(&leaf.field),
+            Self::All(children) | Self::Any(children) | Self::None(children) => {
+                children.iter().all(|item| item.visible(view))
+            }
+        }
+    }
+
     pub(super) fn matches(
         &self,
         table_view: &ExportTableView<'_, '_>,

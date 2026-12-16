@@ -162,8 +162,9 @@ impl<'meta> CompiledValidationPlan<'meta> {
                     .iter()
                     .map(move |v| (&field.meta.name, v))
             });
-            for (path, validator) in
-                top_level.chain(table.nested_validators.iter().map(|(p, v)| (p, *v)))
+            for (path, validator) in top_level
+                .chain(table.nested_validators.iter().map(|(p, v)| (p, *v)))
+                .chain(table.fragment_references.iter().map(|(p, v)| (p, v)))
             {
                 let factory = registry.require(&validator.kind)?;
                 let location = ValidatorLocation::Field {

@@ -127,6 +127,23 @@ type = "int"
 required = true
 desc = "基础出售价格或系统估值，用于商店、回收和奖励价值计算。"
 
+[[tables.validators]]
+kind = "fragment_presence"
+fragment = "stack"
+excludes = ["attributes"]
+
+[[tables.validators]]
+kind = "fragment_presence"
+fragment = "skill"
+requires = ["attributes"]
+
+[[tables.validators]]
+kind = "arithmetic"
+fields = ["price", "stack.max_stack"]
+op = "product"
+min = 0
+max = 4294967295
+
 [[tables.fragments]]
 name = "stack"
 desc = "材料可堆叠信息。"
@@ -136,6 +153,10 @@ name = "max_stack"
 type = "int"
 required = true
 desc = "材料类道具的最大堆叠数量；非材料道具不激活 stack fragment。"
+
+[[tables.fragments.fields.validators]]
+kind = "range"
+min = 1
 
 [[tables.fragments]]
 name = "attributes"

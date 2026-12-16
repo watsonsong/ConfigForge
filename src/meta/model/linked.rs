@@ -54,6 +54,7 @@ pub struct LinkedTableMeta<'meta> {
     pub fragments: Vec<LinkedFragmentMeta<'meta>>,
     pub indexes: Vec<LinkedIndexMeta<'meta>>,
     pub foreign_keys: Vec<LinkedForeignKeyMeta<'meta>>,
+    pub(crate) fragment_references: Vec<(String, super::ValidatorMeta)>,
     pub(crate) nested_validators: Vec<(String, &'meta super::ValidatorMeta)>,
     primary_index: Option<usize>,
     field_index: HashMap<&'meta str, usize>,
@@ -223,12 +224,49 @@ impl<'meta> LinkedTableMeta<'meta> {
             .enumerate()
             .map(|(index, foreign_key)| (foreign_key.name, index))
             .collect();
+        let mut fragment_references = Vec::new();
         let mut nested_validators = Vec::new();
         for field in &fields {
             collect_nested_validators(field, &field.meta.name, &mut nested_validators);
         }
+        for fragment in &fragments {
+            for field in &fragment.fields {
+                let path = format!("{}.{}", fragment.meta.name, field.meta.name);
+                // Fragment references validate active payloads only. They do not
+                // introduce a relation helper on the containing table.
+                if let Some(fk) = &field.meta.foreign_key {
+                    let mut params = std::collections::BTreeMap::from([(
+                        "target_table".into(),
+                        toml::Value::String(fk.target_table.clone()),
+                    )]);
+                    if let Some(index) = &fk.target_index {
+                        params.insert("target_index".into(), index.clone().into());
+                    }
+                    if let Some(allow_empty) = fk.allow_empty {
+                        params.insert("allow_empty".into(), allow_empty.into());
+                    }
+                    fragment_references.push((
+                        path.clone(),
+                        super::ValidatorMeta {
+                            kind: "foreign_key".into(),
+                            name: fk.name.clone(),
+                            desc: fk.desc.clone(),
+                            severity: super::ValidationSeverity::Error,
+                            export_when: fk.export_when.clone(),
+                            message: None,
+                            params,
+                        },
+                    ));
+                }
+                for validator in &field.meta.validators {
+                    nested_validators.push((path.clone(), validator));
+                }
+                collect_nested_validators(field, &path, &mut nested_validators);
+            }
+        }
         Self {
             nested_validators,
+            fragment_references,
             meta,
             fields,
             fragments,

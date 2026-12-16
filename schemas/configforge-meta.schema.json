@@ -2,6 +2,97 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
+    "arithmetic": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        }
+      ],
+      "description": "Bound an integer sum, product or difference, optionally adding another field.",
+      "examples": [
+        {
+          "fields": [
+            "amount",
+            "level"
+          ],
+          "kind": "arithmetic",
+          "max": 4294967295,
+          "op": "product"
+        }
+      ],
+      "properties": {
+        "add_field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "arithmetic",
+          "description": "Bound an integer sum, product or difference, optionally adding another field.",
+          "enum": [
+            "arithmetic"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "op": {
+          "default": "sum",
+          "enum": [
+            "sum",
+            "product",
+            "difference"
+          ],
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fields"
+      ],
+      "title": "arithmetic",
+      "type": "object"
+    },
     "assetKind": {
       "additionalProperties": false,
       "properties": {
@@ -1057,6 +1148,9 @@
           "$ref": "#/definitions/color"
         },
         {
+          "$ref": "#/definitions/foreign_key"
+        },
+        {
           "$ref": "#/definitions/list_length"
         },
         {
@@ -1117,6 +1211,80 @@
       ],
       "type": "object"
     },
+    "foreign_key": {
+      "additionalProperties": false,
+      "description": "Reference a single unique key and optionally constrain the target row.",
+      "examples": [
+        {
+          "kind": "foreign_key",
+          "target_table": "items",
+          "target_when": {
+            "equals": true,
+            "field": "enabled"
+          }
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "type": "boolean"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "excludes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "kind": {
+          "const": "foreign_key",
+          "description": "Reference a single unique key and optionally constrain the target row.",
+          "enum": [
+            "foreign_key"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "target_index": {
+          "type": "string"
+        },
+        "target_table": {
+          "type": "string"
+        },
+        "target_when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind",
+        "target_table"
+      ],
+      "title": "foreign_key",
+      "type": "object"
+    },
     "fragment": {
       "additionalProperties": false,
       "properties": {
@@ -1145,6 +1313,82 @@
       "required": [
         "name"
       ],
+      "type": "object"
+    },
+    "fragment_presence": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "requires"
+          ]
+        },
+        {
+          "required": [
+            "excludes"
+          ]
+        }
+      ],
+      "description": "Require or exclude other fragments when a fragment is active.",
+      "examples": [
+        {
+          "excludes": [
+            "stack"
+          ],
+          "fragment": "equipment",
+          "kind": "fragment_presence"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "excludes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fragment": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "fragment_presence",
+          "description": "Require or exclude other fragments when a fragment is active.",
+          "enum": [
+            "fragment_presence"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fragment"
+      ],
+      "title": "fragment_presence",
       "type": "object"
     },
     "index": {
@@ -2601,6 +2845,9 @@
     "tableValidator": {
       "oneOf": [
         {
+          "$ref": "#/definitions/arithmetic"
+        },
+        {
           "$ref": "#/definitions/at_least_one"
         },
         {
@@ -2617,6 +2864,9 @@
         },
         {
           "$ref": "#/definitions/exactly_one"
+        },
+        {
+          "$ref": "#/definitions/fragment_presence"
         },
         {
           "$ref": "#/definitions/interval_coverage"

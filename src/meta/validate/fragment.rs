@@ -111,15 +111,6 @@ fn validate_fragment_meta(
         diagnostics,
     );
     for field in &fragment.fields {
-        if !field.validators.is_empty() {
-            diagnostics.push(MetaDiagnostic::new(
-                MetaDiagnosticCode::UnsupportedFeature,
-                format!(
-                    "{} field `{}` declares validators, but fragment field validators are not implemented yet",
-                    owner, field.name
-                ),
-            ));
-        }
         for validator in &field.validators {
             validate_validator_meta(
                 &format!("{} field `{}` validator", owner, field.name),

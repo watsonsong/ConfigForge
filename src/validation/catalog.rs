@@ -139,6 +139,18 @@ const INTERVAL: &[Parameter] = &[START, END, MODE, BOUNDS, GROUP];
 
 const RULES: &[Description] = &[
     Description {
+        kind: "arithmetic",
+        summary: "Bound an integer sum, product or difference, optionally adding another field.",
+        parameters: &[
+            required("fields", "field[]"),
+            choice("op", &["sum", "product", "difference"], Some("sum")),
+            optional("add_field", "field"),
+            optional("min", "integer"),
+            optional("max", "integer"),
+        ],
+        example_body: "fields = [\"amount\", \"level\"]\nop = \"product\"\nmax = 4294967295",
+    },
+    Description {
         kind: "at_least_one",
         summary: "Require at least one populated field among two or more distinct fields.",
         parameters: PRESENCE,
@@ -202,6 +214,29 @@ const RULES: &[Description] = &[
         summary: "Require exactly one populated field among two or more distinct fields.",
         parameters: PRESENCE,
         example_body: "fields = [\"amount\", \"coins\"]",
+    },
+    Description {
+        kind: "foreign_key",
+        summary: "Reference a single unique key and optionally constrain the target row.",
+        parameters: &[
+            required("target_table", "string"),
+            optional("target_index", "string"),
+            optional("allow_empty", "boolean"),
+            optional("requires", "string[]"),
+            optional("excludes", "string[]"),
+            optional("target_when", "row condition"),
+        ],
+        example_body: "target_table = \"items\"\ntarget_when = { field = \"enabled\", equals = true }",
+    },
+    Description {
+        kind: "fragment_presence",
+        summary: "Require or exclude other fragments when a fragment is active.",
+        parameters: &[
+            required("fragment", "string"),
+            optional("requires", "string[]"),
+            optional("excludes", "string[]"),
+        ],
+        example_body: "fragment = \"equipment\"\nexcludes = [\"stack\"]",
     },
     Description {
         kind: "interval_coverage",
@@ -453,11 +488,17 @@ foreign_key={name="item",target_table="items",allow_empty=true}
         }
         for entry in entries() {
             let mut schema = base.clone();
+            if entry.rule.kind == "fragment_presence" {
+                schema = schema.replace("source=\"items.csv\"", "polymorphic=true\nsources=[{provider='csv',path='items.csv',fragments=['equipment']}]");
+                schema.push_str(
+                    "[[tables.fragments]]\nname='equipment'\n[[tables.fragments]]\nname='stack'\n",
+                );
+            }
             if entry.scope == "field" {
                 let ty = match entry.rule.kind {
                     "color" => "color",
                     "vector" => "vector3",
-                    "range" => "int",
+                    "range" | "foreign_key" => "int",
                     "unique_within_list" | "list_length" => "int[]",
                     _ => "string",
                 };

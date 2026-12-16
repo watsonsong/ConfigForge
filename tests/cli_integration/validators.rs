@@ -27,7 +27,7 @@ fn offline_catalog_is_stable_and_matches_describe() {
     let report: Value = serde_json::from_slice(&first).unwrap();
     assert_eq!(report["schema_version"], 1);
     let entries = report["validators"].as_array().unwrap();
-    assert_eq!(entries.len(), 26);
+    assert_eq!(entries.len(), 29);
     let item = entries
         .iter()
         .find(|v| v["kind"] == "cross_table_compare")
@@ -65,7 +65,7 @@ fn filtered_markdown_and_human_help_show_examples() {
     .success();
     let text = std::str::from_utf8(&result.get_output().stdout).unwrap();
     assert!(text.contains("## `range` (field)"));
-    assert_eq!(text.matches("```toml").count(), 7);
+    assert_eq!(text.matches("```toml").count(), 8);
     assert!(!text.contains("weighted_sum"));
     let detail = query(dir.path(), &["describe", "interval_coverage"])
         .assert()
@@ -211,6 +211,19 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
             "1,2002,70,4,2",
             "1,2002,70,5,2",
             "CF_VALIDATION_WEIGHTED_SUM",
+        ),
+        (
+            "events",
+            ",2001,,5",
+            ",4001,,5",
+            "CF_VALIDATION_FOREIGN_KEY",
+        ),
+        ("materials", ",5,999", ",5,0", "field.range_violation"),
+        (
+            "materials",
+            ",5,999",
+            ",5,1000000000",
+            "CF_VALIDATION_ARITHMETIC",
         ),
         ("talents", "3,[1]", "3,[]", "CF_VALIDATION_UNREACHABLE"),
     ] {

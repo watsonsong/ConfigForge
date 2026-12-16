@@ -50,6 +50,9 @@ pub const CF_VALIDATION_REFERENCE_QUERY: &str = "CF_VALIDATION_REFERENCE_QUERY";
 pub const CF_VALIDATION_PLACEHOLDER: &str = "CF_VALIDATION_PLACEHOLDER";
 pub const CF_VALIDATION_CROSS_TABLE_COMPARE: &str = "CF_VALIDATION_CROSS_TABLE_COMPARE";
 pub const CF_VALIDATION_SUM_INPUT: &str = "CF_VALIDATION_SUM_INPUT";
+pub const CF_VALIDATION_ARITHMETIC: &str = "CF_VALIDATION_ARITHMETIC";
+pub const CF_VALIDATION_FRAGMENT: &str = "CF_VALIDATION_FRAGMENT";
+pub const CF_VALIDATION_FOREIGN_KEY: &str = "CF_VALIDATION_FOREIGN_KEY";
 pub const CF_VALIDATION_WEIGHTED_SUM: &str = "CF_VALIDATION_WEIGHTED_SUM";
 pub const CF_VALIDATION_DATE_RANGE: &str = "CF_VALIDATION_DATE_RANGE";
 pub const CF_VALIDATION_INVALID_INTERVAL: &str = "CF_VALIDATION_INVALID_INTERVAL";
@@ -539,6 +542,30 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "求和输入无效",
         "当前单元格为空、数值无效或累加结果溢出。",
         Some("检查当前数值、空值策略和累计值范围。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_ARITHMETIC,
+        "validation",
+        "整数运算越界或缺少操作数",
+        "当前记录违反 arithmetic 规则。",
+        Some("检查报告中的字段值和期望条件。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_FRAGMENT,
+        "validation",
+        "Fragment 依赖或互斥条件不满足",
+        "当前记录违反 fragment_presence 规则。",
+        Some("检查报告中的字段值和期望条件。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_FOREIGN_KEY,
+        "validation",
+        "引用不存在或目标条件不满足",
+        "当前记录违反 foreign_key 规则。",
+        Some("检查报告中的字段值和期望条件。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

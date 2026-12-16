@@ -80,7 +80,12 @@ min = 1
 [[tables.fields]]
 name = "bonus_item"
 type = "int"
-foreign_key = { target_table = "items", allow_empty = true }
+[[tables.fields.validators]]
+kind = "foreign_key"
+target_table = "items"
+allow_empty = true
+requires = ["stack"]
+excludes = ["attributes"]
 
 [[tables.fields]]
 name = "coupon"
