@@ -2690,6 +2690,7 @@ desc = &quot;场景出生点，单位米。&quot;
 <ul>
 <li>维度数量必须与类型匹配；<code>vector3</code> 不接受 2 或 4 个组件。</li>
 <li>浮点向量要求 finite float；整数向量要求整数并拒绝小数。</li>
+<li>整数向量按原始十进制文本判断，允许数学值为整数的 <code>1.0</code>、<code>1e3</code>，拒绝 <code>1.00000000000000001</code>、<code>4503599627370496.5</code> 等小数。字符串默认值和嵌套 Struct JSON 沿用同一规则。XLSX 数值单元格只能校验读取时已保存的值，需保留原始数字时请使用文本单元格。</li>
 <li><code>vector*_int</code> 的每个分量必须在 <code>[-9007199254740991, 9007199254740991]</code> 内。运行时向量和部分 reader 使用双精度数值传递分量，超出安全整数范围会触发 <code>CF_DATA_INVALID_TYPE</code>。此限制适用于 tuple、array、object 和 expanded 写法，不改变标量 <code>int</code> 的契约。</li>
 <li>空值语义遵守普通 optional/default 规则；部分组件缺失视为该字段值不完整，除非未来显式支持 component-level default。</li>
 <li><code>expanded</code> 与 parent cell 不能混用，混用错误沿用 struct expanded value 的诊断口径。</li>
@@ -6027,6 +6028,8 @@ pattern = &quot;^[a-z0-9_]+$&quot;
 <li>参数名优先使用直观短名，例如 <code>field</code>、<code>group_by</code>、<code>order_by</code>、<code>equals</code>；</li>
 <li>同一 validator 内，字段引用统一使用 field path 字符串，不引入额外路径语言。</li>
 </ul>
+<h3 id="design-9-数值精度与转换">数值精度与转换</h3>
+<p><code>range</code> 和 <code>sum</code> 保留 TOML 整数参数的 i64 精度。与浮点边界比较时按已解析的有限 f64 值比较，保留整数的全部有效位。需要精确表达大整数的参数请使用整数字面量，带小数点或指数的 TOML 数值在读取时已按 f64 舍入。浮点区间、向量、颜色和浮点加权求和使用 f64，无法无损转换的整数参数会触发配置错误。普通字段比较和区间端点仍要求类型匹配。</p>
 <h2 id="design-9-96-共享条件模型when">9.6 共享条件模型：<code>when</code></h2>
 <p><code>required_when</code> 不是唯一需要条件表达式的 validator。未来很多 record-level 规则也会复用条件判断，当前已使用一个<strong>受限的行内条件模型</strong>，供 <code>required_when</code> 和后续 built-in 共享。</p>
 <h3 id="design-9-961-叶子条件">9.6.1 叶子条件</h3>
@@ -6368,7 +6371,9 @@ epsilon = 0.000001
 <li>先按 <code>group_by</code> 构造稳定 group key；</li>
 <li>再把 <code>field</code> 的 normalized numeric value 累加；</li>
 <li><code>skip_empty = false</code> 时，空值由 sum validator 直接报错，不静默按 0 处理；</li>
-<li>float 比较使用 <code>epsilon</code>；int 比较必须精确相等；</li>
+<li>整数按可见行顺序执行 i64 检查加法，任意中间结果越界均报错。浮点累加要求结果有限；</li>
+<li>总和与边界均为整数时精确比较。任一为浮点时，允许绝对误差 <code>epsilon</code>，默认零；</li>
+<li>空值、解析错误或溢出定位到当前单元格。该组继续收集输入问题，跳过总和比较，其他组独立校验。只有分组总和不符合要求时才关联整组记录；</li>
 <li>diagnostics 必须包含 group key，便于定位某个 pool。</li>
 </ul>
 <h3 id="design-9-996-为什么不命名为-weight_sum">9.9.6 为什么不命名为 <code>weight_sum</code></h3>
@@ -6381,6 +6386,7 @@ epsilon = 0.000001
 <h3 id="design-9-997-诊断">9.9.7 诊断</h3>
 <p>推荐 code：</p>
 <ul>
+<li><code>CF_VALIDATION_SUM_INPUT</code>（空值或运算溢出，已有类型错误沿用原诊断）</li>
 <li><code>validator.sum_mismatch</code></li>
 <li><code>validator.sum_too_small</code></li>
 <li><code>validator.sum_too_large</code></li>
@@ -6987,7 +6993,7 @@ tolerance = 0
 <ul>
 <li>两列均须填写，权重非负。可用隐藏辅助列分组，省略 <code>group_by</code> 时全表一组，仅检查有可见行的组。</li>
 <li><code>equals</code> 必填，容差非负，默认 0。两列均为整数时，目标和容差也用整数，乘法和累加都检查 i64 溢出。</li>
-<li>有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。大整数转换到浮点可能损失精度，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。</li>
+<li>有浮点列时按可见行顺序以 f64 计算，拒绝非有限数。整数操作数必须能无损转换为 f64。乘加运算仍有浮点舍入，金额等精确计算建议使用整数。输入或运算异常时定位问题行，跳过该组总和比较。</li>
 </ul>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>

@@ -70,6 +70,8 @@ ValidatorMeta 使用公共 kind、name、desc、severity、message、export_when
 
 required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是从便捷字段生成的 registry implicit validators。`kind = "unique"`、`kind = "foreign_key"` 不是当前有效的显式配置。
 
+[numeric.rs](../../src/validation/builtins/numeric.rs) 负责读取 resolved scalar、保留 TOML 数值类型、整数溢出检查和混合比较。未解析的视图可按字段声明读取 raw cell。`range` 与 `sum` 直接消费 Number。`compare`、`cross_table_compare` 和 `monotonic` 复用 ComparisonKey。每行只提取一次排序键，数字缺失排在有效数字之前，相同键按原行号排序。字符串、枚举、条件匹配和分组保留标量导出文本语义。
+
 ## 6.5 Target-aware 规则
 
 - table/field/index 可见性遵守同一 effective tags；collection 行由 row_export 过滤。
@@ -84,7 +86,7 @@ ObjectTable 不支持 index、primary_index、row_export 或 fragments；其 CSV
 
 基础 producer 使用 catalog 的 CF_DATA_* 等 stable code；业务 validator 使用专属 validator.* code。旧 code 的 deprecated metadata 用于兼容。新 producer 提供 current/expected/hint 和 source path/sheet/row/column；规则见 [Diagnostic 设计](02-diagnostic-module-detail-design.md)。
 
-`ValidationIssue` 保留 `related_locations`、`record_key` 和有序 `context`，与 `Diagnostic` 双向转换时不丢失 enrichment；缺失的 location 字段按字段回退，不覆盖 producer 坐标。unique/index 使用 key 到首条 row index 的映射，重复时附首条 cell source；FK 附 source 字段 / target 表声明和 target_index；sum 保持真实 field path，将 group 写入 context，并关联当前组记录。Asset resolver 的 `resolve_for_target_with_diagnostics()` 返回规范化值及 warning，validation 将 warning 合并入报告；旧值返回 API 保持兼容。
+`ValidationIssue` 保留 `related_locations`、`record_key` 和有序 `context`，与 `Diagnostic` 双向转换时不丢失 enrichment；缺失的 location 字段按字段回退，不覆盖 producer 坐标。unique/index 使用 key 到首条 row index 的映射，重复时附首条 cell source；FK 附 source 字段 / target 表声明和 target_index；sum 保持真实 field path，将 group 写入 context。单元格错误仅定位本行，组总和不符合要求时关联该组记录。无效组不比较部分和。Asset resolver 的 `resolve_for_target_with_diagnostics()` 返回规范化值及 warning，validation 将 warning 合并入报告；旧值返回 API 保持兼容。
 
 ValidationReport 是原始 issue 集合；DesignerValidationReport::from_validation_report_with_schema 是 generator 主入口，负责 enrichment、summary/grouping 和报告模型，四种 renderer 共用。from_validation_report 可不带 schema enrichment；from_diagnostic_report 仅为通用 adapter/测试入口。
 

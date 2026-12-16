@@ -56,6 +56,7 @@ Resolved 数据提供共享类型解释：
 
 - ResolvedTable 保存与所选 raw rows 对齐的 structured rows 和 row sources。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
+- 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 保存 field path、显式值/default/空 object 的种类和可选 source index/path/row/raw value；sheet 和精确列由 raw provenance 补齐，不在此重复存储。
 - 生产按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 

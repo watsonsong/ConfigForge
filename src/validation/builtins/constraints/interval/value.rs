@@ -54,9 +54,11 @@ impl Mode {
         match self {
             Self::DateTime => parse_time(value.as_str()?),
             Self::Float => {
-                let n = value
-                    .as_float()
-                    .or_else(|| value.as_integer().map(|v| v as f64))?;
+                let n = value.as_float().or_else(|| {
+                    value
+                        .as_integer()
+                        .and_then(super::super::super::numeric::Number::exact_float)
+                })?;
                 n.is_finite().then_some(Point::Float(n))
             }
             _ => self.integer(value.as_integer()?),

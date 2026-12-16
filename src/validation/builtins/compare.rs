@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::common::{
-    compare_values, field_value, is_empty_value, linked_field, optional_bool, required_string,
-    scalar_field_kind, validate_allowed_params, validator_config_error,
+    ComparisonKey, linked_field, optional_bool, required_string, scalar_field_kind,
+    validate_allowed_params, validator_config_error,
 };
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
@@ -86,11 +86,20 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
             if table_view.table.rows.get(visible_row.row_index).is_none() {
                 continue;
             }
-            let left = field_value(table_view, visible_row_index, &self.config.left);
-            let right = field_value(table_view, visible_row_index, &self.config.right);
-            let left = left.as_str();
-            let right = right.as_str();
-            if is_empty_value(left) || is_empty_value(right) {
+            let left = ComparisonKey::read(
+                table_view,
+                visible_row_index,
+                &self.config.left,
+                self.config.kind,
+            );
+            let right = ComparisonKey::read(
+                table_view,
+                visible_row_index,
+                &self.config.right,
+                self.config.kind,
+            );
+
+            if left.is_empty() || right.is_empty() {
                 if self.config.skip_if_either_empty {
                     continue;
                 }
@@ -103,7 +112,7 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
                 ));
                 continue;
             }
-            let Some(ordering) = compare_values(self.config.kind, left, right) else {
+            let Some(ordering) = left.partial_cmp(&right) else {
                 continue;
             };
             if !self.config.op.matches(ordering) {

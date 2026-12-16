@@ -49,6 +49,7 @@ pub const CF_VALIDATION_MISSING_ROOT: &str = "CF_VALIDATION_MISSING_ROOT";
 pub const CF_VALIDATION_REFERENCE_QUERY: &str = "CF_VALIDATION_REFERENCE_QUERY";
 pub const CF_VALIDATION_PLACEHOLDER: &str = "CF_VALIDATION_PLACEHOLDER";
 pub const CF_VALIDATION_CROSS_TABLE_COMPARE: &str = "CF_VALIDATION_CROSS_TABLE_COMPARE";
+pub const CF_VALIDATION_SUM_INPUT: &str = "CF_VALIDATION_SUM_INPUT";
 pub const CF_VALIDATION_WEIGHTED_SUM: &str = "CF_VALIDATION_WEIGHTED_SUM";
 pub const CF_VALIDATION_DATE_RANGE: &str = "CF_VALIDATION_DATE_RANGE";
 pub const CF_VALIDATION_INVALID_INTERVAL: &str = "CF_VALIDATION_INVALID_INTERVAL";
@@ -530,6 +531,14 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "跨表比较失败",
         "当前字段与关联记录的字段不满足比较条件。",
         Some("检查关联记录及比较运算符。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SUM_INPUT,
+        "validation",
+        "求和输入无效",
+        "当前单元格为空、数值无效或累加结果溢出。",
+        Some("检查当前数值、空值策略和累计值范围。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

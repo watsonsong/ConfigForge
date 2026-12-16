@@ -11,8 +11,8 @@ use crate::{
 };
 
 use super::common::{
-    ScalarFieldKind, compare_values, field_value, is_empty_value, linked_field,
-    optional_string_array, scalar_field_kind, validator_config_error,
+    ComparisonKey, ScalarFieldKind, field_value, linked_field, optional_string_array,
+    scalar_field_kind, validator_config_error,
 };
 use crate::validation::ExportTableView;
 
@@ -198,10 +198,6 @@ impl OrderByConfig {
         &self.field
     }
 
-    pub(crate) fn compare_values(&self, left: &str, right: &str) -> Option<Ordering> {
-        compare_values(self.kind, left, right)
-    }
-
     pub(crate) fn sort_rows(
         &self,
         table_view: &ExportTableView<'_, '_>,
@@ -211,7 +207,12 @@ impl OrderByConfig {
             .iter()
             .filter_map(|grouped_row| {
                 table_view.table.rows.get(grouped_row.row_index)?;
-                let value = field_value(table_view, grouped_row.visible_row_index, &self.field);
+                let value = ComparisonKey::read(
+                    table_view,
+                    grouped_row.visible_row_index,
+                    &self.field,
+                    self.kind,
+                );
                 Some(OrderedRow {
                     visible_row_index: grouped_row.visible_row_index,
                     row_index: grouped_row.row_index,
@@ -221,7 +222,8 @@ impl OrderByConfig {
             })
             .collect::<Vec<_>>();
         rows.sort_by(|left, right| {
-            compare_values(self.kind, &left.order_value, &right.order_value)
+            left.order_value
+                .partial_cmp(&right.order_value)
                 .unwrap_or(Ordering::Equal)
                 .then(left.row_index.cmp(&right.row_index))
         });
@@ -229,44 +231,10 @@ impl OrderByConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct OrderedRow {
     pub(crate) visible_row_index: usize,
     pub(crate) row_index: usize,
     pub(crate) source_row_number: Option<usize>,
-    pub(crate) order_value: String,
-}
-
-pub(crate) fn parse_numeric_value(
-    kind: &str,
-    field: &str,
-    value: &str,
-    skip_empty: bool,
-) -> Result<Option<f64>> {
-    if is_empty_value(value) {
-        if skip_empty {
-            return Ok(None);
-        }
-        return Err(validator_config_error(
-            kind,
-            format!("validator `{kind}` field `{field}` value must not be empty"),
-            "empty value",
-            "finite number",
-            "Fill the numeric field or enable skip_empty if empty values should be ignored.",
-        ));
-    }
-    value
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite())
-        .map(Some)
-        .ok_or_else(|| {
-            validator_config_error(
-                kind,
-                format!("validator `{kind}` field `{field}` value `{value}` must be finite number"),
-                value,
-                "finite number",
-                "Use a numeric cell value that can be parsed as a finite float.",
-            )
-        })
+    pub(super) order_value: ComparisonKey,
 }

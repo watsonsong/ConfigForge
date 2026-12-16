@@ -621,7 +621,7 @@ fn resolve_struct_occurrence_value(
                 "Use JSON object syntax or expanded struct child columns, not malformed JSON.",
             )
         })?;
-        let children = resolve_struct_json_value(context, struct_type, &value)?;
+        let children = resolve_struct_json_value(context, struct_type, &value, Some(raw))?;
         return Ok(Some(context.explicit(DataValue::Struct(children), raw)));
     }
 
@@ -650,6 +650,7 @@ fn resolve_struct_json_value(
     context: ValueContext<'_, '_>,
     struct_type: &LinkedStructType<'_>,
     value: &serde_json::Value,
+    raw: Option<&str>,
 ) -> Result<BTreeMap<String, ResolvedValue>> {
     let object = value.as_object().ok_or_else(|| {
         resolver_value_error(
@@ -680,6 +681,15 @@ fn resolve_struct_json_value(
         }
     }
 
+    // Preserve number tokens through nested JSON objects without changing
+    // serde_json number serialization for unrelated runtime formats.
+    let raw_children = std::cell::OnceCell::new();
+    let raw_child = |name: &str| {
+        let text = raw?;
+        let fields: &BTreeMap<String, &serde_json::value::RawValue> =
+            raw_children.get_or_init(|| serde_json::from_str(text).expect("validated JSON object"));
+        fields.get(name).map(|v| v.get())
+    };
     let mut children = BTreeMap::new();
     for child in struct_type
         .fields
@@ -698,8 +708,12 @@ fn resolve_struct_json_value(
         let source_is_default = !object.contains_key(&child.meta.name) && default_value.is_some();
         let resolved_value = match &child.linked_field {
             LinkedField::Struct(nested_struct) => {
-                let children =
-                    resolve_struct_json_value(child_context, nested_struct, child_value)?;
+                let children = resolve_struct_json_value(
+                    child_context,
+                    nested_struct,
+                    child_value,
+                    raw_child(&child.meta.name),
+                )?;
                 let value = DataValue::Struct(children);
                 if source_is_default {
                     child_context.defaulted(value, child_value.to_string())
@@ -753,7 +767,14 @@ fn resolve_struct_json_value(
                 | PrimitiveFieldType::Vector3Int
                 | PrimitiveFieldType::Vector4Int,
             ) => {
-                let raw = json_value_to_cell(child_value)?;
+                let raw = if child.primitive_type().is_some_and(|p| p.is_int_vector())
+                    && !child_value.is_string()
+                    && let Some(text) = raw_child(&child.meta.name)
+                {
+                    text.to_owned()
+                } else {
+                    json_value_to_cell(child_value)?
+                };
                 let vector = child_context.parse_vector_field(child, &raw)?;
                 if source_is_default {
                     child_context.defaulted(DataValue::Vector(vector), raw)

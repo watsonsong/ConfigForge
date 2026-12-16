@@ -304,6 +304,30 @@ pub(crate) fn parse_vector_field_value(
         )
     })?;
     let format = field.meta.vector_format.unwrap_or_default();
+    if primitive.is_int_vector() {
+        let invalid = || {
+            scalar_value_type_error(
+                table_name,
+                row_number,
+                field_path,
+                value,
+                format!(
+                    "{dimension} integer vector components in [-9007199254740991, 9007199254740991]"
+                ),
+                format!(
+                    "table `{table_name}` row {row_number} field `{field_path}` has a malformed vector, non-integer vector component or exceeds safe integer vector range"
+                ),
+            )
+        };
+        let parts = integer_components(value, format, field)
+            .filter(|v| v.len() == dimension)
+            .ok_or_else(invalid)?;
+        return parts
+            .into_iter()
+            .map(|part| safe_decimal_integer(part).ok_or_else(invalid))
+            .collect::<Result<Vec<_>>>()
+            .map(VectorValue::Int);
+    }
     let numbers = match format {
         VectorFormat::Tuple | VectorFormat::Expanded => {
             parse_tuple_numbers(table_name, row_number, field_path, value, dimension)?
@@ -315,41 +339,7 @@ pub(crate) fn parse_vector_field_value(
             parse_vector_object_numbers(table_name, row_number, field_path, field, value)?
         }
     };
-    if primitive.is_int_vector() {
-        numbers
-            .into_iter()
-            .map(|number| {
-                // Vector components travel through f64 in both payloads and generated readers.
-                // Reject the first unsafe integer too: 2^53 + 1 rounds down to 2^53.
-                if number.abs() >= (1_u64 << 53) as f64 {
-                    Err(scalar_value_type_error(
-                        table_name,
-                        row_number,
-                        field_path,
-                        value,
-                        "integer vector components in [-9007199254740991, 9007199254740991]",
-                        format!(
-                            "table `{table_name}` row {row_number} field `{field_path}` exceeds safe integer vector range"
-                        ),
-                    ))
-                } else if number.fract() == 0.0 {
-                    Ok(number as i64)
-                } else {
-                    Err(scalar_value_type_error(
-                        table_name,
-                        row_number,
-                        field_path,
-                        value,
-                        "integer vector components",
-                        format!("table `{table_name}` row {row_number} field `{field_path}` has non-integer vector component"),
-                    ))
-                }
-            })
-            .collect::<Result<Vec<_>>>()
-            .map(VectorValue::Int)
-    } else {
-        Ok(VectorValue::Float(numbers))
-    }
+    Ok(VectorValue::Float(numbers))
 }
 
 fn parse_hex_color(
@@ -383,6 +373,65 @@ fn parse_hex_color(
         components.push(255.0);
     }
     Ok(components)
+}
+
+fn integer_components<'a>(
+    value: &'a str,
+    format: VectorFormat,
+    field: &LinkedFieldMeta<'_>,
+) -> Option<Vec<&'a str>> {
+    use serde_json::value::RawValue;
+    match format {
+        VectorFormat::Object => {
+            let object: std::collections::BTreeMap<String, &RawValue> =
+                serde_json::from_str(value).ok()?;
+            field
+                .meta
+                .vector_component_names()
+                .iter()
+                .map(|name| object.get(name).map(|v| v.get()))
+                .collect()
+        }
+        VectorFormat::Tuple | VectorFormat::Expanded if !value.trim_start().starts_with('[') => {
+            Some(value.split(',').map(str::trim).collect())
+        }
+        _ => {
+            let array: Vec<&RawValue> = serde_json::from_str(value).ok()?;
+            Some(array.into_iter().map(RawValue::get).collect())
+        }
+    }
+}
+
+// Normalize the decimal point using only text. A negative scale is integral
+// exactly when all discarded digits are zero. Never expand an unbounded exponent.
+fn safe_decimal_integer(text: &str) -> Option<i64> {
+    const LIMIT: i64 = (1_i64 << 53) - 1;
+    if let Ok(n) = text.parse::<i64>() {
+        return (-LIMIT..=LIMIT).contains(&n).then_some(n);
+    }
+    let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
+        Some((m, e)) => (m, e.parse::<i64>().ok()?),
+        None => (unsigned, 0),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{whole}{fraction}");
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some(0);
+    }
+    let significant = digits.trim_end_matches('0');
+    let scale = exponent
+        .checked_sub(fraction.len() as i64)?
+        .checked_add((digits.len() - significant.len()) as i64)?;
+    if !(0..=15).contains(&scale) || significant.len() + scale as usize > 16 {
+        return None;
+    }
+    let n = significant.parse::<i64>().ok()? * 10_i64.pow(scale as u32);
+    (n <= LIMIT).then_some(if text.starts_with('-') { -n } else { n })
 }
 
 fn parse_tuple_numbers(

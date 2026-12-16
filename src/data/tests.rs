@@ -2316,3 +2316,70 @@ fn data_loader_rejects_invalid_override_rows() {
         );
     }
 }
+
+#[test]
+fn integer_vectors_check_original_digits_in_all_layouts() {
+    let schema = r#"
+        [[structs]]
+        name = "Point"
+        [[structs.fields]]
+        name = "xy"
+        type = "vector2_int"
+        vector_format = "array"
+        [[structs]]
+        name = "Shape"
+        [[structs.fields]]
+        name = "origin"
+        type = "Point"
+        [[tables]]
+        name = "items"
+        source = "items.csv"
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        [[tables.fields]]
+        name = "shape"
+        type = "Shape"
+        [[tables.fields]]
+        name = "grid"
+        type = "vector2_int"
+        vector_format = "FORMAT"
+    "#;
+    for (format, key, raw) in [
+        ("tuple", "grid", "N,2"),
+        ("array", "grid", "[N,2]"),
+        ("object", "grid", r#"{"x":N,"y":2}"#),
+        ("expanded", "grid.x", "N"),
+        ("array", "shape", r#"{"origin":{"xy":[N,2]}}"#),
+        ("array", "default", "[N,2]"),
+    ] {
+        for (n, valid) in [
+            ("1.00000000000000001", false),
+            ("4503599627370496.5", false),
+            ("1e-500", false),
+            ("1.0", true),
+            ("1e3", true),
+            ("-90071992547409910e-1", true),
+        ] {
+            let mut text = schema.replace("FORMAT", format);
+            let mut row = DataRow::from([("id".into(), "1".into())]);
+            let value = raw.replace('N', n);
+            if key == "default" {
+                text.push_str(&format!("default = '{value}'\n"));
+            } else {
+                row.insert(key.into(), value);
+                if key == "grid.x" {
+                    row.insert("grid.y".into(), "2".into());
+                }
+            }
+            let meta = MetaModel::from_toml_str(&text).unwrap();
+            let linked = meta.link().unwrap();
+            let data = DataSet::new(vec![DataTable::new("items", vec![row])]);
+            let result = DataResolver::new(&linked).resolve_required_tables(&data);
+            assert_eq!(result.is_ok(), valid, "{format} {key} {n}: {result:?}");
+        }
+    }
+    let mut text = schema.replace("FORMAT", "array");
+    text.push_str("default = [1.00000000000000001, 2]\n");
+    assert!(MetaModel::from_toml_str(&text).is_err());
+}

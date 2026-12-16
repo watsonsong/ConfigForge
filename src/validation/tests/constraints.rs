@@ -683,3 +683,58 @@ fn float_overflow_does_not_corrupt_later_rows() {
     );
     assert_eq!(report.issues.len(), 1, "{report:?}");
 }
+
+#[test]
+fn mixed_weighted_sum_blocks_inexact_integer_conversion() {
+    let rule = WEIGHT_RULE
+        .replace("type=\"int\"", "type=\"float\"")
+        .replace("340", "9007199254740992");
+    let schema = format!("{TABLE}{rule}");
+    let report = evaluate(
+        &schema,
+        &[&[("level", "9007199254740993"), ("weight", "1")]],
+    );
+    assert_eq!(report.issues.len(), 1);
+    assert_eq!(report.issues[0].code, CF_VALIDATION_WEIGHTED_SUM);
+    assert!(
+        evaluate(
+            &schema,
+            &[&[("level", "9007199254740992"), ("weight", "1")]]
+        )
+        .issues
+        .is_empty()
+    );
+}
+
+#[test]
+fn integer_sum_checks_each_group_independently_after_input_errors() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="sum"
+group_by=["category"]
+field="level"
+min=9007199254740993
+epsilon=1
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("category", "a")],
+            &[("category", "b"), ("level", "9007199254740992")],
+            &[("category", "c"), ("level", "9007199254740993")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 2, "{report:?}");
+    assert!(report.issues.iter().any(
+        |issue| issue.code == CF_VALIDATION_SUM_INPUT && issue.context["group"] == "category=a"
+    ));
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.code == "validator.sum_too_small"
+                && issue.context["group"] == "category=b")
+    );
+}

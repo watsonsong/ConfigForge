@@ -13,9 +13,8 @@ use crate::{
 };
 
 use super::common::{
-    field_value, is_empty_value, linked_table, optional_bool, optional_number,
-    optional_string_array, resolved_data_value, validate_allowed_params, validator_config_error,
-    validator_field,
+    is_empty_value, linked_table, optional_bool, optional_number, optional_string_array,
+    resolved_data_value, validate_allowed_params, validator_config_error, validator_field,
 };
 
 pub struct VectorValidatorFactory;
@@ -130,25 +129,24 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
             {
                 continue;
             }
-            let value = field_value(table_view, visible_row_index, self.field_name);
-            let value = value.as_str();
-            let resolved_value =
-                resolved_data_value(table_view, visible_row_index, self.field_name);
-            if resolved_value.is_none() && is_empty_value(value) && self.config.allow_empty {
-                continue;
-            }
-            if resolved_value.is_none() && is_empty_value(value) {
-                issues.push(self.issue(
-                    ctx,
-                    visible_row.row_index,
-                    visible_row.source_row_number,
-                    "must not be empty".to_owned(),
-                ));
-                continue;
-            }
-            let parsed = match resolved_value {
-                Some(DataValue::Vector(vector)) => vector.clone(),
+            let fallback;
+            let parsed = match resolved_data_value(table_view, visible_row_index, self.field_name) {
+                Some(DataValue::Vector(vector)) => vector,
                 _ => {
+                    let value = table_view
+                        .raw_cell(visible_row_index, self.field_name)
+                        .unwrap_or_default();
+                    if is_empty_value(value) {
+                        if !self.config.allow_empty {
+                            issues.push(self.issue(
+                                ctx,
+                                visible_row.row_index,
+                                visible_row.source_row_number,
+                                "must not be empty".to_owned(),
+                            ));
+                        }
+                        continue;
+                    }
                     let row_number = visible_row
                         .source_row_number
                         .unwrap_or(visible_row.row_index + 1);
@@ -161,10 +159,11 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
                     ) else {
                         continue;
                     };
-                    parsed
+                    fallback = parsed;
+                    &fallback
                 }
             };
-            let components = vector_components_as_f64(&parsed);
+            let components = vector_components_as_f64(parsed);
             if components.len() != self.dimension {
                 continue;
             }
@@ -327,11 +326,10 @@ impl VectorValidatorConfig {
     }
 
     fn magnitude_violation(&self, components: &[f64]) -> Option<String> {
-        let magnitude = components
-            .iter()
-            .map(|value| value * value)
-            .sum::<f64>()
-            .sqrt();
+        if self.magnitude_min.is_none() && self.magnitude_max.is_none() {
+            return None;
+        }
+        let magnitude = components.iter().copied().fold(0.0_f64, f64::hypot);
         if let Some(min) = self.magnitude_min {
             let violates = if self.exclusive_magnitude_min {
                 magnitude <= min

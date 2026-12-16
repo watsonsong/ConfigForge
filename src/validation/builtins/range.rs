@@ -7,9 +7,9 @@ use crate::{
 };
 
 use super::common::{
-    field_value, optional_bool, optional_number, scalar_field_kind, validate_allowed_params,
-    validator_config_error,
+    optional_bool, scalar_field_kind, validate_allowed_params, validator_config_error,
 };
+use super::numeric::{Number, numeric_field, optional_numeric};
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
     CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorScope,
@@ -49,21 +49,17 @@ impl ValidatorFactory for RangeValidatorFactory {
 
         let table = super::common::linked_table(linked_meta, "range", table_name)?;
         let field = super::common::validator_field(table, "range", field_name)?;
-        let field_type = match scalar_field_kind(field).filter(|kind| kind.is_numeric()) {
-            Some(super::common::ScalarFieldKind::Int) => RangeFieldType::Int,
-            Some(super::common::ScalarFieldKind::Float) => RangeFieldType::Float,
-            _ => {
-                return Err(validator_config_error(
-                    "range",
-                    format!(
-                        "table `{table_name}` field `{field_name}` validator `range` can only be used on int or float fields"
-                    ),
-                    field_name,
-                    "int or float field",
-                    "Attach range to a numeric scalar field.",
-                ));
-            }
-        };
+        if !scalar_field_kind(field).is_some_and(|kind| kind.is_numeric()) {
+            return Err(validator_config_error(
+                "range",
+                format!(
+                    "table `{table_name}` field `{field_name}` validator `range` can only be used on int or float fields"
+                ),
+                field_name,
+                "int or float field",
+                "Attach range to a numeric scalar field.",
+            ));
+        }
         let config = RangeValidatorConfig::compile(meta)?;
         if config.min.is_none() && config.max.is_none() {
             return Err(validator_config_error(
@@ -93,7 +89,7 @@ impl ValidatorFactory for RangeValidatorFactory {
         Ok(Box::new(RangeValidator {
             table_name,
             field_name,
-            field_type,
+
             config,
             severity: meta.severity,
             export_when: meta.export_when.clone(),
@@ -106,7 +102,7 @@ impl ValidatorFactory for RangeValidatorFactory {
 struct RangeValidator<'meta> {
     table_name: &'meta str,
     field_name: &'meta str,
-    field_type: RangeFieldType,
+
     config: RangeValidatorConfig,
     severity: ValidationSeverity,
     export_when: ExportCondition,
@@ -141,25 +137,21 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
             {
                 continue;
             }
-            let value = field_value(table_view, visible_row_index, self.field_name);
-            let value = value.as_str();
-            if value.trim().is_empty() && self.config.allow_empty {
-                continue;
-            }
-            if value.trim().is_empty() {
-                issues.push(self.issue(
-                    ctx,
-                    visible_row.row_index,
-                    visible_row.source_row_number,
-                    "must not be empty".to_owned(),
-                ));
-                continue;
-            }
-
-            let Ok(parsed_value) = self.field_type.parse(value) else {
-                continue;
+            let parsed_value = match numeric_field(table_view, visible_row_index, self.field_name) {
+                Ok(Some(value)) => value,
+                Err(()) => continue,
+                Ok(None) if self.config.allow_empty => continue,
+                Ok(None) => {
+                    issues.push(self.issue(
+                        ctx,
+                        visible_row.row_index,
+                        visible_row.source_row_number,
+                        None,
+                        "must not be empty".to_owned(),
+                    ));
+                    continue;
+                }
             };
-
             if let Some(min) = self.config.min {
                 let violates = if self.config.exclusive_min {
                     parsed_value <= min
@@ -171,6 +163,7 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
+                        Some(parsed_value),
                         format!("is below min `{min}`"),
                     ));
                     continue;
@@ -188,6 +181,7 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
+                        Some(parsed_value),
                         format!("exceeds max `{max}`"),
                     ));
                 }
@@ -210,6 +204,7 @@ impl<'meta> RangeValidator<'meta> {
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
+        actual: Option<Number>,
         violation: String,
     ) -> ValidationIssue {
         let row_number = source_row_number.unwrap_or(row_index + 1);
@@ -232,6 +227,7 @@ impl<'meta> RangeValidator<'meta> {
                 ..Default::default()
             },
         );
+        issue.current_value = actual.map(|n| n.to_string());
         issue.target = ctx.target_tags.as_ref().map(format_target_tags);
         issue
     }
@@ -246,34 +242,9 @@ fn format_target_tags(target_tags: &TargetTags) -> String {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RangeFieldType {
-    Int,
-    Float,
-}
-
-impl RangeFieldType {
-    fn parse(self, value: &str) -> std::result::Result<f64, ()> {
-        match self {
-            Self::Int => value
-                .parse::<i64>()
-                .map(|value| value as f64)
-                .map_err(|_| ()),
-            Self::Float => value.parse::<f64>().map_err(|_| ()).and_then(|value| {
-                if value.is_finite() {
-                    Ok(value)
-                } else {
-                    Err(())
-                }
-            }),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
 struct RangeValidatorConfig {
-    min: Option<f64>,
-    max: Option<f64>,
+    min: Option<Number>,
+    max: Option<Number>,
     exclusive_min: bool,
     exclusive_max: bool,
     allow_empty: bool,
@@ -284,8 +255,8 @@ impl RangeValidatorConfig {
         validate_allowed_params("range", meta)?;
 
         Ok(Self {
-            min: optional_number(meta, "range", "min")?,
-            max: optional_number(meta, "range", "max")?,
+            min: optional_numeric(meta, "range", "min")?,
+            max: optional_numeric(meta, "range", "max")?,
             exclusive_min: optional_bool(meta, "range", "exclusive_min")?.unwrap_or(false),
             exclusive_max: optional_bool(meta, "range", "exclusive_max")?.unwrap_or(false),
             allow_empty: optional_bool(meta, "range", "allow_empty")?.unwrap_or(true),

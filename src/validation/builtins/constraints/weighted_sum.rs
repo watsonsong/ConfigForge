@@ -58,7 +58,8 @@ impl Sum {
             }
             Self::Float { total, .. } => {
                 let number = |x: &ScalarValue| match x {
-                    ScalarValue::Int(i) => Ok(*i as f64),
+                    ScalarValue::Int(i) => super::super::numeric::Number::exact_float(*i)
+                        .ok_or("integer exactly representable as float"),
                     ScalarValue::Float(f) if f.is_finite() => Ok(*f),
                     _ => Err("finite operands"),
                 };

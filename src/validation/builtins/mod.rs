@@ -8,6 +8,7 @@ pub(super) mod condition;
 pub(super) mod constraints;
 pub(super) mod graph;
 pub(super) mod monotonic;
+mod numeric;
 pub(super) mod range;
 pub(super) mod regex;
 pub(super) mod required_when;

@@ -41,3 +41,6 @@ mod integrity;
 mod relations;
 #[path = "cli_integration/validators.rs"]
 mod validators;
+
+#[path = "cli_integration/sum.rs"]
+mod sum;

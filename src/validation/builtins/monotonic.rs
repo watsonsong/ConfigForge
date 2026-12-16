@@ -9,7 +9,7 @@ use crate::{
 };
 
 use super::common::{
-    compare_values, field_value, linked_field, optional_bool, optional_string, required_string,
+    ComparisonKey, linked_field, optional_bool, optional_string, required_string,
     scalar_field_kind, validate_allowed_params, validator_config_error,
 };
 use super::table_common::{GroupByConfig, GroupKey, GroupedRows, OrderByConfig, OrderedRow};
@@ -90,10 +90,10 @@ impl<'meta> CompiledValidator<'meta> for MonotonicValidator<'meta> {
             let mut previous: Option<MonotonicRow> = None;
             for ordered_row in ordered_rows {
                 if let Some(previous_row) = &previous {
-                    let order_cmp = self
-                        .config
-                        .order_by
-                        .compare_values(&previous_row.order_value, &ordered_row.order_value)
+                    let order_cmp = previous_row
+                        .ordered
+                        .order_value
+                        .partial_cmp(&ordered_row.order_value)
                         .unwrap_or(Ordering::Equal);
                     if order_cmp == Ordering::Equal && !self.config.skip_equal_order_key {
                         issues.push(self.issue(
@@ -115,12 +115,10 @@ impl<'meta> CompiledValidator<'meta> for MonotonicValidator<'meta> {
 
                     let current_row = self.row_for(table_view, ordered_row);
                     if !self.config.direction.matches(
-                        compare_values(
-                            self.config.field_kind,
-                            &previous_row.value,
-                            &current_row.value,
-                        )
-                        .unwrap_or(Ordering::Equal),
+                        previous_row
+                            .value
+                            .partial_cmp(&current_row.value)
+                            .unwrap_or(Ordering::Equal),
                         self.config.strict,
                     ) {
                         issues.push(self.issue(
@@ -131,9 +129,9 @@ impl<'meta> CompiledValidator<'meta> for MonotonicValidator<'meta> {
                             format!(
                                 "value `{}` at order `{}` violates previous value `{}` at order `{}`",
                                 current_row.value,
-                                current_row.order_value,
+                                current_row.ordered.order_value,
                                 previous_row.value,
-                                previous_row.order_value
+                                previous_row.ordered.order_value
                             ),
                         ));
                     }
@@ -152,12 +150,13 @@ impl<'meta> MonotonicValidator<'meta> {
         table_view: &crate::validation::ExportTableView<'_, '_>,
         ordered: OrderedRow,
     ) -> MonotonicRow {
-        let value = field_value(table_view, ordered.visible_row_index, &self.config.field);
-        MonotonicRow {
-            order_value: ordered.order_value.clone(),
-            value,
-            ordered,
-        }
+        let value = ComparisonKey::read(
+            table_view,
+            ordered.visible_row_index,
+            &self.config.field,
+            self.config.field_kind,
+        );
+        MonotonicRow { value, ordered }
     }
 
     fn issue(
@@ -198,8 +197,7 @@ impl<'meta> MonotonicValidator<'meta> {
 
 struct MonotonicRow {
     ordered: OrderedRow,
-    order_value: String,
-    value: String,
+    value: ComparisonKey,
 }
 
 impl MonotonicRow {

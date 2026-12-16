@@ -7,10 +7,11 @@ use crate::{
 };
 
 use super::common::{
-    field_value, linked_field, optional_bool, optional_number, required_string, scalar_field_kind,
+    field_value, linked_field, optional_bool, required_string, scalar_field_kind,
     validate_allowed_params, validator_config_error,
 };
-use super::table_common::{GroupByConfig, GroupKey, GroupedRow, GroupedRows, parse_numeric_value};
+use super::numeric::{Number, numeric_field, optional_numeric};
+use super::table_common::{GroupByConfig, GroupKey, GroupedRow, GroupedRows};
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
     CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorScope,
@@ -84,36 +85,61 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
 
         let grouped_rows = GroupedRows::from_table_view(table_view, &self.config.group_by);
         for (group_key, rows) in grouped_rows.iter() {
-            let mut actual = 0.0;
-            for grouped_row in rows {
-                if table_view.table.rows.get(grouped_row.row_index).is_none() {
+            let mut actual = self.config.zero;
+            let mut invalid = false;
+            for row in rows {
+                let field = &self.config.field;
+                if table_view.field_error(row.row_index, field).is_some() {
+                    // The field validator already reports this cell.
+                    invalid = true;
                     continue;
                 }
-                let value = field_value(
-                    table_view,
-                    grouped_row.visible_row_index,
-                    &self.config.field,
-                );
-                match parse_numeric_value("sum", &self.config.field, &value, self.config.skip_empty)
-                {
-                    Ok(Some(value)) => actual += value,
-                    Ok(None) => {}
-                    Err(error) => {
-                        issues.push(self.issue(
-                            ctx,
-                            group_key,
-                            rows,
-                            "validator.sum_mismatch",
-                            actual,
-                            error.to_string(),
-                        ));
-                        continue;
+                let reason = match numeric_field(table_view, row.visible_row_index, field) {
+                    Ok(None) if self.config.skip_empty => continue,
+                    Ok(None) => "expected a non-empty numeric value",
+                    Err(()) => "expected a finite numeric value",
+                    Ok(Some(value)) => {
+                        if invalid {
+                            continue;
+                        }
+                        if let Some(next) = actual.checked_add(value) {
+                            actual = next;
+                            continue;
+                        }
+                        "sum overflow"
                     }
-                }
+                };
+                invalid = true;
+                let mut location = ValidationIssueLocation {
+                    table: Some(self.table_name.to_owned()),
+                    field: Some(field.clone()),
+                    row_index: Some(row.row_index),
+                    ..Default::default()
+                };
+                table_view
+                    .table
+                    .enrich_location(row.row_index, &mut location);
+                let mut issue = ValidationIssue::new(
+                    crate::diagnostic::code::CF_VALIDATION_SUM_INPUT,
+                    self.severity,
+                    self.validator_name.clone(),
+                    self.message
+                        .clone()
+                        .unwrap_or_else(|| format!("field `{field}` sum: {reason}")),
+                    location,
+                );
+                issue.target = ctx.target_tags.as_ref().map(format_target_tags);
+                issue.current_value = Some(field_value(table_view, row.visible_row_index, field));
+                issue.expected = Some(reason.to_owned());
+                issue.context.insert("group".to_owned(), group_key.label());
+                issues.push(issue);
             }
-
+            if invalid {
+                continue;
+            }
+            let matches = |bound| actual.within(bound, self.config.epsilon);
             if let Some(equals) = self.config.equals {
-                if (actual - equals).abs() > self.config.epsilon {
+                if !matches(equals) {
                     issues.push(self.issue(
                         ctx,
                         group_key,
@@ -126,7 +152,8 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
                 continue;
             }
             if let Some(min) = self.config.min
-                && actual + self.config.epsilon < min
+                && actual < min
+                && !matches(min)
             {
                 issues.push(self.issue(
                     ctx,
@@ -139,7 +166,8 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
                 continue;
             }
             if let Some(max) = self.config.max
-                && actual - self.config.epsilon > max
+                && actual > max
+                && !matches(max)
             {
                 issues.push(self.issue(
                     ctx,
@@ -161,7 +189,7 @@ impl<'meta> SumValidator<'meta> {
         group_key: &GroupKey,
         rows: &[GroupedRow],
         code: &'static str,
-        actual: f64,
+        actual: Number,
         violation: String,
     ) -> ValidationIssue {
         let group_label = group_key.label();
@@ -206,10 +234,11 @@ impl<'meta> SumValidator<'meta> {
 struct SumConfig {
     field: String,
     group_by: GroupByConfig,
-    equals: Option<f64>,
-    min: Option<f64>,
-    max: Option<f64>,
-    epsilon: f64,
+    equals: Option<Number>,
+    min: Option<Number>,
+    max: Option<Number>,
+    zero: Number,
+    epsilon: Number,
     skip_empty: bool,
 }
 
@@ -243,9 +272,9 @@ impl SumConfig {
             ));
         }
 
-        let equals = optional_number(meta, "sum", "equals")?;
-        let min = optional_number(meta, "sum", "min")?;
-        let max = optional_number(meta, "sum", "max")?;
+        let equals = optional_numeric(meta, "sum", "equals")?;
+        let min = optional_numeric(meta, "sum", "min")?;
+        let max = optional_numeric(meta, "sum", "max")?;
         if equals.is_some() && (min.is_some() || max.is_some()) {
             return Err(validator_config_error(
                 "sum",
@@ -276,8 +305,8 @@ impl SumConfig {
                 "Lower min or raise max so the bounds are satisfiable.",
             ));
         }
-        let epsilon = optional_number(meta, "sum", "epsilon")?.unwrap_or(0.0);
-        if epsilon < 0.0 {
+        let epsilon = optional_numeric(meta, "sum", "epsilon")?.unwrap_or(Number::Int(0));
+        if epsilon < Number::Int(0) {
             return Err(validator_config_error(
                 "sum",
                 "validator `sum` parameter `epsilon` must be non-negative".to_owned(),
@@ -293,6 +322,11 @@ impl SumConfig {
             equals,
             min,
             max,
+            zero: if field_kind == super::common::ScalarFieldKind::Int {
+                Number::Int(0)
+            } else {
+                Number::Float(0.0)
+            },
             epsilon,
             skip_empty: optional_bool(meta, "sum", "skip_empty")?.unwrap_or(false),
         })

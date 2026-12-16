@@ -3,8 +3,8 @@
 
 use super::super::{
     common::{
-        ScalarFieldKind, compare_values, field_value, is_empty_value, linked_field, linked_table,
-        optional_bool, required_string, scalar_field_kind, validate_allowed_params,
+        ComparisonKey, ScalarFieldKind, linked_field, linked_table, optional_bool, required_string,
+        scalar_field_kind, validate_allowed_params,
     },
     compare::CompareOp,
 };
@@ -155,20 +155,21 @@ impl<'a> Spec<'a> {
             {
                 continue;
             }
-            let left = field_value(run.view, i, &self.left);
-            let right = field_value(target, j, &self.right);
-            if is_empty_value(&left) || is_empty_value(&right) {
+            let left = ComparisonKey::read(run.view, i, &self.left, self.kind);
+            let right = ComparisonKey::read(target, j, &self.right, self.kind);
+            if left.is_empty() || right.is_empty() {
                 if self.skip {
                     continue;
                 }
-            } else if compare_values(self.kind, &left, &right)
+            } else if left
+                .partial_cmp(&right)
                 .is_none_or(|ord| self.op.matches(ord))
             {
                 continue;
             }
             let mut issue = run.issue(
                 run.location(i, &self.left),
-                left,
+                left.to_string(),
                 format!(
                     "{} {}.{} ({right})",
                     self.op.as_str(),

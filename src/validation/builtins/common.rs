@@ -1,7 +1,6 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use crate::{
@@ -187,24 +186,20 @@ pub(super) fn optional_bool(meta: &ValidatorMeta, kind: &str, key: &str) -> Resu
 }
 
 pub(super) fn optional_number(meta: &ValidatorMeta, kind: &str, key: &str) -> Result<Option<f64>> {
-    let Some(value) = meta.params.get(key) else {
-        return Ok(None);
-    };
-    if let Some(value) = value.as_integer() {
-        return Ok(Some(value as f64));
+    use super::numeric::{Number, optional_numeric};
+    match optional_numeric(meta, kind, key)? {
+        None => Ok(None),
+        Some(Number::Float(v)) => Ok(Some(v)),
+        Some(Number::Int(value)) => Number::exact_float(value).map(Some).ok_or_else(|| {
+            validator_config_error(
+                kind,
+                format!("validator `{kind}` parameter `{key}` loses precision as float"),
+                value.to_string(),
+                "exactly representable number",
+                "Use an exactly representable value.",
+            )
+        }),
     }
-    if let Some(value) = value.as_float()
-        && value.is_finite()
-    {
-        return Ok(Some(value));
-    }
-    Err(validator_config_error(
-        kind,
-        format!("validator `{kind}` parameter `{key}` must be finite integer or float"),
-        value.to_string(),
-        "finite integer or float",
-        "Use a finite numeric value for this validator parameter.",
-    ))
 }
 
 pub(super) fn optional_usize(meta: &ValidatorMeta, kind: &str, key: &str) -> Result<Option<usize>> {
@@ -435,23 +430,45 @@ pub(super) fn is_empty_value(value: &str) -> bool {
     value.trim().is_empty()
 }
 
-pub(super) fn compare_values(kind: ScalarFieldKind, left: &str, right: &str) -> Option<Ordering> {
-    match kind {
-        ScalarFieldKind::Int => Some(left.parse::<i64>().ok()?.cmp(&right.parse::<i64>().ok()?)),
-        ScalarFieldKind::Float => left
-            .parse::<f64>()
-            .ok()
-            .filter(|value| value.is_finite())?
-            .partial_cmp(
-                &right
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|value| value.is_finite())?,
-            ),
-        ScalarFieldKind::String
-        | ScalarFieldKind::Text
-        | ScalarFieldKind::Asset
-        | ScalarFieldKind::Enum => Some(left.cmp(right)),
-        ScalarFieldKind::Bool => None,
+/// Numeric keys are extracted once. Text and enum keys retain scalar export semantics.
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
+pub(super) enum ComparisonKey {
+    Missing,
+    Numeric(super::numeric::Number),
+    Text(String),
+}
+
+impl ComparisonKey {
+    pub(super) fn read(
+        view: &ExportTableView<'_, '_>,
+        index: usize,
+        path: &str,
+        kind: ScalarFieldKind,
+    ) -> Self {
+        if kind.is_numeric() {
+            return match super::numeric::numeric_field(view, index, path) {
+                Ok(Some(n)) => Self::Numeric(n),
+                _ => Self::Missing,
+            };
+        }
+        Self::Text(field_value(view, index, path))
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        match self {
+            Self::Missing => true,
+            Self::Numeric(_) => false,
+            Self::Text(s) => is_empty_value(s),
+        }
+    }
+}
+
+impl std::fmt::Display for ComparisonKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing => Ok(()),
+            Self::Numeric(n) => n.fmt(f),
+            Self::Text(s) => s.fmt(f),
+        }
     }
 }
