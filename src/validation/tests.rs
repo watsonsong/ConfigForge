@@ -249,6 +249,10 @@ fn export_validation_view_caches_resolved_rows_and_bridges_cell_sources() {
             Some("Unknown")
         );
         let id_source = table_view.field_source(0, "id").expect("id source");
+        assert!(std::ptr::eq(
+            id_source.row_source.unwrap(),
+            table_view.table.row_source(0).unwrap()
+        ));
         assert_eq!(
             id_source
                 .resolved_trace

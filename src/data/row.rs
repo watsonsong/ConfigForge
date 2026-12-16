@@ -12,8 +12,48 @@ use std::{
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DataRow {
     keys: Arc<Vec<String>>,
-    values: Vec<String>,
+    values: Arc<Vec<String>>,
 }
+
+/// Original cell spelling, independent of subsequent raw row edits.
+/// A cell keeps the whole row alive. Derived text (e.g. JSON children) owns its bytes.
+#[derive(Clone)]
+pub struct RawText(Storage);
+
+#[derive(Clone)]
+enum Storage {
+    Cell(Arc<Vec<String>>, usize),
+    Owned(Box<str>),
+}
+
+impl From<String> for RawText {
+    fn from(value: String) -> Self {
+        Self(Storage::Owned(value.into_boxed_str()))
+    }
+}
+
+impl std::ops::Deref for RawText {
+    type Target = str;
+    fn deref(&self) -> &str {
+        match &self.0 {
+            Storage::Cell(values, i) => &values[*i],
+            Storage::Owned(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Debug for RawText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl PartialEq for RawText {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+impl Eq for RawText {}
 
 /// Precompute the permutation once. Readers still parse cells in physical order.
 pub(super) struct RowLayout {
@@ -48,7 +88,7 @@ impl RowLayout {
         }
         DataRow {
             keys: self.keys.clone(),
-            values,
+            values: Arc::new(values),
         }
     }
 }
@@ -86,8 +126,16 @@ impl DataRow {
         self.position(key).ok().map(|i| &self.values[i])
     }
 
+    pub(super) fn non_empty_cell(&self, key: &str) -> Option<RawText> {
+        let index = self.position(key).ok()?;
+        (!self.values[index].trim().is_empty())
+            .then(|| RawText(Storage::Cell(self.values.clone(), index)))
+    }
+
     pub fn get_mut(&mut self, key: &str) -> Option<&mut String> {
-        self.position(key).ok().map(|i| &mut self.values[i])
+        self.position(key)
+            .ok()
+            .map(|i| &mut Arc::make_mut(&mut self.values)[i])
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
@@ -96,10 +144,13 @@ impl DataRow {
 
     pub fn insert(&mut self, key: String, value: String) -> Option<String> {
         match self.position(&key) {
-            Ok(i) => Some(std::mem::replace(&mut self.values[i], value)),
+            Ok(i) => Some(std::mem::replace(
+                &mut Arc::make_mut(&mut self.values)[i],
+                value,
+            )),
             Err(i) => {
                 Arc::make_mut(&mut self.keys).insert(i, key);
-                self.values.insert(i, value);
+                Arc::make_mut(&mut self.values).insert(i, value);
                 None
             }
         }
@@ -108,7 +159,7 @@ impl DataRow {
     pub fn remove(&mut self, key: &str) -> Option<String> {
         let i = self.position(key).ok()?;
         Arc::make_mut(&mut self.keys).remove(i);
-        Some(self.values.remove(i))
+        Some(Arc::make_mut(&mut self.values).remove(i))
     }
 
     pub fn range<Q: Ord + ?Sized, R: RangeBounds<Q>>(
@@ -152,7 +203,7 @@ impl From<BTreeMap<String, String>> for DataRow {
         let (keys, values) = map.into_iter().unzip();
         Self {
             keys: Arc::new(keys),
-            values,
+            values: Arc::new(values),
         }
     }
 }
@@ -175,13 +226,35 @@ impl IntoIterator for DataRow {
     type Item = (String, String);
     type IntoIter = std::iter::Zip<std::vec::IntoIter<String>, std::vec::IntoIter<String>>;
     fn into_iter(self) -> Self::IntoIter {
-        Arc::unwrap_or_clone(self.keys).into_iter().zip(self.values)
+        Arc::unwrap_or_clone(self.keys)
+            .into_iter()
+            .zip(Arc::unwrap_or_clone(self.values))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trace_preserves_only_the_selected_spelling_in_debug_and_equality() {
+        let mut row = DataRow::from([
+            ("a".into(), "neighbor".into()),
+            ("b".into(), " 01 ".into()),
+            ("c".into(), "  ".into()),
+        ]);
+        assert!(row.non_empty_cell("missing").is_none());
+        assert!(row.non_empty_cell("c").is_none());
+        let text = row.non_empty_cell("b").unwrap();
+        let snapshot = text.clone();
+        row.remove("a");
+        row.get_mut("b").unwrap().clear();
+        row.insert("aa".into(), "new".into());
+        assert_eq!(text, RawText::from(" 01 ".to_owned()));
+        assert_eq!(format!("{snapshot:?}"), "\" 01 \"");
+        assert_eq!(&*text, " 01 ");
+        assert!(std::mem::size_of::<Option<RawText>>() <= std::mem::size_of::<Option<String>>());
+    }
 
     #[test]
     fn physical_order_and_mutations_preserve_field_alignment() {

@@ -14,6 +14,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | --- | --- | --- |
 | small | 10 × 100 | 启动与固定开销 |
 | regular | 10 × 1,000 | 每行 30 个整数字段，检查常规列宽下的耗时和内存 |
+| text | 10 × 1,000 | 每行两个整数和十个 259 字节的 UTF-8 字符串，衡量原文与解析结果同时保留的成本 |
 | medium | 100 × 1,000 | 常规 CSV 导出 |
 | large | 200 × 10,000 | 多表调度与内存 |
 | wide | 1 × 1,000 | 每行 500 个整数字段 |
@@ -38,7 +39,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 优化前先执行 `cargo build --release --locked`，将二进制复制为 `target/baseline-config-forge`。候选版本使用相同工具链重新构建。在仓库根目录执行以下命令，每个场景按轮次交替运行两个版本，分别使用独立的临时目录。
 
 ```bash
-for scenario in small regular medium wide heavy; do
+for scenario in small regular text medium wide heavy; do
   python3 tools/benchmark.py "$scenario" --baseline-binary target/baseline-config-forge \
     --jobs 4 --repeat 6 > "target/compare-$scenario.jsonl"
 done

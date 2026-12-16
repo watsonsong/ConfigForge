@@ -52,7 +52,7 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 
 Raw 数据保留源文本、诊断位置与显式 key policy：
 
-- DataRow 的 field path 保持扁平。CSV / XLSX Collection 每个来源的表头只排序一次，预先计算从物理列序到字段名字典序的交换步骤。读取按物理列序检查，行内用连续的 `Vec<String>` 保存原始文本，保留空值、空白和前导零。
+- DataRow 的 field path 保持扁平。CSV / XLSX Collection 每个来源的表头只排序一次，预先计算从物理列序到字段名字典序的交换步骤。读取按物理列序检查，行内用 `Arc<Vec<String>>` 保存原始文本，保留空值、空白和前导零。
 - 同一表头的行共享有序字段名，按名称二分查找，范围查询直接遍历对应的切片。修改已有值保持共享，新增或删除字段会按需复制该行的字段名。因此补齐缺失列的默认值可能降低共享率。ObjectTable 先用有序映射收集不同物理行的键值，再转成一条 DataRow。
 - Rust API 中 DataRow 是独立类型。DataTable 构造函数接受 `Vec<DataRow>` 或 `Vec<BTreeMap<String, String>>`，空集合可写为 `Vec::<DataRow>::new()`。直接传递单行映射时可调用 `.into()`。
 - DataTable 包含 rows、等长 row_sources / cell_sources；ObjectTable 的 key/value 多行合成一条 logical row。
@@ -63,12 +63,14 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 
 Resolved 数据提供共享类型解释：
 
-- ResolvedTable 保存与所选 raw rows 对齐的 structured rows 和 row sources。Collection 的 base 和 override 合并直接移入 cell_sources，保留单元格物理位置并按 source plan 更新路径。
+- ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 的 base 和 override 合并直接移入 cell_sources，保留单元格物理位置并按 source plan 更新路径。
 - 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，按行只保存存在的值。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
 - Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
-- ValueSourceTrace 保存 field path、显式值/default/空 object 的种类和可选 source index/path/row/raw value；sheet 和精确列由 raw provenance 补齐，不在此重复存储。
+- ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSourceInfo。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。
+- 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。
+- 行值采用写时复制。修改或释放原始表不影响已有的来源快照。只要仍有单元格引用，整行原文（包括未导出的列）都会保留。RawText 的比较和调试输出仅使用当前单元格。
 - 生产按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 
 Validation 和 generator 优先读 resolved values；FK、unique/index、record key 遵守 [key policy](../../src/validation/key_policy.rs)，不能隐式改成 typed key canonicalization。

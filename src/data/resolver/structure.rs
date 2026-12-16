@@ -5,7 +5,7 @@ use super::cells::{
     resolve_color_cell_value, resolve_list_cell_value, resolve_scalar_cell_value,
     resolve_vector_cell_value,
 };
-use super::{ValueContext, non_empty_row_value, resolver_value_error};
+use super::{ValueContext, resolver_value_error};
 use crate::Result;
 use crate::data::value_conversion::{
     json_value_is_empty, json_value_to_cell, toml_default_to_json_value,
@@ -41,8 +41,8 @@ pub(super) fn resolve_struct_occurrence_value(
     context: ValueContext<'_, '_>,
     struct_type: &LinkedStructType<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = non_empty_row_value(context.row, context.field_path) {
-        let value: serde_json::Value = serde_json::from_str(raw).map_err(|source| {
+    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
+        let value: serde_json::Value = serde_json::from_str(&raw).map_err(|source| {
             resolver_value_error(
                 context,
                 CF_DATA_INVALID_TYPE,
@@ -50,12 +50,12 @@ pub(super) fn resolve_struct_occurrence_value(
                     "table `{}` row {} field `{}` has invalid struct JSON: {}",
                     context.table_name, context.row_number, context.field_path, source
                 ),
-                raw,
+                &*raw,
                 format!("JSON object for struct `{}`", struct_type.meta.name),
                 "Use JSON object syntax or expanded struct child columns, not malformed JSON.",
             )
         })?;
-        let children = resolve_struct_json_value(context, struct_type, &value, Some(raw))?;
+        let children = resolve_struct_json_value(context, struct_type, &value, Some(&raw))?;
         return Ok(Some(context.explicit(DataValue::Struct(children), raw)));
     }
 

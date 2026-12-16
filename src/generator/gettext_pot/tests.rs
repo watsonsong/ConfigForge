@@ -61,6 +61,12 @@ fn export_to_sink_writes_pot_content_directly() {
                 [[tables]]
                 name = "items"
                 source = "items.csv"
+                row_export = { excluded_tags_field = "excluded_tags" }
+
+                [[tables.fields]]
+                name = "excluded_tags"
+                type = "string"
+                export = false
 
                 [[tables.fields]]
                 name = "id"
@@ -73,13 +79,24 @@ fn export_to_sink_writes_pot_content_directly() {
     )
     .expect("meta should load");
     let linked = meta.link().expect("meta should link");
-    let data_set = DataSet::new(vec![DataTable::new(
+    let mut table = DataTable::new(
         "items",
-        vec![BTreeMap::from([
-            ("id".to_owned(), "2001".to_owned()),
-            ("name".to_owned(), "Iron Ore".to_owned()),
-        ])],
-    )]);
+        vec![
+            BTreeMap::from([
+                ("id".to_owned(), "2000".to_owned()),
+                ("name".to_owned(), "Hidden".to_owned()),
+                ("excluded_tags".to_owned(), "client".to_owned()),
+            ]),
+            BTreeMap::from([
+                ("id".to_owned(), "2001".to_owned()),
+                ("name".to_owned(), "Iron Ore".to_owned()),
+            ]),
+        ],
+    );
+    table.row_sources[1].source_path = "items.csv".into();
+    table.row_sources[1].source_row_number = 17;
+    let data_set = DataSet::new(vec![table]);
+    let tags = TargetTags::new(["client"]);
     let task = TargetDataConfig {
         name: Some("pot".to_owned()),
         output: PathBuf::from("out"),
@@ -94,8 +111,8 @@ fn export_to_sink_writes_pot_content_directly() {
             temp_dir.path(),
             &task,
             &linked,
-            &TargetTags::empty(),
-            &TypedExportView::for_target(&linked, &data_set, &TargetTags::empty()).unwrap(),
+            &tags,
+            &TypedExportView::for_target(&linked, &data_set, &tags).unwrap(),
             &sink,
         )
         .expect("POT should export to sink");
@@ -103,6 +120,8 @@ fn export_to_sink_writes_pot_content_directly() {
 
     let content = fs::read_to_string(temp_dir.path().join("messages.pot"))
         .expect("POT artifact should be written");
+    assert!(content.contains("#: items.csv:17"));
+    assert!(!content.contains("Hidden"));
     assert!(content.contains("msgctxt \"items.name\""));
     assert!(content.contains("msgid \"Iron Ore\""));
 }

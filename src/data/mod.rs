@@ -14,7 +14,7 @@ mod provider;
 mod resolved;
 mod resolver;
 mod row;
-pub use row::DataRow;
+pub use row::{DataRow, RawText};
 pub(crate) mod source_path;
 pub(crate) mod typed_value;
 pub(crate) mod value_conversion;

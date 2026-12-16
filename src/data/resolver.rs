@@ -123,7 +123,6 @@ impl<'meta> DataResolver<'meta> {
         fields.sort_unstable_by_key(|(_, field)| &field.meta.name);
         let row_indices = row_indices.into_iter();
         let mut rows = Vec::with_capacity(row_indices.size_hint().0);
-        let mut row_sources = Vec::with_capacity(row_indices.size_hint().0);
         for row_index in row_indices {
             rows.push(
                 resolve_row(
@@ -136,7 +135,7 @@ impl<'meta> DataResolver<'meta> {
                 )
                 .map_err(|error| table.enrich_error_location(row_index, error))?,
             );
-            let row_source = table.row_source(row_index).cloned().ok_or_else(|| {
+            table.row_source(row_index).ok_or_else(|| {
                 resolver_row_error(
                     table.name.as_str(),
                     row_index + 1,
@@ -150,10 +149,12 @@ impl<'meta> DataResolver<'meta> {
                     "Load the table through a DataLoader so each row retains source trace.",
                 )
             })?;
-            row_sources.push(row_source);
         }
 
-        ResolvedTable::new(table.name.clone(), rows, row_sources)
+        Ok(ResolvedTable {
+            name: table.name.clone(),
+            rows,
+        })
     }
 }
 
@@ -331,16 +332,32 @@ impl<'a, 'path> ValueContext<'a, 'path> {
         )
     }
 
-    fn explicit(&self, value: DataValue, raw: impl Into<String>) -> ResolvedValue {
-        ResolvedValue::explicit(self.field_path, value, raw, self.row_source)
+    fn resolved(
+        &self,
+        value: DataValue,
+        kind: ValueSourceKind,
+        raw_value: Option<super::RawText>,
+    ) -> ResolvedValue {
+        ResolvedValue {
+            value,
+            source: super::ValueSourceTrace {
+                raw_field_path: self.field_path.to_owned(),
+                kind,
+                raw_value,
+            },
+        }
     }
 
-    fn defaulted(&self, value: DataValue, raw: impl Into<String>) -> ResolvedValue {
-        ResolvedValue::defaulted(self.field_path, value, raw, self.row_source)
+    fn explicit(&self, value: DataValue, raw: impl Into<super::RawText>) -> ResolvedValue {
+        self.resolved(value, ValueSourceKind::ExplicitCell, Some(raw.into()))
+    }
+
+    fn defaulted(&self, value: DataValue, raw: String) -> ResolvedValue {
+        self.resolved(value, ValueSourceKind::DefaultValue, Some(raw.into()))
     }
 
     fn computed_empty_object(&self, value: DataValue) -> ResolvedValue {
-        ResolvedValue::computed_empty_object(self.field_path, value, self.row_source)
+        self.resolved(value, ValueSourceKind::ComputedEmptyObject, None)
     }
 }
 

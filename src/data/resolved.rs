@@ -1,18 +1,18 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
 
 #[cfg(test)]
 use std::collections::HashMap;
 
-use crate::{
-    ConfigForgeError, Result,
-    diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID,
-    meta::{ColorChannel, ColorSpace},
-};
+#[cfg(test)]
+use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID};
 
-use super::{RowSourceInfo, data_diagnostic_error};
+use super::RawText;
+#[cfg(test)]
+use super::data_diagnostic_error;
+use crate::meta::{ColorChannel, ColorSpace};
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg(test)]
@@ -25,7 +25,6 @@ pub struct ResolvedDataSet {
 pub struct ResolvedTable {
     pub name: String,
     pub rows: Vec<ResolvedRow>,
-    pub row_sources: Vec<RowSourceInfo>,
 }
 
 /// Top-level values already carry their field name in the source trace.
@@ -164,10 +163,7 @@ pub enum ValueSourceKind {
 pub struct ValueSourceTrace {
     pub raw_field_path: String,
     pub kind: ValueSourceKind,
-    pub source_index: Option<usize>,
-    pub source_path: Option<PathBuf>,
-    pub source_row_number: Option<usize>,
-    pub raw_value: Option<String>,
+    pub raw_value: Option<RawText>,
 }
 
 #[cfg(test)]
@@ -201,34 +197,7 @@ impl ResolvedDataSet {
     }
 }
 
-impl ResolvedTable {
-    pub fn new(
-        name: impl Into<String>,
-        rows: Vec<ResolvedRow>,
-        row_sources: Vec<RowSourceInfo>,
-    ) -> Result<Self> {
-        let name = name.into();
-        if rows.len() != row_sources.len() {
-            return Err(resolved_model_error(
-                format!(
-                    "resolved table `{}` has {} rows but {} row source records",
-                    name,
-                    rows.len(),
-                    row_sources.len()
-                ),
-                format!("{} rows / {} row sources", rows.len(), row_sources.len()),
-                "one row source record per resolved data row",
-                "Fix data resolver row source tracking to match resolved rows.",
-            ));
-        }
-        Ok(Self {
-            name,
-            rows,
-            row_sources,
-        })
-    }
-}
-
+#[cfg(test)]
 fn resolved_model_error(
     message: String,
     current: impl Into<String>,
@@ -246,66 +215,20 @@ fn resolved_model_error(
 }
 
 impl ResolvedValue {
-    pub fn explicit(
-        raw_field_path: impl Into<String>,
-        value: DataValue,
-        raw_value: impl Into<String>,
-        row_source: Option<&RowSourceInfo>,
-    ) -> Self {
-        Self {
-            value,
-            source: ValueSourceTrace::new(
-                raw_field_path,
-                ValueSourceKind::ExplicitCell,
-                Some(raw_value.into()),
-                row_source,
-            ),
-        }
-    }
-
-    pub fn defaulted(
-        raw_field_path: impl Into<String>,
-        value: DataValue,
-        raw_value: impl Into<String>,
-        row_source: Option<&RowSourceInfo>,
-    ) -> Self {
-        Self {
-            value,
-            source: ValueSourceTrace::new(
-                raw_field_path,
-                ValueSourceKind::DefaultValue,
-                Some(raw_value.into()),
-                row_source,
-            ),
-        }
-    }
-
-    pub fn computed_empty_object(
-        raw_field_path: impl Into<String>,
-        value: DataValue,
-        row_source: Option<&RowSourceInfo>,
-    ) -> Self {
-        Self {
-            value,
-            source: ValueSourceTrace::new(
-                raw_field_path,
-                ValueSourceKind::ComputedEmptyObject,
-                None,
-                row_source,
-            ),
-        }
-    }
-
     pub fn scalar_export_string(&self) -> Option<String> {
         // Assets may be completed after validation. Keep their authored text
         // for diagnostics, and preserve numeric spellings in named payloads.
         if let DataValue::Scalar(ScalarValue::String(value)) = &self.value {
             return Some(value.clone());
         }
-        self.source.raw_value.clone().or_else(|| match &self.value {
-            DataValue::Scalar(value) => Some(value.to_export_string()),
-            _ => None,
-        })
+        self.source
+            .raw_value
+            .as_deref()
+            .map(str::to_owned)
+            .or_else(|| match &self.value {
+                DataValue::Scalar(value) => Some(value.to_export_string()),
+                _ => None,
+            })
     }
 }
 
@@ -333,24 +256,6 @@ impl ScalarValue {
             Self::Int(value) => value.to_string(),
             Self::Float(value) => value.to_string(),
             Self::Bool(value) => value.to_string(),
-        }
-    }
-}
-
-impl ValueSourceTrace {
-    pub fn new(
-        raw_field_path: impl Into<String>,
-        kind: ValueSourceKind,
-        raw_value: Option<String>,
-        row_source: Option<&RowSourceInfo>,
-    ) -> Self {
-        Self {
-            raw_field_path: raw_field_path.into(),
-            kind,
-            source_index: row_source.map(|source| source.source_index),
-            source_path: row_source.map(|source| source.source_path.clone()),
-            source_row_number: row_source.map(|source| source.source_row_number),
-            raw_value,
         }
     }
 }

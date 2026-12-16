@@ -31,7 +31,7 @@ pub(super) fn extract_table_entries(
                 view.meta,
                 row,
                 field,
-                &field.meta.name,
+                view.table.row_source(visible.row_index),
                 record_key.as_deref(),
                 options,
             )?;
@@ -45,10 +45,11 @@ fn extract_field_entry(
     table_meta: &LinkedTableMeta<'_>,
     resolved_row: &crate::data::ResolvedRow,
     field: &LinkedFieldMeta<'_>,
-    field_path: &str,
+    row_source: Option<&crate::data::RowSourceInfo>,
     record_key: Option<&str>,
     options: &GettextPotOptions,
 ) -> Result<()> {
+    let field_path = field.meta.name.as_str();
     if field.primitive_type() != Some(PrimitiveFieldType::Text) {
         return Ok(());
     }
@@ -63,13 +64,7 @@ fn extract_field_entry(
     }
     let source_reference = match options.source_reference {
         PotSourceReferenceMode::SourceLocation | PotSourceReferenceMode::Both => {
-            value.source.source_path.as_ref().map(|path| {
-                if let Some(row) = value.source.source_row_number {
-                    format!("{}:{row}", path.display())
-                } else {
-                    path.display().to_string()
-                }
-            })
+            row_source.map(|row| format!("{}:{}", row.source_path.display(), row.source_row_number))
         }
         PotSourceReferenceMode::RecordKey | PotSourceReferenceMode::None => None,
     };

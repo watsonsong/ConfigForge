@@ -151,7 +151,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use crate::{
-        data::{DataTable, ResolvedTable},
+        data::DataTable,
         meta::MetaModel,
         validation::{ExportTableView, VisibleRow},
     };
@@ -205,14 +205,7 @@ mod tests {
                     source_row_number: Some(2),
                 },
             ],
-            Some(
-                ResolvedTable::new(
-                    resolved_table.name,
-                    resolved_table.rows,
-                    resolved_table.row_sources,
-                )
-                .expect("resolved table should build"),
-            ),
+            Some(resolved_table),
         );
 
         assert_eq!(key_value_for_view(KeyPolicy::RawCell, &view, 0, "id"), "01");

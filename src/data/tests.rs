@@ -2441,7 +2441,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     )
     .unwrap();
     let linked = meta.link().unwrap();
-    let table = DataTable::new(
+    let mut table = DataTable::new(
         "items",
         vec![
             DataRow::from([("a".into(), "01".into()), ("z".into(), "3".into())]),
@@ -2473,7 +2473,12 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
     );
     assert_eq!(row.len(), 2);
     assert!(!row.contains_key("m"));
-    assert_eq!(row["a"].source.raw_value.as_deref(), Some("01"));
+    let trace = row["a"].source.raw_value.as_deref().unwrap();
+    assert!(std::ptr::eq(trace, table.rows[0]["a"].as_str()));
+    table.rows[0].insert("a".into(), "02".into());
+    drop(table);
+    assert_eq!(trace, "01");
+    assert_eq!(row["a"].scalar_export_string().as_deref(), Some("01"));
     assert_eq!(row["a"].value, DataValue::Scalar(ScalarValue::Int(1)));
     assert!(
         row.iter()

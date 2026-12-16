@@ -12,10 +12,11 @@ import sys
 import tempfile
 import time
 
-# Tables, rows per table, integer fields
+# Tables, rows per table, fields
 CASES = {
     "small": (10, 100, 3),
     "regular": (10, 1000, 30),
+    "text": (10, 1000, 12),
     "medium": (100, 1000, 3),
     "large": (200, 10000, 3),
     "wide": (1, 1000, 500),
@@ -41,6 +42,8 @@ def generate(root, case, tables, rows, width):
     names = ["id", "bucket", "amount"] + [f"extra{i}" for i in range(width - 3)]
     header = (",".join(names) + "\n") * 2
     suffix = ",".join(["1"] * (width - 2))
+    if case == "text":
+        suffix = ",".join(f"field{n}-" + "配置文本" * 21 for n in range(width - 2))
     for i in range(tables):
         name = f"records_{i}"
         with (data / f"{name}.csv").open("w") as csv:
@@ -54,7 +57,8 @@ def generate(root, case, tables, rows, width):
                          'primary = true', '[[tables.validators]]', 'kind = "sum"',
                          'field = "amount"', 'group_by = ["bucket"]', 'min = 1'])
         for field in names:
-            meta.extend(['[[tables.fields]]', f'name = "{field}"', 'type = "int"'])
+            kind = "string" if case == "text" and field not in ("id", "bucket") else "int"
+            meta.extend(['[[tables.fields]]', f'name = "{field}"', f'type = "{kind}"'])
             if field == "id" and case == "heavy" and i:
                 meta.append('foreign_key = { target_table = "records_0", target_index = "by_id" }')
             if field == "amount" and case == "errors":

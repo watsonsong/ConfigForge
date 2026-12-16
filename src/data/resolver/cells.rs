@@ -14,8 +14,8 @@ pub(super) fn resolve_color_cell_value(
     context: ValueContext<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = non_empty_row_value(context.row, context.field_path) {
-        let color = context.parse_color_field(field, raw)?;
+    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
+        let color = context.parse_color_field(field, &raw)?;
         return Ok(Some(context.explicit(DataValue::Color(color), raw)));
     }
 
@@ -43,7 +43,7 @@ pub(super) fn resolve_vector_cell_value(
     context: ValueContext<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = non_empty_row_value(context.row, context.field_path) {
+    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
         if let Some(expanded_path) = first_vector_component_cell(context, field) {
             return Err(resolver_value_error(
                 context,
@@ -57,7 +57,7 @@ pub(super) fn resolve_vector_cell_value(
                 "Use only one vector source layout for the field in the same row.",
             ));
         }
-        let vector = context.parse_vector_field(field, raw)?;
+        let vector = context.parse_vector_field(field, &raw)?;
         return Ok(Some(context.explicit(DataValue::Vector(vector), raw)));
     }
 
@@ -96,7 +96,7 @@ pub(super) fn resolve_list_cell_value(
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
     let indexed_cells = indexed_list_cells(context.row, context.field_path);
-    if let Some(raw) = non_empty_row_value(context.row, context.field_path) {
+    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
         if let Some((_, _, first_indexed_path)) = indexed_cells.first() {
             return Err(resolver_value_error(
                 context,
@@ -110,7 +110,7 @@ pub(super) fn resolve_list_cell_value(
                 "Use only one list source layout for the field in the same row.",
             ));
         }
-        let array = context.parse_list_cell(element_type, raw, ValueSourceKind::ExplicitCell)?;
+        let array = context.parse_list_cell(element_type, &raw, ValueSourceKind::ExplicitCell)?;
         return Ok(Some(context.explicit(DataValue::Array(array), raw)));
     }
 
@@ -187,8 +187,8 @@ pub(super) fn resolve_scalar_cell_value(
     context: ValueContext<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = non_empty_row_value(context.row, context.field_path) {
-        let scalar = context.parse_scalar_field(field, raw)?;
+    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
+        let scalar = context.parse_scalar_field(field, &raw)?;
         return Ok(Some(context.explicit(DataValue::Scalar(scalar), raw)));
     }
 
