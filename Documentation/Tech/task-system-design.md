@@ -1,6 +1,6 @@
 # 任务系统与并发执行技术设计
 
-本文是当前资源控制、并行执行约束和扩展决策的权威说明。当前实现使用单 target 的阶段式 branch pipeline 和局部 Rayon CPU pool，不包含通用 DAG executor 或异步 I/O runtime。
+本文是当前资源控制、并行执行约束和扩展决策的权威说明。当前实现使用阶段式 branch pipeline 和局部 Rayon CPU pool，不包含通用 DAG executor 或异步 I/O runtime。
 
 ## 1. 文档边界与当前状态
 
@@ -18,7 +18,7 @@
 
 当前实现边界：
 
-- 一次 build 处理一个 target；同一 target 的 data-backed generators 共享一次 source read、normalize、target resolution 和 validation。每张可见表的类型化行由视图持有至全部数据任务结束，任务只读借用，按格式独立编码。
+- 多 target 构建在同一局部线程池并行读取去重后的来源，依次执行各 target 分支；同一 target 的 data-backed generators 共享一次 source read、normalize、target resolution 和 validation。每张可见表的类型化行由视图持有至全部数据任务结束，任务只读借用，按格式独立编码。
 - 生产本地 CSV/XLSX 通过 DataLoader 在同一个局部 Rayon pool 中读取，后续 CPU 工作复用该 pool。
 - MetaOnly 分支与 source read 可以重叠执行；任何 generator 写出前，所有 export task 必须完成全 target 路径规划与预留。
 - generator 统一使用 ArtifactGenerator，按 needs_data 分组；validation_report 可在 validation error 时通过 report-only 输入写出。

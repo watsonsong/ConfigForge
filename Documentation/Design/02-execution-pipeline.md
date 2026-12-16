@@ -2,7 +2,7 @@
 
 ## 2.1 总体流程
 
-一次 CLI 调用选择一个 Project Config 和一个 target，构建该 target 声明的产物。以下是语义依赖，具体分支与调度以 [Build 实现](../Implementation/10-build-module-detail-design.md)为准：
+一次 CLI 调用选择一个 Project Config 和一个或多个 target，构建各自声明的产物。以下是语义依赖，具体分支与调度以 [Build 实现](../Implementation/10-build-module-detail-design.md)为准：
 
 ```text
 CLI -> Project imports / merge -> selected target + effective tags
@@ -18,7 +18,7 @@ Meta link 与 source read 可以重叠；全 target 规划是任何 generator �
 
 ## 2.2 配置解析阶段
 
-输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。一次执行只选择一个 target；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。
+输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。可重复指定 --target 或使用 --all-targets；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。
 
 相对 imports 以声明文件目录解析；Project input / output 等路径语义见 [配置设计](03-configuration.md)。配置错误使用现有诊断返回，不承诺所有解析错误都能批量报告。
 
@@ -86,7 +86,7 @@ Project Config 顶层 imports 递归导入同格式 TOML 片段，检测循环�
 - 多个互不依赖的 Meta 文件解析可以并行，但 import 图解析、循环检测和 merge/link 需要在稳定顺序下汇总。
 - 多个 source 可以并行加载；同一 source 内部是否按 sheet/range 并行由 provider 决定。
 - Sheet Mapping、type parse、DataSet materialization 可按 table/source 分片并行，但最终 DataSet 组合顺序必须确定。
-- 当前一次 build 只处理一个 target；跨 target 共享 DataSet 尚未实现，不能忽略 tags 对 source selection 的影响。
+- 多 target 构建只加载一次工程、链接一次 Meta。每个 target 按自己的 effective tags 选择来源。完整读取计划相同的 CSV/XLSX 来源共享解析结果，各 target 独立合并 override、归一化、构建 ExportView 并校验。所有目标的路径一起预留，默认全部成功后统一发布。
 - 多 artifact 可以并行生成；Artifact Writer 负责统一冲突检查、写入策略和最终提交。
 - 所有阶段的 diagnostics 必须进入统一 collector，并按稳定 key 输出。
 

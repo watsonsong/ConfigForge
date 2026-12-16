@@ -207,6 +207,11 @@
 <td><code>src/diagnostic/</code> 已提供 severity、location（含 source column）、entry formatting、report aggregation、code catalog、crate error facade、CLI 成功 / 失败 / 参数错误的 version 1 JSON 输出和 legacy fallback 债务护栏；保留 warning、主错误与附加写入失败，支持声明来源、record key、related locations 与 context。Project / Build / CLI、Data loading / resolver / validation、Asset resolver、Artifact writer、Generator registry / option / code artifact / data artifact 等用户可触发高价值错误已迁移为结构化 code/source/location/current/expected/hint；剩余 <code>ConfigForgeError::Validation</code> 匹配仅用于兼容旧错误解包或转译，不再作为 ConfigForge-produced 业务错误生成入口。</td>
 </tr>
 <tr>
+<td><a href="#design-6-66-cli-总体形式">多 Target 构建</a></td>
+<td>Implemented</td>
+<td>重复 <code>--target</code> 或指定 <code>--all-targets</code>，共享来源读取，独立校验，默认统一发布。</td>
+</tr>
+<tr>
 <td>designer validation report</td>
 <td>Implemented MVP</td>
 <td>已在 <code>ValidationReport</code> / <code>DiagnosticReport</code> 基础上实现 <code>DesignerValidationReport</code> enrichment、code catalog、HTML / Markdown / JSON / CSV renderer、CLI <code>--report/--report-output/--report-title</code> 导出，以及 build <code>type = &quot;validation_report&quot;</code> 附加产物。版本 1 模型保留 record key / context / related locations，根内 source path 相对化，并基于 schema + target tags 判断表与字段可见性；尚未统计行过滤或已检查数量。核心 data validation 与 generator/artifact 结构化诊断的 <code>current_value</code> / <code>expected</code> / <code>source_column</code> 已贯通到 report；当前 owner/domain 主要仍是 fallback，部分 producer 尚未补齐 enrichment，build task 尚未支持 <code>include_warnings</code> / <code>include_errors</code> / <code>group_by</code>。设计见 <a href="#design-10"><code>10-designer-validation-report.md</code></a>。</td>
@@ -341,7 +346,7 @@
 <li>多态 fragment 的 variant source mode。</li>
 <li>导出上下文 tag、记录/字段/fragment 过滤。</li>
 <li>常规 runtime data export，以及 POT / asset manifest 等聚合 data export。</li>
-<li>单 target CLI 构建、dry-run、附加验证报告和 trace。构建前可用 <a href="#design-6-68-项目环境检查">doctor</a> 按目标检查工程和工具链。</li>
+<li>单个或多个 target 的 CLI 构建、dry-run、附加验证报告和 trace。构建前可用 <a href="#design-6-68-项目环境检查">doctor</a> 按目标检查工程和工具链。</li>
 <li>结构化诊断、确定性输出、可用于 CI 的报告格式。</li>
 </ul>
 <h2 id="design-1-16-暂不纳入当前范围">1.6 暂不纳入当前范围</h2>
@@ -355,7 +360,7 @@
 </article>
 <article id="design-2"><p class="source"><a href="../02-execution-pipeline.md">Markdown 源文档：02-execution-pipeline.md</a></p><h1 id="design-2-02-执行阶段设计">02. 执行阶段设计</h1>
 <h2 id="design-2-21-总体流程">2.1 总体流程</h2>
-<p>一次 CLI 调用选择一个 Project Config 和一个 target，构建该 target 声明的产物。以下是语义依赖，具体分支与调度以 <a href="../../Implementation/10-build-module-detail-design.md">Build 实现</a>为准：</p>
+<p>一次 CLI 调用选择一个 Project Config 和一个或多个 target，构建各自声明的产物。以下是语义依赖，具体分支与调度以 <a href="../../Implementation/10-build-module-detail-design.md">Build 实现</a>为准：</p>
 <pre><code class="language-text">CLI -&gt; Project imports / merge -&gt; selected target + effective tags
   -&gt; builtin GeneratorRegistry / ValidatorRegistry
   -&gt; raw Meta -&gt; source plan + Meta link/validate
@@ -366,7 +371,7 @@
 </code></pre>
 <p>Meta link 与 source read 可以重叠；全 target 规划是任何 generator 写出的前置屏障。MetaOnly generation 不等待 source read；它与数据分支的工作不代表新增 target 或重复读取 source。MetaOnly-only target 无需 project.input。</p>
 <h2 id="design-2-22-配置解析阶段">2.2 配置解析阶段</h2>
-<p>输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。一次执行只选择一个 target；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。</p>
+<p>输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。可重复指定 --target 或使用 --all-targets；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。</p>
 <p>相对 imports 以声明文件目录解析；Project input / output 等路径语义见 <a href="#design-3">配置设计</a>。配置错误使用现有诊断返回，不承诺所有解析错误都能批量报告。</p>
 <h2 id="design-2-23-内置能力注册与扩展边界">2.3 内置能力注册与扩展边界</h2>
 <p>当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id、aliases 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。</p>
@@ -419,7 +424,7 @@
 <li>多个互不依赖的 Meta 文件解析可以并行，但 import 图解析、循环检测和 merge/link 需要在稳定顺序下汇总。</li>
 <li>多个 source 可以并行加载；同一 source 内部是否按 sheet/range 并行由 provider 决定。</li>
 <li>Sheet Mapping、type parse、DataSet materialization 可按 table/source 分片并行，但最终 DataSet 组合顺序必须确定。</li>
-<li>当前一次 build 只处理一个 target；跨 target 共享 DataSet 尚未实现，不能忽略 tags 对 source selection 的影响。</li>
+<li>多 target 构建只加载一次工程、链接一次 Meta。每个 target 按自己的 effective tags 选择来源。完整读取计划相同的 CSV/XLSX 来源共享解析结果，各 target 独立合并 override、归一化、构建 ExportView 并校验。所有目标的路径一起预留，默认全部成功后统一发布。</li>
 <li>多 artifact 可以并行生成；Artifact Writer 负责统一冲突检查、写入策略和最终提交。</li>
 <li>所有阶段的 diagnostics 必须进入统一 collector，并按稳定 key 输出。</li>
 </ul>
@@ -4367,9 +4372,14 @@ msgstr &quot;&quot;
 <p>迁移旧工程时请保留 <code>.configforge/</code>，不要把它用作输入或导出目录。已有文件若与新产物不符，先确认归属并移走或备份。只有确认整份计划可覆盖时才显式使用 <code>--write-mode direct</code> 登记现有输出。未登记过的历史文件需要自行核对。</p>
 <p>上述方案保证正常回滚完成后的文件集一致。逐文件提交期间，并发读取者仍可能看到新旧版本混合。要求读取者始终看到同一版本时，应通过版本目录和一次切换的版本入口发布，由读取者固定一次加载使用的版本。</p>
 <h2 id="design-6-66-cli-总体形式">6.6 CLI 总体形式</h2>
-<p>默认构建入口一次构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 <code>--report-output</code> 专指额外验证报告的文件路径，不覆盖工程产物目录。</p>
+<p>构建时指定一个 Project Config，选择一个或多个 target；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 <code>--report-output</code> 专指额外验证报告的文件路径，不覆盖工程产物目录。</p>
 <pre><code class="language-bash">config-forge --project ConfigForge.toml --target client
+config-forge --project ConfigForge.toml --target client --target server
+config-forge --project ConfigForge.toml --all-targets
 </code></pre>
+<p>重复指定 <code>--target</code> 时按命令行顺序执行，<code>--all-targets</code> 按工程合并后的声明顺序执行。两种选择方式互斥。空集合、重名选择和未知目标均报错。<code>--tag</code> 追加到每个目标自己的 tags。任一目标失败时停止构建。</p>
+<p>默认 <code>temp-commit</code> 将本次所有目标的受管产物、过期文件清理和各自的成功清单放入同一笔发布事务。生成前统一检查路径冲突，即使内容相同也不能共用输出路径或接管其他目标的文件。生成或校验失败不发布，提交过程中失败按日志回滚，中断后由下次实际构建恢复。未选择目标的清单保持不变。逐文件替换期间外部读者仍可能看见中间状态。<code>direct</code> 可能留下部分输出。</p>
+<p>验证报告和 trace 独立写入，不参与回滚。选中多个目标时，请在各自的 <code>[[targets.exports]]</code> 中声明路径不同的 <code>validation_report</code>，单文件 <code>--report</code> 仅适用于一个目标。整次调用生成一份 trace，<code>target</code> 按选择顺序用逗号和空格连接。</p>
 <p>参数：</p>
 <table>
 <thead>
@@ -4384,7 +4394,11 @@ msgstr &quot;&quot;
 </tr>
 <tr>
 <td><code>--target &lt;NAME&gt;</code></td>
-<td>要构建的 target 名称。</td>
+<td>要构建的 target 名称，可重复指定。</td>
+</tr>
+<tr>
+<td><code>--all-targets</code></td>
+<td>构建全部目标，与 <code>--target</code> 互斥。</td>
 </tr>
 <tr>
 <td><code>--tag &lt;TAG&gt;</code></td>

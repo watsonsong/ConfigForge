@@ -68,6 +68,8 @@ cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 The `client` target writes its configured data, code, report, docs, asset manifest, and POT artifacts beneath `tests/fixtures/standard_project/out/`. Output directories come from `[[targets.exports]].output`, resolved relative to the project configuration; `--report-output` only selects the file for an additional validation report. `--dry-run` runs validation and generation without writing artifacts.
 
+Repeat `--target` to build a selection together (for example, `--target client --target server`), or use `--all-targets`. The default publishes managed outputs for all selected targets in one transaction after every target succeeds. For multiple targets, configure separate validation report exports in the project.
+
 Builds default to `temp-commit`. Keep the local `.configforge/` directory for ownership records and crash recovery. Each target replaces changed files and removes obsolete outputs only when their previous checksums still match. Untracked files with different content block publication. Validation reports are written independently. Use `--write-mode direct` only when overwriting all planned files is safe. It skips stale-file cleanup and can leave partial output.
 
 Generate schema documentation without loading source data:

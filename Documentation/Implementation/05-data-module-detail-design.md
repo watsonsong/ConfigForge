@@ -75,6 +75,8 @@ XLSX 使用 calamine，不依赖 Excel，不生成临时 CSV：
 
 DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` 使用一次性 cache。同一物理工作簿按 canonical path 复用打开结果并用单独 Mutex 保护，不同工作簿可并行。cache 不跨 build。三方库选择和版本约束只在 [开发环境](../Tech/development-environment.md#xlsx-读取库)维护。
 
+多目标构建的 `DataLoader::read_shared` 在同一输入根目录内按完整 `DataSourcePlan` 去重，包括表、路径、sheet、布局、行号、字段、fragment、来源角色和主键。局部线程池按首次出现顺序收集结果，XLSX 共用本次构建的 workbook cache。各目标按自己的计划顺序和来源序号合并，最后一次使用时移交原表所有权，避免同时保留所有目标的合并副本。
+
 ## 5.6 多源与覆盖
 
 CSV/XLSX 在 DataTable 边界汇合，共用合并规则：

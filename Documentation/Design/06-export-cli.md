@@ -640,18 +640,27 @@ Artifact 内容类型：
 
 ## 6.6 CLI 总体形式
 
-默认构建入口一次构建一个 target，必需参数为 Project Config 路径和 target 名称；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 `--report-output` 专指额外验证报告的文件路径，不覆盖工程产物目录。
+构建时指定一个 Project Config，选择一个或多个 target；另提供本次运行的 tags、资源控制、写入模式、诊断、trace 和验证报告选项。Meta、Data 输入、各 export task 的产物目录和生成语言由 Project / Target 配置决定。CLI 的 `--report-output` 专指额外验证报告的文件路径，不覆盖工程产物目录。
 
 ```bash
 config-forge --project ConfigForge.toml --target client
+config-forge --project ConfigForge.toml --target client --target server
+config-forge --project ConfigForge.toml --all-targets
 ```
+
+重复指定 `--target` 时按命令行顺序执行，`--all-targets` 按工程合并后的声明顺序执行。两种选择方式互斥。空集合、重名选择和未知目标均报错。`--tag` 追加到每个目标自己的 tags。任一目标失败时停止构建。
+
+默认 `temp-commit` 将本次所有目标的受管产物、过期文件清理和各自的成功清单放入同一笔发布事务。生成前统一检查路径冲突，即使内容相同也不能共用输出路径或接管其他目标的文件。生成或校验失败不发布，提交过程中失败按日志回滚，中断后由下次实际构建恢复。未选择目标的清单保持不变。逐文件替换期间外部读者仍可能看见中间状态。`direct` 可能留下部分输出。
+
+验证报告和 trace 独立写入，不参与回滚。选中多个目标时，请在各自的 `[[targets.exports]]` 中声明路径不同的 `validation_report`，单文件 `--report` 仅适用于一个目标。整次调用生成一份 trace，`target` 按选择顺序用逗号和空格连接。
 
 参数：
 
 | 参数 | 说明 |
 | --- | --- |
 | `--project <FILE>` | Project Config 路径。 |
-| `--target <NAME>` | 要构建的 target 名称。 |
+| `--target <NAME>` | 要构建的 target 名称，可重复指定。 |
+| `--all-targets` | 构建全部目标，与 `--target` 互斥。 |
 | `--tag <TAG>` | 可重复，追加到 target tags，影响可见性及 override source selection。 |
 | `--jobs <N>` | 本次运行的局部 Rayon worker 数；范围 1..=128。 |
 | `--serial` | 使用一个局部 worker；覆盖显式 jobs 数值。 |

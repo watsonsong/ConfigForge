@@ -196,7 +196,7 @@ pub struct BuildTraceStage {
 
 错误顺序按 10.2a 的左支优先契约执行。当前本地 CSV `DataLoader` 无 cancellation token，左支失败时已启动的 source read 会等待完成并丢弃结果；未来远端 provider 的取消机制按实际 transport 需求设计。
 
-注意：当前 `build_target` 一次只构建一个 target，且同一 target 内所有 export task 共享同一组 effective target tags，所以 runtime task 内部只需加载一次 `project.input`。如果未来同一次 build 支持多个 target 或同一 target 内 task-specific tags，DataSet reuse 的 cache key 必须扩展为 `(project.input, effective target tags)`，不能只按 `project.input` 复用；否则 source-level `override_sources[].export_when` 可能让普通 shipping 构建与 `--tag s1` 构建错误共享不同 materialized DataSet。
+库入口 `build_target` 保持单目标契约。CLI 多目标分支 `execute_multiple` 共享工程、局部线程池、LinkedMetaModel、时间戳和 ArtifactSink。按各自 effective tags 规划任务与来源，统一预留输出，再通过 `read_shared` 复用相同来源。按选择顺序逐目标合并、归一化、校验并生成，遇错停止。每条受管路径携带 target 和 task 名，所有目标成功后仅调用一次 `sink.finish()`。
 
 路径冲突分层：
 
