@@ -23,6 +23,7 @@ CASES = {
     "errors": (1, 10000, 3),
     "multi": (100, 1000, 3),
     "unchanged": (100, 1000, 3),
+    "publication": (100, 1000, 3),
 }
 
 
@@ -91,6 +92,22 @@ def measure(root, binary, case, rows, jobs, iteration):
                 trace=json.loads(trace.read_bytes()))
 
 
+def publication_snapshot(root, tables, phase, previous):
+    # Outside the CLI timer. Check individual files, not only the total size.
+    files = sorted((root / "out").rglob("*.json"))
+    snapshot = {p.relative_to(root).as_posix(): (hashlib.sha256(p.read_bytes()).hexdigest(),
+                                                p.stat().st_mtime_ns) for p in files}
+    if len(snapshot) != tables or (previous and snapshot.keys() != previous.keys()):
+        raise SystemExit("Unexpected publication output set")
+    if phase == "unchanged" and snapshot != previous:
+        raise SystemExit("Unchanged publication rewrote an artifact")
+    if phase == "updated" and any(snapshot[k][0] == previous[k][0] for k in snapshot):
+        raise SystemExit("Updated publication left a stale artifact")
+    hashes = {name: value[0] for name, value in snapshot.items()}
+    digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    return snapshot, digest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=CASES)
@@ -111,8 +128,18 @@ def main():
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 size = generate(root, args.case, tables, rows, width)
-                for iteration in range(2 if args.case == "unchanged" else 1):
+                iterations = {"unchanged": 2, "publication": 3}.get(args.case, 1)
+                previous = {}
+                for iteration in range(iterations):
+                    if iteration == 2:
+                        # Change one amount per table, keeping input byte counts stable.
+                        for csv in (root / "data").glob("*.csv"):
+                            csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
                     metrics = measure(root, binary, args.case, rows, jobs, iteration)
+                    if args.case == "publication":
+                        phase = ("new", "unchanged", "updated")[iteration]
+                        previous, checksum = publication_snapshot(root, tables, phase, previous)
+                        metrics.update(phase=phase, artifacts_sha256=checksum)
                     print(json.dumps(dict(case=args.case, tables=tables, rows=rows, width=width,
                                           jobs=jobs, sample=sample, iteration=iteration,
                                           binary_sha256=digest, platform=platform.platform(),

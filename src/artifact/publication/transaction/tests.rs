@@ -185,3 +185,37 @@ fn recovery_between_target_manifests_restores_the_whole_batch() {
     recover(root, &BTreeSet::new()).unwrap();
     verify(root, &journal, false);
 }
+
+#[test]
+fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (journal, sources) = fixture(root);
+    let stage = stage(root).unwrap();
+    // Two failures and a valid replacement exercise journal-order error selection
+    // and cleanup of independently prepared files.
+    let first = &sources[&journal.changes[0].path];
+    fs::write(first, "tampered").unwrap();
+    fs::remove_file(&sources[&journal.changes.last().unwrap().path]).unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let err = pool
+        .install(|| commit(root, &stage, journal.changes, &sources, &BTreeSet::new()))
+        .unwrap_err();
+    assert!(err.to_string().contains("staged content changed"), "{err}");
+    assert!(!root.join(PENDING).exists());
+    assert!(!root.join(COMMITTED).exists());
+    assert!(!root.join("added").exists());
+    for name in ["changed", "removed"] {
+        assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "old");
+    }
+    assert!(fs::read_dir(root).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".new")
+    }));
+}

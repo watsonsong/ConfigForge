@@ -113,9 +113,9 @@ impl Journal {
 
     // All replacement copies finish before the first published file moves.
     fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, PathBuf>) -> Result<()> {
-        for (i, change) in self.changes.iter().enumerate() {
+        super::ordered_results(&self.changes, |i, change| {
             if change.after.is_none() {
-                continue;
+                return Ok(());
             }
             let paths = self.paths(root, i);
             directory(paths.dest.parent().unwrap(), true)?;
@@ -127,7 +127,8 @@ impl Journal {
             if checksum(&paths.new)? != change.after {
                 return Err(conflict(source, "staged content changed"));
             }
-        }
+            Ok(())
+        })?;
         Ok(())
     }
 

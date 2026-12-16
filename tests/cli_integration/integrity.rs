@@ -469,3 +469,26 @@ fn trace_separates_normalization_validation_and_data_generation() {
         );
     }
 }
+
+#[test]
+fn publication_conflicts_are_stable_across_worker_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let other = META.replacen("items", "bonus", 1);
+    project(root, &format!("{META}\n{other}"), "id\nID\n1\n");
+    run(root).args(["--jobs", "4"]).assert().success();
+    for name in ["items", "bonus"] {
+        fs::write(root.join(format!("out/{name}.json")), "external").unwrap();
+    }
+    let serial = failure(run(root).arg("--serial"));
+    let parallel = failure(run(root).args(["--jobs", "4"]));
+    assert_eq!(serial, parallel);
+    assert!(serial.to_string().contains("bonus.json"), "{serial}");
+    for name in ["items", "bonus"] {
+        assert_eq!(
+            fs::read_to_string(root.join(format!("out/{name}.json"))).unwrap(),
+            "external"
+        );
+    }
+    assert!(!root.join(".configforge/pending.json").exists());
+}

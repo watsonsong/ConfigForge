@@ -7,6 +7,7 @@ cargo build --release --locked
 python3 tools/benchmark.py heavy --smoke --jobs 1
 python3 tools/benchmark.py small --repeat 5 > target/small.jsonl
 python3 tools/benchmark.py errors --jobs 1 4 > target/errors.jsonl
+python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publication.jsonl
 ```
 
 | 场景 | 表数 × 每表行数 | 负载 |
@@ -20,6 +21,9 @@ python3 tools/benchmark.py errors --jobs 1 4 > target/errors.jsonl
 | errors | 1 × 10,000 | 每行一条 range 错误，检查失败退出、JSON 报告 issue 数和无正式产物 |
 | multi | 100 × 1,000 | JSON、bin、MessagePack、Rust、TypeScript |
 | unchanged | 100 × 1,000 | 同目录连续构建两次，iteration 0 为首次，1 为无变更 |
+| publication | 100 × 1,000 | 依次首次发布、无改动重建、每表修改一个值后重新发布 |
+
+`publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮每个文件的内容均已改变，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
 
 默认三列整数并导出 JSON。`--smoke` 缩小到最多两表、每表 20 行。large、million 建议在有足够内存的独立机器上单独运行。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
 

@@ -236,7 +236,9 @@ fn build_target_inner(
     let pipeline_output = pipeline_output?;
 
     let artifacts = trace
-        .record("finish_artifacts", None, || sink.finish())
+        .record("finish_artifacts", None, || {
+            cpu_pool.install(|| sink.finish())
+        })
         .map_err(|error| error.with_diagnostics(pipeline_output.diagnostics.clone()))?;
 
     Ok(BuildOutputWithoutTrace {

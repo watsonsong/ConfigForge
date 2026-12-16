@@ -11,6 +11,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -44,6 +45,30 @@ struct Manifest {
     project: String,
     target: String,
     files: BTreeMap<PathBuf, Record>,
+}
+
+struct InspectedFile<'a> {
+    target: &'a str,
+    path: PathBuf,
+    before: Option<String>,
+    record: Record,
+}
+
+// Build installs its local pool for publication. Wait for every worker before
+// returning an error: rollback must never race a replacement still being written.
+fn ordered_results<T: Sync, U: Send>(
+    items: &[T],
+    operation: impl Fn(usize, &T) -> Result<U> + Sync,
+) -> Result<Vec<U>> {
+    let run = |(index, item)| operation(index, item);
+    if items.len() < 2
+        || rayon::current_thread_index().is_none()
+        || rayon::current_num_threads() == 1
+    {
+        return items.iter().enumerate().map(run).collect();
+    }
+    let results = items.par_iter().enumerate().map(run).collect::<Vec<_>>();
+    results.into_iter().collect()
 }
 
 impl Manifest {
@@ -421,10 +446,9 @@ impl Publication {
         let mut sources = BTreeMap::new();
         let protected = protected_keys(&self.protected)?;
         let direct = self.stage.is_none();
-        for entry in entries {
+        let inspected = ordered_results(entries, |_, entry| {
             let Some((target, task)) = &tasks[&entry.path] else {
-                summary.reports += 1;
-                continue;
+                return Ok(None);
             };
             self.check_plan(&entry.path, Some(target))?;
             let path = self.relative(&entry.path)?;
@@ -434,29 +458,51 @@ impl Publication {
             let source = if direct { &dest } else { &staged[&entry.path] };
             let sha256 =
                 checksum(source)?.ok_or_else(|| conflict(source, "missing generated file"))?;
+            let before = if direct { None } else { checksum(&dest)? };
+            if let Some(hash) = &before
+                && hash != &sha256
+            {
+                self.previous[target].0.require_owned(&path, hash)?;
+            }
+            Ok(Some(InspectedFile {
+                target,
+                path,
+                before,
+                record: Record {
+                    task: task.clone(),
+                    sha256,
+                },
+            }))
+        })?;
+        for (entry, file) in entries.iter_mut().zip(inspected) {
+            let Some(InspectedFile {
+                target,
+                path,
+                before,
+                record,
+            }) = file
+            else {
+                summary.reports += 1;
+                continue;
+            };
             if !direct {
-                let before = checksum(&dest)?;
-                if before.as_ref() == Some(&sha256) {
+                if before.as_ref() == Some(&record.sha256) {
                     summary.unchanged += 1;
                     entry.written = false;
                 } else {
-                    if let Some(hash) = &before {
-                        self.previous[target].0.require_owned(&path, hash)?;
+                    if before.is_some() {
                         summary.updated += 1;
                     } else {
                         summary.added += 1;
                     }
-                    changes.push(Change::new(&path, before, Some(sha256.clone())));
-                    sources.insert(path.clone(), source.clone());
+                    changes.push(Change::new(&path, before, Some(record.sha256.clone())));
+                    sources.insert(path.clone(), staged[&entry.path].clone());
                 }
             }
-            by_target.entry(target.clone()).or_default().insert(
-                path,
-                Record {
-                    task: task.clone(),
-                    sha256,
-                },
-            );
+            by_target
+                .entry(target.to_owned())
+                .or_default()
+                .insert(path, record);
         }
 
         let mut manifests = Vec::new();
@@ -549,6 +595,70 @@ fn check_protected(path: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_diff_keeps_mixed_entries_and_summary_in_path_order() {
+        use crate::artifact::ArtifactWriter;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let publish = |files: &[(&str, &str)]| {
+            let mut lock = None;
+            let mode = ArtifactWriteMode::TempCommit;
+            let sink = ArtifactWriter::new(mode).open_sink();
+            sink.set_publication(
+                Publication::open(
+                    &root.join("project.toml"),
+                    &["client"],
+                    mode,
+                    BTreeSet::new(),
+                    None,
+                    &mut lock,
+                )
+                .unwrap(),
+            );
+            sink.reserve_task_paths(
+                files
+                    .iter()
+                    .map(|(name, _)| (root.join(name), Some(("client".into(), "json".into())))),
+            )
+            .unwrap();
+            for &(name, value) in files {
+                sink.write_text(root.join(name), value).unwrap();
+            }
+            pool.install(|| sink.finish()).unwrap()
+        };
+        publish(&[("same", "a"), ("update", "b"), ("remove", "c")]);
+        let result = publish(&[("update", "new"), ("same", "a"), ("add", "d")]);
+        let summary = result.publication.unwrap();
+        assert_eq!(
+            (
+                summary.added,
+                summary.updated,
+                summary.unchanged,
+                summary.removed
+            ),
+            (1, 1, 1, 1)
+        );
+        assert_eq!(
+            result
+                .entries
+                .iter()
+                .map(|e| (&e.path, e.written))
+                .collect::<Vec<_>>(),
+            vec![
+                (&root.join("add"), true),
+                (&root.join("same"), false),
+                (&root.join("update"), true)
+            ]
+        );
+        assert!(!root.join("remove").exists());
+        assert_eq!(fs::read(root.join("update")).unwrap(), b"new");
+    }
 
     #[test]
     fn locked_build_reclaims_only_owned_stages() {

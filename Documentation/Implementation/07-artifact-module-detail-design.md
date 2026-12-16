@@ -397,7 +397,7 @@ Artifact 模块单元测试应覆盖：
 - 旧 dedicated bounded queue 和 sink 级资源限流实现已移除；ArtifactSink 只负责标准写入流与生命周期。
 - runtime table generator、aggregate data-backed generator 与 generated code 在 Build 主流程中已通过 direct `ArtifactGenerator` 接入共享 `ArtifactSink`；runtime table generator 通过 stream API 写入 sink，JSON / MessagePack / binary 使用 writer-style serializer；aggregate data-backed generator 通过 required `export_to_sink()` 写入 sink；[`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator 通过 `generate_to_sink()` 与 streaming writer 写入 sink。
 - CLI 支持 `--dry-run`、`--write-mode direct|temp-commit`；artifact 写入资源控制不再暴露独立参数。
-- `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。先同步 pending 日志，再在各正式文件旁准备独占副本，全部准备成功才逐个备份与替换。所有受选 target 各自保留成功清单，变更的清单作为同一日志的最后一组操作。日志校验拒绝在清单之后出现普通产物。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
+- `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。发布时先按文件并行复核路径、归属和 SHA-256，按规范化路径顺序汇总差异。同步 pending 日志后，在各正式文件旁并行创建独占副本，每份都执行 sync_all 和摘要复核。等待全部准备任务结束后，按日志顺序返回首个错误并回滚，或在全部成功时逐个串行备份与替换。所有受选 target 各自保留成功清单，变更的清单作为同一日志的最后一组操作。日志校验拒绝在清单之后出现普通产物。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
 
 下一阶段规划：
 
