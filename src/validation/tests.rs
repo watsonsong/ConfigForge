@@ -6053,3 +6053,42 @@ default=5
         expected
     );
 }
+
+#[test]
+fn resolved_column_hint_cannot_hide_missing_required_values() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="b"
+        type="int"
+        required=true
+        [[tables.fields]]
+        name="a"
+        type="int"
+        [[tables.fields]]
+        name="c"
+        type="int"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([("a".into(), "1".into()), ("b".into(), "2".into())]),
+            BTreeMap::from([("a".into(), "1".into()), ("c".into(), "3".into())]),
+            BTreeMap::from([("b".into(), "2".into())]),
+            BTreeMap::new(),
+        ],
+    )]);
+    let report = validation_report_error(validate_data_set(&linked, &data));
+    assert_eq!(report.issues.len(), 2, "{report:?}");
+    for (issue, index) in report.issues.iter().zip([1, 3]) {
+        assert_eq!(issue.code, CF_DATA_MISSING_REQUIRED_FIELD);
+        assert_eq!(issue.location.field.as_deref(), Some("b"));
+        assert_eq!(issue.location.row_index, Some(index));
+    }
+}

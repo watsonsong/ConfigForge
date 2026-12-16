@@ -2414,3 +2414,68 @@ fn shared_reads_reuse_only_identical_source_plans() {
     assert_eq!(results[0], results[2]);
     assert_ne!(results[0], results[3]);
 }
+
+#[test]
+fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        [[tables.fields]]
+        name="z"
+        type="int"
+        [[tables.fields]]
+        name="m"
+        type="int"
+        [[tables.fields]]
+        name="a"
+        type="int"
+    "#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let table = DataTable::new(
+        "items",
+        vec![
+            DataRow::from([("a".into(), "01".into()), ("z".into(), "3".into())]),
+            DataRow::from([
+                ("a".into(), "bad".into()),
+                ("m".into(), "2".into()),
+                ("z".into(), "bad".into()),
+            ]),
+            DataRow::new(),
+        ],
+    );
+    let mut errors = Vec::new();
+    let resolved = DataResolver::resolve_table_rows(
+        linked.table("items").unwrap(),
+        &table,
+        None,
+        0..3,
+        |index, name, _| {
+            errors.push((index, name.to_owned()));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(errors, [(1, "z".to_owned()), (1, "a".to_owned())]);
+    let row = &resolved.rows[0];
+    assert_eq!(
+        row.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["a", "z"]
+    );
+    assert_eq!(row.len(), 2);
+    assert!(!row.contains_key("m"));
+    assert_eq!(row["a"].source.raw_value.as_deref(), Some("01"));
+    assert_eq!(row["a"].value, DataValue::Scalar(ScalarValue::Int(1)));
+    assert!(
+        row.iter()
+            .all(|(key, v)| std::ptr::eq(key, &v.source.raw_field_path))
+    );
+    assert_eq!(
+        resolved.rows[1]["m"].value,
+        DataValue::Scalar(ScalarValue::Int(2))
+    );
+    assert!(resolved.rows[2].is_empty());
+}

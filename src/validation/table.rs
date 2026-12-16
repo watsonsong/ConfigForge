@@ -474,7 +474,20 @@ fn validate_field_values_view(
     target_tags: Option<&TargetTags>,
 ) -> Result<()> {
     let mut errors = ValidationErrors::default();
+    // Resolved non-struct values already passed parsing and satisfy presence.
+    // A sparse row or an active fragment can shift the slot, so verify the key.
+    let slot = table_view
+        .resolved_table()
+        .filter(|_| !matches!(field.linked_field, LinkedField::Struct(_)))
+        .and_then(|table| table.rows.first()?.position(&field.meta.name));
     for (i, visible) in table_view.visible_rows.iter().enumerate() {
+        if let Some(index) = slot
+            && table_view
+                .visible_resolved_row(i)
+                .is_some_and(|row| row.has_field_at(index, &field.meta.name))
+        {
+            continue;
+        }
         if let Err(error) = validate_cell(meta, table_view, field, target_tags, i) {
             errors.push(
                 table_view

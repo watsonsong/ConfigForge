@@ -124,7 +124,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
 
     fn write_table_record(
         &mut self,
-        values: &BTreeMap<String, ResolvedValue>,
+        values: &crate::data::ResolvedRow,
         active_fragments: Option<&Vec<String>>,
     ) -> Result<()> {
         let fields = self
@@ -141,7 +141,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
             .collect::<Vec<_>>();
         let presence_slots = fields
             .iter()
-            .map(|field| PresenceSlot::field(field, values))
+            .map(|field| PresenceSlot::field(field, values.contains_key(&field.meta.name)))
             .chain(
                 fragments
                     .iter()
@@ -226,7 +226,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
             self.out,
             visible_fields
                 .iter()
-                .map(|field| PresenceSlot::field(field, values)),
+                .map(|field| PresenceSlot::field(field, values.contains_key(&field.meta.name))),
         )?;
         for field in visible_fields {
             match values.get(&field.meta.name) {

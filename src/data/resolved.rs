@@ -28,7 +28,84 @@ pub struct ResolvedTable {
     pub row_sources: Vec<RowSourceInfo>,
 }
 
-pub type ResolvedRow = BTreeMap<String, ResolvedValue>;
+/// Top-level values already carry their field name in the source trace.
+/// Store exactly the present values, including active fragments, in key order.
+/// Nested objects still need separate keys because their traces contain full paths.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ResolvedRow(Box<[ResolvedValue]>);
+
+impl ResolvedRow {
+    pub(super) fn from_sorted_fields(mut values: Vec<ResolvedValue>, has_fragments: bool) -> Self {
+        if has_fragments {
+            values.sort_by(|a, b| a.source.raw_field_path.cmp(&b.source.raw_field_path));
+            // Repeated fragment names resolve to the same value.
+            values.dedup_by(|a, b| a.source.raw_field_path == b.source.raw_field_path);
+        }
+        Self(values.into_boxed_slice())
+    }
+
+    pub(crate) fn position(&self, name: &str) -> Option<usize> {
+        self.0
+            .binary_search_by(|v| v.source.raw_field_path.as_str().cmp(name))
+            .ok()
+    }
+
+    pub fn get(&self, name: &str) -> Option<&ResolvedValue> {
+        self.position(name).map(|i| &self.0[i])
+    }
+
+    pub(super) fn get_mut(&mut self, name: &str) -> Option<&mut ResolvedValue> {
+        self.position(name).map(|i| &mut self.0[i])
+    }
+
+    pub(crate) fn has_field_at(&self, position: usize, name: &str) -> bool {
+        self.0
+            .get(position)
+            .is_some_and(|v| v.source.raw_field_path == name)
+    }
+
+    pub fn contains_key(&self, name: &str) -> bool {
+        self.position(name).is_some()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn values(&self) -> std::slice::Iter<'_, ResolvedValue> {
+        self.0.iter()
+    }
+
+    pub fn keys(&self) -> impl ExactSizeIterator<Item = &String> + DoubleEndedIterator {
+        self.values().map(|v| &v.source.raw_field_path)
+    }
+
+    pub fn iter(&self) -> <&Self as IntoIterator>::IntoIter {
+        self.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a ResolvedRow {
+    type Item = (&'a String, &'a ResolvedValue);
+    type IntoIter =
+        std::iter::Map<std::slice::Iter<'a, ResolvedValue>, fn(&'a ResolvedValue) -> Self::Item>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.values()
+            .map(|value| (&value.source.raw_field_path, value))
+    }
+}
+
+impl std::ops::Index<&str> for ResolvedRow {
+    type Output = ResolvedValue;
+    fn index(&self, name: &str) -> &Self::Output {
+        self.get(name).expect("missing resolved field")
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedValue {

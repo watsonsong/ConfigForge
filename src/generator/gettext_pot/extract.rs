@@ -1,8 +1,6 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeMap;
-
 use crate::{
     Result,
     data::{DataValue, ExportTableView, ResolvedValue, ScalarValue},
@@ -45,7 +43,7 @@ pub(super) fn extract_table_entries(
 fn extract_field_entry(
     entries: &mut Vec<TextExtractionEntry>,
     table_meta: &LinkedTableMeta<'_>,
-    resolved_row: &BTreeMap<String, ResolvedValue>,
+    resolved_row: &crate::data::ResolvedRow,
     field: &LinkedFieldMeta<'_>,
     field_path: &str,
     record_key: Option<&str>,

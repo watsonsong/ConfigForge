@@ -114,13 +114,28 @@ impl<'meta> DataResolver<'meta> {
         row_indices: impl IntoIterator<Item = usize>,
         mut field_error: impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
     ) -> Result<ResolvedTable> {
+        // Resolve in lookup order once per schema. Diagnostics retain declaration order.
+        let mut fields = table_meta
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| field_is_visible(field, target_tags))
+            .collect::<Vec<_>>();
+        fields.sort_unstable_by_key(|(_, field)| &field.meta.name);
         let row_indices = row_indices.into_iter();
         let mut rows = Vec::with_capacity(row_indices.size_hint().0);
         let mut row_sources = Vec::with_capacity(row_indices.size_hint().0);
         for row_index in row_indices {
             rows.push(
-                resolve_row(table_meta, table, target_tags, row_index, &mut field_error)
-                    .map_err(|error| table.enrich_error_location(row_index, error))?,
+                resolve_row(
+                    table_meta,
+                    table,
+                    target_tags,
+                    &fields,
+                    row_index,
+                    &mut field_error,
+                )
+                .map_err(|error| table.enrich_error_location(row_index, error))?,
             );
             let row_source = table.row_source(row_index).cloned().ok_or_else(|| {
                 resolver_row_error(
@@ -147,6 +162,7 @@ fn resolve_row(
     table_meta: &LinkedTableMeta<'_>,
     table: &DataTable,
     target_tags: Option<&TargetTags>,
+    fields: &[(usize, &LinkedFieldMeta<'_>)],
     row_index: usize,
     field_error: &mut impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
 ) -> Result<ResolvedRow> {
@@ -176,26 +192,28 @@ fn resolve_row(
     };
     validate_source_schema(table_meta, &context, active_fragments)?;
 
-    let mut resolved_row = ResolvedRow::new();
-    for field in table_meta
-        .fields
-        .iter()
-        .filter(|field| context.field_is_visible(field))
-    {
+    let mut resolved_row = Vec::with_capacity(fields.len().min(row.len()));
+    let mut errors = Vec::new();
+    for &(index, field) in fields {
         match resolve_field_value(context.value(&field.meta.name), field) {
-            Ok(Some(value)) => {
-                resolved_row.insert(field.meta.name.clone(), value);
-            }
+            Ok(Some(value)) => resolved_row.push(value),
             Ok(None) => {}
-            Err(error) => field_error(row_index, &field.meta.name, error)?,
+            Err(error) => errors.push((index, error)),
         }
+    }
+    errors.sort_unstable_by_key(|(index, _)| *index);
+    for (index, error) in errors {
+        field_error(row_index, &table_meta.fields[index].meta.name, error)?;
     }
 
     if table_meta.meta.kind == TableKind::Collection {
         resolve_active_fragments(table_meta, &context, active_fragments, &mut resolved_row)?;
     }
 
-    Ok(resolved_row)
+    Ok(ResolvedRow::from_sorted_fields(
+        resolved_row,
+        !active_fragments.is_empty(),
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -331,7 +349,7 @@ fn resolve_active_fragments(
     table_meta: &LinkedTableMeta<'_>,
     context: &ResolveContext<'_>,
     active_fragments: &[String],
-    resolved_row: &mut ResolvedRow,
+    resolved_row: &mut Vec<ResolvedValue>,
 ) -> Result<()> {
     for fragment_name in active_fragments {
         let Some(fragment) = table_meta.fragment(fragment_name) else {
@@ -349,7 +367,7 @@ fn resolve_active_fragments(
                 .unwrap_or_else(|| {
                     fragment_context.computed_empty_object(DataValue::Struct(BTreeMap::new()))
                 });
-            resolved_row.insert(fragment.meta.name.clone(), value);
+            resolved_row.push(value);
             continue;
         }
 
@@ -365,8 +383,7 @@ fn resolve_active_fragments(
                 fragment_object.insert(field.meta.name.clone(), value);
             }
         }
-        resolved_row.insert(
-            fragment.meta.name.clone(),
+        resolved_row.push(
             context
                 .value(fragment.meta.name.as_str())
                 .computed_empty_object(DataValue::Struct(fragment_object)),

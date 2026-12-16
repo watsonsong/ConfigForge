@@ -1,12 +1,10 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeMap;
-
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     artifact::ArtifactWriteStream,
-    data::ResolvedValue,
+    data::ResolvedRow,
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     meta::{LinkedFieldMeta, LinkedFragmentMeta},
 };
@@ -42,19 +40,16 @@ pub(super) struct PresenceSlot {
 }
 
 impl PresenceSlot {
-    pub(super) fn field(
-        field: &LinkedFieldMeta<'_>,
-        values: &BTreeMap<String, ResolvedValue>,
-    ) -> Self {
+    pub(super) fn field(field: &LinkedFieldMeta<'_>, present: bool) -> Self {
         Self {
             optional: !field.meta.required,
-            present: values.contains_key(&field.meta.name),
+            present,
         }
     }
 
     pub(super) fn fragment(
         fragment: &LinkedFragmentMeta<'_>,
-        values: &BTreeMap<String, ResolvedValue>,
+        values: &ResolvedRow,
         active_fragments: Option<&Vec<String>>,
     ) -> Self {
         Self {
@@ -66,7 +61,7 @@ impl PresenceSlot {
 
 pub(super) fn fragment_present(
     fragment: &LinkedFragmentMeta<'_>,
-    values: &BTreeMap<String, ResolvedValue>,
+    values: &ResolvedRow,
     active_fragments: Option<&Vec<String>>,
 ) -> bool {
     let source_active = active_fragments

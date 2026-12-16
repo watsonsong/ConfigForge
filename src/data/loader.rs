@@ -299,13 +299,9 @@ impl PendingTable {
         source: &DataSourcePlan,
         table: DataTable,
     ) -> Result<()> {
+        let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
-            let cell_sources = table
-                .cell_sources
-                .get(row_index)
-                .cloned()
-                .unwrap_or_default();
-            let cell_sources = retag_cell_sources(cell_sources, source);
+            let cell_sources = retag_cell_sources(cells.next().unwrap_or_default(), source);
             let source_row_number = table
                 .row_sources
                 .get(row_index)
@@ -350,13 +346,9 @@ impl PendingTable {
         source: &DataSourcePlan,
         table: DataTable,
     ) -> Result<()> {
+        let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
-            let cell_sources = table
-                .cell_sources
-                .get(row_index)
-                .cloned()
-                .unwrap_or_default();
-            let cell_sources = retag_cell_sources(cell_sources, source);
+            let cell_sources = retag_cell_sources(cells.next().unwrap_or_default(), source);
             let source_row_number = table
                 .row_sources
                 .get(row_index)
@@ -554,7 +546,7 @@ fn retag_cell_sources(
     source: &DataSourcePlan,
 ) -> BTreeMap<String, CellSourceInfo> {
     for cell_source in cell_sources.values_mut() {
-        cell_source.source_path = source.path.clone();
+        cell_source.source_path.clone_from(&source.path);
     }
     cell_sources
 }

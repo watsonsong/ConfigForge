@@ -42,7 +42,9 @@ Build 和引用查询使用 `normalize_owned_data_set_with_pool` 消费原始 Da
 
 ValidationContext 持有 linked Meta、可选 owned tags、raw DataSet 借用和 ExportValidationView。Meta 与 Data 生命周期分开，避免绑定 owned source 数据的生命周期。
 
-`ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。主要访问方式如下。
+`ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。完整解析的非 Struct 列在逐行基础类型和必填检查前，先尝试首行的字段位置。位置存在且字段名相符时，可复用已成功解析的非空值。缺列、位置偏移、部分解析及 Struct 按原路径逐格检查。unique、FK 和显式校验器独立执行。
+
+主要访问方式如下。
 
 - visible_raw_row / raw_cell：显式 raw policy、来源或兼容 fallback。
 - visible_resolved_row / resolved_value：默认的值读取路径。

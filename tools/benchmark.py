@@ -15,6 +15,7 @@ import time
 # Tables, rows per table, integer fields
 CASES = {
     "small": (10, 100, 3),
+    "regular": (10, 1000, 30),
     "medium": (100, 1000, 3),
     "large": (200, 10000, 3),
     "wide": (1, 1000, 500),
@@ -92,12 +93,18 @@ def measure(root, binary, case, rows, jobs, iteration):
                 trace=json.loads(trace.read_bytes()))
 
 
-def publication_snapshot(root, tables, phase, previous):
-    # Outside the CLI timer. Check individual files, not only the total size.
+def json_snapshot(root, tables):
+    # Hash outside the CLI timer. Compare names and contents across paired runs.
     files = sorted((root / "out").rglob("*.json"))
     snapshot = {p.relative_to(root).as_posix(): (hashlib.sha256(p.read_bytes()).hexdigest(),
                                                 p.stat().st_mtime_ns) for p in files}
-    if len(snapshot) != tables or (previous and snapshot.keys() != previous.keys()):
+    if len(snapshot) != tables:
+        raise SystemExit("Unexpected JSON output count")
+    return snapshot
+
+
+def publication_digest(snapshot, phase, previous):
+    if previous and snapshot.keys() != previous.keys():
         raise SystemExit("Unexpected publication output set")
     if phase == "unchanged" and snapshot != previous:
         raise SystemExit("Unchanged publication rewrote an artifact")
@@ -105,45 +112,61 @@ def publication_snapshot(root, tables, phase, previous):
         raise SystemExit("Updated publication left a stale artifact")
     hashes = {name: value[0] for name, value in snapshot.items()}
     digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
-    return snapshot, digest
+    return digest
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=CASES)
     parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
+    parser.add_argument("--baseline-binary", type=Path,
+                        help="Alternate this reference binary with --binary on identical inputs")
     parser.add_argument("--jobs", type=int, nargs="+", default=[1, 4])
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     if min(*args.jobs, args.repeat) < 1:
         parser.error("jobs and repeat must be positive")
-    binary = args.binary.resolve()
-    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    binaries = [args.binary.resolve()]
+    if args.baseline_binary:
+        binaries.insert(0, args.baseline_binary.resolve())
+    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries}
     tables, rows, width = CASES[args.case]
     if args.smoke:
         tables, rows = min(2, tables), 20
     for sample in range(args.repeat):
         for jobs in args.jobs:
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory).resolve()
-                size = generate(root, args.case, tables, rows, width)
-                iterations = {"unchanged": 2, "publication": 3}.get(args.case, 1)
-                previous = {}
-                for iteration in range(iterations):
-                    if iteration == 2:
-                        # Change one amount per table, keeping input byte counts stable.
-                        for csv in (root / "data").glob("*.csv"):
-                            csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
-                    metrics = measure(root, binary, args.case, rows, jobs, iteration)
-                    if args.case == "publication":
-                        phase = ("new", "unchanged", "updated")[iteration]
-                        previous, checksum = publication_snapshot(root, tables, phase, previous)
-                        metrics.update(phase=phase, artifacts_sha256=checksum)
-                    print(json.dumps(dict(case=args.case, tables=tables, rows=rows, width=width,
-                                          jobs=jobs, sample=sample, iteration=iteration,
-                                          binary_sha256=digest, platform=platform.platform(),
-                                          input_bytes=size, **metrics)), flush=True)
+            reference = {}
+            for binary in (binaries if sample % 2 == 0 else reversed(binaries)):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory).resolve()
+                    size = generate(root, args.case, tables, rows, width)
+                    iterations = {"unchanged": 2, "publication": 3}.get(args.case, 1)
+                    previous = {}
+                    for iteration in range(iterations):
+                        if iteration == 2:
+                            # Change one amount per table, keeping input byte counts stable.
+                            for csv in (root / "data").glob("*.csv"):
+                                csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
+                        metrics = measure(root, binary, args.case, rows, jobs, iteration)
+                        if args.baseline_binary:
+                            metrics["variant"] = "candidate" if binary == binaries[-1] else "baseline"
+                        if args.case == "publication" or (
+                            args.baseline_binary and args.case not in ("multi", "errors")
+                        ):
+                            snapshot = json_snapshot(root, tables)
+                            if args.case == "publication":
+                                phase = ("new", "unchanged", "updated")[iteration]
+                                metrics["phase"] = phase
+                                metrics["artifacts_sha256"] = publication_digest(snapshot, phase, previous)
+                                previous = snapshot
+                            hashes = {name: pair[0] for name, pair in snapshot.items()}
+                            if hashes != reference.setdefault(iteration, hashes):
+                                raise SystemExit("JSON outputs differ from the paired build")
+                        print(json.dumps(dict(case=args.case, tables=tables, rows=rows, width=width,
+                                              jobs=jobs, sample=sample, iteration=iteration,
+                                              binary_sha256=digests[binary], platform=platform.platform(),
+                                              input_bytes=size, **metrics)), flush=True)
 
 
 if __name__ == "__main__":
