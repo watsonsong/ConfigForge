@@ -38,6 +38,8 @@ Full 入口用于库调用的完整数据集校验；普通 CLI 按选定 target
 
 ## 6.3 Raw / Resolved 视图
 
+Build 和引用查询使用 `normalize_owned_data_set_with_pool` 消费原始 DataSet，移动行、单元格来源和已有默认值记录。按表并行执行后按输入顺序收集，保持首个错误和表顺序稳定。没有默认值且没有 Fragment 的表跳过逐行扫描。公开的借用式 normalize 入口保留调用方原始数据。
+
 ValidationContext 持有 linked Meta、可选 owned tags、raw DataSet 借用和 ExportValidationView。Meta 与 Data 生命周期分开，避免绑定 owned source 数据的生命周期。
 
 `ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。主要访问方式如下。

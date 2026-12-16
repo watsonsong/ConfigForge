@@ -4,7 +4,7 @@
 use std::{
     collections::BTreeMap,
     fs::{self, File},
-    io::{self, Write},
+    io::{self, BufWriter, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -337,7 +337,7 @@ impl ArtifactSink {
                 ArtifactWriteTarget::Report(file)
             }
             ArtifactWriteMode::Direct => match open_file_for_write(&normalized_path, false) {
-                Ok(file) => ArtifactWriteTarget::File(file),
+                Ok(file) => ArtifactWriteTarget::File(BufWriter::new(file)),
                 Err(error) => {
                     self.inner.record_path_error(
                         &normalized_path,
@@ -358,7 +358,7 @@ impl ArtifactSink {
                     ));
                 };
                 match open_file_for_write(&temp_path, true) {
-                    Ok(file) => ArtifactWriteTarget::File(file),
+                    Ok(file) => ArtifactWriteTarget::File(BufWriter::new(file)),
                     Err(error) => {
                         self.inner.record_path_error(
                             &normalized_path,
@@ -588,7 +588,8 @@ impl Drop for ArtifactWriteStream {
 #[derive(Debug)]
 pub(super) enum ArtifactWriteTarget {
     Count,
-    File(File),
+    // Streaming serializers issue many small writes. finish() flushes before publication.
+    File(BufWriter<File>),
     Report(tempfile::NamedTempFile),
     #[cfg(test)]
     FailFlush,

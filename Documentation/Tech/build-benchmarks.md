@@ -25,4 +25,4 @@ python3 tools/benchmark.py errors --jobs 1 4 > target/errors.jsonl
 
 每行 JSON 记录 CLI 墙钟秒数、子进程峰值 RSS 字节数、完整 BuildTrace（阶段毫秒数可能重叠）、正式产物数量与总字节数、报告及 stderr 字节数。输入大小包含工程配置与 CSV。产物大小为构建后存量，无变更时仍包含已有文件。input_blocks 和 output_blocks 来自 wait4 的系统 I/O 计数，受缓存和平台支持影响，零值不能证明没有读写。需要物理读写字节时另用平台 I/O profiler。
 
-比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
+比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。

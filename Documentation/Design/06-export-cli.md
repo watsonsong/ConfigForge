@@ -672,7 +672,7 @@ config-forge --project ConfigForge.toml --target client
 5. 同 `(project.input, effective_tags)` 且 requirements 包含 Data 的 export task 复用加载、归一化和校验结果。
 6. 生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。
 7. 按 `--dry-run` / `--write-mode` 写出 artifact，或在 dry-run 模式下只返回写入计划；artifact writer 通过 shared `ArtifactSink` 管理 path reservation、Direct / TempCommit / DryRun 生命周期与 result entries。当前 runtime table / aggregate / code-like generator 已走 sink-first streaming 输出；设计上接受 Meta/DataSet 全量驻留内存，避免为了大表额外引入 out-of-core DataSet 或按 target 重读 source 的复杂机制。
-8. 如果传入 `--trace-tasks`，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 `failed`，未开始的后续阶段不会出现在 trace 中。
+8. 如果传入 `--trace-tasks`，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 `failed`，未开始的后续阶段不会出现在 trace 中。单目标构建的 `run_exporters` 包含分支准备（`prepare_export_branches`）以及按需执行的归一化（`normalize_data`）、校验（`validate_data`）和数据产物生成（`generate_data_artifacts`）。分析总耗时时不要重复累加父子阶段。
 9. 未声明的任务不产生对应输出。例如 MetaOnly-only target 不读取 Data。
 
 ### 6.6.1 命名与兼容边界

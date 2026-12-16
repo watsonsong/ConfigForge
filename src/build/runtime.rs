@@ -15,7 +15,7 @@ use crate::{
     meta::{LinkedMetaModel, TargetTags},
     project::AssetsConfig,
     validation::{
-        TargetValidation, ValidatedExportView, normalize_data_set_with_pool,
+        TargetValidation, ValidatedExportView, normalize_owned_data_set_with_pool,
         validate_target_for_export,
     },
 };
@@ -30,7 +30,8 @@ pub(super) struct RuntimeExportOutput {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn export_meta_and_data_tasks(
-    raw_sources: Option<&RawSourceData>,
+    trace: &mut super::BuildTraceRecorder,
+    raw_sources: Option<RawSourceData>,
     export_tasks: &[&NormalizedExportTask],
     linked_meta: &LinkedMetaModel<'_>,
     assets: &AssetsConfig,
@@ -61,30 +62,37 @@ pub(super) fn export_meta_and_data_tasks(
         )
     })?;
 
-    let data_set = normalize_data_set_with_pool(linked_meta, raw_sources.as_data_set(), pool)?;
-    let validated =
-        match validate_target_for_export(linked_meta, assets, target_tags, &data_set, pool)? {
-            TargetValidation::Valid(view) => view,
-            TargetValidation::Rejected(report) => {
-                let report_result = export_validation_report_tasks(
-                    export_tasks,
-                    linked_meta,
-                    target_tags,
-                    project_root,
-                    project_info,
-                    target_name,
-                    generated_at,
-                    &report,
-                    sink,
-                    generator_registry,
-                );
-                let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
-                return Err(match report_result {
-                    Ok(()) => error,
-                    Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
-                });
-            }
-        };
+    let data_set = trace.record("normalize_data", None, || {
+        normalize_owned_data_set_with_pool(linked_meta, raw_sources.into_data_set(), pool)
+    })?;
+    let validated = trace.record("validate_data", None, || match validate_target_for_export(
+        linked_meta,
+        assets,
+        target_tags,
+        &data_set,
+        pool,
+    )? {
+        TargetValidation::Valid(view) => Ok(view),
+        TargetValidation::Rejected(report) => {
+            let report_result = export_validation_report_tasks(
+                export_tasks,
+                linked_meta,
+                target_tags,
+                project_root,
+                project_info,
+                target_name,
+                generated_at,
+                &report,
+                sink,
+                generator_registry,
+            );
+            let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
+            Err(match report_result {
+                Ok(()) => error,
+                Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
+            })
+        }
+    })?;
     let validation_report = validated.report();
     let mut warnings = Vec::new();
     warnings.extend(validation_report.warning_messages());
@@ -92,31 +100,34 @@ pub(super) fn export_meta_and_data_tasks(
         .clone()
         .into_diagnostic_report()
         .diagnostics;
-    let task_results = pool.install(|| {
-        export_tasks
-            .par_iter()
-            .map(|export_task| {
-                export_meta_and_data_task(
-                    export_task,
-                    linked_meta,
-                    target_tags,
-                    project_root,
-                    project_info,
-                    target_name,
-                    generated_at,
-                    &validated,
-                    pool,
-                    sink,
-                    generator_registry,
-                )
-            })
-            .collect::<Vec<_>>()
-    });
+    trace.record("generate_data_artifacts", None, || {
+        let task_results = pool.install(|| {
+            export_tasks
+                .par_iter()
+                .map(|export_task| {
+                    export_meta_and_data_task(
+                        export_task,
+                        linked_meta,
+                        target_tags,
+                        project_root,
+                        project_info,
+                        target_name,
+                        generated_at,
+                        &validated,
+                        pool,
+                        sink,
+                        generator_registry,
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
 
-    for task_result in task_results {
-        task_result.map_err(|error| error.with_diagnostics(diagnostics.clone()))?;
-    }
+        for task_result in task_results {
+            task_result.map_err(|error| error.with_diagnostics(diagnostics.clone()))?;
+        }
 
+        Ok(())
+    })?;
     Ok(RuntimeExportOutput {
         warnings,
         diagnostics,
@@ -363,7 +374,8 @@ mod tests {
         .expect("target artifacts should be planned");
 
         let output = export_meta_and_data_tasks(
-            Some(&raw_sources),
+            &mut crate::build::BuildTraceRecorder::new(),
+            Some(raw_sources),
             &export_tasks,
             &linked_meta,
             &AssetsConfig::default(),
@@ -461,7 +473,8 @@ mod tests {
         let sink = ArtifactWriter::new(ArtifactWriteMode::DryRun).open_sink();
 
         let error = export_meta_and_data_tasks(
-            Some(&raw_sources()),
+            &mut crate::build::BuildTraceRecorder::new(),
+            Some(raw_sources()),
             &tasks.iter().collect::<Vec<_>>(),
             &linked_meta,
             &AssetsConfig::default(),

@@ -80,23 +80,27 @@ pub(super) fn execute_target_pipeline(
     let generated_at = generated_at();
     let generator_registry = GeneratorRegistry::with_builtin_generators();
 
-    let (runtime_output, meta_only_output) = context.trace.record("run_exporters", None, || {
-        execute_export_pipeline(ExportPipelineContext {
-            raw_meta: context.raw_meta,
-            read_sources: prepared_inputs.read_sources.take(),
-            runtime_exports: &meta_and_data_exports,
-            meta_only_exports: &meta_only_exports,
-            project_root: context.project_root,
-            project_info: context.project_info,
-            target_name: &context.target.name,
-            assets: context.assets,
-            target_tags: context.target_tags,
-            generated_at: &generated_at,
-            generator_registry: &generator_registry,
-            pool: context.pool,
-            sink: context.sink,
-        })
-    })?;
+    let (runtime_output, meta_only_output) =
+        context.trace.record_group("run_exporters", |trace| {
+            execute_export_pipeline(
+                trace,
+                ExportPipelineContext {
+                    raw_meta: context.raw_meta,
+                    read_sources: prepared_inputs.read_sources.take(),
+                    runtime_exports: &meta_and_data_exports,
+                    meta_only_exports: &meta_only_exports,
+                    project_root: context.project_root,
+                    project_info: context.project_info,
+                    target_name: &context.target.name,
+                    assets: context.assets,
+                    target_tags: context.target_tags,
+                    generated_at: &generated_at,
+                    generator_registry: &generator_registry,
+                    pool: context.pool,
+                    sink: context.sink,
+                },
+            )
+        })?;
     let warnings = context
         .trace
         .record("collect_export_diagnostics", None, || {
@@ -142,6 +146,7 @@ struct ExportPipelineContext<'a, 'meta> {
 }
 
 fn execute_export_pipeline<'meta>(
+    trace: &mut BuildTraceRecorder,
     context: ExportPipelineContext<'_, 'meta>,
 ) -> Result<(ExportBranchOutput, ExportBranchOutput)> {
     let ExportPipelineContext {
@@ -159,55 +164,62 @@ fn execute_export_pipeline<'meta>(
         pool,
         sink,
     } = context;
-    let ((linked_meta, meta_only_output), raw_sources) = join_link_meta_only_and_source_read(
-        || {
-            let linked_meta = raw_meta
-                .link()
-                .map_err(crate::meta::meta_diagnostics_to_report)
-                .map_err(ConfigForgeError::MetaValidation)?;
-            let mut all_exports = runtime_exports
-                .iter()
-                .chain(meta_only_exports)
-                .copied()
-                .collect::<Vec<_>>();
-            all_exports.sort_by_key(|(index, _)| *index);
-            plan_target_artifacts(
-                &all_exports
-                    .into_iter()
-                    .map(|(_, task)| task)
-                    .collect::<Vec<_>>(),
-                GeneratorCommonInputContext {
-                    linked_meta: &linked_meta,
-                    target_tags,
-                    project_root,
-                    project_info,
-                    target_name,
-                    generated_at,
+    let ((linked_meta, meta_only_output), raw_sources) =
+        trace.record("prepare_export_branches", None, || {
+            join_link_meta_only_and_source_read(
+                || {
+                    let linked_meta = raw_meta
+                        .link()
+                        .map_err(crate::meta::meta_diagnostics_to_report)
+                        .map_err(ConfigForgeError::MetaValidation)?;
+                    let mut all_exports = runtime_exports
+                        .iter()
+                        .chain(meta_only_exports)
+                        .copied()
+                        .collect::<Vec<_>>();
+                    all_exports.sort_by_key(|(index, _)| *index);
+                    plan_target_artifacts(
+                        &all_exports
+                            .into_iter()
+                            .map(|(_, task)| task)
+                            .collect::<Vec<_>>(),
+                        GeneratorCommonInputContext {
+                            linked_meta: &linked_meta,
+                            target_tags,
+                            project_root,
+                            project_info,
+                            target_name,
+                            generated_at,
+                        },
+                        generator_registry,
+                        pool,
+                        sink,
+                    )?;
+                    let meta_only_context = MetaOnlyGeneratorContext {
+                        project_root,
+                        project_info,
+                        target_name,
+                        target_tags,
+                        linked_meta: &linked_meta,
+                        generated_at,
+                        generator_registry,
+                        sink,
+                    };
+                    let meta_only_output = execute_meta_only_generator_nodes(
+                        &meta_only_context,
+                        meta_only_exports,
+                        pool,
+                    )?;
+                    Ok((linked_meta, meta_only_output))
                 },
-                generator_registry,
+                read_sources,
                 pool,
-                sink,
-            )?;
-            let meta_only_context = MetaOnlyGeneratorContext {
-                project_root,
-                project_info,
-                target_name,
-                target_tags,
-                linked_meta: &linked_meta,
-                generated_at,
-                generator_registry,
-                sink,
-            };
-            let meta_only_output =
-                execute_meta_only_generator_nodes(&meta_only_context, meta_only_exports, pool)?;
-            Ok((linked_meta, meta_only_output))
-        },
-        read_sources,
-        pool,
-    )?;
+            )
+        })?;
 
     let runtime_output = execute_runtime_export_nodes(
-        raw_sources.as_ref(),
+        trace,
+        raw_sources,
         runtime_exports,
         &linked_meta,
         assets,
@@ -268,7 +280,8 @@ pub(super) fn source_reader_for_target<'a>(
 
 #[allow(clippy::too_many_arguments)]
 fn execute_runtime_export_nodes(
-    raw_sources: Option<&RawSourceData>,
+    trace: &mut BuildTraceRecorder,
+    raw_sources: Option<RawSourceData>,
     export_tasks: &[(usize, &NormalizedExportTask)],
     linked_meta: &crate::meta::LinkedMetaModel<'_>,
     assets: &crate::project::AssetsConfig,
@@ -286,6 +299,7 @@ fn execute_runtime_export_nodes(
         .map(|(_, task)| *task)
         .collect::<Vec<_>>();
     let output = export_meta_and_data_tasks(
+        trace,
         raw_sources,
         &meta_and_data_tasks,
         linked_meta,

@@ -6016,3 +6016,40 @@ mod constraints;
 mod graph;
 
 mod interval;
+
+#[test]
+fn owned_normalization_reuses_rows_and_preserves_default_provenance() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+[[tables.fields]]
+name="id"
+type="int"
+[[tables.fields]]
+name="count"
+type="int"
+default=5
+"#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let raw = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![BTreeMap::from([("id".into(), "1".into())])],
+    )]);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let expected = normalize_data_set_with_pool(&linked, &raw, &pool).unwrap();
+    let rows = raw.tables[0].rows.as_ptr();
+    let actual = super::normalize_owned_data_set_with_pool(&linked, raw, &pool).unwrap();
+    assert_eq!(actual.tables[0].rows.as_ptr(), rows);
+    assert_eq!(actual, expected);
+    assert_eq!(
+        super::normalize_owned_data_set_with_pool(&linked, actual, &pool).unwrap(),
+        expected
+    );
+}

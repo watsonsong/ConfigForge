@@ -4436,7 +4436,7 @@ msgstr &quot;&quot;
 <li>同 <code>(project.input, effective_tags)</code> 且 requirements 包含 Data 的 export task 复用加载、归一化和校验结果。</li>
 <li>生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。</li>
 <li>按 <code>--dry-run</code> / <code>--write-mode</code> 写出 artifact，或在 dry-run 模式下只返回写入计划；artifact writer 通过 shared <code>ArtifactSink</code> 管理 path reservation、Direct / TempCommit / DryRun 生命周期与 result entries。当前 runtime table / aggregate / code-like generator 已走 sink-first streaming 输出；设计上接受 Meta/DataSet 全量驻留内存，避免为了大表额外引入 out-of-core DataSet 或按 target 重读 source 的复杂机制。</li>
-<li>如果传入 <code>--trace-tasks</code>，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 <code>failed</code>，未开始的后续阶段不会出现在 trace 中。</li>
+<li>如果传入 <code>--trace-tasks</code>，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 <code>failed</code>，未开始的后续阶段不会出现在 trace 中。单目标构建的 <code>run_exporters</code> 包含分支准备（<code>prepare_export_branches</code>）以及按需执行的归一化（<code>normalize_data</code>）、校验（<code>validate_data</code>）和数据产物生成（<code>generate_data_artifacts</code>）。分析总耗时时不要重复累加父子阶段。</li>
 <li>未声明的任务不产生对应输出。例如 MetaOnly-only target 不读取 Data。</li>
 </ol>
 <h3 id="design-6-661-命名与兼容边界">6.6.1 命名与兼容边界</h3>

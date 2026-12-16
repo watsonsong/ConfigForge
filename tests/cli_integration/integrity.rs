@@ -437,3 +437,35 @@ fn early_failure_cannot_create_a_false_recovery_journal() {
     failure(run(root).args(["--trace-tasks", ".configforge/pending.json"]));
     assert!(!root.join(".configforge/pending.json").exists());
 }
+
+#[test]
+fn trace_separates_normalization_validation_and_data_generation() {
+    for (value, valid) in [("1", true), ("bad", false)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        project(root, META, &format!("id\nID\n{value}\n"));
+        let output = run(root)
+            .args(["--trace-tasks", "trace.json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), valid);
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        let stages = trace["stages"].as_array().unwrap();
+        let status = |name: &str| {
+            stages
+                .iter()
+                .find(|s| s["name"] == name)
+                .and_then(|s| s["status"].as_str())
+        };
+        let result = if valid { "succeeded" } else { "failed" };
+        assert_eq!(status("run_exporters"), Some(result));
+        assert_eq!(status("prepare_export_branches"), Some("succeeded"));
+        assert_eq!(status("normalize_data"), Some("succeeded"));
+        assert_eq!(status("validate_data"), Some(result));
+        assert_eq!(
+            status("generate_data_artifacts"),
+            valid.then_some("succeeded")
+        );
+    }
+}

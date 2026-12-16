@@ -48,6 +48,21 @@ impl BuildTraceRecorder {
         result
     }
 
+    /// Preserve the inclusive parent stage and use the same clock for its children.
+    pub(super) fn record_group<T>(
+        &mut self,
+        name: &str,
+        operation: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let mut children = Self {
+            started_at: self.started_at,
+            stages: Vec::new(),
+        };
+        let result = self.record(name, None, || operation(&mut children));
+        self.stages.extend(children.stages);
+        result
+    }
+
     pub(super) fn finish(self, mut trace: BuildTrace) -> BuildTrace {
         trace.total_duration_ms = self.started_at.elapsed().as_millis();
         trace.stages = self.stages;

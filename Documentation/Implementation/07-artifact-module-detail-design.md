@@ -272,6 +272,8 @@ Build / generators
 
 #### Stream 生命周期与并发安全
 
+普通 Direct 文件和 TempCommit 暂存文件通过标准库 `BufWriter<File>` 合并小块写入。缓冲区随打开的 stream 分配，按调用方提交的字节计数。`stream.finish()` 先显式 flush，再关闭文件并登记完成，flush 错误会阻止提交。DryRun 保持纯计数，独立报告的临时文件继续使用原有持久化路径。
+
 `ArtifactWriteStream` 的生命周期必须显式结束：
 
 ```text

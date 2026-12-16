@@ -109,7 +109,8 @@ pub(crate) fn query_references(
     let read_sources =
         pipeline::source_reader_for_target(&meta, project.project.input.as_deref(), &tags, &pool)?;
     let raw = read_sources()?;
-    let data = crate::validation::normalize_data_set_with_pool(&linked, raw.as_data_set(), &pool)?;
+    let data =
+        crate::validation::normalize_owned_data_set_with_pool(&linked, raw.into_data_set(), &pool)?;
     let view = crate::validation::ExportValidationView::for_target_with_pool(
         &linked, &data, &tags, &pool,
     )?;

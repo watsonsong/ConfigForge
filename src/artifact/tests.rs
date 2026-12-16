@@ -882,3 +882,31 @@ fn temp_commit_never_truncates_or_removes_existing_temp_path() {
     assert_eq!(fs::read_to_string(temporary).unwrap(), "existing input");
     assert!(!output.exists());
 }
+
+#[test]
+fn buffered_stream_counts_small_writes_and_publishes_the_tail() {
+    for mode in [ArtifactWriteMode::Direct, ArtifactWriteMode::TempCommit] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.json");
+        let sink = ArtifactWriter::new(mode).open_sink();
+        let mut stream = sink.create(&path).unwrap();
+        let expected = b"1234567".repeat(5001);
+        for chunk in expected.chunks(7) {
+            stream.write_all(chunk).unwrap();
+        }
+        stream.flush().unwrap();
+        if mode == ArtifactWriteMode::Direct {
+            assert_eq!(fs::read(&path).unwrap(), expected);
+        } else {
+            assert!(!path.exists());
+        }
+        stream.write_all(b"!").unwrap();
+        let entry = stream.finish().unwrap();
+        assert_eq!(entry.bytes, expected.len() + 1);
+        sink.finish().unwrap();
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            [expected.as_slice(), b"!"].concat()
+        );
+    }
+}

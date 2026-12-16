@@ -19,6 +19,7 @@ mod table;
 
 pub use crate::data::{ExportTableView, TypedExportView as ExportValidationView, VisibleRow};
 pub use context::ValidationContext;
+pub(crate) use defaults::normalize_owned_data_set_with_pool;
 pub use defaults::{
     apply_field_defaults, normalize_data_set, normalize_data_set_with_pool, normalize_table,
 };
