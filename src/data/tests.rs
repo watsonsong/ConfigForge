@@ -2568,6 +2568,7 @@ fn first_collection_source_reuses_buffers_and_preserves_csv_locations() {
     let loader = DataLoader::new(dir.path());
     let table = loader.load_source(&source).unwrap();
     assert_eq!(table.row_sources[0].source_path, path);
+    assert!(std::ptr::eq(&*table.row_sources[0], &*table.row_sources[1]));
     assert_eq!(
         table.cell_source(0, "id").unwrap().source_path.as_path(),
         &path
@@ -2591,6 +2592,10 @@ fn first_collection_source_reuses_buffers_and_preserves_csv_locations() {
         .read_sources(&SourceReadPlan::new(vec![source.clone()]))
         .unwrap();
     let direct = planned.as_data_set().table("items").unwrap();
+    assert!(std::ptr::eq(
+        &*direct.row_sources[0],
+        &*direct.row_sources[1]
+    ));
     for (i, info) in table.row_sources.iter().enumerate() {
         assert_eq!(info.source_index, 7);
         assert_eq!(info.fragments, source.fragments);

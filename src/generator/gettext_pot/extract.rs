@@ -45,7 +45,7 @@ fn extract_field_entry(
     table_meta: &LinkedTableMeta<'_>,
     resolved_row: &crate::data::ResolvedRow,
     field: &LinkedFieldMeta<'_>,
-    row_source: Option<&crate::data::RowSourceInfo>,
+    row_source: Option<&crate::data::RowSource>,
     record_key: Option<&str>,
     options: &GettextPotOptions,
 ) -> Result<()> {

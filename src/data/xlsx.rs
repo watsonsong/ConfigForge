@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceInfo, SourceRole};
+use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceMetadata};
 
 type Workbook = Xlsx<BufReader<File>>;
 type SharedWorkbook = Arc<Mutex<Option<Workbook>>>;
@@ -170,6 +170,7 @@ fn read_table(
     }
     let mut rows = Vec::new();
     let mut row_sources = Vec::new();
+    let metadata = RowSourceMetadata::base(path, Some(sheet));
     let layout = super::cell_sources::Header::new(
         path,
         Some(sheet),
@@ -231,28 +232,16 @@ fn read_table(
             );
         } else {
             rows.push(row_layout.row(values));
-            row_sources.push(row_source(path, sheet, row_number));
+            row_sources.push(metadata.row(row_number));
             cell_sources.push(layout.row(row_number));
         }
     }
     if object {
         rows.push(object_row.into());
-        row_sources.push(row_source(path, sheet, first_data_row));
+        row_sources.push(metadata.row(first_data_row));
         cell_sources.push(object_cells.into());
     }
     DataTable::from_source_rows(&source.table_name, rows, row_sources, cell_sources)
-}
-
-fn row_source(path: &Path, sheet: &str, row: usize) -> RowSourceInfo {
-    RowSourceInfo {
-        source_index: 0,
-        source_path: path.to_path_buf(),
-        source_sheet: Some(sheet.to_owned()),
-        source_row_number: row,
-        fragments: Vec::new(),
-        source_role: SourceRole::Base,
-        replaces: None,
-    }
 }
 
 fn cell_text(

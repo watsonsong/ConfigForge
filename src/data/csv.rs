@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-use super::{CellSourceInfo, DataTable, RowSourceInfo, SourceRole};
+use super::{CellSourceInfo, DataTable, RowSourceInfo, RowSourceMetadata, SourceRole};
 
 pub struct CsvDataReader;
 
@@ -25,16 +25,6 @@ impl CsvDataReader {
     pub fn read_table_with_layout(
         name: impl Into<String>,
         path: &Path,
-        header_row: usize,
-        data_start_row: usize,
-    ) -> Result<DataTable> {
-        Self::read_collection(name, path, path, header_row, data_start_row)
-    }
-
-    pub(super) fn read_collection(
-        name: impl Into<String>,
-        path: &Path,
-        row_path: &Path,
         header_row: usize,
         data_start_row: usize,
     ) -> Result<DataTable> {
@@ -112,8 +102,9 @@ impl CsvDataReader {
 
         // Every CSV record from data_start_row contributes one collection row.
         // Allocate the full source array once, after its exact length is known.
+        let metadata = RowSourceMetadata::base(path, None);
         let row_sources = (0..rows.len())
-            .map(|index| default_csv_row_source(row_path, data_start_row + index))
+            .map(|index| metadata.row(data_start_row + index))
             .collect();
         DataTable::from_source_rows(name, rows, row_sources, cell_sources)
     }

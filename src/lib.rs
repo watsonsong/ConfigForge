@@ -40,8 +40,9 @@ pub use code_artifact::{
 pub use data::{
     AsyncSourceReadShell, CsvDataReader, DataLoadPlan, DataLoader, DataProvider, DataRow, DataSet,
     DataSourceLayout, DataSourcePlan, DataTable, LocalCsvSourceProvider, RawSourceData,
-    RemoteProviderPolicy, RowSourceInfo, SourceProvider, SourceProviderConcurrency,
-    SourceProviderResource, SourceReadPlan, TypedExportView,
+    RemoteProviderPolicy, RowSource, RowSourceInfo, RowSourceMetadata, RowSourceTrace,
+    SourceProvider, SourceProviderConcurrency, SourceProviderResource, SourceReadPlan,
+    TypedExportView,
 };
 pub use data_artifact::{ExportedTable, ExportedTablePayload, ExportedValue, RuntimeArtifactPlan};
 pub use diagnostic::{

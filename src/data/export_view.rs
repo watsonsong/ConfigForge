@@ -420,7 +420,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
 }
 
 pub struct ResolvedFieldSource<'data> {
-    pub row_source: Option<&'data super::RowSourceInfo>,
+    pub row_source: Option<&'data super::RowSource>,
     pub resolved_trace: Option<&'data ValueSourceTrace>,
     pub cell_source: Option<&'data CellSourceInfo>,
 }

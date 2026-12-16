@@ -4,7 +4,7 @@
 use super::{ResolveContext, resolver_schema_error};
 use crate::Result;
 use crate::data::source_path::{is_expanded_vector_component, parse_list_element_path};
-use crate::data::{DataRow, RowSourceInfo};
+use crate::data::{DataRow, RowSource};
 use crate::meta::{LinkedField, LinkedStructType, LinkedTableMeta, TableKind};
 
 pub(super) fn validate_source_schema(
@@ -182,7 +182,7 @@ fn validate_struct_child_path(
     table_name: &str,
     row_number: usize,
     full_path: &str,
-    row_source: Option<&RowSourceInfo>,
+    row_source: Option<&RowSource>,
     struct_type: &LinkedStructType<'_>,
     path: &str,
 ) -> Result<()> {
@@ -259,7 +259,7 @@ fn validate_struct_layout_mixing_for_row(
     table_name: &str,
     row: &DataRow,
     row_number: usize,
-    row_source: Option<&RowSourceInfo>,
+    row_source: Option<&RowSource>,
     field_path: &str,
     struct_type: &LinkedStructType<'_>,
 ) -> Result<()> {

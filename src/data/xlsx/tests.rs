@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    data::{DataLoader, DataProvider, SourceReadPlan},
+    data::{DataLoader, DataProvider, SourceReadPlan, SourceRole},
     meta::MetaModel,
 };
 
@@ -51,6 +51,7 @@ fn xlsx_preserves_values_sparse_coordinates_and_cached_formulas() {
     assert_eq!(table.rows[0]["computed"], "3");
     assert_eq!(table.rows[0]["empty"], "");
     assert_eq!(table.row_sources[1].source_row_number, 7);
+    assert!(std::ptr::eq(&*table.row_sources[0], &*table.row_sources[1]));
     let cell = table.cell_source(0, "name").unwrap();
     assert_eq!(cell.source_sheet.as_deref(), Some("物品"));
     assert_eq!(cell.source_column_number, 4);

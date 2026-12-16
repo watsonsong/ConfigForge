@@ -501,7 +501,7 @@ field `monsters.drop_item_id` foreign key omits `target_index`, but target table
 field `monsters.drop_item_id` foreign key references composite index `items.by_id_region`; field-level foreign key only supports single-field index, use [[tables.foreign_keys]] for composite keys
 ```
 
-row number 优先使用 `RowSourceInfo.source_row_number`，与当前 fragment / ExportView 行号策略一致。
+row number 优先使用 `RowSource.source_row_number`，与当前 fragment / ExportView 行号策略一致。
 
 ### 11.7.5 与现有 validation 顺序
 

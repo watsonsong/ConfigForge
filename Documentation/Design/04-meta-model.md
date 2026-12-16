@@ -1040,7 +1040,7 @@ type = "float"
 required = true
 ```
 
-> 说明：当前代码已落地 `FragmentMeta` / `LinkedFragmentMeta`，`TableMeta` 包含 `fragments: Vec<FragmentMeta>`，link 阶段会把 table-local fragments 链接为可查询结构。`SourceRef.fragments` 保留为每个 source 的 active fragment 名称集合，由 DataLoader 写入每行 `RowSourceInfo`，再由 Validation 阶段按行解释。
+> 说明：当前代码已落地 `FragmentMeta` / `LinkedFragmentMeta`，`TableMeta` 包含 `fragments: Vec<FragmentMeta>`，link 阶段会把 table-local fragments 链接为可查询结构。`SourceRef.fragments` 保留为每个 source 的 active fragment 名称集合，由 DataLoader 写入同一来源的各行共享的 `RowSourceMetadata`，再由 Validation 阶段按行解释。
 
 目标态中，fragment payload 可以改为引用标准 struct，而不是继续重复 inline fields：
 

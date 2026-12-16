@@ -131,7 +131,7 @@ diagnostic foundation 位于底层共享层；`diagnostic::error` 是 crate API 
 | [02-diagnostic-module-detail-design.md](02-diagnostic-module-detail-design.md) | 模块 | 统一诊断与 crate 错误桥接。 |
 | [03-project-module-detail-design.md](03-project-module-detail-design.md) | 模块 | Project Config schema、imports、路径归一化和 Meta 抽取。 |
 | [04-meta-module-detail-design.md](04-meta-module-detail-design.md) | 模块 | Meta 模型、Load-then-Link、结构校验和 Meta 诊断。 |
-| [05-data-module-detail-design.md](05-data-module-detail-design.md) | 模块 | Data load、CSV/XLSX reader、DataSet、RowSourceInfo、DataResolver、ObjectTable source layout。 |
+| [05-data-module-detail-design.md](05-data-module-detail-design.md) | 模块 | Data load、CSV/XLSX reader、DataSet、RowSource、DataResolver、ObjectTable source layout。 |
 | [06-validation-module-detail-design.md](06-validation-module-detail-design.md) | 模块 | Validation 主流程、TypedExportView、ValidationReport、validator registry。 |
 | [07-artifact-module-detail-design.md](07-artifact-module-detail-design.md) | 模块 | Artifact model、writer、dry-run、direct/temp-commit 策略和写入结果。 |
 | [08-exporter-module-detail-design.md](08-exporter-module-detail-design.md) | toolkit 说明 | 当前 data artifact toolkit 边界、runtime payload、`RuntimeTableFormat` 逐表序列化接口、JSON / MessagePack / `bin` helper、ObjectTable payload。文件名保留历史 `exporter` 标签以维持链接稳定。 |

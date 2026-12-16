@@ -2603,7 +2603,7 @@ type = &quot;float&quot;
 required = true
 </code></pre>
 <blockquote>
-<p>说明：当前代码已落地 <code>FragmentMeta</code> / <code>LinkedFragmentMeta</code>，<code>TableMeta</code> 包含 <code>fragments: Vec&lt;FragmentMeta&gt;</code>，link 阶段会把 table-local fragments 链接为可查询结构。<code>SourceRef.fragments</code> 保留为每个 source 的 active fragment 名称集合，由 DataLoader 写入每行 <code>RowSourceInfo</code>，再由 Validation 阶段按行解释。</p>
+<p>说明：当前代码已落地 <code>FragmentMeta</code> / <code>LinkedFragmentMeta</code>，<code>TableMeta</code> 包含 <code>fragments: Vec&lt;FragmentMeta&gt;</code>，link 阶段会把 table-local fragments 链接为可查询结构。<code>SourceRef.fragments</code> 保留为每个 source 的 active fragment 名称集合，由 DataLoader 写入同一来源的各行共享的 <code>RowSourceMetadata</code>，再由 Validation 阶段按行解释。</p>
 </blockquote>
 <p>目标态中，fragment payload 可以改为引用标准 struct，而不是继续重复 inline fields：</p>
 <pre><code class="language-toml">[[structs]]
@@ -2877,7 +2877,7 @@ default = 1
 </ol>
 <pre><code class="language-text">table `items` source `items/weapons.csv` row 3 fragment `stats` field `attack` is required
 </code></pre>
-<p>这意味着 validation 不能只看合并后的 <code>DataTable.rows</code>，还需要知道每行来自哪个 <code>DataSourcePlan</code> 以及该 source 声明的 fragment set。当前实现已在 Data 模块为每行保留 <code>RowSourceInfo { source_index, source_path, source_row_number, fragments }</code>，Validation 阶段据此决定每行 active fragments。</p>
+<p>这意味着 validation 不能只看合并后的 <code>DataTable.rows</code>，还需要知道每行来自哪个 <code>DataSourcePlan</code> 以及该 source 声明的 fragment set。Data 模块的 <code>RowSource</code> 保留物理行号，并通过共享的 <code>RowSourceMetadata</code> 提供来源序号、路径、工作表和 Fragment 列表。Validation 阶段据此决定每行 active fragments。</p>
 <h2 id="design-5-56-polymorphic-fragment-validation">5.6 Polymorphic Fragment Validation</h2>
 <p>variant source mode 的校验分为 Meta、Data load/merge、Data validation 三层。</p>
 <h3 id="design-5-561-meta-validation">5.6.1 Meta validation</h3>
@@ -6490,7 +6490,7 @@ file_name = &quot;client-validation.html&quot;
 </tr>
 <tr>
 <td><code>source_path</code></td>
-<td>location / RowSourceInfo</td>
+<td>location / RowSource</td>
 <td>源 CSV / XLSX 文件路径；project root 内相对化，根外保留原路径。关联位置采用同一规则。</td>
 </tr>
 <tr>
@@ -6766,7 +6766,7 @@ Generated at: 2026-06-07T12:34:56Z
 <pre><code class="language-text">ValidationReport / DiagnosticReport
   + Project / Target context
   + LinkedMetaModel
-  + DataSet / RowSourceInfo
+  + DataSet / RowSource
   + CodeCatalog
   -&gt; DesignerValidationReport
   -&gt; HtmlRenderer / MarkdownRenderer / JsonRenderer / CsvRenderer

@@ -160,7 +160,7 @@ variant source mode 中，required/default 的输入范围由 source 声明的 f
 table `items` source `items/weapons.csv` row 3 fragment `stats` field `attack` is required
 ```
 
-这意味着 validation 不能只看合并后的 `DataTable.rows`，还需要知道每行来自哪个 `DataSourcePlan` 以及该 source 声明的 fragment set。当前实现已在 Data 模块为每行保留 `RowSourceInfo { source_index, source_path, source_row_number, fragments }`，Validation 阶段据此决定每行 active fragments。
+这意味着 validation 不能只看合并后的 `DataTable.rows`，还需要知道每行来自哪个 `DataSourcePlan` 以及该 source 声明的 fragment set。Data 模块的 `RowSource` 保留物理行号，并通过共享的 `RowSourceMetadata` 提供来源序号、路径、工作表和 Fragment 列表。Validation 阶段据此决定每行 active fragments。
 
 ## 5.6 Polymorphic Fragment Validation
 

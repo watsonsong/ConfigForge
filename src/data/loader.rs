@@ -20,7 +20,8 @@ use crate::{
 
 use super::{
     CellSourceRow, CsvDataReader, DataLoadPlan, DataProvider, DataRow, DataSet, DataSourceLayout,
-    DataSourcePlan, DataTable, RawSourceData, RowSourceInfo, SourceReadPlan, SourceRole,
+    DataSourcePlan, DataTable, RawSourceData, RowSource, RowSourceMetadata, SourceReadPlan,
+    SourceRole,
 };
 
 #[derive(Debug, Clone)]
@@ -47,9 +48,7 @@ impl DataLoader {
 
     pub fn read_sources(&self, plan: &SourceReadPlan) -> Result<RawSourceData> {
         let cache = super::xlsx::WorkbookCache::default();
-        self.read_sources_with_reader(plan, |source| {
-            self.load_source_with_cache(source, &cache, Some(&source.path))
-        })
+        self.read_sources_with_reader(plan, |source| self.load_source_with_cache(source, &cache))
     }
 
     pub fn read_sources_with_pool(
@@ -59,7 +58,7 @@ impl DataLoader {
     ) -> Result<RawSourceData> {
         let cache = super::xlsx::WorkbookCache::default();
         self.read_sources_with_reader_and_pool(plan, pool, |source| {
-            self.load_source_with_cache(source, &cache, Some(&source.path))
+            self.load_source_with_cache(source, &cache)
         })
     }
 
@@ -105,7 +104,7 @@ impl DataLoader {
     ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<>> {
         let cache = super::xlsx::WorkbookCache::default();
         Self::read_shared_with_reader(plans, pool, &|source| {
-            self.load_source_with_cache(source, &cache, Some(&source.path))
+            self.load_source_with_cache(source, &cache)
         })
     }
 
@@ -157,23 +156,21 @@ impl DataLoader {
     }
 
     pub fn load_source(&self, source: &DataSourcePlan) -> Result<DataTable> {
-        self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default(), None)
+        self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default())
     }
 
     fn load_source_with_cache(
         &self,
         source: &DataSourcePlan,
         cache: &super::xlsx::WorkbookCache,
-        row_path: Option<&Path>,
     ) -> Result<DataTable> {
         let source_path = resolve_source_path(&self.data_root, source)?;
         match source.provider {
             DataProvider::Xlsx => cache.read(source, &source_path),
             DataProvider::Csv => match source.layout {
-                DataSourceLayout::CollectionRecords => CsvDataReader::read_collection(
+                DataSourceLayout::CollectionRecords => CsvDataReader::read_table_with_layout(
                     &source.table_name,
                     &source_path,
-                    row_path.unwrap_or(&source_path),
                     source.header_row,
                     source.data_start_row,
                 ),
@@ -262,7 +259,7 @@ pub(crate) fn merge_loaded_sources(
 #[derive(Default)]
 struct PendingTable {
     rows: Vec<DataRow>,
-    row_sources: Vec<RowSourceInfo>,
+    row_sources: Vec<RowSource>,
     cell_sources: Vec<CellSourceRow>,
     primary_key_index: BTreeMap<Vec<String>, usize>,
 }
@@ -304,6 +301,7 @@ impl PendingTable {
         mut table: DataTable,
     ) -> Result<()> {
         let path = std::sync::Arc::new(source.path.clone());
+        let metadata = RowSourceMetadata::planned(source_index, source);
         let count = table.rows.len();
         table
             .cell_sources
@@ -312,25 +310,10 @@ impl PendingTable {
         for (row_index, row) in table.rows.iter().enumerate() {
             table.cell_sources[row_index].retag(&path);
             let source_row_number = if let Some(info) = table.row_sources.get_mut(row_index) {
-                info.source_index = source_index;
-                if info.source_path.as_os_str() != source.path.as_os_str() {
-                    info.source_path = source.path.clone();
-                }
-                info.source_sheet.clone_from(&source.sheet);
-                info.fragments.clone_from(&source.fragments);
-                info.source_role = SourceRole::Base;
-                info.replaces = None;
+                *info = metadata.row(info.source_row_number);
                 info.source_row_number
             } else {
-                table.row_sources.push(RowSourceInfo {
-                    source_index,
-                    source_path: source.path.clone(),
-                    source_sheet: source.sheet.clone(),
-                    source_row_number: row_index + 1,
-                    fragments: source.fragments.clone(),
-                    source_role: SourceRole::Base,
-                    replaces: None,
-                });
+                table.row_sources.push(metadata.row(row_index + 1));
                 row_index + 1
             };
             let key = primary_key_for_row(source, source_row_number, row)?;
@@ -373,6 +356,7 @@ impl PendingTable {
         table: DataTable,
     ) -> Result<()> {
         let path = std::sync::Arc::new(source.path.clone());
+        let metadata = RowSourceMetadata::planned(source_index, source);
         let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
             let mut cell_sources = cells.next().unwrap_or_default();
@@ -414,15 +398,9 @@ impl PendingTable {
             let replaces = self.row_sources[target_row].trace();
             self.rows[target_row] = row;
             self.cell_sources[target_row] = cell_sources;
-            self.row_sources[target_row] = RowSourceInfo {
-                source_index,
-                source_path: source.path.clone(),
-                source_sheet: source.sheet.clone(),
-                source_row_number,
-                fragments: source.fragments.clone(),
-                source_role: SourceRole::Override,
-                replaces: Some(replaces),
-            };
+            let mut replacement = metadata.row(source_row_number);
+            replacement.replaces = Some(Box::new(replaces));
+            self.row_sources[target_row] = replacement;
         }
         Ok(())
     }
@@ -438,15 +416,8 @@ impl PendingTable {
         if self.rows.is_empty() {
             self.rows.push(DataRow::new());
             self.cell_sources.push(CellSourceRow::default());
-            self.row_sources.push(RowSourceInfo {
-                source_index,
-                source_path: source.path.clone(),
-                source_sheet: source.sheet.clone(),
-                source_row_number,
-                fragments: source.fragments.clone(),
-                source_role: SourceRole::Base,
-                replaces: None,
-            });
+            self.row_sources
+                .push(RowSourceMetadata::planned(source_index, source).row(source_row_number));
         }
 
         for (field_path, value) in row {
@@ -480,15 +451,8 @@ impl PendingTable {
         if self.rows.is_empty() {
             self.rows.push(DataRow::new());
             self.cell_sources.push(CellSourceRow::default());
-            self.row_sources.push(RowSourceInfo {
-                source_index,
-                source_path: source.path.clone(),
-                source_sheet: source.sheet.clone(),
-                source_row_number,
-                fragments: source.fragments.clone(),
-                source_role: SourceRole::Override,
-                replaces: None,
-            });
+            self.row_sources
+                .push(RowSourceMetadata::planned(source_index, source).row(source_row_number));
         }
 
         for (field_path, value) in row {

@@ -117,7 +117,7 @@
 | Sheet 行 | Sheet Row | `SheetRow` | SourceSheet 中的一行。 |
 | Sheet 列 | Sheet Column | `SheetColumn` | SourceSheet 中的一列。 |
 | Sheet 单元格 | Sheet Cell | `SheetCell` | 一个 raw cell，包含 row/column/source location。 |
-| Source 位置 | Source Location | `RowSourceInfo`, `CellSourceInfo`, `DiagnosticLocation` | 文件路径、可选 source_sheet 与物理行列；logical row index 单独保存。 |
+| Source 位置 | Source Location | `RowSource`, `RowSourceMetadata`, `RowSourceInfo`, `CellSourceInfo`, `DiagnosticLocation` | 文件路径、可选 source_sheet 与物理行列；logical row index 单独保存。 |
 | 工作表 | Worksheet | `sheet`, `source_sheet` | XLSX sheet 选择与来源，不拼入真实文件路径。 |
 | 原始数据 | Raw Source Data | `RawSourceData` | 包装读取和组合后的数据集，尚未归一化。 |
 | 解析值 | Resolved Value | `ResolvedTable`, `ResolvedValue` | Meta-aware typed companion，与 target 可见 raw rows 对齐。 |

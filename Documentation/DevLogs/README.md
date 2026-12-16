@@ -49,6 +49,7 @@ canonical `Design/` and `Implementation/` documents have since changed.
 - [phase-0011](phase-0011.md) — Heavy validation and artifact publication measurements.
 - [phase-0012](phase-0012.md) — million-row and multi-table scaling regression.
 - [phase-0013](phase-0013.md) — CSV source allocation and collection buffer reuse.
+- [phase-0014](phase-0014.md) — shared row source metadata and override traces.
 
 ## File Naming Convention
 

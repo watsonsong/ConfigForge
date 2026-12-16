@@ -8,7 +8,7 @@ use std::{
 
 use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID};
 
-use super::{CellSourceRow, DataRow, data_diagnostic_error};
+use super::{CellSourceRow, DataRow, RowSource, RowSourceMetadata, data_diagnostic_error};
 
 // Sorted source row indices per path, only for defaults materialized by normalization.
 pub(crate) type DefaultRows = BTreeMap<String, Vec<usize>>;
@@ -24,7 +24,7 @@ pub struct DataSet {
 pub struct DataTable {
     pub name: String,
     pub rows: Vec<DataRow>,
-    pub row_sources: Vec<RowSourceInfo>,
+    pub row_sources: Vec<RowSource>,
     pub cell_sources: Vec<CellSourceRow>,
 }
 
@@ -171,7 +171,7 @@ impl DataTable {
         Self::from_source_rows(
             name,
             rows.into_iter().map(Into::into).collect(),
-            row_sources,
+            RowSource::from_infos(row_sources),
             cell_sources.into_iter().map(Into::into).collect(),
         )
     }
@@ -179,7 +179,7 @@ impl DataTable {
     pub(super) fn from_source_rows(
         name: impl Into<String>,
         rows: Vec<DataRow>,
-        row_sources: Vec<RowSourceInfo>,
+        row_sources: Vec<RowSource>,
         cell_sources: Vec<CellSourceRow>,
     ) -> Result<Self> {
         let name = name.into();
@@ -212,7 +212,7 @@ impl DataTable {
         })
     }
 
-    pub fn row_source(&self, row_index: usize) -> Option<&RowSourceInfo> {
+    pub fn row_source(&self, row_index: usize) -> Option<&RowSource> {
         self.row_sources.get(row_index)
     }
 
@@ -273,18 +273,9 @@ impl DataTable {
     }
 }
 
-fn default_row_sources(row_count: usize) -> Vec<RowSourceInfo> {
-    (0..row_count)
-        .map(|row_index| RowSourceInfo {
-            source_sheet: None,
-            source_index: 0,
-            source_path: PathBuf::from("<memory>"),
-            source_row_number: row_index + 1,
-            fragments: Vec::new(),
-            source_role: SourceRole::Base,
-            replaces: None,
-        })
-        .collect()
+fn default_row_sources(row_count: usize) -> Vec<RowSource> {
+    let metadata = RowSourceMetadata::base(std::path::Path::new("<memory>"), None);
+    (1..=row_count).map(|number| metadata.row(number)).collect()
 }
 
 fn default_cell_sources(row_count: usize) -> Vec<CellSourceRow> {

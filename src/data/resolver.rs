@@ -17,7 +17,7 @@ use crate::data::typed_value::{
 };
 use crate::data::value_conversion::{json_value_to_scalar_cell_for_field, non_empty_row_value};
 use crate::data::{
-    DataRow, DataTable, DataValue, ResolvedRow, ResolvedTable, ResolvedValue, RowSourceInfo,
+    DataRow, DataTable, DataValue, ResolvedRow, ResolvedTable, ResolvedValue, RowSource,
     ValueSourceKind,
 };
 use crate::diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID;
@@ -223,7 +223,7 @@ fn resolve_row(
 struct ResolveContext<'a> {
     table_name: &'a str,
     row: &'a DataRow,
-    row_source: Option<&'a RowSourceInfo>,
+    row_source: Option<&'a RowSource>,
     row_number: usize,
     target_tags: Option<&'a TargetTags>,
 }
@@ -250,7 +250,7 @@ impl<'a> ResolveContext<'a> {
 struct ValueContext<'a, 'path> {
     table_name: &'a str,
     row: &'a DataRow,
-    row_source: Option<&'a RowSourceInfo>,
+    row_source: Option<&'a RowSource>,
     row_number: usize,
     target_tags: Option<&'a TargetTags>,
     field_path: &'path str,
@@ -481,7 +481,7 @@ fn resolver_schema_error(
     table_name: &str,
     row_number: usize,
     field_path: Option<&str>,
-    row_source: Option<&RowSourceInfo>,
+    row_source: Option<&RowSource>,
     message: String,
     current_value: impl Into<String>,
     expected: impl Into<String>,
@@ -519,7 +519,7 @@ fn resolver_location(
     table_name: &str,
     row_number: Option<usize>,
     field_path: Option<&str>,
-    row_source: Option<&RowSourceInfo>,
+    row_source: Option<&RowSource>,
 ) -> DiagnosticLocation {
     DiagnosticLocation {
         source_path: row_source.map(|source| source.source_path.clone()),

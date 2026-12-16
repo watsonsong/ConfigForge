@@ -11,7 +11,7 @@ use crate::{
 };
 
 use super::{
-    ArrayElementValue, ColorValue, RowSourceInfo, ScalarValue, ValueSourceKind, VectorValue,
+    ArrayElementValue, ColorValue, RowSource, ScalarValue, ValueSourceKind, VectorValue,
     value_conversion::json_value_to_scalar_cell_for_field,
 };
 
@@ -126,7 +126,7 @@ pub(crate) fn parse_list_cell_value(
     field_path: &str,
     element_type: &LinkedField<'_>,
     value: &str,
-    row_source: Option<&RowSourceInfo>,
+    row_source: Option<&RowSource>,
     source_kind: ValueSourceKind,
 ) -> Result<Vec<ArrayElementValue>> {
     let json: serde_json::Value = serde_json::from_str(value).map_err(|source| {
@@ -159,7 +159,7 @@ pub(crate) fn parse_list_json_value(
     field_path: &str,
     element_type: &LinkedField<'_>,
     value: &serde_json::Value,
-    _row_source: Option<&RowSourceInfo>,
+    _row_source: Option<&RowSource>,
     _source_kind: ValueSourceKind,
 ) -> Result<Vec<ArrayElementValue>> {
     let array = value.as_array().ok_or_else(|| {
