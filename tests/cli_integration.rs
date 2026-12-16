@@ -39,3 +39,5 @@ mod integrity;
 
 #[path = "cli_integration/relations.rs"]
 mod relations;
+#[path = "cli_integration/validators.rs"]
+mod validators;

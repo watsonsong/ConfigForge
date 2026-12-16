@@ -3,6 +3,7 @@
 
 mod asset;
 mod builtins;
+pub(crate) mod catalog;
 mod context;
 mod defaults;
 mod diagnostic;

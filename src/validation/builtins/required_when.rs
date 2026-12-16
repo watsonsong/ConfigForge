@@ -163,7 +163,7 @@ struct RequiredWhenConfig {
 
 impl RequiredWhenConfig {
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params("required_when", meta, &["field", "when"])?;
+        validate_allowed_params("required_when", meta)?;
         let field = required_string(meta, "required_when", "field")?;
         linked_field(table, "required_when", &field)?;
         let Some(when) = meta.params.get("when") else {

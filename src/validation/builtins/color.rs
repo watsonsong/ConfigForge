@@ -282,20 +282,7 @@ struct ColorValidatorConfig {
 
 impl ColorValidatorConfig {
     fn compile(meta: &ValidatorMeta) -> Result<Self> {
-        validate_allowed_params(
-            "color",
-            meta,
-            &[
-                "channels",
-                "min",
-                "max",
-                "alpha_min",
-                "alpha_max",
-                "channel",
-                "space",
-                "allow_empty",
-            ],
-        )?;
+        validate_allowed_params("color", meta)?;
         let channels = optional_string_array(meta, "color", "channels")?
             .unwrap_or_else(|| {
                 vec![

@@ -222,18 +222,7 @@ struct MonotonicConfig {
 
 impl MonotonicConfig {
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params(
-            "monotonic",
-            meta,
-            &[
-                "field",
-                "group_by",
-                "order_by",
-                "direction",
-                "strict",
-                "skip_equal_order_key",
-            ],
-        )?;
+        validate_allowed_params("monotonic", meta)?;
         let field = required_string(meta, "monotonic", "field")?;
         let field_meta = linked_field(table, "monotonic", &field)?;
         let field_kind = scalar_field_kind(field_meta).ok_or_else(|| {

@@ -215,19 +215,7 @@ struct SumConfig {
 
 impl SumConfig {
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params(
-            "sum",
-            meta,
-            &[
-                "field",
-                "group_by",
-                "equals",
-                "min",
-                "max",
-                "epsilon",
-                "skip_empty",
-            ],
-        )?;
+        validate_allowed_params("sum", meta)?;
         let field = required_string(meta, "sum", "field")?;
         let field_meta = linked_field(table, "sum", &field)?;
         let Some(field_kind) = scalar_field_kind(field_meta) else {

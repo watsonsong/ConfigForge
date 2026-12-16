@@ -93,12 +93,7 @@ impl ValidatorFactory for Factory {
         let primary = table
             .primary_index()
             .ok_or_else(|| invalid(table_name, "a table with a primary index"))?;
-        let allowed: &[&str] = match self {
-            Self::Depth => &["relations", "max"],
-            Self::Reachable => &["relations", "roots", "direction"],
-            _ => &["relations"],
-        };
-        validate_allowed_params(kind, meta, allowed)?;
+        validate_allowed_params(kind, meta)?;
         let names = optional_string_array(meta, kind, "relations")?
             .filter(|v| !v.is_empty())
             .ok_or_else(|| invalid("relations", "a non-empty array of FK names"))?;

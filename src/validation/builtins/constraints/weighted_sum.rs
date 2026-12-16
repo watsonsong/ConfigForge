@@ -99,11 +99,7 @@ impl Sum {
 
 impl Spec {
     pub(super) fn compile(meta: &ValidatorMeta, table: &LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params(
-            KIND,
-            meta,
-            &["value", "weight", "equals", "tolerance", "group_by"],
-        )?;
+        validate_allowed_params(KIND, meta)?;
         let value = required_string(meta, KIND, "value")?;
         let weight = required_string(meta, KIND, "weight")?;
         let mut integer = true;

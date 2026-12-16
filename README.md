@@ -62,6 +62,16 @@ Use [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) to list 
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
 ```
 
+## Browse built-in validators
+
+Explore [validator parameters and examples](Documentation/Design/06-export-cli.md#662-查询内置校验器) without a project file.
+
+```bash
+cargo run -- validators list
+cargo run -- validators describe placeholder
+cargo run -- validators list --format markdown > validators.md
+```
+
 ## Documentation and development
 
 - [User workflows and QA](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).

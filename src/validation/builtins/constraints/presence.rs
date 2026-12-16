@@ -28,7 +28,7 @@ impl Presence {
         table: &LinkedTableMeta<'_>,
     ) -> Result<Self> {
         let kind = rule.kind();
-        validate_allowed_params(kind, meta, &["fields", "when"])?;
+        validate_allowed_params(kind, meta)?;
         let fields = optional_string_array(meta, kind, "fields")?.unwrap_or_default();
         let mut names = HashSet::new();
         if fields.len() < 2 || fields.iter().any(|name| !names.insert(name)) {

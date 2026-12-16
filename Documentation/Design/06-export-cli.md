@@ -692,6 +692,24 @@ config-forge --project ConfigForge.toml --target client \
 
 调研依据与实施前方案保留于 [CLI 参数命名与精简记录](../DevLogs/phase-0009.md)。
 
+### 6.6.2 查询内置校验器
+
+`validators` 直接查询当前二进制注册的显式内置规则，无需工程文件、目标或数据源。查询只写标准输出，重定向可生成对应版本的参考手册。
+
+```bash
+config-forge validators list
+config-forge validators list --scope record
+config-forge validators describe no_overlap
+config-forge validators describe placeholder --format json
+config-forge validators list --format markdown > validators.md
+```
+
+- `list` 按 kind 排序，可用 `--scope field|record|table` 筛选。默认人类可读格式显示名称、作用域和摘要。记录级和表级都写在 `[[tables.validators]]` 中。基础类型、必填、索引和 FK 等隐式检查不在目录中。
+- `describe <kind>` 使用区分大小写的名称，展示声明位置、摘要、公共和专属参数、默认值、枚举选项及可复制的 TOML 片段。片段需要所在表提供相应字段、索引或 FK。参数组合约束见[内置规则](09-builtin-validators.md#94-当前规则分层)。
+- 两个命令都支持 `--format human|json|markdown`。Markdown 输出完整说明和 TOML 示例。JSON 成功结果含 `schema_version = 1`、`common_parameters`，以及 `validators` 数组或 `validator` 对象。规则含 `kind`、`scope`、`declaration`、`summary`、`parameters`、`example`。
+- 参数含 `name`、`type`、`required`、`default`、`choices`。类型和固定默认值为展示字符串，无固定默认值时为 null。required 表示该参数是否无条件必填。组合条件仍由各校验器编译检查，目录不替代 Meta 校验。
+- 成功返回 0，未知规则返回 1，参数解析失败返回 2。失败信息写 stderr。可用 `--diagnostic-format json` 请求结构化错误，`--format json` 也会启用 JSON 错误输出。
+
 ## 6.7 退出码
 
 | Exit Code | 含义 |

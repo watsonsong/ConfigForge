@@ -214,11 +214,7 @@ struct CompareConfig {
 
 impl CompareConfig {
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params(
-            meta.kind.as_str(),
-            meta,
-            &["left", "op", "right", "skip_if_either_empty"],
-        )?;
+        validate_allowed_params(meta.kind.as_str(), meta)?;
         let left = required_string(meta, "compare", "left")?;
         let right = required_string(meta, "compare", "right")?;
         let op = CompareOp::parse(&required_string(meta, "compare", "op")?).ok_or_else(|| {

@@ -247,22 +247,7 @@ struct VectorValidatorConfig {
 
 impl VectorValidatorConfig {
     fn compile(meta: &ValidatorMeta, all_components: Vec<String>) -> Result<Self> {
-        validate_allowed_params(
-            "vector",
-            meta,
-            &[
-                "components",
-                "min",
-                "max",
-                "exclusive_min",
-                "exclusive_max",
-                "magnitude_min",
-                "magnitude_max",
-                "exclusive_magnitude_min",
-                "exclusive_magnitude_max",
-                "allow_empty",
-            ],
-        )?;
+        validate_allowed_params("vector", meta)?;
         let selected =
             optional_string_array(meta, "vector", "components")?.unwrap_or(all_components.clone());
         let mut component_indexes = Vec::with_capacity(selected.len());

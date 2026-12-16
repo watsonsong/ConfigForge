@@ -191,11 +191,7 @@ struct RegexValidatorConfig {
 
 impl RegexValidatorConfig {
     fn compile(meta: &ValidatorMeta) -> Result<Self> {
-        validate_allowed_params(
-            "regex",
-            meta,
-            &["pattern", "case_sensitive", "allow_empty", "match_mode"],
-        )?;
+        validate_allowed_params("regex", meta)?;
         let pattern = required_string(meta, "regex", "pattern")?;
         let case_sensitive = optional_bool(meta, "regex", "case_sensitive")?.unwrap_or(true);
         let allow_empty = optional_bool(meta, "regex", "allow_empty")?.unwrap_or(true);

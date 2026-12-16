@@ -142,6 +142,11 @@
 <td>已实现 <code>asset</code> 字段强制声明 <code>asset_kind</code>、Project <code>[assets]</code> / <code>[[assets.search_paths]]</code>、Meta <code>[[asset_kinds]]</code> + <code>extends</code>、filesystem resolver、target ExportView 可见 asset 校验、存在性 / sidecar / 命名 / prefix / regex / 基础大小写检查、runtime export canonical asset string 补齐，以及 <code>type = &quot;asset_manifest&quot;</code> 聚合 exporter。Asset Manifest 支持 deterministic JSON 和 Unreal DataTable 兼容 CSV；validation 使用 <code>CF_DATA_INVALID_ASSET_REF</code>，regex 支持 error/warning 收集；普通 struct 和 typed / inline fragment 内嵌套 Asset 已共用校验、补齐和 Manifest 字段路径遍历，见 <a href="#design-8-82-当前状态">Asset 当前状态</a>；单次校验内按 kind 与输入缓存解析结果，provider 扩展后续推进。</td>
 </tr>
 <tr>
+<td>校验器目录</td>
+<td>Implemented MVP</td>
+<td><a href="#design-6-662-查询内置校验器">离线查询、JSON 元数据和 Markdown 参考手册</a></td>
+</tr>
+<tr>
 <td>validators</td>
 <td>Implemented MVP</td>
 <td>已注册规则见 <a href="#design-9-94-当前规则分层">按作用域分类的清单</a>；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 <a href="#design-9"><code>09-builtin-validators.md</code></a>。</td>
@@ -4407,6 +4412,21 @@ msgstr &quot;&quot;
 <li>公开 Rust <code>ExecutionOptions</code> API 与 <code>BuildTrace</code> 的保留资源字段继续兼容；CLI 不提供这些尚无生产调度消费者的数值入口。详见 <a href="../../Tech/task-system-design.md#2-cli-资源控制">资源控制设计</a>。</li>
 </ul>
 <p>调研依据与实施前方案保留于 <a href="../../DevLogs/phase-0009.md">CLI 参数命名与精简记录</a>。</p>
+<h3 id="design-6-662-查询内置校验器">6.6.2 查询内置校验器</h3>
+<p><code>validators</code> 直接查询当前二进制注册的显式内置规则，无需工程文件、目标或数据源。查询只写标准输出，重定向可生成对应版本的参考手册。</p>
+<pre><code class="language-bash">config-forge validators list
+config-forge validators list --scope record
+config-forge validators describe no_overlap
+config-forge validators describe placeholder --format json
+config-forge validators list --format markdown &gt; validators.md
+</code></pre>
+<ul>
+<li><code>list</code> 按 kind 排序，可用 <code>--scope field|record|table</code> 筛选。默认人类可读格式显示名称、作用域和摘要。记录级和表级都写在 <code>[[tables.validators]]</code> 中。基础类型、必填、索引和 FK 等隐式检查不在目录中。</li>
+<li><code>describe &lt;kind&gt;</code> 使用区分大小写的名称，展示声明位置、摘要、公共和专属参数、默认值、枚举选项及可复制的 TOML 片段。片段需要所在表提供相应字段、索引或 FK。参数组合约束见<a href="#design-9-94-当前规则分层">内置规则</a>。</li>
+<li>两个命令都支持 <code>--format human|json|markdown</code>。Markdown 输出完整说明和 TOML 示例。JSON 成功结果含 <code>schema_version = 1</code>、<code>common_parameters</code>，以及 <code>validators</code> 数组或 <code>validator</code> 对象。规则含 <code>kind</code>、<code>scope</code>、<code>declaration</code>、<code>summary</code>、<code>parameters</code>、<code>example</code>。</li>
+<li>参数含 <code>name</code>、<code>type</code>、<code>required</code>、<code>default</code>、<code>choices</code>。类型和固定默认值为展示字符串，无固定默认值时为 null。required 表示该参数是否无条件必填。组合条件仍由各校验器编译检查，目录不替代 Meta 校验。</li>
+<li>成功返回 0，未知规则返回 1，参数解析失败返回 2。失败信息写 stderr。可用 <code>--diagnostic-format json</code> 请求结构化错误，<code>--format json</code> 也会启用 JSON 错误输出。</li>
+</ul>
 <h2 id="design-6-67-退出码">6.7 退出码</h2>
 <table>
 <thead>
@@ -4730,6 +4750,8 @@ output = &quot;Generated/Client&quot;
 <li>optional FK 空值跳过。</li>
 <li>composite FK 部分为空报错。</li>
 </ul>
+<h3 id="design-7-校验器目录回归">校验器目录回归</h3>
+<p>在无工程文件的空目录运行 <a href="#design-6-662-查询内置校验器">validators</a>。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。</p>
 <h3 id="design-7-策划校验与关系图回归">策划校验与关系图回归</h3>
 <p>配置示例见 <a href="#design-9-917-策划增强校验">增强校验</a>。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。</p>
 <table>
@@ -4750,6 +4772,18 @@ output = &quot;Generated/Client&quot;
 <tr>
 <td>不同组排期重合，或同组左闭右开排期首尾相接</td>
 <td>均允许。排除中间一行后重新检查目标下的缺口</td>
+</tr>
+<tr>
+<td>原文含两个 <code>{n}</code>，译文含 <code>{N}</code>、<code>{n}</code></td>
+<td>报缺一个 n、多一个 N，关联原文列。换序及双花括号转义合法</td>
+</tr>
+<tr>
+<td>商品数量超过道具堆叠上限，另有一条外键缺失</td>
+<td>比较失败关联道具表上限所在行和列。缺键行只报 FK 错误</td>
+</tr>
+<tr>
+<td>数量 2、4，权重 30、70</td>
+<td>组内加权和为 340。负权重、乘加溢出应定位到行，不再报告该组总数不符</td>
 </tr>
 <tr>
 <td>整数列表 7、007、7</td>
@@ -5855,6 +5889,7 @@ kind = &quot;range&quot;
 <li>可在 code review 中看懂。</li>
 </ul>
 <h2 id="design-9-94-当前规则分层">9.4 当前规则分层</h2>
+<p>运行 <code>config-forge validators list</code> 查看安装版本的规则，运行 <code>config-forge validators describe weighted_sum</code> 查看参数和示例。详见<a href="#design-6-662-查询内置校验器">查询内置校验器</a>。</p>
 <table>
 <thead>
 <tr>
@@ -5890,6 +5925,7 @@ pattern = &quot;^[a-z0-9_]+$&quot;
 <ul>
 <li><code>kind</code>：validator 类型。</li>
 <li><code>name</code>：可选稳定标识，推荐用于 group/table validator，便于诊断和测试断言。</li>
+<li><code>desc</code>：规则说明。</li>
 <li><code>severity</code>：<code>error</code> / <code>warning</code>。</li>
 <li><code>message</code>：用户自定义诊断消息；未提供时使用内置默认文案。</li>
 <li><code>export_when</code>：控制 validator 在哪些 target tags 下执行。</li>

@@ -281,17 +281,7 @@ struct RangeValidatorConfig {
 
 impl RangeValidatorConfig {
     fn compile(meta: &ValidatorMeta) -> Result<Self> {
-        validate_allowed_params(
-            "range",
-            meta,
-            &[
-                "min",
-                "max",
-                "exclusive_min",
-                "exclusive_max",
-                "allow_empty",
-            ],
-        )?;
+        validate_allowed_params("range", meta)?;
 
         Ok(Self {
             min: optional_number(meta, "range", "min")?,

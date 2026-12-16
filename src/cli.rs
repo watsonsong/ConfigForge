@@ -1,6 +1,8 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod validators;
+
 use std::{fs, io::Write, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
@@ -18,7 +20,7 @@ use crate::{
 #[derive(Debug, Parser)]
 #[command(
     name = "config-forge",
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -197,13 +199,16 @@ impl Refs {
 }
 
 enum Request {
+    Validators(validators::Validators),
     Refs(Refs),
     Build(Cli),
     Doctor(Doctor),
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "refs") {
+        if args.get(1).is_some_and(|s| s == "validators") {
+            validators::Validators::try_parse_from(&args[1..]).map(Self::Validators)
+        } else if args.get(1).is_some_and(|s| s == "refs") {
             Refs::try_parse_from(&args[1..]).map(Self::Refs)
         } else if args.get(1).is_some_and(|s| s == "doctor") {
             Doctor::try_parse_from(&args[1..]).map(Self::Doctor)
@@ -214,6 +219,7 @@ impl Request {
     fn execute(self) -> anyhow::Result<bool> {
         match self {
             Self::Build(cli) => run_with_args(cli).map(|_| true),
+            Self::Validators(cli) => cli.execute(),
             Self::Refs(cli) => cli.execute(),
             Self::Doctor(cli) => cli.execute(),
         }
@@ -309,10 +315,14 @@ pub fn run_main() -> ExitCode {
     let cli = match Request::parse(&args) {
         Ok(cli) => cli,
         Err(error) => {
-            let json = args
-                .windows(2)
-                .any(|pair| pair[0] == "--diagnostic-format" && pair[1] == "json")
-                || args.iter().any(|arg| arg == "--diagnostic-format=json");
+            let json_option = |option: &str| {
+                let inline = std::ffi::OsString::from(format!("{option}=json"));
+                args.windows(2)
+                    .any(|pair| pair[0] == option && pair[1] == "json")
+                    || args.contains(&inline)
+            };
+            let json = json_option("--diagnostic-format")
+                || (args.get(1).is_some_and(|s| s == "validators") && json_option("--format"));
             if error.use_stderr() && json {
                 let diagnostic = cli_option_error(
                     error.to_string(),
@@ -328,6 +338,7 @@ pub fn run_main() -> ExitCode {
     };
     let diagnostic_format = match &cli {
         Request::Build(c) => c.diagnostic_format,
+        Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,
         Request::Doctor(c) => c.diagnostic_format,
     };
@@ -457,7 +468,7 @@ fn cli_option_error(
         .with_domain("build")
         .with_current_value(current)
         .with_expected(expected)
-        .with_hint("Check CLI report-related options."),
+        .with_hint("Check the supplied CLI options and subcommand help."),
     )
 }
 

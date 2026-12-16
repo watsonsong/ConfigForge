@@ -228,6 +228,10 @@ config-forge --project ConfigForge.toml --target client_json_shipping
 - optional FK 空值跳过。
 - composite FK 部分为空报错。
 
+### 校验器目录回归
+
+在无工程文件的空目录运行 [validators](06-export-cli.md#662-查询内置校验器)。检查默认列表顺序、作用域筛选、JSON 列表与详情一致性，以及 Markdown 示例。未知 kind 返回 1，非法 scope 返回 2。目录中不应产生新文件。
+
 ### 策划校验与关系图回归
 
 配置示例见 [增强校验](09-builtin-validators.md#917-策划增强校验)。以下检查应在相同目标下分别使用单线程和多线程执行，比较 issues 的顺序、键、主位置与关联位置。

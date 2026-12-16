@@ -42,11 +42,7 @@ impl<'a> Spec<'a> {
         table: &'a LinkedTableMeta<'a>,
         model: &'a LinkedMetaModel<'a>,
     ) -> Result<Self> {
-        validate_allowed_params(
-            KIND,
-            meta,
-            &["relation", "left", "op", "right", "skip_if_either_empty"],
-        )?;
+        validate_allowed_params(KIND, meta)?;
         let relation = required_string(meta, KIND, "relation")?;
         let fk = table
             .foreign_key(&relation)

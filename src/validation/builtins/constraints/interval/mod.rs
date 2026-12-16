@@ -47,14 +47,7 @@ impl Spec {
         let kind = rule.kind();
         let date = matches!(rule, Rule::DateRange);
         let coverage = matches!(rule, Rule::Coverage);
-        let allowed: &[&str] = if date {
-            &["start", "end", "mode"]
-        } else if coverage {
-            &["start", "end", "mode", "bounds", "group_by", "min", "max"]
-        } else {
-            &["start", "end", "mode", "bounds", "group_by"]
-        };
-        validate_allowed_params(kind, meta, allowed)?;
+        validate_allowed_params(kind, meta)?;
         let start = required_string(meta, kind, "start")?;
         let end = required_string(meta, kind, "end")?;
         let left = scalar_field_kind(linked_field(table, kind, &start)?);

@@ -230,18 +230,7 @@ struct StringLengthValidatorConfig {
 
 impl StringLengthValidatorConfig {
     fn compile(meta: &ValidatorMeta) -> Result<Self> {
-        validate_allowed_params(
-            "string_length",
-            meta,
-            &[
-                "min",
-                "max",
-                "exact",
-                "allow_empty",
-                "unit",
-                "trim_before_count",
-            ],
-        )?;
+        validate_allowed_params("string_length", meta)?;
         let min = optional_usize(meta, "string_length", "min")?;
         let max = optional_usize(meta, "string_length", "max")?;
         let exact = optional_usize(meta, "string_length", "exact")?;

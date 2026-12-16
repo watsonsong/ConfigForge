@@ -70,12 +70,21 @@ impl ScalarFieldKind {
     }
 }
 
-pub(super) fn validate_allowed_params(
-    kind: &str,
-    meta: &ValidatorMeta,
-    allowed: &[&str],
-) -> Result<()> {
-    let allowed = allowed.iter().copied().collect::<BTreeSet<_>>();
+pub(super) fn validate_allowed_params(kind: &str, meta: &ValidatorMeta) -> Result<()> {
+    let description = crate::validation::catalog::lookup(kind).ok_or_else(|| {
+        validator_config_error(
+            kind,
+            format!("unknown validator {kind}"),
+            kind,
+            "registered built-in",
+            "Check validator kind.",
+        )
+    })?;
+    let allowed = description
+        .parameters
+        .iter()
+        .map(|p| p.name)
+        .collect::<BTreeSet<_>>();
     for key in meta.params.keys() {
         if !allowed.contains(key.as_str()) {
             return Err(validator_config_error(

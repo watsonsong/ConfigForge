@@ -26,7 +26,7 @@ pub(super) struct Sequence {
 impl Sequence {
     pub(super) fn compile(meta: &ValidatorMeta, table: &LinkedTableMeta<'_>) -> Result<Self> {
         let kind = "continuous";
-        validate_allowed_params(kind, meta, &["field", "group_by", "start", "end", "step"])?;
+        validate_allowed_params(kind, meta)?;
         let field = required_string(meta, kind, "field")?;
         if scalar_field_kind(linked_field(table, kind, &field)?) != Some(ScalarFieldKind::Int) {
             return Err(invalid(kind, &field, "an integer field"));

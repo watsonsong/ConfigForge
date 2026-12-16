@@ -124,6 +124,8 @@ kind = "range"
 
 ## 9.4 当前规则分层
 
+运行 `config-forge validators list` 查看安装版本的规则，运行 `config-forge validators describe weighted_sum` 查看参数和示例。详见[查询内置校验器](06-export-cli.md#662-查询内置校验器)。
+
 | 作用域 | 已注册规则 |
 | --- | --- |
 | Field | `range`、`regex`、`string_length`、`vector`、`color`、`unique_within_list`、`list_length` |
@@ -150,6 +152,7 @@ pattern = "^[a-z0-9_]+$"
 
 - `kind`：validator 类型。
 - `name`：可选稳定标识，推荐用于 group/table validator，便于诊断和测试断言。
+- `desc`：规则说明。
 - `severity`：`error` / `warning`。
 - `message`：用户自定义诊断消息；未提供时使用内置默认文案。
 - `export_when`：控制 validator 在哪些 target tags 下执行。

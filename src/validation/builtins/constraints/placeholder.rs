@@ -20,7 +20,7 @@ pub(super) struct Spec {
 
 impl Spec {
     pub(super) fn compile(meta: &ValidatorMeta, table: &LinkedTableMeta<'_>) -> Result<Self> {
-        validate_allowed_params(KIND, meta, &["source", "translations"])?;
+        validate_allowed_params(KIND, meta)?;
         let source = required_string(meta, KIND, "source")?;
         let translations = optional_string_array(meta, KIND, "translations")?.unwrap_or_default();
         let mut seen = HashSet::new();

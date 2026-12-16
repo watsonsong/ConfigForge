@@ -31,7 +31,7 @@ impl<'a> List<'a> {
             return Err(invalid(kind, path, "a scalar list field"));
         }
         let bounds = if matches!(rule, Rule::Length) {
-            validate_allowed_params(kind, meta, &["min", "max"])?;
+            validate_allowed_params(kind, meta)?;
             let min = optional_usize(meta, kind, "min")?;
             let max = optional_usize(meta, kind, "max")?;
             if (min.is_none() && max.is_none()) || min.zip(max).is_some_and(|(lo, hi)| lo > hi) {
@@ -43,7 +43,7 @@ impl<'a> List<'a> {
             }
             Some((min.unwrap_or(0), max.unwrap_or(usize::MAX)))
         } else {
-            validate_allowed_params(kind, meta, &[])?;
+            validate_allowed_params(kind, meta)?;
             None
         };
         Ok(Self { path, bounds })

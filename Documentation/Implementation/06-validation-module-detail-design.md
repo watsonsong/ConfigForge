@@ -149,3 +149,9 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 - [weighted_sum](../../src/validation/builtins/constraints/weighted_sum.rs) 使用 GroupedRows 和解析后的标量。纯整数路径用 checked_mul、checked_add 和 abs_diff。浮点候选和通过有限性检查后才写回。分组错误通过 context.group 标记。
 
 [规则测试](../../src/validation/tests/constraints.rs) 覆盖语法、配置、目标过滤、复合键及数值边界。[CLI 回归](../../tests/cli_integration/validation.rs) 比对串并行 JSON 报告和跨表源位置，并验证修正后可导出。
+
+## 6.11 内置校验器目录
+
+[规则目录](../../src/validation/catalog.rs) 定义每个 kind 的摘要、参数和示例体。内置工厂通过 validate_allowed_params 从目录读取专属参数白名单，公共参数由 ValidatorMeta 解析。参数值、字段兼容性、默认值与组合约束仍由各工厂执行。外部注册工厂无需实现新的 trait 方法。
+
+[命令行](../../src/cli/validators.rs) 查询 ValidatorRegistry 的有序内置工厂，从 scope 决定声明位置，拼接示例并渲染 human、JSON 或 Markdown。该路径不启动 build。新增内置规则需同步目录、工厂与测试样例。单测检查注册集合、参数名和默认选项，逐条将示例放入包含代表性字段及 FK 的 Meta 并编译校验计划。[集成测试](../../tests/cli_integration/validators.rs) 检查输出与错误契约。

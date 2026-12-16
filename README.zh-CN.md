@@ -62,6 +62,16 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
 ```
 
+## 查询内置校验器
+
+无需工程文件即可查看[规则参数和示例](Documentation/Design/06-export-cli.md#662-查询内置校验器)。
+
+```bash
+cargo run -- validators list
+cargo run -- validators describe placeholder
+cargo run -- validators list --format markdown > validators.md
+```
+
 ## 文档与开发
 
 - [用户工作流与 QA](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。

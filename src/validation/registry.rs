@@ -108,6 +108,12 @@ impl ValidatorRegistry {
             .insert(factory.kind().to_owned(), Box::new(factory));
     }
 
+    pub(super) fn builtin_kinds(&self) -> impl Iterator<Item = (&str, ValidatorScope)> {
+        self.factories
+            .values()
+            .map(|factory| (factory.kind(), factory.scope()))
+    }
+
     pub fn require(&self, kind: &str) -> Result<&dyn ValidatorFactory> {
         self.factories
             .get(kind)
