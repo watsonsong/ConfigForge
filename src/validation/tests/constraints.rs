@@ -35,7 +35,7 @@ fn data(rows: &[&[(&str, &str)]]) -> DataSet {
             .map(|row| {
                 row.iter()
                     .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect()
+                    .collect::<crate::data::DataRow>()
             })
             .collect(),
     )])

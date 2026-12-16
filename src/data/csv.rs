@@ -1,7 +1,10 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
@@ -10,7 +13,7 @@ use crate::{
     },
 };
 
-use super::{CellSourceInfo, DataRow, DataTable, RowSourceInfo, SourceRole};
+use super::{CellSourceInfo, DataTable, RowSourceInfo, SourceRole};
 
 pub struct CsvDataReader;
 
@@ -54,7 +57,10 @@ impl CsvDataReader {
                 validate_unique_headers(path, &parsed_headers)?;
                 let layout =
                     super::cell_sources::Header::new(path, None, parsed_headers.iter().enumerate());
-                headers = Some((parsed_headers, layout));
+                headers = Some((
+                    super::row::RowLayout::new(parsed_headers.into_iter()),
+                    layout,
+                ));
                 continue;
             }
 
@@ -76,11 +82,7 @@ impl CsvDataReader {
                     "CSV header row before data rows",
                 )
             })?;
-            let mut row = DataRow::new();
-            for (header, value) in headers.iter().zip(record.iter()) {
-                row.insert(header.clone(), value.to_owned());
-            }
-            rows.push(row);
+            rows.push(headers.row(record.iter().map(str::to_owned).collect()));
             row_sources.push(default_csv_row_source(path, source_row_number));
             cell_sources.push(layout.row(source_row_number));
         }
@@ -126,9 +128,8 @@ impl CsvDataReader {
             .map_err(|source| csv_read_error(path, source))?;
 
         let mut value_column_index = None;
-        let mut seen_keys = BTreeSet::new();
-        let mut row = DataRow::new();
-        let mut row_cell_sources = std::collections::BTreeMap::new();
+        let mut row = BTreeMap::new();
+        let mut row_cell_sources = BTreeMap::new();
         for (record_index, record) in reader.records().enumerate() {
             let row_number = record_index + 1;
             let record = record.map_err(|source| csv_read_error(path, source))?;
@@ -190,7 +191,7 @@ impl CsvDataReader {
                     "non-empty ObjectTable key",
                 ));
             }
-            if !seen_keys.insert(key.to_owned()) {
+            if row.contains_key(key) {
                 return Err(csv_schema_error(
                     path,
                     Some(row_number),

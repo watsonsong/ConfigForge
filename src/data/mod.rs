@@ -13,6 +13,8 @@ mod plan;
 mod provider;
 mod resolved;
 mod resolver;
+mod row;
+pub use row::DataRow;
 pub(crate) mod source_path;
 pub(crate) mod typed_value;
 pub(crate) mod value_conversion;
@@ -24,7 +26,7 @@ pub use self::csv::CsvDataReader;
 pub use self::loader::DataLoader;
 pub(crate) use self::model::DefaultRows;
 pub use self::model::{
-    CellSourceInfo, DataRow, DataSet, DataTable, RawSourceData, RowSourceInfo, SourceRole,
+    CellSourceInfo, DataSet, DataTable, RawSourceData, RowSourceInfo, SourceRole,
 };
 pub use self::plan::SourceReadPlan;
 pub use self::plan::{DataLoadPlan, DataProvider, DataSourceLayout, DataSourcePlan};

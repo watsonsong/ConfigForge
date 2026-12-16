@@ -1687,7 +1687,10 @@ fn data_loader_read_sources_with_pool_uses_configured_worker_limit() {
             max_active.fetch_max(active_now, Ordering::SeqCst);
             barrier.wait();
             active.fetch_sub(1, Ordering::SeqCst);
-            Ok(DataTable::new(source.table_name.clone(), Vec::new()))
+            Ok(DataTable::new(
+                source.table_name.clone(),
+                Vec::<crate::data::DataRow>::new(),
+            ))
         })
         .expect("raw sources should load")
         .into_data_set();
@@ -1711,7 +1714,10 @@ fn data_loader_read_sources_is_serial() {
             max_active.fetch_max(active_now, Ordering::SeqCst);
             thread::sleep(Duration::from_millis(1));
             active.fetch_sub(1, Ordering::SeqCst);
-            Ok(DataTable::new(source.table_name.clone(), Vec::new()))
+            Ok(DataTable::new(
+                source.table_name.clone(),
+                Vec::<crate::data::DataRow>::new(),
+            ))
         })
         .expect("raw sources should load");
 
@@ -1934,8 +1940,8 @@ impl SourceProvider for FakeSourceProvider {
 #[test]
 fn data_set_try_new_rejects_duplicate_table_names() {
     let tables = vec![
-        DataTable::new("items", Vec::new()),
-        DataTable::new("items", Vec::new()),
+        DataTable::new("items", Vec::<crate::data::DataRow>::new()),
+        DataTable::new("items", Vec::<crate::data::DataRow>::new()),
     ];
 
     assert!(DataSet::has_duplicate_table_names(&tables));

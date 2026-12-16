@@ -8,12 +8,10 @@ use std::{
 
 use crate::{ConfigForgeError, Result, diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID};
 
-use super::{CellSourceRow, data_diagnostic_error};
+use super::{CellSourceRow, DataRow, data_diagnostic_error};
 
 // Sorted source row indices per path, only for defaults materialized by normalization.
 pub(crate) type DefaultRows = BTreeMap<String, Vec<usize>>;
-
-pub type DataRow = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataSet {
@@ -140,7 +138,8 @@ impl RawSourceData {
 }
 
 impl DataTable {
-    pub fn new(name: impl Into<String>, rows: Vec<DataRow>) -> Self {
+    pub fn new(name: impl Into<String>, rows: Vec<impl Into<DataRow>>) -> Self {
+        let rows = rows.into_iter().map(Into::into).collect::<Vec<_>>();
         let row_sources = default_row_sources(rows.len());
         let cell_sources = default_cell_sources(rows.len());
         Self {
@@ -153,7 +152,7 @@ impl DataTable {
 
     pub fn new_with_sources(
         name: impl Into<String>,
-        rows: Vec<DataRow>,
+        rows: Vec<impl Into<DataRow>>,
         row_sources: Vec<RowSourceInfo>,
     ) -> Result<Self> {
         let name = name.into();
@@ -165,13 +164,13 @@ impl DataTable {
 
     pub fn new_with_sources_and_cells(
         name: impl Into<String>,
-        rows: Vec<DataRow>,
+        rows: Vec<impl Into<DataRow>>,
         row_sources: Vec<RowSourceInfo>,
         cell_sources: Vec<BTreeMap<String, CellSourceInfo>>,
     ) -> Result<Self> {
         Self::from_source_rows(
             name,
-            rows,
+            rows.into_iter().map(Into::into).collect(),
             row_sources,
             cell_sources.into_iter().map(Into::into).collect(),
         )

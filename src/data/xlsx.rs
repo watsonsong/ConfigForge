@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-use super::{DataRow, DataSourceLayout, DataSourcePlan, DataTable, RowSourceInfo, SourceRole};
+use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceInfo, SourceRole};
 
 type Workbook = Xlsx<BufReader<File>>;
 type SharedWorkbook = Arc<Mutex<Option<Workbook>>>;
@@ -175,8 +175,9 @@ fn read_table(
         Some(sheet),
         headers.iter().map(|(i, name)| (*i, name)),
     );
+    let row_layout = super::row::RowLayout::new(headers.iter().map(|(_, name)| name.clone()));
     let mut cell_sources = Vec::new();
-    let mut object_row = DataRow::new();
+    let mut object_row = BTreeMap::new();
     let mut object_cells = BTreeMap::new();
     let mut first_data_row = source.header_row;
     for (&row_number, row_cells) in cells.range(source.data_start_row..) {
@@ -193,9 +194,8 @@ fn read_table(
         }) {
             continue;
         }
-        let mut row = DataRow::new();
-
-        for (column, name) in &headers {
+        let mut values = Vec::with_capacity(headers.len());
+        for (column, _) in &headers {
             let value = cell_text(
                 source,
                 path,
@@ -204,10 +204,10 @@ fn read_table(
                 *column,
                 row_cells.get(column),
             )?;
-            row.insert(name.clone(), value);
+            values.push(value);
         }
         if object {
-            let key = row["key"].trim().to_owned();
+            let key = values[0].trim().to_owned();
             if key.is_empty() || object_row.contains_key(&key) {
                 return Err(schema_error(
                     source,
@@ -223,20 +223,20 @@ fn read_table(
             }
             object_row.insert(
                 key.to_owned(),
-                row.remove("value").expect("value header validated"),
+                values.pop().expect("value header validated"),
             );
             object_cells.insert(
                 key.to_owned(),
                 layout.cell(row_number, "value", headers[1].0),
             );
         } else {
-            rows.push(row);
+            rows.push(row_layout.row(values));
             row_sources.push(row_source(path, sheet, row_number));
             cell_sources.push(layout.row(row_number));
         }
     }
     if object {
-        rows.push(object_row);
+        rows.push(object_row.into());
         row_sources.push(row_source(path, sheet, first_data_row));
         cell_sources.push(object_cells.into());
     }

@@ -586,8 +586,8 @@ fn export_runtime_data_rejects_duplicate_artifact_paths_before_writing() {
     .expect("meta should load");
     let linked = meta.link().expect("meta should link");
     let data_set = crate::data::DataSet::new(vec![
-        DataTable::new("items", Vec::new()),
-        DataTable::new("levels", Vec::new()),
+        DataTable::new("items", Vec::<crate::data::DataRow>::new()),
+        DataTable::new("levels", Vec::<crate::data::DataRow>::new()),
     ]);
     let out_dir = tempdir().expect("temp dir should exist");
     let pool = rayon::ThreadPoolBuilder::new()

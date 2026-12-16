@@ -26,7 +26,8 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 | [loader.rs](../../src/data/loader.rs) | 路径检查、reader 分发、多 source / override 合并与稳定顺序。 |
 | [csv.rs](../../src/data/csv.rs) | CSV record/header 与 ObjectTable key/value 读取。 |
 | [xlsx.rs](../../src/data/xlsx.rs) | calamine、sheet 选择、稀疏物理坐标、公式缓存与 workbook cache。 |
-| [model.rs](../../src/data/model.rs) | Raw DataSet / DataTable / DataRow 与 row/cell 来源。 |
+| [model.rs](../../src/data/model.rs) | Raw DataSet / DataTable 与 row/cell 来源。 |
+| [row.rs](../../src/data/row.rs) | DataRow 共享字段名、原始文本值、字段查找和有序区间遍历。 |
 | [export_view.rs](../../src/data/export_view.rs) | TypedExportView、ExportTableView、可见行映射、字段错误与来源。 |
 | [resolved.rs](../../src/data/resolved.rs) | ResolvedTable / ResolvedValue / DataValue 和值来源。 |
 | [resolver.rs](../../src/data/resolver.rs) | 按表和行调度解析，维护来源、可见性与诊断上下文，处理 fragment。 |
@@ -51,7 +52,9 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 
 Raw 数据保留源文本、诊断位置与显式 key policy：
 
-- `DataRow = BTreeMap<String, String>`，field path 保持扁平。
+- DataRow 的 field path 保持扁平。CSV / XLSX Collection 每个来源的表头只排序一次，预先计算从物理列序到字段名字典序的交换步骤。读取按物理列序检查，行内用连续的 `Vec<String>` 保存原始文本，保留空值、空白和前导零。
+- 同一表头的行共享有序字段名，按名称二分查找，范围查询直接遍历对应的切片。修改已有值保持共享，新增或删除字段会按需复制该行的字段名。因此补齐缺失列的默认值可能降低共享率。ObjectTable 先用有序映射收集不同物理行的键值，再转成一条 DataRow。
+- Rust API 中 DataRow 是独立类型。DataTable 构造函数接受 `Vec<DataRow>` 或 `Vec<BTreeMap<String, String>>`，空集合可写为 `Vec::<DataRow>::new()`。直接传递单行映射时可调用 `.into()`。
 - DataTable 包含 rows、等长 row_sources / cell_sources；ObjectTable 的 key/value 多行合成一条 logical row。
 - RowSourceInfo 保存 source index/path/sheet/物理 row/fragments/role 和可选 replaces；CellSourceInfo 保存每个 field path 的物理行列与 column name。
 - CSV / XLSX Collection 按来源共享路径、sheet 和字段到物理列号的映射，CellSourceRow 记录物理行号。覆盖行整体替换来源，合并时统一改用计划路径。ObjectTable 和显式传入的来源保留逐字段映射。
