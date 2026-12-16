@@ -78,6 +78,8 @@ workbook('sources.xlsx', [
   ['empty_key', [row(1, text('A1', 'key'), text('B1', 'value')), row(2, value('B2', 10))]],
   ['duplicate', [row(2, text('B2', 'id'), text('D2', 'id'))]],
   ['invalid', [row(3, text('B3', 'id')), row(5, text('B5', 'wrong'))]],
+  ['escaped', [row(1, text('A1', 'name'), text('B1', 'number')), row(3, text('A3', '_x836F__x6C34__xD83E__xDDEA_'), value('B3', ' 42 '))]],
+  ['unknown_error', [row(1, text('A1', 'value')), row(3, value('A3', '#UNKNOWN!', 'e'))]],
   ['empty', []],
   ['object_duplicate', [row(1, text('A1', 'key'), text('B1', 'value')), row(2, text('A2', 'x'), value('B2', 1)), row(3, text('A3', 'x'), value('B3', 2))]],
 ]);

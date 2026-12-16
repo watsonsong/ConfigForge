@@ -108,7 +108,14 @@ fn xlsx_parallel_sheets_match_serial_and_preserve_source_order() {
 #[test]
 fn xlsx_reports_bad_cells_and_headers_at_physical_coordinates() {
     let loader = DataLoader::new(fixture_root());
-    for sheet in ["missing_cache", "error", "date", "serial_date", "duration"] {
+    for sheet in [
+        "missing_cache",
+        "error",
+        "unknown_error",
+        "date",
+        "serial_date",
+        "duration",
+    ] {
         let issue = diagnostic(loader.load_source(&source(sheet)).unwrap_err());
         assert_eq!(issue.code, CF_DATA_SOURCE_SCHEMA_INVALID);
         assert_eq!(issue.location.source_sheet.as_deref(), Some(sheet));
@@ -314,4 +321,13 @@ type = "int"
         );
         assert!(MetaModel::from_toml_str(&text).is_err());
     }
+}
+
+#[test]
+fn xlsx_decodes_utf16_escapes_and_space_padded_numbers() {
+    let table = DataLoader::new(fixture_root())
+        .load_source(&source("escaped"))
+        .unwrap();
+    assert_eq!(table.rows[0]["name"], "药水🧪");
+    assert_eq!(table.rows[0]["number"], "42");
 }

@@ -47,7 +47,7 @@ rustup component add clippy
 
 ## XLSX 读取库
 
-使用 [calamine](https://github.com/tafia/calamine) 0.37.0（MIT），以 `default-features = false` 引入。它是纯 Rust 读取库，无需 Excel / COM / Python；不启用 chrono、图片或公式计算引擎。工具的 Rust 1.99.1 基线满足该依赖要求；完整传递版本由 Cargo.lock 固定，更新时必须检查 ZIP/XML 依赖和跨平台回归。库支持其他格式不代表 ConfigForge 开放 xls/xlsb/ods。
+使用 [calamine](https://github.com/tafia/calamine) 0.40.0（MIT），以 `default-features = false` 引入。它是纯 Rust 读取库，无需 Excel / COM / Python；不启用 chrono、图片或公式计算引擎。工具的 Rust 1.99.1 基线满足该依赖要求；完整传递版本由 Cargo.lock 固定，更新时必须检查 ZIP/XML 依赖和跨平台回归。库支持其他格式不代表 ConfigForge 开放 xls/xlsb/ods。
 
 通过 `Xlsx::worksheet_cells_reader` 和 `next_cell_with_formula_metadata` 同时读取缓存值、公式元数据与绝对坐标。使用稀疏行列存储，不根据格式化后的巨大 worksheet dimension 分配稠密矩阵，也不展开共享公式字符串。缺少缓存（Empty）和有效空字符串（String）由 API 区分，真实 XLSX fixture 验证这两个分支。
 
