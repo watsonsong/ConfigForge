@@ -46,6 +46,7 @@ canonical `Design/` and `Implementation/` documents have since changed.
 - [phase-0008](phase-0008.md) — incremental simplification and revised decisions.
 - [phase-0009](phase-0009.md) — CLI naming research and implementation decisions.
 - [phase-0010](phase-0010.md) — documentation audit and archived intermediate plans.
+- [phase-0011](phase-0011.md) — Heavy validation and artifact publication measurements.
 
 ## File Naming Convention
 

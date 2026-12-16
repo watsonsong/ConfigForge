@@ -25,7 +25,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | unchanged | 100 × 1,000 | 同目录连续构建两次，iteration 0 为首次，1 为无变更 |
 | publication | 100 × 1,000 | 依次首次发布、无改动重建、每表修改一个值后重新发布 |
 
-`publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮每个文件的内容均已改变，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
+`publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮内容变化的文件集合符合预期，并核对其余文件的修改时间，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
 
 默认三列整数并导出 JSON。`--smoke` 缩小到最多两表、每表 20 行。large、million 建议在有足够内存的独立机器上单独运行。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
 
@@ -33,6 +33,27 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 
 比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
 
+
+## 分离校验和发布成本
+
+Medium 与 Heavy 使用相同的表数、行数和数据内容。运行以下命令，排除每组首轮，按 `jobs` 和规则组合比较 `trace.stages` 的 `validate_data` 耗时。`--dry-run` 仍执行加载、校验和序列化，跳过正式发布。脚本会检查没有写出正式文件，不能用该模式比较产物摘要。
+
+```bash
+python3 tools/benchmark.py medium --dry-run --jobs 4 --repeat 8 > target/medium-dry.jsonl
+for rules in index fk sum grouped all; do
+  python3 tools/benchmark.py heavy --heavy-rules "$rules" --dry-run --jobs 4 --repeat 8 > "target/heavy-$rules.jsonl"
+done
+```
+
+`--heavy-rules` 仅用于 Heavy。所有组合都保留各表主键索引。`index` 只保留索引，`fk` 额外加入外键，`sum` 加入整表求和，`grouped` 加入分组求和，默认 `all` 同时启用外键和分组求和。记录中的 `heavy_rules` 标识组合。用 `grouped` 和 `sum` 的差异估算分组增量，不能把各次运行的中位数相加当作阶段总耗时。
+
+```bash
+for scenario in medium heavy; do
+  python3 tools/benchmark.py "$scenario" --publication-updates 10 --jobs 4 --repeat 6 > "target/$scenario-publish.jsonl"
+done
+```
+
+`--publication-updates N` 使 Medium、Heavy 或 publication 按三阶段运行。第三轮仅把前 N 张表第一条记录的 amount 从 1 改成 2。N 取 1 到实际表数，不能和 `--dry-run` 同用。记录中的 `publication_updates` 表示第三轮计划更新的表数。修改输入、校验摘要和时间戳均在 CLI 计时之外。使用 `--baseline-binary` 可逐阶段对比两个版本的 JSON 内容。
 
 ## 分阶段内存采样
 

@@ -29,7 +29,7 @@ CASES = {
 }
 
 
-def generate(root, case, tables, rows, width):
+def generate(root, case, tables, rows, width, rules="all"):
     data = root / "data"
     data.mkdir()
     meta = ['[project]', 'name = "bench"', 'input = "data"',
@@ -54,12 +54,15 @@ def generate(root, case, tables, rows, width):
         if case == "heavy":
             meta.extend(['primary_index = "by_id"', '[[tables.indexes]]',
                          'name = "by_id"', 'fields = ["id"]', 'unique = true',
-                         'primary = true', '[[tables.validators]]', 'kind = "sum"',
-                         'field = "amount"', 'group_by = ["bucket"]', 'min = 1'])
+                         'primary = true'])
+            if rules in ("sum", "grouped", "all"):
+                meta.extend(['[[tables.validators]]', 'kind = "sum"', 'field = "amount"', 'min = 1'])
+                if rules != "sum":
+                    meta.append('group_by = ["bucket"]')
         for field in names:
             kind = "string" if case == "text" and field not in ("id", "bucket") else "int"
             meta.extend(['[[tables.fields]]', f'name = "{field}"', f'type = "{kind}"'])
-            if field == "id" and case == "heavy" and i:
+            if field == "id" and case == "heavy" and i and rules in ("fk", "all"):
                 meta.append('foreign_key = { target_table = "records_0", target_index = "by_id" }')
             if field == "amount" and case == "errors":
                 meta.extend(['[[tables.fields.validators]]', 'kind = "range"', 'max = 0'])
@@ -93,12 +96,14 @@ def stage_samples(trace, samples, trace_written_ns):
     return results
 
 
-def measure(root, binary, case, rows, jobs, iteration, rss_ms):
+def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False):
     trace = root / f"trace{iteration}.json"
     report = root / "report.json"
     log = root / "stderr"
     cmd = [binary, "--project", "ConfigForge.toml", "--target", "bench", "--trace-tasks", trace]
     cmd.extend(["--serial"] if jobs == 1 else ["--jobs", str(jobs)])
+    if dry_run:
+        cmd.append("--dry-run")
     if case == "errors":
         cmd.extend(["--report", "json", "--report-output", report])
     with log.open("wb") as stderr:
@@ -117,6 +122,8 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms):
     if case == "errors":
         ok = (child.returncode > 0 and not artifacts and report.exists()
               and len(json.loads(report.read_bytes())["issues"]) == rows)
+    elif dry_run:
+        ok = child.returncode == 0 and not artifacts
     else:
         ok = child.returncode == 0 and artifacts
     if not ok:
@@ -145,13 +152,17 @@ def json_snapshot(root, tables):
     return snapshot
 
 
-def publication_digest(snapshot, phase, previous):
+def publication_digest(snapshot, phase, previous, changed_tables):
     if previous and snapshot.keys() != previous.keys():
         raise SystemExit("Unexpected publication output set")
     if phase == "unchanged" and snapshot != previous:
         raise SystemExit("Unchanged publication rewrote an artifact")
-    if phase == "updated" and any(snapshot[k][0] == previous[k][0] for k in snapshot):
-        raise SystemExit("Updated publication left a stale artifact")
+    if phase == "updated":
+        changed = {Path(k).stem for k in snapshot if snapshot[k][0] != previous[k][0]}
+        if changed != changed_tables:
+            raise SystemExit("Publication changed the wrong set of artifacts")
+        if any(snapshot[k] != previous[k] for k in snapshot if Path(k).stem not in changed):
+            raise SystemExit("Partial publication rewrote an unchanged artifact")
     hashes = {name: value[0] for name, value in snapshot.items()}
     digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     return digest
@@ -168,7 +179,17 @@ def main():
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--rss-ms", type=int, default=0,
                         help="Sample child RSS with ps at this interval (0 disables sampling)")
+    parser.add_argument("--heavy-rules", choices=["index", "fk", "sum", "grouped", "all"],
+                        help="Heavy only: keep indexes and select additional checks")
+    parser.add_argument("--publication-updates", type=int, metavar="N",
+                        help="Medium/Heavy/publication: run new, unchanged, then update N tables")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Medium/Heavy only: exercise validation and serialization without publishing")
     args = parser.parse_args()
+    if args.dry_run and (args.case not in ("medium", "heavy") or args.publication_updates is not None):
+        parser.error("--dry-run requires medium or heavy without --publication-updates")
+    if args.heavy_rules and args.case != "heavy":
+        parser.error("--heavy-rules requires heavy")
     if args.rss_ms < 0:
         parser.error("rss-ms must be nonnegative")
     if min(*args.jobs, args.repeat) < 1:
@@ -180,31 +201,45 @@ def main():
     tables, rows, width = CASES[args.case]
     if args.smoke:
         tables, rows = min(2, tables), 20
+    updates = args.publication_updates
+    if updates is not None:
+        if args.case not in ("medium", "heavy", "publication") or not 1 <= updates <= tables:
+            parser.error("--publication-updates requires medium, heavy or publication and 1..tables")
+    elif args.case == "publication":
+        updates = tables
     for sample in range(args.repeat):
         for jobs in args.jobs:
             reference = {}
             for binary in (binaries if sample % 2 == 0 else reversed(binaries)):
                 with tempfile.TemporaryDirectory() as directory:
                     root = Path(directory).resolve()
-                    size = generate(root, args.case, tables, rows, width)
-                    iterations = {"unchanged": 2, "publication": 3}.get(args.case, 1)
+                    size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all")
+                    iterations = 3 if updates else (2 if args.case == "unchanged" else 1)
+                    changed_tables = set()
                     previous = {}
                     for iteration in range(iterations):
                         if iteration == 2:
-                            # Change one amount per table, keeping input byte counts stable.
-                            for csv in (root / "data").glob("*.csv"):
+                            for i in range(updates):
+                                csv = root / "data" / f"records_{i}.csv"
+                                changed_tables.add(csv.stem)
                                 csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
-                        metrics = measure(root, binary, args.case, rows, jobs, iteration, args.rss_ms)
+                        metrics = measure(root, binary, args.case, rows, jobs, iteration, args.rss_ms, args.dry_run)
+                        if args.dry_run:
+                            metrics["dry_run"] = True
                         if args.baseline_binary:
                             metrics["variant"] = "candidate" if binary == binaries[-1] else "baseline"
-                        if args.case == "publication" or (
-                            args.baseline_binary and args.case not in ("multi", "errors")
+                        if args.case == "heavy":
+                            metrics["heavy_rules"] = args.heavy_rules or "all"
+                        if updates or (
+                            args.baseline_binary and not args.dry_run and args.case not in ("multi", "errors")
                         ):
                             snapshot = json_snapshot(root, tables)
-                            if args.case == "publication":
+                            if updates:
                                 phase = ("new", "unchanged", "updated")[iteration]
                                 metrics["phase"] = phase
-                                metrics["artifacts_sha256"] = publication_digest(snapshot, phase, previous)
+                                metrics["publication_updates"] = updates
+                                metrics["artifacts_sha256"] = publication_digest(
+                                    snapshot, phase, previous, changed_tables)
                                 previous = snapshot
                             hashes = {name: pair[0] for name, pair in snapshot.items()}
                             if hashes != reference.setdefault(iteration, hashes):
