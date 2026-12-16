@@ -268,7 +268,7 @@ run_cpp_unreal_harness() {
   local work_dir="${TMP_ROOT}/cpp_unreal"
   mkdir -p "${work_dir}"
 
-  log "Unreal C++ harness: syntax smoke"
+  log "Unreal C++ harness: generated enum and fragment readers"
   cat > "${work_dir}/CoreMinimal.h" <<'EOF'
 #pragma once
 #include <algorithm>
@@ -287,6 +287,9 @@ using TCHAR = char;
 #define FORCEINLINE inline
 #define TEXT(value) value
 using FString = std::string;
+struct FLinearColor { FLinearColor(float=0, float=0, float=0, float=0) {} };
+struct FVector { FVector(float=0, float=0, float=0) {} };
+struct FIntPoint { FIntPoint(int32=0, int32=0) {} };
 inline uint32 HashCombine(uint32 Left, uint32 Right) { return Left ^ (Right + 0x9e3779b9U + (Left << 6) + (Left >> 2)); }
 template <typename T>
 uint32 GetTypeHash(const T& Value) { return static_cast<uint32>(std::hash<T>{}(Value)); }
@@ -345,10 +348,11 @@ namespace Algo {
 }
 EOF
 
-  c++ -std=c++17 -fsyntax-only \
+  c++ -std=c++17 "${SCRIPT_DIR}/unreal_reader.cpp" \
     "${FIXTURE_ROOT}/out/client_code/cpp_unreal/reference_game_config.cpp" \
     -I"${FIXTURE_ROOT}/out/client_code/cpp_unreal" \
-    -I"${work_dir}"
+    -I"${work_dir}" -o "${work_dir}/unreal_reader"
+  "${work_dir}/unreal_reader"
 }
 
 if [[ $# -eq 0 ]]; then

@@ -6,10 +6,10 @@ use std::{fs, process::Command as StdCommand};
 use super::{assert_command_success, require_tool_or_skip};
 
 pub(crate) fn verify_standard_generated_cpp_unreal_runtime(
-    _fixture_root: &std::path::Path,
+    fixture_root: &std::path::Path,
     output_root: &std::path::Path,
 ) {
-    if require_tool_or_skip("standard generated cpp_unreal syntax test", "c++").is_none() {
+    if require_tool_or_skip("standard generated cpp_unreal reader test", "c++").is_none() {
         return;
     }
 
@@ -17,17 +17,26 @@ pub(crate) fn verify_standard_generated_cpp_unreal_runtime(
     let generated_dir = output_root.join("client_code/cpp_unreal");
     write_cpp_unreal_core_minimal_shim(temp_dir.path());
 
+    let executable = temp_dir
+        .path()
+        .join(format!("reader{}", std::env::consts::EXE_SUFFIX));
     let output = StdCommand::new("c++")
         .arg("-std=c++17")
-        .arg("-fsyntax-only")
+        .arg(fixture_root.join("harness/unreal_reader.cpp"))
+        .arg("-o")
+        .arg(&executable)
         .arg(generated_dir.join("reference_game_config.cpp"))
         .arg("-I")
         .arg(&generated_dir)
         .arg("-I")
         .arg(temp_dir.path())
         .output()
-        .expect("standard generated cpp_unreal syntax test should run");
-    assert_command_success(output, "standard generated cpp_unreal syntax test");
+        .expect("standard generated cpp_unreal reader test should run");
+    assert_command_success(output, "compile cpp_unreal reader test");
+    let output = StdCommand::new(executable)
+        .output()
+        .expect("run Unreal reader test");
+    assert_command_success(output, "standard generated cpp_unreal reader test");
 }
 pub(crate) fn write_cpp_unreal_core_minimal_shim(shim_dir: &std::path::Path) {
     fs::create_dir_all(shim_dir).expect("cpp_unreal shim dir should be created");

@@ -11,6 +11,7 @@ pub(super) fn render_struct_reader_source(
     content: &mut impl CodeWriterLike,
     code_struct: &CodeStruct,
     names: &CppUnrealNames<'_>,
+    enums: &[super::CodeEnum],
 ) -> Result<()> {
     let type_name = names.struct_type_name(&code_struct.name)?;
     content.raw_fmt(format_args!(
@@ -19,7 +20,7 @@ pub(super) fn render_struct_reader_source(
     ));
     content.raw_fmt(format_args!("    {type_name} Value;\n"));
     for field in &code_struct.fields {
-        render_field_read(content, field, names, &type_name)?;
+        render_field_read(content, field, names, enums, &type_name)?;
     }
     content.raw_fmt(format_args!(
         "    return TConfigForgeResult<{type_name}>::Success(Value);\n"
@@ -32,6 +33,7 @@ pub(super) fn render_table_reader_source(
     content: &mut impl CodeWriterLike,
     table: &CodeTable,
     names: &CppUnrealNames<'_>,
+    enums: &[super::CodeEnum],
 ) -> Result<()> {
     let row_type = names.row_type_name(&table.name)?;
     content.raw_fmt(format_args!(
@@ -40,7 +42,7 @@ pub(super) fn render_table_reader_source(
     ));
     content.raw_fmt(format_args!("    {row_type} Value;\n"));
     for field in &table.fields {
-        render_field_read(content, field, names, &row_type)?;
+        render_field_read(content, field, names, enums, &row_type)?;
     }
     content.raw_fmt(format_args!(
         "    return TConfigForgeResult<{row_type}>::Success(Value);\n"
@@ -53,6 +55,7 @@ fn render_field_read(
     content: &mut impl CodeWriterLike,
     field: &CodeField,
     names: &CppUnrealNames<'_>,
+    enums: &[super::CodeEnum],
     result_type: &str,
 ) -> Result<()> {
     let field_name = names.field_name(field)?;
@@ -66,6 +69,7 @@ fn render_field_read(
             &format!("Value.{field_name}"),
             &field.code_type,
             names,
+            enums,
             result_type,
             "    ",
         )?;
@@ -80,6 +84,7 @@ fn render_field_read(
             &format!("Value.{field_name}"),
             &field.code_type,
             names,
+            enums,
             result_type,
             "        ",
         )?;
@@ -94,6 +99,7 @@ fn render_value_read(
     target: &str,
     code_type: &CodeTypeRef,
     names: &CppUnrealNames<'_>,
+    enums: &[super::CodeEnum],
     result_type: &str,
     indent: &str,
 ) -> Result<()> {
@@ -117,13 +123,23 @@ fn render_value_read(
             render_vector_read(content, target, *dimension, *element, components, indent);
         }
         CodeTypeRef::Enum { name } => {
+            let variants = &enums
+                .iter()
+                .find(|e| e.name == *name)
+                .expect("linked enum is present in CodeModel")
+                .values;
             content.raw_fmt(format_args!(
-                "{indent}switch (Reader.ReadEnumIndex(TArray<FString>{{"
+                "{indent}{{\n{indent}    static const TArray<FString> Variants{{"
             ));
-            // enum values are not available from CodeTypeRef; reader adapters may map by current meta order later.
-            content.raw("})) { default: break; }\n");
+            for variant in variants {
+                content.raw_fmt(format_args!("TEXT({:?}), ", variant.name));
+            }
             content.raw_fmt(format_args!(
-                "{indent}{target} = static_cast<{}>(0);\n",
+                "}};\n{indent}    const int64 Ordinal = Reader.ReadEnumIndex(Variants);\n"
+            ));
+            content.raw_fmt(format_args!("{indent}    if (Ordinal < 0 || Ordinal >= Variants.Num()) {{ return TConfigForgeResult<{result_type}>::Failure(TEXT(\"Invalid enum ordinal\")); }}\n"));
+            content.raw_fmt(format_args!(
+                "{indent}    {target} = static_cast<{}>(Ordinal);\n{indent}}}\n",
                 names.enum_type_name(name)?
             ));
         }
@@ -157,6 +173,7 @@ fn render_value_read(
                 element_target,
                 inner,
                 names,
+                enums,
                 result_type,
                 &format!("{indent}        "),
             )?;

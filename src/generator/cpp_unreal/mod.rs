@@ -86,7 +86,7 @@ impl CodeGenerator for CppUnrealCodeGenerator {
 
     #[cfg(test)]
     fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
+        let model = unreal_model(input)?;
         require_non_empty_index_fields(&model)?;
         let options = cpp_unreal_options(input)?;
         let names = CppUnrealNames::new(&input.target.options, &options);
@@ -97,7 +97,14 @@ impl CodeGenerator for CppUnrealCodeGenerator {
         let mut header = super::CodeWriter::new(input.target.options.formatting);
         render_header_file(self, &mut header, input, &model, &options)?;
         let mut source = super::CodeWriter::new(input.target.options.formatting);
-        render_source_file(self, &mut source, input, &header_file_name, &options)?;
+        render_source_file(
+            self,
+            &mut source,
+            input,
+            &header_file_name,
+            &options,
+            &model,
+        )?;
 
         Ok(vec![
             super::GeneratedFile {
@@ -112,7 +119,7 @@ impl CodeGenerator for CppUnrealCodeGenerator {
     }
 
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
-        let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
+        let model = unreal_model(input)?;
         require_non_empty_index_fields(&model)?;
         let options = cpp_unreal_options(input)?;
         let names = CppUnrealNames::new(&input.target.options, &options);
@@ -138,7 +145,7 @@ impl CodeGenerator for CppUnrealCodeGenerator {
             source_path,
             input.target.options.formatting,
             |source| {
-                render_source_file(self, source, input, &header_file_name, &options)?;
+                render_source_file(self, source, input, &header_file_name, &options, &model)?;
                 Ok(())
             },
         )?;
@@ -271,6 +278,36 @@ fn cpp_unreal_option_error(
     )
 }
 
+// Lower fragments before symbol validation so both support levels share the
+// same optional member and struct reader paths, including empty marker structs.
+fn unreal_model(input: &CodeExportInput<'_>) -> Result<CodeModel> {
+    let mut model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
+    for table in &mut model.tables {
+        for fragment in table.fragments.drain(..) {
+            let name = match fragment.payload {
+                super::CodeFragmentPayload::Struct { name } => name,
+                super::CodeFragmentPayload::InlineFields => {
+                    let name = format!("{}_{}_fragment", table.name, fragment.name);
+                    model.structs.push(CodeStruct {
+                        name: name.clone(),
+                        desc: fragment.desc.clone(),
+                        fields: fragment.fields,
+                    });
+                    name
+                }
+            };
+            table.fields.push(CodeField {
+                name: fragment.name,
+                desc: fragment.desc,
+                code_type: CodeTypeRef::Struct { name },
+                required: false,
+                builtin_options: None,
+            });
+        }
+    }
+    Ok(model)
+}
+
 fn render_header_file(
     generator: &dyn CodeGenerator,
     content: &mut impl CodeWriterLike,
@@ -356,17 +393,17 @@ fn render_source_file(
     input: &CodeExportInput<'_>,
     header_file_name: &str,
     options: &CppUnrealCodegenOptions,
+    model: &CodeModel,
 ) -> Result<()> {
     write_file_header(generator, content, input);
     content.raw_fmt(format_args!("#include {:?}\n\n", header_file_name));
     render_namespace_open(content, input, options);
-    let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
     let names = CppUnrealNames::new(&input.target.options, options);
     for code_struct in &model.structs {
-        render_struct_reader_source(content, code_struct, &names)?;
+        render_struct_reader_source(content, code_struct, &names, &model.enums)?;
     }
     for table in &model.tables {
-        render_table_reader_source(content, table, &names)?;
+        render_table_reader_source(content, table, &names, &model.enums)?;
     }
     for table in &model.tables {
         if matches!(table.kind, super::CodeTableKind::Collection) {
@@ -374,11 +411,11 @@ fn render_source_file(
         }
     }
     for table in &model.tables {
-        render_row_relation_source(content, &model, table, &names)?;
+        render_row_relation_source(content, model, table, &names)?;
     }
-    render_game_data_load_source(content, &model, &names)?;
-    render_lazy_game_data_source(content, &model, &names)?;
-    render_blueprint_facade_source(content, &model, &names, options)?;
+    render_game_data_load_source(content, model, &names)?;
+    render_lazy_game_data_source(content, model, &names)?;
+    render_blueprint_facade_source(content, model, &names, options)?;
     render_namespace_close(content, input, options);
     Ok(())
 }

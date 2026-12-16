@@ -36,7 +36,7 @@ pub(crate) fn standard_generated_runtime_harnesses() -> &'static [GeneratedRunti
         },
         GeneratedRuntimeHarness {
             language: "cpp_unreal",
-            test_name: "standard generated cpp_unreal syntax test",
+            test_name: "standard generated cpp_unreal reader test",
             required_tools: &["c++"],
             network_policy: "offline",
             runner: verify_standard_generated_cpp_unreal_runtime,

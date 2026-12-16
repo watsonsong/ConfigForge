@@ -932,3 +932,50 @@ fn generated_content(files: &[GeneratedFile], file_name: &str) -> String {
         .content
         .clone()
 }
+
+#[test]
+fn blueprint_fragments_use_prefixed_structs_and_optional_members() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[structs]]
+name="Stats"
+[[structs.fields]]
+name="power"
+type="int"
+[[tables]]
+name="items"
+polymorphic=true
+sources=[{provider="csv",path="items.csv",fragments=["equipment","stack"]}]
+[[tables.fields]]
+name="id"
+type="int"
+[[tables.fragments]]
+name="equipment"
+type="Stats"
+[[tables.fragments]]
+name="stack"
+[[tables.fragments.fields]]
+name="count"
+type="int"
+"#,
+    )
+    .unwrap();
+    let config = toml::from_str(
+        r#"
+language="cpp_unreal"
+output="Generated"
+[cpp_unreal]
+support="blueprint"
+api_macro="GAME_API"
+type_name_prefix="Demo"
+"#,
+    )
+    .unwrap();
+    let mut input = input_for(&meta, LANGUAGE);
+    input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).unwrap();
+    let files = CppUnrealCodeGenerator.generate(&input).unwrap();
+    let header = generated_content(&files, "generated.h");
+    assert!(header.contains("TOptional<FDemoStats> Equipment;"));
+    assert!(header.contains("TOptional<FDemoItemsStackFragment> Stack;"));
+    assert!(header.contains("USTRUCT(BlueprintType)\nstruct GAME_API FDemoItemsStackFragment"));
+}
