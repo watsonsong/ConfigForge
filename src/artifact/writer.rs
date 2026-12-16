@@ -189,20 +189,33 @@ impl ArtifactSink {
             conflict_keys.insert(key, path);
         }
         // A file cannot also be an output directory. Detect this before Direct writes.
-        for file in reserved.keys().chain(state.trace_path.iter()) {
-            for parent in file.ancestors().skip(1) {
-                if reserved.contains_key(parent) || state.trace_path.as_deref() == Some(parent) {
-                    return Err(artifact_collision_error(
-                        crate::diagnostic::code::CF_ARTIFACT_PATH_COLLISION,
-                        &format!(
-                            "output file `{}` is also a directory of `{}`",
-                            parent.display(),
-                            file.display()
-                        ),
-                        file,
-                        parent,
-                    ));
-                }
+        // Windows absolute trace paths and canonical project paths can have different
+        // prefixes. Keep lexical checks too, since Unix inode keys have no path hierarchy.
+        let is_output =
+            |path: &Path| reserved.contains_key(path) || state.trace_path.as_deref() == Some(path);
+        for (key, file) in &conflict_keys {
+            if !is_output(file) {
+                continue;
+            }
+            let lexical = file.ancestors().skip(1).find(|parent| is_output(parent));
+            let parent = lexical.or_else(|| {
+                key.ancestors()
+                    .skip(1)
+                    .filter_map(|ancestor| conflict_keys.get(ancestor))
+                    .map(PathBuf::as_path)
+                    .find(|parent| is_output(parent))
+            });
+            if let Some(parent) = parent {
+                return Err(artifact_collision_error(
+                    crate::diagnostic::code::CF_ARTIFACT_PATH_COLLISION,
+                    &format!(
+                        "output file `{}` is also a directory of `{}`",
+                        parent.display(),
+                        file.display()
+                    ),
+                    file,
+                    parent,
+                ));
             }
         }
         if let Some(publication) = &state.publication {

@@ -106,6 +106,20 @@ fn failed_path_reservation_cannot_be_ignored() {
 
 #[cfg(unix)]
 #[test]
+fn trace_cannot_occupy_an_output_directory_through_an_alias() {
+    let temp = tempfile::tempdir().unwrap();
+    let alias = temp.path().join("alias");
+    std::os::unix::fs::symlink(temp.path(), &alias).unwrap();
+    let out = temp.path().join("out");
+    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
+    sink.protect_paths([], Some(&alias.join("out"))).unwrap();
+    let error = sink.reserve_paths([out.join("items.json")]).unwrap_err();
+    assert_artifact_diagnostic(error, CF_ARTIFACT_PATH_COLLISION, "items.json");
+    assert!(!out.exists());
+}
+
+#[cfg(unix)]
+#[test]
 fn reservations_reject_filesystem_aliases_without_overwriting() {
     use std::os::unix::fs::symlink;
     let temp = tempfile::tempdir().expect("temp dir");
