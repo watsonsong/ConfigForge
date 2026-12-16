@@ -572,3 +572,129 @@ fn asset_cache_scopes_hits_and_misses_to_kind_and_build() {
     fs::remove_file(path).unwrap();
     assert!(next.resolve("icon", "icon.png").canonical.is_some());
 }
+
+#[test]
+#[ignore = "manual asset resolver timing"]
+fn benchmark_asset_rules() {
+    let root = tempfile::tempdir().unwrap();
+    let meta = linked_meta(
+        r#"
+        [[asset_kinds]]
+        name = "icon"
+        search_paths = ["game"]
+        extensions = [".png"]
+        allow_patterns = ["^Icon_"]
+        deny_patterns = ["Tmp"]
+        [[asset_kinds.regex_rules]]
+        name = "numeric"
+        target = "stem"
+        pattern = "^icon_[0-9]+$"
+        case_sensitive = false
+    "#,
+    );
+    let resolver = resolver(
+        &meta,
+        AssetsConfig {
+            search_paths: vec![search_path("game", root.path().to_owned(), None)],
+            ..Default::default()
+        },
+    );
+    let inputs: Vec<_> = (0..1000).map(|id| format!("Icon_{id}.png")).collect();
+    for _ in 0..5 {
+        let start = std::time::Instant::now();
+        for input in &inputs {
+            std::hint::black_box(resolver.resolve("icon", input).unwrap());
+        }
+        eprintln!("1000 assets: {:?}", start.elapsed());
+    }
+}
+
+#[test]
+fn wrapped_regex_error_stays_target_local_after_repeated_resolution() {
+    let root = tempfile::tempdir().unwrap();
+    // The unwrapped regex is valid. Its trailing comment swallows the closing
+    // parenthesis only when the resolver adds the case-insensitive group.
+    let meta = linked_meta(
+        r#"
+        [[asset_kinds]]
+        name = "icon"
+        search_paths = ["game"]
+        extensions = [".png"]
+        [[asset_kinds.regex_rules]]
+        name = "shipping"
+        pattern = "(?x) Icon # comment"
+        case_sensitive = false
+        when_tags = ["shipping"]
+    "#,
+    );
+    let resolver = resolver(
+        &meta,
+        AssetsConfig {
+            search_paths: vec![search_path("game", root.path().to_owned(), None)],
+            ..Default::default()
+        },
+    );
+    for _ in 0..2 {
+        resolver.resolve("icon", "Icon.png").unwrap();
+        let error = resolver
+            .resolve_for_target("icon", "Icon.png", &TargetTags::new(["shipping"]))
+            .unwrap_err();
+        assert!(
+            expect_asset_diagnostic(error)
+                .message
+                .contains("regex rule `shipping` pattern is invalid")
+        );
+    }
+}
+
+#[test]
+fn concurrent_regex_matches_preserve_rule_order_and_case_modes() {
+    let root = tempfile::tempdir().unwrap();
+    let meta = linked_meta(
+        r#"
+        [[asset_kinds]]
+        name = "icon"
+        search_paths = ["game"]
+        extensions = [".png"]
+        allow_patterns = ["^Icon"]
+        [[asset_kinds.regex_rules]]
+        name = "case_folded"
+        pattern = "^icon"
+        case_sensitive = false
+        [[asset_kinds.regex_rules]]
+        name = "strict"
+        pattern = "^icon"
+        severity = "warning"
+        message = "first"
+        [[asset_kinds.regex_rules]]
+        name = "inverted"
+        pattern = "^Icon"
+        invert = true
+        severity = "warning"
+        message = "second"
+    "#,
+    );
+    let resolver = resolver(
+        &meta,
+        AssetsConfig {
+            search_paths: vec![search_path("game", root.path().to_owned(), None)],
+            ..Default::default()
+        },
+    );
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let (_, issues) = resolver
+                    .resolve_for_target_with_diagnostics("icon", "Icon.png", &TargetTags::empty())
+                    .unwrap();
+                assert_eq!(
+                    issues
+                        .iter()
+                        .map(|issue| issue.message.as_str())
+                        .collect::<Vec<_>>(),
+                    ["first", "second"]
+                );
+            });
+        }
+    });
+}

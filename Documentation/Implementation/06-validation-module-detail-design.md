@@ -13,6 +13,7 @@ validation 依赖 meta、data、diagnostic 和 asset resolver，不依赖 genera
 | [defaults.rs](../../src/validation/defaults.rs) | table-local default 与 normalize，pool 版本稳定合并。 |
 | [table.rs](../../src/validation/table.rs)、[struct_value.rs](../../src/validation/struct_value.rs) | required/type/enum、struct/fragment、unique/index 与 source schema。 |
 | [foreign_key.rs](../../src/validation/foreign_key.rs)、[key_policy.rs](../../src/validation/key_policy.rs) | 引用完整性、raw/resolved key 策略。 |
+| [asset/resolver.rs](../../src/asset/resolver.rs) | 入口持有资源搜索路径和有效 kind。[kinds](../../src/asset/resolver/kinds.rs) 合并继承，[paths](../../src/asset/resolver/paths.rs) 解析候选路径，[rules](../../src/asset/resolver/rules.rs) 校验规则，[errors](../../src/asset/resolver/errors.rs) 构造诊断。 |
 | [asset.rs](../../src/validation/asset.rs) | 使用 `asset::asset_field_paths` 遍历普通 struct / active fragment 的 Asset；target 模式过滤祖先与 child，full 模式检查全部字段，来源由 DataTable 补齐。 |
 | [registry.rs](../../src/validation/registry.rs)、[builtins/](../../src/validation/builtins/) | factory、compiled plan、typed config 和规则执行。 |
 | [diagnostic.rs](../../src/validation/diagnostic.rs) | ValidationIssue / ValidationReport / ValidationOutcome。 |
@@ -90,7 +91,7 @@ ObjectTable 不支持 index、primary_index、row_export 或 fragments；其 CSV
 
 基础 producer 使用 catalog 的 CF_DATA_* 等 stable code；业务 validator 使用专属 validator.* code。旧 code 的 deprecated metadata 用于兼容。新 producer 提供 current/expected/hint 和 source path/sheet/row/column；规则见 [Diagnostic 设计](02-diagnostic-module-detail-design.md)。
 
-`ValidationIssue` 保留 `related_locations`、`record_key` 和有序 `context`，与 `Diagnostic` 双向转换时不丢失 enrichment；缺失的 location 字段按字段回退，不覆盖 producer 坐标。unique/index 使用 key 到首条 row index 的映射，重复时附首条 cell source；FK 附 source 字段 / target 表声明和 target_index；sum 保持真实 field path，将 group 写入 context。单元格错误仅定位本行，组总和不符合要求时关联该组记录。无效组不比较部分和。Asset resolver 的 `resolve_for_target_with_diagnostics()` 返回规范化值及 warning，validation 将 warning 合并入报告；旧值返回 API 保持兼容。
+`ValidationIssue` 保留 `related_locations`、`record_key` 和有序 `context`，与 `Diagnostic` 双向转换时不丢失 enrichment；缺失的 location 字段按字段回退，不覆盖 producer 坐标。unique/index 使用 key 到首条 row index 的映射，重复时附首条 cell source；FK 附 source 字段 / target 表声明和 target_index；sum 保持真实 field path，将 group 写入 context。单元格错误仅定位本行，组总和不符合要求时关联该组记录。无效组不比较部分和。每个 AssetResolver 按实际正则表达式共享 OnceLock，包括大小写修饰。首次命中规则时缓存编译结果或错误，避免未激活规则提前报错。每次校验仍按规则顺序、目标标签和当前来源生成诊断。Asset resolver 的 `resolve_for_target_with_diagnostics()` 返回规范化值及 warning，validation 将 warning 合并入报告；旧值返回 API 保持兼容。
 
 ValidationReport 是原始 issue 集合；DesignerValidationReport::from_validation_report_with_schema 是 generator 主入口，负责 enrichment、summary/grouping 和报告模型，四种 renderer 共用。from_validation_report 可不带 schema enrichment；from_diagnostic_report 仅为通用 adapter/测试入口。
 
