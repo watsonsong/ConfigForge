@@ -41,8 +41,8 @@ fn generated_contract_constants_stay_in_sync() {
         "src/generator/rust/runtime.rs",
         "src/generator/cpp/runtime.rs",
         "src/generator/typescript/mod.rs",
-        "src/generator/csharp/mod.rs",
-        "src/generator/java/mod.rs",
+        "src/generator/csharp/runtime.rs",
+        "src/generator/java/runtime.rs",
     ] {
         assert_uses_shared_contract_metadata(relative);
     }

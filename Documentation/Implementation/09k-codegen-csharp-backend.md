@@ -324,7 +324,13 @@ public sealed partial class LazyGameData : IGameDataAccess
 
 ```text
 src/generator/csharp/
-  mod.rs        # CSharpCodeGenerator、options、render orchestration
+  mod.rs        # CSharpCodeGenerator、输出规划
+  options.rs    # 语言选项与配置校验
+  render.rs     # 基础类型和模型渲染
+  runtime.rs    # Runtime Reader Contract
+  adapter.rs    # 标准运行时适配
+  repository.rs # 数据仓库及加载入口
+  relations.rs  # 关联查询辅助方法
   types.rs      # CSharpNames、type mapping、key expr / params
   symbols.rs    # generated symbol collision validation
   tests.rs      # unit tests

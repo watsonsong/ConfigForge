@@ -299,7 +299,15 @@ public static final class LazyGameData implements GameDataAccess {
 
 ```text
 src/generator/java/
-  mod.rs        # JavaCodeGenerator、options、render orchestration
+  mod.rs        # JavaCodeGenerator、输出规划
+  options.rs    # 语言选项与配置校验
+  render.rs     # 基础类型和模型渲染
+  runtime.rs    # Runtime Reader Contract
+  adapter.rs    # 标准运行时适配
+  repository.rs # 数据仓库及加载入口
+  relations.rs  # 关联查询辅助方法
+  table.rs      # 表与索引
+  i18n.rs       # 国际化导入与辅助逻辑
   types.rs      # JavaNames、type mapping、key expr / params
   symbols.rs    # generated symbol collision validation
   tests.rs      # unit tests
