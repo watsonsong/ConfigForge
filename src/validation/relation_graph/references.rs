@@ -22,8 +22,9 @@ pub(crate) struct Reference {
 
 // A one-shot query streams incoming occurrences for one target record. It does
 // not require a graph rule or run business checks that could block inspection.
-pub(crate) fn references(
-    view: &ExportValidationView<'_, '_>,
+pub(crate) fn references<'a>(
+    model: &'a crate::meta::LinkedMetaModel<'a>,
+    view: &ExportValidationView<'a, '_>,
     tags: &TargetTags,
     table: &str,
     key: &[String],
@@ -110,7 +111,10 @@ pub(crate) fn references(
             }
             relations.push(fk);
         }
-        if relations.is_empty() {
+        let members = crate::validation::builtins::constraints::reference::ListReference::incoming(
+            model, source, target, index, tags,
+        )?;
+        if relations.is_empty() && members.is_empty() {
             continue;
         }
         source.check_resolution(Some(tags))?;
@@ -125,27 +129,30 @@ pub(crate) fn references(
             let Some(raw) = source.visible_raw_row(i) else {
                 continue;
             };
+            let mut emit = |relation: &str, field: &str| {
+                let record_key = if show_key {
+                    raw_record_key_or_row_fallback(
+                        source.meta,
+                        source.table,
+                        visible.row_index,
+                        raw,
+                    )
+                } else {
+                    format!(
+                        "row={}",
+                        visible.source_row_number.unwrap_or(visible.row_index + 1)
+                    )
+                };
+                result.push(Reference {
+                    record_key,
+                    relation: relation.into(),
+                    location: location(source, i, field),
+                });
+            };
             for fk in &relations {
                 let ok = visit_keys(source, i, fk, |value, field| {
                     if value == keys[fk.target_index_name] {
-                        let record_key = if show_key {
-                            raw_record_key_or_row_fallback(
-                                source.meta,
-                                source.table,
-                                visible.row_index,
-                                raw,
-                            )
-                        } else {
-                            format!(
-                                "row={}",
-                                visible.source_row_number.unwrap_or(visible.row_index + 1)
-                            )
-                        };
-                        result.push(Reference {
-                            record_key,
-                            relation: fk.name.into(),
-                            location: location(source, i, &field),
-                        });
+                        emit(fk.name, &field);
                     }
                 });
                 if !ok {
@@ -156,6 +163,9 @@ pub(crate) fn references(
                         visible.source_row_number.unwrap_or(visible.row_index + 1)
                     )));
                 }
+            }
+            for member in &members {
+                member.visit(source, i, &mut emit);
             }
         }
     }

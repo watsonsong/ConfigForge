@@ -122,7 +122,7 @@ pub(super) fn render_java_types(
         render_java_class(
             content,
             &names.type_name(&code_struct.name)?,
-            &code_struct.fields,
+            (&code_struct.fields, &code_struct.lookups),
             names,
             options,
             i18n,
@@ -145,7 +145,7 @@ pub(super) fn render_java_types(
             render_java_class(
                 content,
                 &names.fragment_type_name(&table.name, &fragment.name)?,
-                &fragment.fields,
+                (&fragment.fields, &[]),
                 names,
                 options,
                 i18n,
@@ -271,7 +271,7 @@ fn render_row_read_method(
 fn render_java_class(
     content: &mut impl CodeWriterLike,
     class_name: &str,
-    fields: &[CodeField],
+    (fields, lookups): (&[CodeField], &[crate::code_artifact::ir::MemberLookup]),
     names: &JavaNames,
     options: &JavaCodegenOptions,
     i18n: &I18nOptions,
@@ -318,6 +318,23 @@ fn render_java_class(
             names.java_type(field)?,
             names.getter_name(&field.name)?,
             names.field_name(&field.name)?
+        ));
+    }
+    for lookup in lookups {
+        let method = names.lookup_name(&lookup.name)?;
+        if let Some(tag) = &lookup.discriminator {
+            render_dispatch(content, lookup, tag, names)?;
+            continue;
+        }
+        let row = names.row_type_name(&lookup.targets[0].table)?;
+        let getter = names.index_function_name(&lookup.targets[0].index)?;
+        let repo = names.getter_name(&lookup.targets[0].table)?;
+        content.raw_fmt(format_args!(
+            "\n        public {row} {method}(GameDataAccess data) {{\n"
+        ));
+        let args = render_lookup_args(content, lookup, names)?;
+        content.raw_fmt(format_args!(
+            "            return data.{repo}().{getter}({args});\n        }}\n"
         ));
     }
     render_java_text_helpers(content, text_context, fields, names, i18n)?;
@@ -382,4 +399,68 @@ fn render_java_row_class(
     render_java_text_helpers(content, &table.name, fields, names, i18n)?;
     content.raw("    }\n\n");
     Ok(())
+}
+
+fn render_dispatch(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    tag: &CodeField,
+    names: &JavaNames,
+) -> Result<()> {
+    use crate::code_artifact::ir::BranchValue;
+    let result = names.type_name(&format!("{}_target", lookup.name))?;
+    let method = names.lookup_name(&lookup.name)?;
+
+    let tag = names.getter_name(&tag.name)?;
+    content.raw_fmt(format_args!(
+        "        public static final class {result} {{\n"
+    ));
+    for table in lookup.destinations() {
+        let row = names.row_type_name(table)?;
+        let getter = names.getter_name(table)?;
+        let slot = names.field_name(table)?;
+        content.raw_fmt(format_args!("            private {row} {slot};\n            public {row} {getter}() {{ return this.{slot}; }}\n            private {result}({row} row) {{ this.{slot} = row; }}\n"));
+    }
+    content.raw_fmt(format_args!(
+        "        }}\n        public {result} {method}(GameDataAccess data) {{\n"
+    ));
+    let args = render_lookup_args(content, lookup, names)?;
+    for branch in &lookup.targets {
+        let literal = match branch.value.as_ref().expect("dispatch case") {
+            BranchValue::Text(s) => serde_json::to_string(s).expect("string"),
+            BranchValue::Integer(n) => format!("{n}L"),
+            BranchValue::Variant(ty, v) => {
+                format!("{}.{}", names.type_name(ty)?, names.enum_value_name(v)?)
+            }
+        };
+        let getter = names.index_function_name(&branch.index)?;
+        let repo = names.getter_name(&branch.table)?;
+        let row = names.row_type_name(&branch.table)?;
+        let test = if matches!(branch.value, Some(BranchValue::Text(_))) {
+            format!("{literal}.equals(this.{tag}())")
+        } else {
+            format!("this.{tag}() == {literal}")
+        };
+        content.raw_fmt(format_args!("            if ({test}) {{\n                {row} row = data.{repo}().{getter}({args});\n                return row == null ? null : new {result}(row);\n            }}\n"));
+    }
+    content.raw("            return null;\n        }\n");
+    Ok(())
+}
+
+fn render_lookup_args(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &JavaNames,
+) -> Result<String> {
+    let mut args = Vec::new();
+    for field in &lookup.fields {
+        let key = names.getter_name(&field.name)?;
+        if !field.required {
+            content.raw_fmt(format_args!(
+                "            if (this.{key}() == null) return null;\n"
+            ));
+        }
+        args.push(format!("this.{key}()"));
+    }
+    Ok(args.join(", "))
 }

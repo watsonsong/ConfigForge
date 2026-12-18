@@ -173,3 +173,26 @@ ObjectTable source 的 FK 按 singleton object 处理；CollectionTable source �
 4. Runtime harness：构造 `game_rules.default_class_id -> classes.by_id`，首次访问返回目标 row；第二次访问命中 cache。可通过 instrumented index lookup counter 或暴露测试 hook 验证第二次不查 map。
 5. Optional/list/composite FK：覆盖 empty optional cache、list 顺序保持、复合 key lookup。
 6. 错误路径：绕过 validation 构造缺失目标 row 的 runtime data，helper/link_all 返回错误 / throw，且不把缺失当作合法 empty。
+
+### 结构体成员查询
+
+`build_code_model` 在导出目标过滤和索引构造之后调用 `collect_member_lookups`。每个 `CodeStruct` 持有一份 `MemberLookup` 列表，保存源字段、可选判别字段和按声明顺序排列的 `MemberTarget`。每个目标保存表名、唯一索引和可选的类型化判别值。结构体按类型生成一次，普通字段和列表元素共用同一个结构体定义。
+
+1. 收集当前目标启用的成员外键简写或固定目标的 `foreign_key` 校验器。忽略隐藏引用和无法唯一确定目标的多条声明。单条分派声明按下文处理。
+2. 解析显式索引或主索引，要求目标表可见、索引唯一、两端字段数量相同且每对 CodeTypeRef 相同。源键与目标键的可选性允许不同。
+3. 查询名由 `lookup_<成员名>` 和当前后端的函数命名策略生成。在符号校验阶段检查成员与方法重名。查询直接调用现有索引接口，复用仓库加载和生命周期管理，不修改序列化布局、行关系缓存或 LinkAll。
+4. 可选键未填时直接返回空值。固定目标的 Rust 方法使用 `RuntimeDataResult<Option<&Row>>`，C# 和 Java 返回可空行，两个 C++ 后端返回 `const Row*`，TypeScript 返回 `Row | undefined`。Unreal 的目标仓库访问错误沿用现有关系方法的空指针约定。
+5. TypeScript 的结构体接口声明查询签名，读取器创建对象时初始化方法。参数用 `Pick<GameData, '表属性'>` 限制到实际需要的仓库。普通 C++ 和 Unreal C++ 在声明结构体前前置声明目标行类型，定义在生成的源文件中。Unreal 原生方法不额外生成蓝图节点。
+
+验证入口包括 [IR 单元测试](../../src/code_artifact/tests.rs)、[标准工程跨语言测试](../../tests/cli_integration/standard_project.rs)及[读取器与查询示例](../Guides/runtime-integration.md#从结构体列表查询关联记录)。
+
+### 多态成员查询
+
+当单条 `foreign_key` 使用 `discriminator` 和 `cases` 时，成员查询计划保留必填同级判别字段及每个 case 的 `BranchValue`。整数、字符串和枚举分别按类型匹配，枚举按后端命名选项生成常量。所有可见性和类型检查在生成前完成。不可见的判别字段、不可用的分支索引或不完整的目标集合不会产生部分 API。
+
+- `targets` 保留全部分支与对应索引。`destinations()` 按表名首次出现的顺序去重，仅用于结果类型，允许指向同一表的多个分支查不同的唯一索引。
+- 运行时先判空，再按当前元素的判别值访问对应仓库。无匹配、空键和查找失败都返回空值。加载错误遵循各后端固定目标的约定。没有顺序试查、跨元素取值或额外缓存。
+- Rust 为每个分派成员生成持有行引用的枚举，TypeScript 生成带表名标签的联合类型。C# 和 Java 将结果类嵌套在结构体类中。C++ 与 Unreal C++ 生成只读行指针组成的结果结构体，分别以 `std::optional` 和 `TOptional` 表达空值。查询成功时只有命中表的成员有值。
+- 生成的方法名继续参与成员符号冲突检查。Rust、C++ 和 Unreal C++ 的结果类型参与顶层类型冲突检查。结果不写入导出数据，不增加读取器字段。
+- [标准任务配置](../../tests/fixtures/standard_project/meta/gameplay.toml)以相同的 ID 分别指向职业和稀有度。运行时测试比较返回行与现有索引查得的行，TypeScript 同时检查未选中的仓库不会被读取。见[六种语言示例](../Guides/runtime-integration.md#按元素类型查询不同的目标表)。
+- 复合分派沿用 `MemberLookup.fields` 和各分支的目标索引。六个后端复用固定复合键的参数生成逻辑，按关系名生成查询方法与结果类型。标准项目的 `QuestCost.origin` 覆盖职业等级和掉落池条目两个复合索引，调用示例见[运行时指南](../Guides/runtime-integration.md#按条件选择目标复合索引)。

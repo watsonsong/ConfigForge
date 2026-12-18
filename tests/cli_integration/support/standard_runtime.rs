@@ -583,9 +583,14 @@ pub(crate) fn verify_standard_generated_typescript_runtime(
     )
     .expect("TypeScript MessagePack backend types should be written");
 
-    if command_exists("tsc") {
+    let tsc = if cfg!(windows) && command_exists("tsc.cmd") {
+        "tsc.cmd"
+    } else {
+        "tsc"
+    };
+    if command_exists(tsc) {
         assert_command_success(
-            StdCommand::new("tsc")
+            StdCommand::new(tsc)
                 .args(["--project"])
                 .arg(temp_dir.path().join("tsconfig.json"))
                 .output()
@@ -858,6 +863,17 @@ CheckLazyRuntime(new CountingAdapter(new ConfigForgeBinaryRuntimeDataLoaderAdapt
 static void CheckRuntime(IConfigForgeRuntimeDataLoader loader, string label)
 {
     var data = GameData.Load(loader);
+    var costs = data.Quests.GetById(5001)!.Costs!;
+    Check(costs[0].LookupClassLevel(data) == data.ClassLevels.GetByClassLevel(2, 1) && costs[1].LookupClassLevel(data) == null, label + ": composite cost lookup failed");
+    var firstOrigin = costs[0].LookupOrigin(data);
+    var secondOrigin = costs[1].LookupOrigin(data);
+    Check(firstOrigin?.ClassLevels == data.ClassLevels.GetByClassLevel(1, 2) && firstOrigin?.LootPools == null, label + ": level origin failed");
+    Check(secondOrigin?.LootPools == data.LootPools.GetByPoolEntry(100, 2) && secondOrigin?.ClassLevels == null, label + ": pool origin failed");
+    var profession = costs[0].LookupScopeId(data);
+    var rarity = costs[1].LookupScopeId(data);
+    Check(profession?.Classes == data.Classes.GetById(2) && profession?.RarityLevels == null, label + ": profession lookup failed");
+    Check(rarity?.RarityLevels == data.RarityLevels.GetById(2) && rarity?.Classes == null, label + ": rarity lookup failed");
+    Check(ReferenceEquals(data.Quests.GetById(5001)?.Costs?[0].LookupItemId(data), data.Items.GetById(2001)), label + ": struct list lookup failed");
     Check(data.Items.GetById(2001)?.Name == "Iron Ore", label + ": eager item lookup failed");
     Check(data.Items.GetById(2001)?.Rarity(data).RarityId == 2, label + ": item rarity relation failed");
     Check(data.RarityLevels.GetById(5)?.RarityId == 5, label + ": rarity id index failed");
@@ -1173,6 +1189,17 @@ public final class RuntimeCheck {
 
     static void checkRuntime(ReferenceGameConfig.ConfigForgeRuntimeDataLoader loader, String label) {
         ReferenceGameConfig.GameData data = ReferenceGameConfig.GameData.load(loader);
+        var costs = data.getQuests().getById(5002).getCosts();
+        check(costs[0].lookupClassLevel(data) == data.getClassLevels().getByClassLevel(2, 1) && costs[1].lookupClassLevel(data) == null, label + ": composite cost lookup failed");
+        var firstOrigin = costs[0].lookupOrigin(data);
+        var secondOrigin = costs[1].lookupOrigin(data);
+        check(firstOrigin.getClassLevels() == data.getClassLevels().getByClassLevel(1, 2) && firstOrigin.getLootPools() == null, label + ": level origin failed");
+        check(secondOrigin.getLootPools() == data.getLootPools().getByPoolEntry(100, 2) && secondOrigin.getClassLevels() == null, label + ": pool origin failed");
+        var profession = costs[0].lookupScopeId(data);
+        var rarity = costs[1].lookupScopeId(data);
+        check(profession.getClasses() == data.getClasses().getById(2) && profession.getRarityLevels() == null, label + ": profession lookup failed");
+        check(rarity.getRarityLevels() == data.getRarityLevels().getById(2) && rarity.getClasses() == null, label + ": rarity lookup failed");
+        check(data.getQuests().getById(5002).getCosts()[1].lookupItemId(data) == data.getItems().getById(2002), label + ": struct list lookup failed");
         check(data.getItems().getById(2001).getName().equals("Iron Ore"), label + ": eager item lookup failed");
         check(data.getItems().getById(2001).rarity(data).getRarityId() == 2, label + ": item rarity relation failed");
         check(data.getRarityLevels().getById(5).getRarityId() == 5, label + ": rarity id index failed");

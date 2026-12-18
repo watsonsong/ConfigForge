@@ -26,3 +26,331 @@ cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target
 4. 完整示例见[标准工程运行脚本](../../tests/fixtures/standard_project/harness/run.sh)。运行前查看[工具链要求](../Tech/development-environment.md)与[各语言测试矩阵](../Tech/test-ci-matrix.md)，确认所需语言实际执行了测试。
 
 标准 C++ 测试跳过或译文断言失败时，见[依赖缓存和 gettext 环境排查](../Tech/ci-troubleshooting.md#c-生成代码测试的-gettext-语言环境)。
+
+## 从结构体列表查询关联记录
+
+[标准工程的任务表](../../tests/fixtures/standard_project/meta/gameplay.toml)用 `QuestCost[]` 保存任务消耗。每个消耗项的 `item_id` 指向 `items` 的主索引。以下两种声明任选其一。
+
+```toml
+[[structs.fields]]
+name = "item_id"
+type = "int"
+required = true
+foreign_key = { target_table = "items", target_index = "by_id" }
+```
+
+也可以去掉最后一行，改用下列校验器。省略 `target_index` 时使用目标表的主索引。
+
+```toml
+[[structs.fields.validators]]
+kind = "foreign_key"
+target_table = "items"
+```
+
+以下片段使用默认命名，假设已取得任务记录和数据对象。任务 5001 的第一项应查到道具 2001。查询返回目标表中的记录，不复制记录。可选成员未填或索引未命中时，按语言约定返回空值。若必须命中，请同时在配置中要求成员必填并启用外键校验。
+
+### C#
+
+```csharp
+foreach (var cost in quest.Costs ?? System.Array.Empty<QuestCost>())
+{
+    var item = cost.LookupItemId(data);
+    if (item != null) System.Console.WriteLine($"{item.Name} × {cost.Amount}");
+}
+```
+
+### Java
+
+```java
+if (quest.getCosts() != null) {
+    for (var cost : quest.getCosts()) {
+        var item = cost.lookupItemId(data);
+        if (item != null) System.out.println(item.getName() + " × " + cost.getAmount());
+    }
+}
+```
+
+### C++
+
+```cpp
+if (quest.costs) {
+    for (const auto& cost : *quest.costs) {
+        if (const auto* item = cost.LookupItemId(data)) {
+            std::cout << item->name << " x " << cost.amount << '\n';
+        }
+    }
+}
+```
+
+### Unreal C++
+
+```cpp
+if (Quest.Costs.IsSet()) {
+    for (const auto& Cost : Quest.Costs.GetValue()) {
+        if (const auto* Item = Cost.LookupItemId(Data)) {
+            UE_LOG(LogTemp, Log, TEXT("%s x %lld"), *Item->Name, Cost.Amount);
+        }
+    }
+}
+```
+
+两个 C++ 后端都返回只读行指针，其有效期受目标仓库约束。Unreal 的查询沿用已有关系方法的约定，目标仓库加载失败也返回 `nullptr`。需要区分加载错误时，先检查 `Data.GetItems()` 的结果。此方法用于原生 C++ 调用。
+
+### TypeScript
+
+```ts
+for (const cost of quest.costs ?? []) {
+  const item = cost.lookupItemId(data);
+  if (item !== undefined) console.log(item.name, cost.amount);
+}
+```
+
+请用生成的读取器加载数据。直接解析 JSON 得到的普通对象不带查询方法。方法只要求数据对象暴露对应的目标表，可以传入按需加载的数据对象。
+
+### Rust
+
+```rust
+for cost in quest.costs.as_deref().unwrap_or_default() {
+    if let Some(item) = cost.lookup_item_id(data)? {
+        println!("{} × {}", item.name_text(), cost.amount);
+    }
+}
+```
+
+目标表和单列唯一索引需对当前目标可见，成员与索引字段类型需匹配。多列唯一索引见[复合外键查询](#用同一元素的多个成员查询复合索引)。反向查询请使用 [refs](../Design/06-export-cli.md#69-反向引用查询)。
+
+## 按元素类型查询不同的目标表
+
+[标准任务配置](../../tests/fixtures/standard_project/meta/gameplay.toml)里，每个 `QuestCost` 包含两种外键。`item_id` 始终指向道具表，`scope_id` 指向的表由同一元素的 `scope` 决定。下列字段放在 `QuestCost` 下，`CostScope` 包含 `profession` 和 `rarity` 两个枚举值。
+
+```toml
+[[structs.fields]]
+name = "scope"
+type = "CostScope"
+required = true
+
+[[structs.fields]]
+name = "scope_id"
+type = "int"
+
+[[structs.fields.validators]]
+kind = "foreign_key"
+discriminator = "scope"
+cases = [
+    { value = "profession", target_table = "classes", target_index = "by_id" },
+    { value = "rarity", target_table = "rarity_levels" },
+]
+```
+
+任务 5001 的 `costs` 单元格如下。两个编号都是 2，第一项引用职业表的 Ranger，第二项引用稀有度表的 Common。
+
+```json
+[
+  {"item_id":2001,"scope":"profession","scope_id":2},
+  {"item_id":2002,"amount":3,"scope":"rarity","scope_id":2}
+]
+```
+
+[任务 5002](../../tests/fixtures/standard_project/data/quests.csv) 用展开列表示相同数据。除了道具和数量，填写如下四列。
+
+| costs[0].scope | costs[0].scope_id | costs[1].scope | costs[1].scope_id |
+|---|---|---|---|
+| profession | 2 | rarity | 2 |
+
+使用当前的 `cost` 和 `data` 调用查询方法即可。成功时只有一个目标表命中，返回的行来自该表的现有索引。键缺失、未知判别值和索引未命中都返回空结果。正常导出阶段仍会校验非法分支与悬空引用。未匹配分支不会访问对应仓库。
+
+### C# 与 Java
+
+C# 的 `QuestCost.ScopeIdTarget` 提供可空的强类型属性。
+
+```csharp
+var hit = cost.LookupScopeId(data);
+if (hit?.Classes is { } profession)
+    Console.WriteLine(profession.Name);
+else if (hit?.RarityLevels is { } rarity)
+    Console.WriteLine(rarity.Name);
+```
+
+Java 的结果通过 getter 读取。
+
+```java
+var hit = cost.lookupScopeId(data);
+if (hit != null && hit.getClasses() != null) {
+    System.out.println(hit.getClasses().getName());
+} else if (hit != null && hit.getRarityLevels() != null) {
+    System.out.println(hit.getRarityLevels().getName());
+}
+```
+
+### C++ 与 Unreal C++
+
+普通 C++ 返回 `std::optional<QuestCostScopeIdTarget>`。行指针由目标仓库持有。
+
+```cpp
+if (auto hit = cost.LookupScopeId(data)) {
+    if (hit->classes) std::cout << hit->classes->name;
+    if (hit->rarity_levels) std::cout << hit->rarity_levels->name;
+}
+```
+
+Unreal C++ 返回 `TOptional<FQuestCostScopeIdTarget>`。访问目标仓库失败时也返回空结果。
+
+```cpp
+const auto Hit = Cost.LookupScopeId(Data);
+if (Hit.IsSet()) {
+    if (const auto* Row = Hit.GetValue().Classes)
+        UE_LOG(LogTemp, Log, TEXT("%s"), *Row->Name);
+    if (const auto* Row = Hit.GetValue().RarityLevels)
+        UE_LOG(LogTemp, Log, TEXT("%s"), *Row->Name);
+}
+```
+
+### TypeScript 与 Rust
+
+TypeScript 的 `table` 使用配置中的原始表名，检查后编译器会自动收窄 `row` 的类型。
+
+```ts
+const hit = cost.lookupScopeId(data);
+switch (hit?.table) {
+  case "classes": console.log(hit.row.classId); break;
+  case "rarity_levels": console.log(hit.row.rarityId); break;
+}
+```
+
+Rust 返回带生命周期的枚举，加载错误通过 `?` 传播。
+
+```rust
+match cost.lookup_scope_id(data)? {
+    Some(QuestCostScopeIdTarget::Classes(row)) => println!("{}", row.class_id),
+    Some(QuestCostScopeIdTarget::RarityLevels(row)) => println!("{}", row.rarity_id),
+    None => {}
+}
+```
+
+每个分支可指定不同的单列唯一索引，省略时使用目标表主索引。多个判别值可指向同一张表，使用同一个结果分支。若判别成员或任一目标不可见，生成器不提供部分分支的查询方法。配置了 `target_when`、`requires` 或 `excludes` 时，导出阶段检查这些业务条件，运行时只做分派和索引查询。
+
+## 用同一元素的多个成员查询复合索引
+
+[标准任务表](../../tests/fixtures/standard_project/data/quests.csv)的消耗项可以指定职业与等级。目标表 `class_levels` 的唯一索引 `by_class_level` 按 `class_id, level` 排列。把以下声明放在[任务 Meta](../../tests/fixtures/standard_project/meta/gameplay.toml) 的 `QuestCost` 下。
+
+```toml
+[[structs.fields]]
+name = "required_class_id"
+type = "int"
+
+[[structs.fields]]
+name = "required_level"
+type = "int"
+
+[[structs.foreign_keys]]
+name = "class_level"
+fields = ["required_class_id", "required_level"]
+target_table = "class_levels"
+target_index = "by_class_level"
+allow_empty = true
+```
+
+两个源成员按声明顺序传给目标索引。省略 `target_index` 时使用目标表主索引。关系名 `class_level` 决定查询方法名，设置 `linked_field` 可改用指定的名称生成方法。引用的源字段和目标索引必须对导出目标可见。
+
+任务 5001 的第一项限制职业 2、等级 1，第二项不限。可直接填写下列 JSON。
+
+```json
+[
+  {"item_id":2001,"scope":"profession","scope_id":2,"required_class_id":2,"required_level":1},
+  {"item_id":2002,"amount":3,"scope":"rarity","scope_id":2}
+]
+```
+
+任务 5002 在已有展开列中增加 `costs[0].required_class_id` 和 `costs[0].required_level`，分别填 2 和 1。若给第二项也设置职业等级，另用 `costs[1]` 下的两列。
+
+| 填写情况 | 校验结果 |
+|---|---|
+| 两项都填 | 两项必须同时匹配目标表同一条记录 |
+| 只填职业 2 | 报告指向缺失的等级成员，并关联同一元素的职业成员 |
+| 两项都空 | `allow_empty = true` 时跳过，设为 false 时报错 |
+| 不同元素分别填写职业和等级 | 分别报缺项，不跨元素拼键 |
+
+省略 `allow_empty` 时，仅当所有源成员均可选才允许整组为空。默认值在查找前生效。字段自身的 `required` 约束依然有效。键按原始文本匹配，例如整数 2 不要写成 02。
+
+### 反查职业等级
+
+在仓库根目录按主键顺序重复传入 `--key`。
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table class_levels --key 2 --key 1 --diagnostic-format json
+```
+
+返回任务 5001 和 5002 的 `costs[0].required_class_id`。前者的物理列是 `costs`，后者是展开列。每个完整匹配的元素单独返回，同一行的重复引用保留各自的下标。
+
+### 六种语言的调用
+
+以下片段假设已取得列表元素和数据对象。方法内部按顺序调用现有职业等级索引，例如 TypeScript 的 `data.classLevels.getByClassLevel(2, 1)`。缺少可选键成员时不会打开目标仓库。返回值与固定单键查询一致。
+
+| 后端 | 查询表达式 | 空结果 |
+|---|---|---|
+| Rust | `let row = cost.lookup_class_level(data)?;` | `None` |
+| C# | `var row = cost.LookupClassLevel(data);` | `null` |
+| Java | `var row = cost.lookupClassLevel(data);` | `null` |
+| C++ | `const auto* row = cost.LookupClassLevel(data);` | `nullptr` |
+| Unreal C++ | `const auto* Row = Cost.LookupClassLevel(Data);` | `nullptr` |
+| TypeScript | `const row = cost.lookupClassLevel(data);` | `undefined` |
+
+复合键成员必须是当前结构体的直接标量成员，不支持跨元素或跨列表取值。
+
+## 按条件选择目标复合索引
+
+[标准项目的 QuestCost](../../tests/fixtures/standard_project/meta/gameplay.toml) 用两个数字表示消耗来源。来源 1 记录职业和等级，来源 2 记录掉落池和条目。将以下字段和关系放在同一个结构体中。
+
+```toml
+[[structs.fields]]
+name = "origin_kind"
+type = "int"
+required = true
+default = 1
+
+[[structs.fields]]
+name = "origin_id"
+type = "int"
+
+[[structs.fields]]
+name = "origin_step"
+type = "int"
+
+[[structs.foreign_keys]]
+name = "origin"
+fields = ["origin_id", "origin_step"]
+discriminator = "origin_kind"
+allow_empty = true
+cases = [
+    { value = 1, target_table = "class_levels", target_index = "by_class_level" },
+    { value = 2, target_table = "loot_pools", target_index = "by_pool_entry" },
+]
+```
+
+任务 5001 的两个元素可简写为以下来源数据，第一项使用默认类型 1。
+
+```json
+[
+  {"origin_id": 1, "origin_step": 2},
+  {"origin_kind": 2, "origin_id": 100, "origin_step": 2}
+]
+```
+
+第一项只查职业等级 (1, 2)，第二项只查掉落池 (100, 2)。即使另一张表有相同键值也不会回退。允许整组留空，单独漏填阶段会定位到对应的 `origin_step`。有键但类型未知时，校验指向 `origin_kind`。运行时遇到未知类型、缺项或查无记录均返回空结果。分支上的目标条件仅在导出校验时检查。
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table loot_pools --key 100 --key 2 --diagnostic-format json
+```
+
+返回任务 5001 和 5002 的 `costs[1].origin_id`，分别来自 JSON 单元格和展开列。改用 `--table class_levels --key 1 --key 2` 可反查第一项。
+
+以下示例取出掉落池分支。处理职业等级时使用同一返回值的另一分支。
+
+| 后端 | 取出掉落池记录 |
+|---|---|
+| Rust | `if let Some(QuestCostOriginTarget::LootPools(row)) = cost.lookup_origin(data)? { /* 使用 row */ }` |
+| C# | `var row = cost.LookupOrigin(data)?.LootPools;` |
+| Java | `var hit = cost.lookupOrigin(data); var row = hit == null ? null : hit.getLootPools();` |
+| C++ | `auto hit = cost.LookupOrigin(data); if (hit && hit->loot_pools) { /* 使用 hit->loot_pools */ }` |
+| Unreal C++ | `auto Hit = Cost.LookupOrigin(Data); if (Hit.IsSet() && Hit.GetValue().LootPools) { /* 使用记录 */ }` |
+| TypeScript | `const hit = cost.lookupOrigin(data); if (hit?.table === "loot_pools") { /* 使用 hit.row */ }` |

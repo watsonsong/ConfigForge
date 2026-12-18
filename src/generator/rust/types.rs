@@ -84,6 +84,10 @@ impl<'a> RustNames<'a> {
         self.field_name(&index.name)
     }
 
+    pub(super) fn lookup_name(&self, field: &str) -> Result<String> {
+        self.identifier(&format!("lookup_{field}"), self.options.naming.function)
+    }
+
     pub(super) fn index_function_name(&self, index: &CodeIndex) -> Result<String> {
         let prefix = if index.unique { "get_by" } else { "find_by" };
         let suffix = index.name.trim_start_matches("by_");

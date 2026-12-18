@@ -95,7 +95,7 @@ fn render_markdown(report: &DesignerValidationReport) -> String {
             escape_markdown(issue.current_value.as_deref().unwrap_or("")),
             escape_markdown(issue.expected.as_deref().unwrap_or("")),
             escape_markdown(&issue.schema_metadata.join("; ")),
-            escape_markdown(&issue.message),
+            escape_markdown(&display_message(issue)),
             escape_markdown(issue.hint.as_deref().unwrap_or("")),
         ));
     }
@@ -243,7 +243,7 @@ fn render_html(report: &DesignerValidationReport) -> String {
             escape_html(issue.current_value.as_deref().unwrap_or("")),
             escape_html(issue.expected.as_deref().unwrap_or("")),
             escape_html(&issue.schema_metadata.join("; ")),
-            escape_html(&issue.message),
+            escape_html(&display_message(issue)),
             escape_html(issue.hint.as_deref().unwrap_or("")),
         ));
     }
@@ -260,6 +260,21 @@ fn render_html(report: &DesignerValidationReport) -> String {
     }
     output.push_str("</tbody></table></main></body></html>\n");
     output
+}
+
+fn display_message(issue: &DesignerValidationIssue) -> String {
+    let mut parts = vec![];
+    if issue.friendly_title != issue.message {
+        parts.push(issue.friendly_title.as_str());
+    }
+    if let Some(text) = &issue.explanation
+        && text != &issue.message
+        && text != &issue.friendly_title
+    {
+        parts.push(text);
+    }
+    parts.push(&issue.message);
+    parts.join(" · ")
 }
 
 fn format_issue_location(issue: &DesignerValidationIssue) -> String {
@@ -306,6 +321,9 @@ fn escape_csv(value: &str) -> String {
 
 fn escape_markdown(value: &str) -> String {
     value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
         .replace('\\', "\\\\")
         .replace('|', "\\|")
         .replace('\n', "<br>")

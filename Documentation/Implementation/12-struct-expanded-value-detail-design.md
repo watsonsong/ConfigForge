@@ -4,7 +4,7 @@
 
 ## 12.1 当前状态与职责
 
-Struct JSON cell / expanded value、recursive nested struct、typed fragment payload、标量 list element-level path 均已实现，共享 DataResolver、typed value parser 和 validation view。Reader 不依赖 Meta，raw DataRow 保持扁平。
+Struct JSON cell / expanded value、recursive nested struct、typed fragment payload、标量与 Struct 列表路径均已实现，共享 DataResolver、typed value parser 和 validation view。Reader 不依赖 Meta，raw DataRow 保持扁平。
 
 | 实现 | 职责 |
 | --- | --- |
@@ -36,7 +36,15 @@ Nested struct 对每一级重复同样规则；attributes.offense 可以是 JSON
 - fragment name 与 common field name 不能冲突；inactive fragment path 报错。
 - field、struct child 和 fragment 名不能包含保留字符 `.`, `[`, `]`。
 - 标量 list 可写 JSON array cell 或 `item_ids[0]`、`item_ids[1]`，也支持 `starter_reward.item_ids[0]`；编号必须从 0 连续，parent 与 element paths 不能混用。
-- map、任意 struct-list path `items[0].id`、独立明细子表不属于当前能力。
+- Struct 列表支持 JSON 数组和 `items[0].id` 路径。map、直接嵌套列表、独立明细子表不属于当前能力。
+
+### 结构体列表的解析与校验
+
+Meta 链接保留 `List(Struct)`。子字段校验路径在内部使用 `costs[].amount`，编译一次后按当前行实际存在的下标展开。源文件使用具体数字下标。分派外键用同一元素的判别字段，校验错误与模板使用具体路径。
+
+[列表解析器](../../src/data/resolver/struct_list.rs) 对 JSON 数组逐个保留原始片段并复用对象解析器。展开列通过有序前缀扫描收集非空下标，按实际元素数分配，拒绝缺号和混写。两种布局统一写入 `DataValue::Array`，其中每个元素包含 `DataValue::Struct`，成员保留独立来源。定位时优先使用有值的父 JSON 单元格，防止同一行的空白展开列覆盖真实来源。
+
+[路径访问](../../src/data/export_view.rs) 同时支持读取及修改元素成员。资源检查与清单使用相同的路径展开函数，资源补全后仍保留源位置。数据导出将列表的元素类型传给递归对象转换。标准工程中的 `QuestCost` 同时验证 JSON、展开列、默认值和空数组。
 
 完整语法见 [复合值与 Array FieldPath](../Design/04-meta-model.md#410-复合值书写方式)。
 

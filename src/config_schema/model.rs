@@ -82,6 +82,7 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
     );
     defs["struct"] = object(
         json!({
+            "foreign_keys":records("structForeignKey"),
             "name": string(),
             "desc": string(),
             "fields": records("field")
@@ -125,7 +126,17 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
     });
     defs["fieldForeignKey"] = exportable(fk.clone(), &["target_table"]);
     fk["fields"] = strings();
-    defs["foreignKey"] = exportable(fk, &["name", "fields", "target_table"]);
+    defs["foreignKey"] = exportable(fk.clone(), &["name", "fields", "target_table"]);
+    fk["fields"]["minItems"] = json!(2);
+    fk["fields"]["uniqueItems"] = json!(true);
+    fk["discriminator"] = string();
+    fk["cases"] = super::validators::cases_schema();
+    let mut relation = exportable(fk, &["name", "fields"]);
+    relation["oneOf"] = json!([
+        {"required":["target_table"],"not":{"anyOf":[{"required":["discriminator"]},{"required":["cases"]}]}},
+        {"required":["discriminator","cases"],"not":{"anyOf":[{"required":["target_table"]},{"required":["target_index"]}]}}
+    ]);
+    defs["structForeignKey"] = relation;
     defs["field"] = field();
     defs["fragment"] = exportable(
         json!({

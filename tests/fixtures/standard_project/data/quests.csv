@@ -1,6 +1,6 @@
-quest_id,quest_type,title,required_class_id,recommended_level,min_player_level,max_player_level,reward.xp,reward.gold,reward.item_ids,prerequisite_quest_ids,sort_order,required_tags,excluded_tags
-任务ID,任务类型,标题,需求职业ID,推荐等级,最低玩家等级,最高玩家等级,奖励经验,奖励金币,奖励道具列表,前置任务列表,排序,需求标签,排除标签
-5001,story,First Steps,1,1,1,5,100,50,"[2001]","[]",1,,
-5002,story,Forest Hunt,2,2,2,8,160,75,"[2002,2003]","[5001]",2,client,
-5003,side,Arcane Trial,3,3,3,12,240,120,"[3003]","[5001]",3,,
-5004,daily,Daily Hunt,,5,5,60,80,40,"[2003]","[]",4,server,
+quest_id,quest_type,title,required_class_id,recommended_level,min_player_level,max_player_level,reward.xp,reward.gold,reward.item_ids,prerequisite_quest_ids,sort_order,required_tags,excluded_tags,costs,costs[0].item_id,costs[0].amount,costs[1].item_id,costs[1].amount,costs[0].scope,costs[0].scope_id,costs[1].scope,costs[1].scope_id,costs[0].required_class_id,costs[0].required_level,costs[0].origin_kind,costs[0].origin_id,costs[0].origin_step,costs[1].origin_kind,costs[1].origin_id,costs[1].origin_step
+任务ID,任务类型,标题,需求职业ID,推荐等级,最低玩家等级,最高玩家等级,奖励经验,奖励金币,奖励道具列表,前置任务列表,排序,需求标签,排除标签,消耗列表,道具一,数量一,道具二,数量二,范围一,范围一编号,范围二,范围二编号,消耗职业,消耗等级,来源类型一,来源一,来源子项一,来源类型二,来源二,来源子项二
+5001,story,First Steps,1,1,1,5,100,50,"[2001]","[]",1,,,"[{""item_id"":2001,""scope"":""profession"",""scope_id"":2,""required_class_id"":2,""required_level"":1,""origin_id"":1,""origin_step"":2},{""item_id"":2002,""amount"":3,""scope"":""rarity"",""scope_id"":2,""origin_kind"":2,""origin_id"":100,""origin_step"":2}]",,,,,,,,,,,,,,,,
+5002,story,Forest Hunt,2,2,2,8,160,75,"[2002,2003]","[5001]",2,client,,,2001,1,2002,3,profession,2,rarity,2,2,1,1,1,2,2,100,2
+5003,side,Arcane Trial,3,3,3,12,240,120,"[3003]","[5001]",3,,,[],,,,,,,,,,,,,,,,
+5004,daily,Daily Hunt,,5,5,60,80,40,"[2003]","[]",4,server,,,,,,,,,,,,,,,,,,

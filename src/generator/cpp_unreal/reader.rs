@@ -79,9 +79,15 @@ fn render_field_read(
             "    if (Reader.EnterOptionalField(TEXT({:?}))) {{\n",
             field.name
         ));
+        let mut target = format!("Value.{field_name}");
+        if matches!(field.code_type, CodeTypeRef::List(_)) {
+            let ty = names.cpp_type(&field.code_type)?;
+            content.raw_fmt(format_args!("        {target} = {ty}{{}};\n"));
+            target.push_str(".GetValue()");
+        }
         render_value_read(
             content,
-            &format!("Value.{field_name}"),
+            &target,
             &field.code_type,
             names,
             enums,

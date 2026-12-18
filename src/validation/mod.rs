@@ -12,6 +12,7 @@ mod foreign_key;
 pub(crate) mod key_policy;
 mod registry;
 mod relation_graph;
+mod templates;
 pub(crate) use relation_graph::{Reference, references};
 mod report;
 mod struct_value;

@@ -6,7 +6,7 @@ pub use cell_sources::CellSourceRow;
 mod csv;
 mod export_view;
 pub use export_view::{ExportTableView, TypedExportView, VisibleRow};
-pub(crate) use export_view::{resolved_path_value, resolved_path_value_mut};
+pub(crate) use export_view::{element_paths, resolved_path_value, resolved_path_value_mut};
 mod loader;
 mod model;
 mod plan;

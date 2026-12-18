@@ -22,6 +22,35 @@ pub(crate) struct GroupByConfig {
 }
 
 impl GroupByConfig {
+    pub(super) fn checked(meta: &ValidatorMeta, table: &LinkedTableMeta<'_>) -> Result<Self> {
+        let config = Self::compile(meta, table, &meta.kind)?;
+        if meta.params.contains_key("group_by")
+            && (config.is_empty()
+                || config
+                    .names()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len()
+                    != config.fields.len())
+        {
+            return Err(super::constraints::invalid(
+                &meta.kind,
+                "group_by",
+                "distinct nonempty grouping fields",
+            ));
+        }
+        Ok(config)
+    }
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        self.fields.iter().map(|f| f.name.as_str())
+    }
+    pub(super) fn valid_row(&self, view: &ExportTableView<'_, '_>, i: usize) -> bool {
+        self.names().all(|f| {
+            view.field_error(view.visible_rows[i].row_index, f)
+                .is_none()
+                && super::common::resolved_data_value(view, i, f).is_some()
+        })
+    }
+
     pub(crate) fn compile(
         meta: &ValidatorMeta,
         table: &LinkedTableMeta<'_>,

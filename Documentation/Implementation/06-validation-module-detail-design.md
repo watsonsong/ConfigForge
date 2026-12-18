@@ -170,3 +170,36 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 [规则生成](../../src/config_schema/validators.rs) 读取内置目录，按 scope 分派到 fieldValidator 或 tableValidator。kind 用 const 和单值 enum，oneOf 约束不同规则分支。公共参数、示例、枚举及类型化默认值来自目录。范围至少一个边界、等值与范围互斥、递归条件及区间模式的参数类型由附加约束描述。动态字段关系继续由编译计划检查。
 
 [CLI 测试](../../tests/cli_integration/validators.rs) 比较生成内容与仓库文件，使用临时项目修改 CSV 验证业务失败。[Schema 检查脚本](../../tools/docs/check-schemas.mjs) 验证实际工程、示例及错误配置。更新流程见[文档维护](../Tech/documentation-maintenance.md)。
+## 6.13 P0、P1 规则与可配置报告（P0、P1 已实现）
+
+以[规则契约](../Design/09a-validator-extensions.md)和[报告契约](../Design/10-designer-validation-report.md#1013-可配置的校验说明与修改建议)为准。保持 Meta → Validation 的数据流，Meta 不依赖校验注册表或报告渲染器。
+
+### 编译与调度
+
+1. 在 `ValidatorMeta` 增加可选强类型 `report`，避免进入扁平 params。更新 `validation/catalog.rs` 的 COMMON、各模式参数、CLI 示例和 `config_schema/validators.rs`。旧模式与新增模式用互斥分支表达。Schema 校验形状，工厂检查类型、目标可见性及跨参数约束。
+2. `ValidatorRegistry` 新注册 Record 的 same_length、list_contains 和 Table 的 unique_across_lists、group_count、symmetric_relation。扩展 compare、range 以及 constraints 中的 Reference、CrossTableCompare。保持每个 kind 一个 scope，位置筛选由 Field 工厂编译表级索引，端点比较继续用 Record。工厂编译为有类型的枚举分支，禁止逐行重解析 TOML。
+3. `CompiledValidationPlan::run` 每次新建的 `ValidationCache` 增加位置、组内邻接索引。键包含表标识和有序的字段标识，位置再含排序键，邻接再含节点键和列表字段。缓存仅存行号、类型化键和元素偏移，不存严重度、文案或已过滤错误。missing 在消费时决定。未缓存入口使用同一算法和临时缓存。
+4. 对缺少完整数据的判定保守处理。组内存在未解析节点键时不推断目标缺失，反向列表损坏时不推断缺反向边。可证实的重复和端点比较仍执行。共享结构错误按表、索引、原因与来源归并，优先 error，同级按声明顺序。长度去重只合并同表同行且覆盖相同操作数的失败，保留其他来源和自定义建议，原始诊断仍可追溯。
+
+### 执行数据结构
+
+| 路径 | 实现与代价 |
+|---|---|
+| 列表 | 长度读容器大小，逐项先比长度。集合用类型化哈希键，遍历原列表输出，禁止按哈希遍历顺序出报告。总元素数 E 下期望 O(E) |
+| 跨行唯一 | (组键, Default 或 Value) → 首个行号、偏移。逐行局部去重，默认项不使用业务哨兵值。复用 GroupedRows 有序分组，期望 O(E + 行数 × log(组数 + 1)) |
+| 组计数与位置 | 每组维护总数、命中、未知数和定位。位置模式一次扫描维护最小、最大与已见排序键，重复时标记组无效。复用有序分组，分组后期望 O(行数) |
+| 双向与端点 | 先建 (组, 节点) → 唯一行或歧义，再建有向边集合与来源。反向查边，比较器复用标量比较逻辑。分组后期望 O(行数 + E)，不复制主键自引用图的环算法 |
+| 分派外键 | 编译出判别值 → 单目标校验计划，一次扫描分桶，按分支调用固定目标的查找与条件逻辑。即使分支没有数据，也检查目标可见性。不得把所有分支注册为无条件 FK |
+
+### 报告数据流
+
+在工厂外包装编译结果，为一次 validate_cached 新增的 issues 绑定声明身份与文案。公共模板编译成 Literal、Slot 片段，按 kind 和模式校验白名单。原因码和参数以结构化数据传递，禁止解析英文 message。通用变量从 ValidationIssue 的 location、record_key、current_value、expected、related_locations 读取，专用变量从受控 context 读取。不得把未脱敏的隐藏字段写入 context。
+
+沿用 hint、explanation，通过已有 context 的 report.title、report.explanation 键在 ValidationIssue 和通用诊断间传递展示覆盖，保证从 ValidationReport 或 DiagnosticReport 构造 DesignerValidationIssue 结果一致。报告 model 在目录回退前取覆盖值。模板插值在公共层完成，格式转义留给各渲染器。保留 message、code、validator 和原定位。排序沿用原始消息，不使用自定义标题。新 kind 各分配独立稳定错误码，旧模式保持原码，新增失败原因用稳定 reason 标识。参数错误与数据失败分开，模板不得覆盖配置错误。
+
+### 交付与验收
+
+- 第一批先交付公共模板与四项 P0 场景。第二批交付集合、计数、位置，第三批交付两项边规则和分派外键。新旧规则共用同一报告契约。
+- 单元测试覆盖产品页每个正反例、空列表与缺失、枚举类型、重复键、极值、顺序变化、缓存隔离。按 target 改变可见行，验证组首尾与反向边重算。
+- 为现有 29 个 kind 和新增 5 个 kind 做目录、注册、Schema、作用域一致性测试。逐个产生失败，分别断言默认建议和只覆盖 hint 的结果。另测非法模板、花括号、缺值回退、恶意标记、重复规则、warning 与 error 同时触发。
+- CLI 集成夹具检查文件、工作表、行列、主键、双方关联位置和退出码。对照 JSON、HTML、Markdown、终端报告的事实与建议。无模板旧夹具保持兼容，分派外键不改变导出和运行时读取结果。

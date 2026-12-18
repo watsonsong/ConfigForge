@@ -144,6 +144,24 @@ int main() {
 
     cfg::GameData data = cfg::GameData::Load(loader);
 
+    const auto* quest = data.Quests().GetById(5001);
+    if (!quest || !quest->costs || quest->costs->at(0).LookupItemId(data) != data.Items().GetById(2001)) {
+        throw std::runtime_error("struct list lookup failed");
+    }
+    if (quest->costs->at(0).LookupClassLevel(data) != data.ClassLevels().GetByClassLevel(2, 1) ||
+        quest->costs->at(1).LookupClassLevel(data)) throw std::runtime_error("composite cost lookup failed");
+    const auto first_origin = quest->costs->at(0).LookupOrigin(data);
+    const auto second_origin = quest->costs->at(1).LookupOrigin(data);
+    if (!first_origin || first_origin->class_levels != data.ClassLevels().GetByClassLevel(1, 2) || first_origin->loot_pools ||
+        !second_origin || second_origin->loot_pools != data.LootPools().GetByPoolEntry(100, 2) || second_origin->class_levels) {
+        throw std::runtime_error("dispatched composite lookup failed");
+    }
+    const auto profession = quest->costs->at(0).LookupScopeId(data);
+    const auto rarity_scope = quest->costs->at(1).LookupScopeId(data);
+    if (!profession || profession->classes != data.Classes().GetById(2) || profession->rarity_levels ||
+        !rarity_scope || rarity_scope->rarity_levels != data.RarityLevels().GetById(2) || rarity_scope->classes) {
+        throw std::runtime_error("polymorphic cost lookup failed");
+    }
     const cfg::ItemsRow* item = data.Items().GetById(2001);
     if (item == nullptr || item->name != "Iron Ore" || item->price != 5 || item->rarity_id != 2) {
         throw std::runtime_error("single-field item index query failed");

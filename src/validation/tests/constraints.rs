@@ -998,3 +998,1216 @@ max=4294967295
         Some("4294967296")
     );
 }
+
+#[test]
+fn collection_rules_preserve_indices_groups_and_templates() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="prices"
+type="int[]"
+[[tables.validators]]
+kind="compare"
+mode="pairwise"
+left="prices"
+right="ids"
+op="<="
+report={{title="第 {{index}} 项",explanation="{{left_value}} > {{right_value}}",hint="核对 {{index}}"}}
+[[tables.validators]]
+kind="same_length"
+fields=["ids","prices"]
+report={{hint="数量 {{lengths}}"}}
+[[tables.validators]]
+kind="list_contains"
+field="ids"
+value_field="level"
+expected=false
+[[tables.validators]]
+kind="unique_across_lists"
+field="ids"
+group_by=["level"]
+empty_as_default=true
+"#
+    );
+    let r = evaluate(
+        &schema,
+        &[
+            &[("ids", "[1,5]"), ("prices", "[1,6]"), ("level", "5")],
+            &[("ids", "[1,1]"), ("prices", "[9]"), ("level", "5")],
+            &[("ids", "[1]"), ("prices", "[1]"), ("level", "6")],
+            &[
+                ("ids", "[1]"),
+                ("prices", "[2]"),
+                ("level", "5"),
+                ("hide", "client"),
+            ],
+            &[("ids", "[]"), ("prices", "[]"), ("level", "6")],
+            &[("ids", "[]"), ("prices", "[]"), ("level", "6")],
+        ],
+    );
+    assert_eq!(r.issues.len(), 5, "{r:#?}");
+    let get = |code: &str| r.issues.iter().find(|i| i.code == code).unwrap();
+    let pair = get("validator.compare_failed");
+    assert_eq!(pair.context["report.title"], "第 2 项");
+    assert_eq!(pair.explanation.as_deref(), Some("6 > 5"));
+    assert_eq!(
+        get(CF_VALIDATION_SAME_LENGTH).hint.as_deref(),
+        Some("数量 ids=2, prices=1")
+    );
+    assert_eq!(get(CF_VALIDATION_LIST_CONTAINS).context["index"], "2");
+    let across = get(CF_VALIDATION_UNIQUE_ACROSS_LISTS);
+    assert_eq!(across.related_locations[0].row_index, Some(0));
+}
+
+#[test]
+fn collection_config_and_report_slots_are_checked_at_compile_time() {
+    for config in [
+        r#"kind="same_length"
+fields=["ids","ids"]"#,
+        r#"kind="list_contains"
+field="ids"
+value_field="flag""#,
+        r#"kind="compare"
+mode="pairwise"
+left="ids"
+right="ids"
+op="=="
+skip_if_either_empty=true"#,
+        r#"kind="unique_across_lists"
+field="ids"
+group_by=[]"#,
+        r#"kind="continuous"
+field="level"
+report={hint="{index}"}"#,
+        r#"kind="continuous"
+field="level"
+report={title="{table"}"#,
+    ] {
+        let model =
+            MetaModel::from_toml_str(&format!("{TABLE}\n[[tables.validators]]\n{config}")).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{config}"
+        );
+    }
+}
+
+#[test]
+fn collection_empty_membership_and_partial_report_fallback() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="list_contains"
+field="ids"
+value_field="level"
+report={{title="缺少 {{element}}",hint="第 {{index}} 项"}}
+[[tables.validators]]
+kind="unique_across_lists"
+field="ids"
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "0"), ("ids", "[]")],
+            &[("level", "1"), ("ids", "[1,1]")],
+            &[("level", "1"), ("ids", "[1]"), ("hide", "client")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 1, "{report:?}");
+    let issue = &report.issues[0];
+    assert_eq!(issue.context["report.title"], "缺少 0");
+    assert!(issue.hint.as_deref().is_none_or(|s| !s.contains("{index}")));
+}
+
+#[test]
+fn pairwise_length_error_cannot_be_hidden_by_a_warning() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="costs"
+type="int[]"
+[[tables.validators]]
+kind="same_length"
+fields=["ids","costs"]
+severity="warning"
+[[tables.validators]]
+kind="compare"
+mode="pairwise"
+left="costs"
+op="<"
+right="ids"
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("ids", "[1,2]"), ("costs", "[5]")],
+            &[("ids", "[]"), ("costs", "[]")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 2, "{report:?}");
+    assert!(report.has_error());
+    assert!(
+        report
+            .issues
+            .iter()
+            .all(|i| i.code == CF_VALIDATION_SAME_LENGTH)
+    );
+}
+
+#[test]
+fn set_relations_keep_first_occurrences_and_allow_empty_sets() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="allowed"
+type="int[]"
+[[tables.validators]]
+kind="compare"
+mode="set"
+op="subset"
+left="ids"
+right="allowed"
+report={{hint="缺少 {{conflicts}}"}}
+[[tables.validators]]
+kind="compare"
+mode="set"
+op="disjoint"
+left="ids"
+right="allowed"
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("ids", "[4,3,3,1,2]"), ("allowed", "[2,4,4]")],
+            &[("ids", "[]"), ("allowed", "[]")],
+            &[("ids", "[]"), ("allowed", "[1]")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 2, "{report:#?}");
+    let subset = report
+        .issues
+        .iter()
+        .find(|i| i.context["op"] == "subset")
+        .unwrap();
+    assert_eq!(subset.hint.as_deref(), Some("缺少 3, 1"));
+    assert_eq!(subset.location.field.as_deref(), Some("ids[1]"));
+    let both = report
+        .issues
+        .iter()
+        .find(|i| i.context["op"] == "disjoint")
+        .unwrap();
+    assert_eq!(both.context["conflicts"], "4, 2");
+    assert_eq!(both.related_locations.len(), 3);
+}
+
+#[test]
+fn count_includes_zero_matches_excludes_filtered_and_handles_unknown() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="group_count"
+group_by=["level"]
+when={{field="flag",equals=true}}
+min=1
+max=1
+report={{title="默认装备 {{group}}"}}
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "1"), ("flag", "false")],
+            &[("level", "1"), ("flag", "true"), ("hide", "client")],
+            &[("level", "2"), ("flag", "true")],
+            &[("level", "2"), ("flag", "true")],
+            &[("level", "3"), ("flag", "bad")],
+        ],
+    );
+    let issues: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|i| i.code == CF_VALIDATION_GROUP_COUNT)
+        .collect();
+    assert_eq!(issues.len(), 2, "{report:#?}");
+    assert_eq!(issues[0].current_value.as_deref(), Some("0"));
+    assert_eq!(issues[1].location.row_index, Some(3));
+    assert_eq!(issues[1].related_locations[0].row_index, Some(2));
+    assert!(issues[0].context["report.title"].contains("level"));
+    let empty = evaluate(&schema.replace("group_by=[\"level\"]", ""), &[]);
+    assert!(
+        empty
+            .issues
+            .iter()
+            .any(|i| i.code == CF_VALIDATION_GROUP_COUNT),
+        "{empty:?}"
+    );
+}
+
+#[test]
+fn range_position_uses_order_keys_and_skips_ambiguous_groups() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="exp"
+type="int"
+[[tables.fields.validators]]
+kind="range"
+min=1
+position={{group_by=["flag"],order_by="level",select="not_last"}}
+report={{hint="等级 {{order_value}}"}}
+[[tables.fields.validators]]
+kind="range"
+max=10
+position={{group_by=["flag"],order_by="level",select="first"}}
+"#
+    );
+    let report = evaluate(
+        &schema,
+        &[
+            &[("level", "3"), ("flag", "true"), ("exp", "0")],
+            &[("level", "1"), ("flag", "true"), ("exp", "11")],
+            &[("level", "2"), ("flag", "true"), ("exp", "0")],
+            &[
+                ("level", "4"),
+                ("flag", "true"),
+                ("exp", "5"),
+                ("hide", "client"),
+            ],
+            &[("level", "1"), ("flag", "false"), ("exp", "0")],
+            &[("level", "1"), ("flag", "false"), ("exp", "20")],
+        ],
+    );
+    assert_eq!(report.issues.len(), 3, "{report:#?}");
+    assert_eq!(
+        report
+            .issues
+            .iter()
+            .filter(|i| i.code == CF_VALIDATION_POSITION_DUPLICATE)
+            .count(),
+        1
+    );
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|i| i.hint.as_deref() == Some("等级 2"))
+    );
+    for (select, expected) in [("first", 1), ("last", 1), ("not_first", 0), ("not_last", 0)] {
+        let single = schema
+            .split("max=10")
+            .next()
+            .unwrap()
+            .rsplit_once("[[tables.fields.validators]]")
+            .unwrap()
+            .0
+            .replace("not_last", select);
+        assert_eq!(
+            evaluate(
+                &single,
+                &[&[("flag", "true"), ("level", "1"), ("exp", "0")]]
+            )
+            .issues
+            .len(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn grouped_edges_compare_only_existing_pairs_and_require_reverse_edges() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="priority"
+type="int"
+[[tables.validators]]
+kind="symmetric_relation"
+group_by=["flag"]
+key="level"
+field="ids"
+missing="ignore"
+report={{hint="补齐 {{target_key}} 到 {{source_key}}"}}
+[[tables.validators]]
+kind="cross_table_compare"
+edges={{group_by=["flag"],key="level",field="ids",missing="ignore"}}
+left="priority"
+right="priority"
+op="!="
+"#
+    );
+    let rows: &[&[(&str, &str)]] = &[
+        &[
+            ("flag", "true"),
+            ("level", "1"),
+            ("ids", "[2,2,9]"),
+            ("priority", "3"),
+        ],
+        &[
+            ("flag", "true"),
+            ("level", "2"),
+            ("ids", "[1]"),
+            ("priority", "3"),
+        ],
+        &[
+            ("flag", "true"),
+            ("level", "3"),
+            ("ids", "[]"),
+            ("priority", "3"),
+        ],
+        &[
+            ("flag", "false"),
+            ("level", "1"),
+            ("ids", "[2]"),
+            ("priority", "4"),
+        ],
+        &[
+            ("flag", "false"),
+            ("level", "2"),
+            ("ids", "[]"),
+            ("priority", "5"),
+        ],
+    ];
+    let report = evaluate(&schema, rows);
+    assert_eq!(report.issues.len(), 2, "{report:#?}");
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|i| i.hint.as_deref() == Some("补齐 2 到 1"))
+    );
+    let cmp = report
+        .issues
+        .iter()
+        .find(|i| i.code == CF_VALIDATION_CROSS_TABLE_COMPARE)
+        .unwrap();
+    assert_eq!(cmp.related_locations[0].row_index, Some(1));
+    assert_eq!(
+        evaluate(&schema.replace("ignore", "error"), rows)
+            .issues
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn dispatched_reference_checks_only_selected_table_and_branch_predicate() {
+    let schema = r#"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+[[tables.indexes]]
+name="by_id"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="kind"
+type="string"
+required=true
+[[tables.fields]]
+name="reward"
+type="int"
+[[tables.fields.validators]]
+kind="foreign_key"
+discriminator="kind"
+cases=[{value="A",target_table="items",target_when={field="id",equals=1}},{value="B",target_table="items"}]
+report={hint="{discriminator} → {target_table}"}
+"#;
+    let r = evaluate(
+        schema,
+        &[
+            &[("id", "1"), ("kind", "A"), ("reward", "2")],
+            &[("id", "2"), ("kind", "B"), ("reward", "2")],
+            &[("id", "3"), ("kind", "C"), ("reward", "2")],
+            &[("id", "4"), ("kind", "C")],
+        ],
+    );
+    assert_eq!(r.issues.len(), 2, "{r:#?}");
+    assert_eq!(r.issues[0].hint.as_deref(), Some("A → items"));
+    assert_eq!(r.issues[1].location.field.as_deref(), Some("kind"));
+}
+
+#[test]
+fn p1_bad_parameters_fail_during_compilation() {
+    for rule in [
+        "kind='group_count'\nmin=3\nmax=2",
+        "kind='group_count'\ngroup_by=[]\nmin=1",
+        "kind='symmetric_relation'\nkey='flag'\nfield='ids'",
+        "kind='compare'\nmode='set'\nop='=='\nleft='ids'\nright='ids'",
+        "kind='cross_table_compare'\nrelation='item'\nedges={key='level',field='ids'}\nleft='level'\nright='level'\nop='!='",
+    ] {
+        let model =
+            MetaModel::from_toml_str(&format!("{TABLE}\n[[tables.validators]]\n{rule}")).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{rule}"
+        );
+    }
+}
+
+#[test]
+fn shared_index_reports_strongest_severity_independent_of_declaration_order() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.fields]]
+name="exp"
+type="int"
+[[tables.fields.validators]]
+kind="range"
+severity="warning"
+min=1
+position={{order_by="level",select="first"}}
+[[tables.fields.validators]]
+kind="range"
+name="last_check"
+min=1
+position={{order_by="level",select="last"}}
+report={{hint="重复等级 {{order_value}}"}}
+[[tables.validators]]
+kind="symmetric_relation"
+severity="warning"
+key="level"
+field="ids"
+[[tables.validators]]
+kind="cross_table_compare"
+edges={{key="level",field="ids"}}
+left="exp"
+op="!="
+right="exp"
+"#
+    );
+    let r = evaluate(
+        &schema,
+        &[
+            &[("level", "1"), ("ids", "[2]"), ("exp", "1")],
+            &[("level", "1"), ("ids", "[]"), ("exp", "2")],
+            &[("level", "3"), ("ids", "[1,9]"), ("exp", "3")],
+        ],
+    );
+    assert_eq!(r.issues.len(), 3, "{r:#?}");
+    assert!(
+        r.issues
+            .iter()
+            .all(|i| i.severity == ValidationSeverity::Error)
+    );
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.validator == "last_check" && i.hint.as_deref() == Some("重复等级 1"))
+    );
+}
+
+#[test]
+fn invalid_position_and_branch_declarations_are_rejected() {
+    for rule in [
+        "kind='range'\nmin=1\nposition={select='first',order_by='flag'}",
+        "kind='range'\nmin=1\nposition={select='middle',order_by='level'}",
+        "kind='foreign_key'\ndiscriminator='level'\ncases=[]",
+        "kind='foreign_key'\ndiscriminator='level'\ncases=[{value=1,target_table='items'},{value=1,target_table='items'}]",
+        "kind='foreign_key'\ndiscriminator='level'\ncases=[{value='1',target_table='items'}]",
+        "kind='foreign_key'\ndiscriminator='level'\ntarget_table='items'\ncases=[{value=1,target_table='items'}]",
+    ] {
+        let schema = format!(
+            r#"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pk"
+[[tables.indexes]]
+name="pk"
+fields=["level"]
+unique=true
+[[tables.fields]]
+name="level"
+type="int"
+required=true
+[[tables.fields]]
+name="flag"
+type="bool"
+[[tables.fields]]
+name="amount"
+type="int"
+[[tables.fields.validators]]
+{rule}
+"#
+        );
+        let model = MetaModel::from_toml_str(&schema).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{rule}"
+        );
+    }
+}
+
+#[test]
+fn count_reports_proven_gaps_even_when_a_group_key_is_invalid() {
+    let schema = format!(
+        r#"{TABLE}
+[[tables.validators]]
+kind="group_count"
+group_by=["level"]
+when={{any=[{{field="flag",equals=true}},{{field="level",equals=3}}]}}
+min=2
+"#
+    );
+    let r = evaluate(
+        &schema,
+        &[
+            &[("level", "1"), ("flag", "false")],
+            &[("level", "2"), ("flag", "true")],
+            &[("level", "3"), ("flag", "bad")],
+            &[("level", "bad"), ("flag", "true")],
+        ],
+    );
+    let counts: Vec<_> = r
+        .issues
+        .iter()
+        .filter(|i| i.code == CF_VALIDATION_GROUP_COUNT)
+        .collect();
+    assert_eq!(counts.len(), 1, "{r:#?}");
+    assert_eq!(counts[0].location.row_index, Some(0));
+}
+const COST_LIST: &str = r#"[[structs]]
+name="Cost"
+[[structs.fields]]
+name="kind"
+type="string"
+required=true
+[[structs.fields]]
+name="item"
+type="int"
+required=true
+[[structs.fields.validators]]
+kind="foreign_key"
+discriminator="kind"
+cases=[{value="Item",target_table="items"}]
+[[structs.fields]]
+name="amount"
+type="int"
+default=1
+[[structs.fields.validators]]
+kind="range"
+min=1
+report={hint="修正 {field} 的数量 {actual}"}
+[[structs.fields]]
+name="server"
+type="string"
+export=false
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pk"
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="costs"
+type="Cost[]"
+[[tables.fields.validators]]
+kind="list_length"
+max=2"#;
+#[test]
+fn struct_list_validators_address_each_element_in_both_layouts() {
+    for row in [
+        vec![
+            ("id", "1"),
+            (
+                "costs",
+                r#"[{"kind":"Item","item":1},{"kind":"Item","item":9,"amount":0}]"#,
+            ),
+        ],
+        vec![
+            ("id", "1"),
+            ("costs[0].kind", "Item"),
+            ("costs[0].item", "1"),
+            ("costs[1].kind", "Item"),
+            ("costs[1].item", "9"),
+            ("costs[1].amount", "0"),
+        ],
+    ] {
+        let r = evaluate(COST_LIST, &[&row]);
+        assert_eq!(r.issues.len(), 2, "{r:#?}");
+        assert!(
+            r.issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some("costs[1].item")
+                    && i.code == CF_VALIDATION_FOREIGN_KEY),
+            "{r:?}"
+        );
+        assert!(
+            r.issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some("costs[1].amount")
+                    && i.current_value.as_deref() == Some("0")),
+            "{r:?}"
+        );
+    }
+}
+#[test]
+fn struct_list_rejects_invalid_shapes_gaps_and_missing_members() {
+    for row in [
+        vec![("costs", "[null]")],
+        vec![("costs", "[1]")],
+        vec![("costs", "[{}]")],
+        vec![("costs", r#"[{"kind":"Item","item":1,"oops":true}]"#)],
+        vec![("costs[1].kind", "Item"), ("costs[1].item", "1")],
+        vec![("costs", "[]"), ("costs[0].item", "1")],
+        vec![("costs[0].bad", "1")],
+    ] {
+        let mut input = row.clone();
+        input.push(("id", "1"));
+        let report = evaluate(COST_LIST, &[&input]);
+        assert!(report.has_error(), "{row:?}");
+    }
+}
+
+#[test]
+fn struct_list_nested_occurrences_use_relative_keys_and_do_not_share_values() {
+    let schema = COST_LIST
+        .replace("type=\"Cost[]\"", "type=\"Bundle\"")
+        .replace(
+            "[[tables]]",
+            r#"[[structs]]
+name="Bundle"
+[[structs.fields]]
+name="entries"
+type="list<Cost>"
+[[tables]]"#,
+        )
+        .replace(
+            "[[tables.fields.validators]]\nkind=\"list_length\"\nmax=2",
+            "",
+        );
+    for row in [
+        vec![
+            ("id", "1"),
+            (
+                "costs",
+                r#"{"entries":[{"kind":"Item","item":1},{"kind":"Other","item":1,"amount":-1}]}"#,
+            ),
+        ],
+        vec![
+            ("id", "1"),
+            ("costs.entries[0].kind", "Item"),
+            ("costs.entries[0].item", "1"),
+            ("costs.entries[1].kind", "Other"),
+            ("costs.entries[1].item", "1"),
+            ("costs.entries[1].amount", "-1"),
+        ],
+    ] {
+        let r = evaluate(&schema, &[&row]);
+        assert_eq!(r.issues.len(), 2, "{r:#?}");
+        assert!(
+            r.issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some("costs.entries[1].kind")),
+            "{r:#?}"
+        );
+        assert!(
+            r.issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some("costs.entries[1].amount")),
+            "{r:#?}"
+        );
+    }
+}
+
+#[test]
+fn struct_list_shorthand_reference_and_list_length_are_independent() {
+    let schema=COST_LIST.replace("[[structs.fields.validators]]\nkind=\"foreign_key\"\ndiscriminator=\"kind\"\ncases=[{value=\"Item\",target_table=\"items\"}]","foreign_key={target_table='items'}");
+    let r = evaluate(
+        &schema,
+        &[&[
+            ("id", "1"),
+            (
+                "costs",
+                r#"[{"kind":"Item","item":1},{"kind":"Item","item":1},{"kind":"Item","item":8}]"#,
+            ),
+        ]],
+    );
+    assert_eq!(r.issues.len(), 2, "{r:#?}");
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.location.field.as_deref() == Some("costs[2].item"))
+    );
+    assert!(r.issues.iter().any(|i| i.code == CF_VALIDATION_LIST_LENGTH));
+}
+
+#[test]
+fn struct_list_preserves_required_and_type_diagnostics_for_different_elements() {
+    let report = evaluate(
+        COST_LIST,
+        &[&[
+            ("id", "1"),
+            (
+                "costs",
+                r#"[{"kind":"Item"},{"kind":"Item","item":"broken"}]"#,
+            ),
+        ]],
+    );
+    for path in ["costs[0].item", "costs[1].item"] {
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some(path)),
+            "{report:#?}"
+        );
+    }
+}
+
+const REWARD_RULES: &str = include_str!("../../../tests/fixtures/reward_rules.toml");
+
+#[test]
+fn struct_list_rules_keep_indices_and_correlate_conditions() {
+    let r = evaluate(
+        REWARD_RULES,
+        &[
+            &[
+                ("id", "1"),
+                (
+                    "rewards",
+                    r#"[{"kind":"Gold","high":2},{"kind":"Item"},{"item":7,"high":5},{"item":7,"low":9,"high":3},{"kind":"Item","high":2}]"#,
+                ),
+            ],
+            &[("id", "2"), ("rewards", r#"[{"item":7,"high":1}]"#)],
+            &[("id", "3"), ("rewards", "[]")],
+        ],
+    );
+    assert_eq!(r.issues.len(), 3, "{r:#?}");
+    for (field, other, hint) in [
+        (
+            "rewards[3].item",
+            Some("rewards[2].item"),
+            "第 4 项重复，请检查 rewards[3].item 的值 7",
+        ),
+        (
+            "rewards[3].low",
+            Some("rewards[3].high"),
+            "第 4 项请将 rewards[3].low 从 9 调低至 3 以内",
+        ),
+        ("rewards[4].item", None, "第 5 项请补填 rewards[4].item"),
+    ] {
+        let i = r
+            .issues
+            .iter()
+            .find(|i| i.location.field.as_deref() == Some(field))
+            .unwrap_or_else(|| panic!("{r:#?}"));
+        assert_eq!(i.hint.as_deref(), Some(hint));
+        assert_eq!(
+            i.related_locations.first().and_then(|l| l.field.as_deref()),
+            other
+        );
+    }
+}
+
+#[test]
+fn struct_list_rules_reject_malformed_or_unrelated_members() {
+    for schema in [
+ REWARD_RULES.replace("by=\"item\"",""),
+ REWARD_RULES.replace("by=\"item\"","by=\"missing\""),
+ REWARD_RULES.replace("right=\"rewards[].high\"","right=\"id\""),
+ REWARD_RULES.replace("rewards[].kind","id"),
+ REWARD_RULES.replace("rewards[].kind","rewards[].kind[]"),
+ REWARD_RULES.replace("rewards[].high","other[].high").replace("[[tables.validators]]\nkind=\"compare\"","[[tables.fields]]\nname=\"other\"\ntype=\"Reward[]\"\n[[tables.validators]]\nkind=\"compare\""),
+ ]{
+ let model=MetaModel::from_toml_str(&schema).unwrap();
+ let linked=model.link().unwrap();
+ assert!(CompiledValidationPlan::compile(&linked,&ValidatorRegistry::with_builtin_validators()).is_err(),"{schema}");
+ }
+}
+
+#[test]
+fn struct_list_rules_use_defaults_and_skip_hidden_members() {
+    let schema = REWARD_RULES.replace("name=\"item\"", "name=\"item\"\nexport=false");
+    let r = evaluate(
+        &schema,
+        &[&[
+            ("id", "1"),
+            (
+                "rewards",
+                r#"[{"kind":"Item","high":0},{"item":3},{"item":3}]"#,
+            ),
+        ]],
+    );
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    assert_eq!(
+        r.issues[0].location.field.as_deref(),
+        Some("rewards[0].low")
+    );
+    assert_eq!(r.issues[0].current_value.as_deref(), Some("1"));
+}
+
+const DROP_RULES: &str = include_str!("../../../tests/fixtures/drop_rules.toml");
+
+#[test]
+fn struct_list_tuple_equality_is_not_delimiter_based() {
+    let schema = DROP_RULES.replacen("type=\"int\"", "type=\"string\"", 1);
+    let r = evaluate(
+        &schema,
+        &[&[
+            ("id", "1"),
+            (
+                "drops",
+                r#"[{"item":"A, quality=B","quality":"C","weight":20},{"item":"A","quality":"B, quality=C","weight":30},{"item":"A","quality":"B, quality=C","weight":30},{"item":"A","weight":20}]"#,
+            ),
+        ]],
+    );
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    let issue = &r.issues[0];
+    assert_eq!(issue.location.field.as_deref(), Some("drops[2].item"));
+    assert_eq!(
+        issue.related_locations[0].field.as_deref(),
+        Some("drops[1].item")
+    );
+    assert_eq!(issue.related_locations.len(), 3);
+}
+
+#[test]
+fn struct_list_sum_groups_nested_lists_and_distinguishes_empty_from_absent() {
+    let schema = DROP_RULES
+        .replace("\r\n", "\n")
+        .replace(
+            "[[tables]]",
+            "[[structs]]\nname='Pool'\n[[structs.fields]]\nname='drops'\ntype='Drop[]'\n[[tables]]",
+        )
+        .replace(
+            "name=\"drops\"\ntype=\"Drop[]\"",
+            "name=\"pools\"\ntype=\"Pool[]\"",
+        )
+        .replace("drops[].weight", "pools[].drops[].weight");
+    let schema = schema.replace(
+        &schema[schema.find("[[tables.fields.validators]]").unwrap()
+            ..schema.find("[[tables.validators]]").unwrap()],
+        "",
+    );
+    let r = evaluate(
+        &schema,
+        &[&[
+            ("id", "1"),
+            (
+                "pools",
+                r#"[{"drops":[{"weight":100}]},{"drops":[{"weight":20},{"weight":50}]},{"drops":[]},{}]"#,
+            ),
+        ]],
+    );
+    assert_eq!(r.issues.len(), 2, "{r:#?}");
+    for (field, total) in [("pools[1].drops", "70"), ("pools[2].drops", "0")] {
+        assert!(
+            r.issues
+                .iter()
+                .any(|i| i.location.field.as_deref() == Some(field)
+                    && i.current_value.as_deref() == Some(total)),
+            "{r:?}"
+        );
+    }
+}
+
+#[test]
+fn struct_list_sum_handles_missing_float_tolerance_and_hidden_fields() {
+    let schema = DROP_RULES
+        .replace("\r\n", "\n")
+        .replace(
+            "name=\"weight\"\ntype=\"int\"",
+            "name=\"weight\"\ntype=\"float\"",
+        )
+        .replace("equals=100", "min=99.9\nmax=100.1\nepsilon=0.01");
+    let row = &[("id", "1"), ("drops", r#"[{"weight":100.105},{"item":7}]"#)][..];
+    let r = evaluate(&schema, &[row]);
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    assert_eq!(
+        r.issues[0].location.field.as_deref(),
+        Some("drops[1].weight")
+    );
+    assert!(
+        evaluate(&format!("{schema}\nskip_empty=true"), &[row])
+            .issues
+            .is_empty()
+    );
+    let hidden = DROP_RULES
+        .replace("name=\"weight\"", "name=\"weight\"\nexport=false")
+        .replace("name=\"quality\"", "name=\"quality\"\nexport=false");
+    assert!(
+        evaluate(
+            &hidden,
+            &[&[
+                ("id", "1"),
+                (
+                    "drops",
+                    r#"[{"item":1,"quality":"A"},{"item":1,"quality":"A"}]"#
+                )
+            ]]
+        )
+        .issues
+        .is_empty()
+    );
+}
+
+#[test]
+fn struct_list_sum_and_tuple_reject_invalid_declarations() {
+    for schema in [
+        DROP_RULES.replace("equals=100", "equals=100\ngroup_by=['id']"),
+        DROP_RULES.replace("drops[].weight", "drops[].quality"),
+        DROP_RULES.replace("[\"item\",\"quality\"]", "[]"),
+        DROP_RULES.replace("[\"item\",\"quality\"]", "['item','item']"),
+        DROP_RULES.replace("[\"item\",\"quality\"]", "['item','unknown']"),
+    ] {
+        let model = MetaModel::from_toml_str(&schema).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{schema}"
+        );
+    }
+}
+
+const COMPOSITE_NEEDS: &str = r#"[[structs]]
+name="Requirement"
+[[structs.fields]]
+name="hero"
+type="int"
+[[structs.fields]]
+name="rank"
+type="int"
+[[structs.fields]]
+name="note"
+type="string"
+[[structs.foreign_keys]]
+name="level"
+fields=["hero","rank"]
+target_table="items"
+target_index="pair"
+allow_empty=true
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pair"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="level"
+type="int"
+required=true
+[[tables.fields]]
+name="needs"
+type="Requirement[]"
+[[tables.indexes]]
+name="pair"
+fields=["id","level"]
+unique=true"#;
+
+#[test]
+fn struct_list_composite_links_are_per_element_and_partial_keys_are_located() {
+    for row in [
+        vec![
+            ("id", "1"),
+            ("level", "10"),
+            (
+                "needs",
+                r#"[{"hero":1,"rank":20},{"hero":2,"rank":10},{"note":"none"},{"rank":20},{"hero":1},{"hero":2,"rank":20}]"#,
+            ),
+        ],
+        vec![
+            ("id", "1"),
+            ("level", "10"),
+            ("needs[0].hero", "1"),
+            ("needs[0].rank", "20"),
+            ("needs[1].hero", "2"),
+            ("needs[1].rank", "10"),
+            ("needs[2].note", "none"),
+            ("needs[3].rank", "20"),
+            ("needs[4].hero", "1"),
+            ("needs[5].hero", "2"),
+            ("needs[5].rank", "20"),
+        ],
+    ] {
+        let r = evaluate(COMPOSITE_NEEDS, &[&row, &[("id", "2"), ("level", "20")]]);
+        assert_eq!(r.issues.len(), 4, "{r:#?}");
+        for path in [
+            "needs[0].hero",
+            "needs[1].hero",
+            "needs[3].hero",
+            "needs[4].rank",
+        ] {
+            let issue = r
+                .issues
+                .iter()
+                .find(|i| i.location.field.as_deref() == Some(path))
+                .unwrap_or_else(|| panic!("{r:#?}"));
+            assert_eq!(issue.code, CF_VALIDATION_FOREIGN_KEY);
+            assert_eq!(issue.related_locations.len(), 1);
+            assert!(issue.hint.as_deref().unwrap().contains("pair"));
+        }
+    }
+}
+
+#[test]
+fn struct_list_composite_visibility_defaults_and_required_empty() {
+    let row = &[
+        ("id", "1"),
+        ("level", "10"),
+        ("needs", r#"[{"note":"none"}]"#),
+    ][..];
+    let strict = COMPOSITE_NEEDS.replace("allow_empty=true", "allow_empty=false");
+    assert_eq!(evaluate(&strict, &[row]).issues.len(), 1);
+    for schema in [
+        strict.replace("name=\"rank\"", "name=\"rank\"\nexport=false"),
+        strict.replace("allow_empty=false", "export=false"),
+        strict.replace("allow_empty=false", "export_when={any=['server']}"),
+    ] {
+        assert!(evaluate(&schema, &[row]).issues.is_empty(), "{schema}");
+    }
+    let defaults = COMPOSITE_NEEDS.replace("name=\"rank\"", "name=\"rank\"\ndefault=10");
+    let r = evaluate(
+        &defaults,
+        &[&[("id", "1"), ("level", "10"), ("needs", r#"[{"hero":1}]"#)]],
+    );
+    assert!(r.issues.is_empty(), "{r:#?}");
+}
+
+#[test]
+fn struct_list_composite_meta_rejects_invalid_shapes() {
+    for bad in [
+        COMPOSITE_NEEDS.replace("[\"hero\",\"rank\"]", "['rank','rank']"),
+        COMPOSITE_NEEDS.replace("[\"hero\",\"rank\"]", "['hero']"),
+        COMPOSITE_NEEDS.replace("[\"hero\",\"rank\"]", "['hero','missing']"),
+        COMPOSITE_NEEDS.replace("[\"hero\",\"rank\"]", "['hero','note']"),
+        COMPOSITE_NEEDS.replace("target_index=\"pair\"", "target_index='missing'"),
+        COMPOSITE_NEEDS.replacen("type=\"int\"", "type='int[]'", 1),
+    ] {
+        let err = MetaModel::from_toml_str(&bad)
+            .expect_err("invalid struct key should fail while reading Meta");
+        assert!(
+            err.diagnostics()
+                .iter()
+                .any(|d| d.code == "CF_META_INVALID_FOREIGN_KEY_DECLARATION"),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn nested_composite_member_validator_reuses_templates_and_default_index() {
+    let schema=COMPOSITE_NEEDS
+        .replace("\r\n","\n")
+        .replace("[[structs.foreign_keys]]\nname=\"level\"\nfields=[\"hero\",\"rank\"]\ntarget_table=\"items\"\ntarget_index=\"pair\"\nallow_empty=true",
+            "[[structs]]\nname='Group'\n[[structs.fields]]\nname='needs'\ntype='Requirement[]'")
+        .replace("name=\"hero\"\ntype=\"int\"","name='hero'\ntype='int'\n[[structs.fields.validators]]\nkind='foreign_key'\nname='level'\nfields=['hero','rank']\ntarget_table='items'\nreport={hint='核对 {field} 的组合 {actual}'}")
+        .replace("name=\"needs\"\ntype=\"Requirement[]\"","name='groups'\ntype='Group[]'");
+    let r = evaluate(
+        &schema,
+        &[&[
+            ("id", "1"),
+            ("level", "10"),
+            (
+                "groups",
+                r#"[{"needs":[{"hero":1,"rank":10}]},{"needs":[{"hero":1,"rank":11}]}]"#,
+            ),
+        ]],
+    );
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    assert_eq!(
+        r.issues[0].hint.as_deref(),
+        Some("核对 groups[1].needs[0].hero 的组合 1, 11"),
+        "{r:#?}"
+    );
+}
+
+fn dispatched_needs() -> String {
+    COMPOSITE_NEEDS.replace("\r\n","\n")
+        .replace("name=\"note\"","name=\"note\"\nrequired=true")
+        .replace("target_table=\"items\"\ntarget_index=\"pair\"", "discriminator='note'\ncases=[{value='main',target_table='items'}, {value='reverse',target_table='items',target_index='reverse'}]")
+        + "\n[[tables.indexes]]\nname='reverse'\nfields=['level','id']\nunique=true\n"
+}
+
+#[test]
+fn composite_dispatch_selects_one_index_and_reports_partial_keys() {
+    let schema = dispatched_needs();
+    let (members, rest) = schema.split_once("[[structs.foreign_keys]]").unwrap();
+    let (rule, tables) = rest.split_once("[[tables]]").unwrap();
+    let validator=members.replace("[[structs.fields]]\nname=\"rank\"", &format!("[[structs.fields.validators]]\nkind='foreign_key'\n{rule}\nreport={{hint='核对 {{field}}'}}\n[[structs.fields]]\nname=\"rank\""))+"[[tables]]"+tables;
+    for s in [&schema, &validator] {
+        let r = evaluate(
+            s,
+            &[&[
+                ("id", "1"),
+                ("level", "10"),
+                (
+                    "needs",
+                    r#"[
+          {"note":"main","hero":1,"rank":10},
+          {"note":"reverse","hero":10,"rank":1},
+          {"note":"main"},
+          {"note":"reverse","hero":1,"rank":10},
+          {"note":"main","rank":10},
+          {"note":"main","hero":1},
+          {"note":"unknown","hero":1,"rank":10}]"#,
+                ),
+            ]],
+        );
+        assert_eq!(r.issues.len(), 4, "{r:#?}");
+        for path in [
+            "needs[3].hero",
+            "needs[4].hero",
+            "needs[5].rank",
+            "needs[6].note",
+        ] {
+            assert!(
+                r.issues
+                    .iter()
+                    .any(|i| i.location.field.as_deref() == Some(path)),
+                "{r:#?}"
+            );
+        }
+        if s == &validator {
+            assert!(
+                r.issues
+                    .iter()
+                    .any(|i| i.hint.as_deref() == Some("核对 needs[3].hero")),
+                "{r:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn composite_dispatch_checks_even_unused_branches() {
+    let schema = dispatched_needs();
+    for bad in [
+        schema.replace("value='reverse'", "value='main'"),
+        schema.replace("value='reverse'", "value=2"),
+        schema.replace("target_index='reverse'", "target_index='absent'"),
+        schema.replace("fields=['level','id']", "fields=['id']"),
+        schema.replace("discriminator=", "target_table='items'\ndiscriminator="),
+    ] {
+        let err = MetaModel::from_toml_str(&bad).unwrap_err();
+        assert!(
+            err.diagnostics()
+                .iter()
+                .any(|d| d.code == "CF_META_INVALID_FOREIGN_KEY_DECLARATION"),
+            "{err}"
+        );
+    }
+}

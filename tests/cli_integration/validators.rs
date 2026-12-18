@@ -27,7 +27,7 @@ fn offline_catalog_is_stable_and_matches_describe() {
     let report: Value = serde_json::from_slice(&first).unwrap();
     assert_eq!(report["schema_version"], 1);
     let entries = report["validators"].as_array().unwrap();
-    assert_eq!(entries.len(), 29);
+    assert_eq!(entries.len(), 34);
     let item = entries
         .iter()
         .find(|v| v["kind"] == "cross_table_compare")

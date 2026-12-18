@@ -123,22 +123,31 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
             return;
         }
 
-        for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
+        for (visible_row_index, visible_row, path) in table_view
+            .visible_rows
+            .iter()
+            .enumerate()
+            .flat_map(|(i, row)| {
+                super::common::occurrences(table_view, i, self.field_name).map(move |p| (i, row, p))
+            })
+        {
+            let field_name = path.as_ref();
             if table_view.table.rows.get(visible_row.row_index).is_none()
-                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+                || super::common::parent_missing(table_view, visible_row_index, field_name)
             {
                 continue;
             }
             let fallback;
-            let parsed = match resolved_data_value(table_view, visible_row_index, self.field_name) {
+            let parsed = match resolved_data_value(table_view, visible_row_index, field_name) {
                 Some(DataValue::Vector(vector)) => vector,
                 _ => {
                     let value = table_view
-                        .raw_cell(visible_row_index, self.field_name)
+                        .raw_cell(visible_row_index, field_name)
                         .unwrap_or_default();
                     if is_empty_value(value) {
                         if !self.config.allow_empty {
                             issues.push(self.issue(
+                                field_name,
                                 ctx,
                                 visible_row.row_index,
                                 visible_row.source_row_number,
@@ -153,7 +162,7 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
                     let Ok(parsed) = parse_vector_field_value(
                         self.table_name,
                         row_number,
-                        self.field_name,
+                        field_name,
                         self.field,
                         value,
                     ) else {
@@ -169,6 +178,7 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
             }
             if let Some(violation) = self.config.component_violation(&components) {
                 issues.push(self.issue(
+                    field_name,
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
@@ -178,6 +188,7 @@ impl<'meta> CompiledValidator<'meta> for VectorValidator<'meta> {
             }
             if let Some(violation) = self.config.magnitude_violation(&components) {
                 issues.push(self.issue(
+                    field_name,
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
@@ -199,6 +210,7 @@ impl<'meta> VectorValidator<'meta> {
 
     fn issue(
         &self,
+        field_name: &str,
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
@@ -208,7 +220,7 @@ impl<'meta> VectorValidator<'meta> {
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` row {} field `{}` vector value {}",
-                self.table_name, row_number, self.field_name, violation
+                self.table_name, row_number, field_name, violation
             )
         });
         let mut issue = ValidationIssue::new(
@@ -218,7 +230,7 @@ impl<'meta> VectorValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.field_name.to_owned()),
+                field: Some(field_name.to_owned()),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()

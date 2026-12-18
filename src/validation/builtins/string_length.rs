@@ -114,13 +114,21 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
             return;
         }
 
-        for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
+        for (visible_row_index, visible_row, path) in table_view
+            .visible_rows
+            .iter()
+            .enumerate()
+            .flat_map(|(i, row)| {
+                super::common::occurrences(table_view, i, self.field_name).map(move |p| (i, row, p))
+            })
+        {
+            let field_name = path.as_ref();
             if table_view.table.rows.get(visible_row.row_index).is_none()
-                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+                || super::common::parent_missing(table_view, visible_row_index, field_name)
             {
                 continue;
             }
-            let raw_value = field_value(table_view, visible_row_index, self.field_name);
+            let raw_value = field_value(table_view, visible_row_index, field_name);
             let raw_value = raw_value.as_str();
             if raw_value.trim().is_empty() && self.config.allow_empty {
                 continue;
@@ -134,6 +142,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
             if let Some(exact) = self.config.exact {
                 if actual != exact {
                     issues.push(self.issue(
+                        field_name,
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
@@ -147,6 +156,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
                 && actual < min
             {
                 issues.push(self.issue(
+                    field_name,
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
@@ -159,6 +169,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
                 && actual > max
             {
                 issues.push(self.issue(
+                    field_name,
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
@@ -173,6 +184,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
 impl<'meta> StringLengthValidator<'meta> {
     fn issue(
         &self,
+        field_name: &str,
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
@@ -183,7 +195,7 @@ impl<'meta> StringLengthValidator<'meta> {
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` row {} field `{}` {}",
-                self.table_name, row_number, self.field_name, violation
+                self.table_name, row_number, field_name, violation
             )
         });
         let mut issue = ValidationIssue::new(
@@ -193,7 +205,7 @@ impl<'meta> StringLengthValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.field_name.to_owned()),
+                field: Some(field_name.to_owned()),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()

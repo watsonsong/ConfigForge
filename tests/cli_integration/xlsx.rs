@@ -316,3 +316,68 @@ output="server"
         .success();
     assert_eq!(fs::read(root.join("server/items.json")).unwrap(), expected);
 }
+
+#[test]
+fn struct_list_xlsx_layouts_share_values_and_preserve_physical_locations() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/xlsx/struct-list.xlsx"),
+        root.join("costs.xlsx"),
+    )
+    .unwrap();
+    let config = r#"
+[project]
+input="."
+[[structs]]
+name="Cost"
+[[structs.fields]]
+name="item"
+type="int"
+[[structs.fields]]
+name="amount"
+type="int"
+[[structs.fields.validators]]
+kind="range"
+min=3
+[[tables]]
+name="items"
+source={provider="xlsx",path="costs.xlsx",sheet="消耗"}
+[[tables.fields]]
+name="id"
+type="int"
+[[tables.fields]]
+name="costs"
+type="list<Cost>"
+[[targets]]
+name="client"
+[[targets.exports]]
+type="json"
+output="out"
+"#;
+    let path = root.join("ConfigForge.toml");
+    fs::write(&path, config).unwrap();
+    let report = root.join("issues.json");
+    command(root)
+        .args(["--report", "json", "--report-output"])
+        .arg(&report)
+        .assert()
+        .failure();
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+    let issues = json["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 2, "{json:?}");
+    for (row, col) in [(3, "costs"), (5, "costs[0].amount")] {
+        let i = issues
+            .iter()
+            .find(|i| i["source_row_number"] == row)
+            .unwrap();
+        assert_eq!(i["source_sheet"], "消耗");
+        assert_eq!(i["field"], "costs[0].amount");
+        assert_eq!(i["source_column"], col);
+    }
+    fs::write(path, config.replace("min=3", "min=1")).unwrap();
+    command(root).assert().success();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("out/items.json")).unwrap()).unwrap();
+    assert_eq!(json["rows"][0]["costs"], json["rows"][1]["costs"]);
+}

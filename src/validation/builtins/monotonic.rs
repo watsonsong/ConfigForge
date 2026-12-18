@@ -190,6 +190,7 @@ impl<'meta> MonotonicValidator<'meta> {
                 ..Default::default()
             },
         );
+        issue.context.insert("group".into(), group_label);
         issue.target = ctx.target_tags.as_ref().map(format_target_tags);
         issue
     }

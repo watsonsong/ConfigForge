@@ -343,6 +343,27 @@ fn validate_expanded_child(
             }
             return Ok(child_effective);
         }
+        LinkedField::List(element_type)
+            if matches!(element_type.as_ref(), LinkedField::Struct(_)) =>
+        {
+            let present = crate::data::DataResolver::check_member(
+                table_name,
+                row,
+                row_number,
+                &child_path,
+                child,
+                target_tags,
+            )?;
+            if !present && child.meta.required {
+                return Err(struct_required_error(
+                    table_name,
+                    row_number,
+                    &child_path,
+                    format!("field `{child_path}` is required"),
+                ));
+            }
+            return Ok(present);
+        }
         LinkedField::List(element_type) => {
             let indexed_cells = indexed_list_cells(row, &child_path);
             if let Some(raw) = non_empty_row_value(row, &child_path) {
@@ -521,6 +542,13 @@ pub(super) fn validate_struct_child_path(
         ));
     };
 
+    if let Some((root, _)) = parse_list_element_path(segment)
+        && let Some(field) = struct_type.field(root)
+        && let LinkedField::List(element) = &field.linked_field
+        && let LinkedField::Struct(ty) = element.as_ref()
+    {
+        return validate_struct_child_path(table_name, row_number, full_path, ty, rest);
+    }
     let Some(child) = struct_type.field(segment) else {
         return Err(struct_type_error(
             table_name,
@@ -722,6 +750,24 @@ fn validate_struct_json_cell(
                     &child_path,
                     nested_struct,
                     &raw,
+                    target_tags,
+                )?;
+            }
+            LinkedField::List(element_type)
+                if matches!(element_type.as_ref(), LinkedField::Struct(_)) =>
+            {
+                let row = [(
+                    child_path.clone(),
+                    effective_value.expect("checked non-empty").to_string(),
+                )]
+                .into_iter()
+                .collect::<DataRow>();
+                crate::data::DataResolver::check_member(
+                    table_name,
+                    &row,
+                    row_number,
+                    &child_path,
+                    child,
                     target_tags,
                 )?;
             }

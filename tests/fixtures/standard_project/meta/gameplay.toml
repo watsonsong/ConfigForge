@@ -17,6 +17,92 @@ desc = "支线任务。"
 name = "daily"
 desc = "日常任务。"
 
+[[enums]]
+name = "CostScope"
+[[enums.values]]
+name = "profession"
+[[enums.values]]
+name = "rarity"
+
+[[structs]]
+name = "QuestCost"
+desc = "任务消耗项。同一任务可配置多种道具。"
+
+[[structs.fields]]
+name = "item_id"
+type = "int"
+required = true
+
+[[structs.fields.validators]]
+kind = "foreign_key"
+target_table = "items"
+
+[[structs.fields]]
+name = "amount"
+type = "int"
+required = true
+default = 1
+
+[[structs.fields.validators]]
+kind = "range"
+min = 1
+
+[[structs.fields]]
+name = "scope"
+type = "CostScope"
+required = true
+
+[[structs.fields]]
+name = "scope_id"
+type = "int"
+
+[[structs.fields.validators]]
+kind = "foreign_key"
+discriminator = "scope"
+cases = [
+    { value = "profession", target_table = "classes", target_index = "by_id" },
+    { value = "rarity", target_table = "rarity_levels" },
+]
+
+[[structs.fields]]
+name = "required_class_id"
+type = "int"
+
+[[structs.fields]]
+name = "required_level"
+type = "int"
+
+[[structs.foreign_keys]]
+name = "class_level"
+fields = ["required_class_id", "required_level"]
+target_table = "class_levels"
+target_index = "by_class_level"
+allow_empty = true
+
+[[structs.fields]]
+name = "origin_kind"
+type = "int"
+required = true
+default = 1
+
+[[structs.fields]]
+name = "origin_id"
+type = "int"
+
+[[structs.fields]]
+name = "origin_step"
+type = "int"
+
+[[structs.foreign_keys]]
+name = "origin"
+fields = ["origin_id", "origin_step"]
+discriminator = "origin_kind"
+allow_empty = true
+cases = [
+    { value = 1, target_table = "class_levels", target_index = "by_class_level" },
+    { value = 2, target_table = "loot_pools", target_index = "by_pool_entry" },
+]
+
 [[tables]]
 name = "quests"
 kind = "collection"
@@ -46,6 +132,15 @@ kind = "compare"
 left = "min_player_level"
 op = "<="
 right = "max_player_level"
+
+[[tables.fields]]
+name = "costs"
+type = "QuestCost[]"
+desc = "任务消耗，列表元素按策划填写顺序保留。"
+
+[[tables.fields.validators]]
+kind = "list_length"
+max = 8
 
 [[tables.fields]]
 name = "quest_id"

@@ -71,22 +71,26 @@ fn validate_table_assets(
             .row_source(visible_row.row_index)
             .map(|source| source.fragments.as_slice())
             .unwrap_or(&[]);
-        for (field_path, field) in asset_field_paths(meta, active_fragments, scope) {
-            if let Some(canonical) = validate_asset_field_path(
-                cache,
-                meta.meta.name.as_str(),
-                row,
-                resolved_row.as_deref(),
-                row_number,
-                &field_path,
-                field,
-                report,
-            ) && let Some(value) = resolved_row
-                .as_deref_mut()
-                .and_then(|row| resolved_path_value_mut(row, &field_path))
-            {
-                // Preserve the original source trace and the normalized cells used by keys.
-                value.value = DataValue::Scalar(ScalarValue::String(canonical));
+        for (pattern, field) in asset_field_paths(meta, active_fragments, scope) {
+            let paths = crate::data::element_paths(resolved_row.as_deref(), &pattern);
+            for concrete in paths {
+                let field_path = concrete.into_owned();
+                if let Some(canonical) = validate_asset_field_path(
+                    cache,
+                    meta.meta.name.as_str(),
+                    row,
+                    resolved_row.as_deref(),
+                    row_number,
+                    &field_path,
+                    field,
+                    report,
+                ) && let Some(value) = resolved_row
+                    .as_deref_mut()
+                    .and_then(|row| resolved_path_value_mut(row, &field_path))
+                {
+                    // Preserve the original source trace and the normalized cells used by keys.
+                    value.value = DataValue::Scalar(ScalarValue::String(canonical));
+                }
             }
         }
         enrich_asset_row_issues(report, issue_start, table, visible_row.row_index);

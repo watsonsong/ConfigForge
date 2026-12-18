@@ -53,6 +53,8 @@ pub trait ValidatorFactory: Send + Sync {
 /// Scratch data scoped to a single plan run, never reused across targets.
 #[derive(Default)]
 pub struct ValidationCache {
+    pub(super) edges: super::builtins::constraints::edges::Cache,
+    pub(super) positions: super::builtins::position::Cache,
     pub(super) comparisons: super::builtins::constraints::cross_table_compare::Cache,
     pub(super) intervals: super::builtins::constraints::interval::Cache,
     pub(super) graphs: super::relation_graph::GraphCache,
@@ -137,7 +139,11 @@ impl Default for ValidatorRegistry {
 }
 
 pub struct CompiledValidationPlan<'meta> {
-    validators: Vec<Box<dyn CompiledValidator<'meta> + 'meta>>,
+    validators: Vec<Planned<'meta>>,
+}
+struct Planned<'meta> {
+    inner: Box<dyn CompiledValidator<'meta> + 'meta>,
+    templates: Option<super::templates::Templates>,
 }
 
 impl<'meta> CompiledValidationPlan<'meta> {
@@ -153,7 +159,10 @@ impl<'meta> CompiledValidationPlan<'meta> {
                     table_name: table.meta.name.as_str(),
                 };
                 validate_scope(factory, location, validator)?;
-                validators.push(factory.compile(validator, location, linked_meta)?);
+                validators.push(Planned {
+                    inner: factory.compile(validator, location, linked_meta)?,
+                    templates: super::templates::Templates::compile(validator)?,
+                });
             }
             let top_level = table.fields.iter().flat_map(|field| {
                 field
@@ -172,7 +181,10 @@ impl<'meta> CompiledValidationPlan<'meta> {
                     field_name: path,
                 };
                 validate_scope(factory, location, validator)?;
-                validators.push(factory.compile(validator, location, linked_meta)?);
+                validators.push(Planned {
+                    inner: factory.compile(validator, location, linked_meta)?,
+                    templates: super::templates::Templates::compile(validator)?,
+                });
             }
         }
 
@@ -183,12 +195,59 @@ impl<'meta> CompiledValidationPlan<'meta> {
         let mut report = ValidationReport::new();
         let mut cache = ValidationCache::default();
         for validator in &self.validators {
-            validator.validate_cached(ctx, &mut report.issues, &mut cache);
+            let start = report.issues.len();
+            validator
+                .inner
+                .validate_cached(ctx, &mut report.issues, &mut cache);
+            if let Some(templates) = &validator.templates {
+                for issue in &mut report.issues[start..] {
+                    templates.apply(issue, ctx);
+                }
+            }
         }
+        merge_structural_issues(&mut report.issues);
+        super::templates::merge_lengths(&mut report.issues);
         report
     }
 }
 
+// Shared indexes can serve rules with different severity and different templates.
+// Keep the first strongest diagnostic for the same structural failure.
+fn merge_structural_issues(issues: &mut Vec<ValidationIssue>) {
+    use crate::meta::ValidationSeverity;
+    let mut seen = std::collections::HashMap::new();
+    let mut dropped = std::collections::HashSet::new();
+    for (i, issue) in issues.iter_mut().enumerate() {
+        let Some(identity) = issue.context.remove("structure") else {
+            continue;
+        };
+        let loc = &issue.location;
+        let entry = seen.entry((
+            identity,
+            loc.table.clone(),
+            loc.row_index,
+            loc.field.clone(),
+        ));
+        let (idx, level) = entry.or_insert((i, issue.severity));
+        if *idx == i {
+            continue;
+        }
+        if *level == ValidationSeverity::Warning && issue.severity == ValidationSeverity::Error {
+            dropped.insert(*idx);
+            *idx = i;
+            *level = issue.severity;
+        } else {
+            dropped.insert(i);
+        }
+    }
+    if !dropped.is_empty() {
+        let mut n = 0;
+        issues.retain(|_| {
+            n += 1;
+            !dropped.contains(&(n - 1))
+        });
+    }
+}
 fn validate_scope(
     factory: &dyn ValidatorFactory,
     location: ValidatorLocation<'_>,
@@ -244,7 +303,7 @@ fn expected_scope(scope: ValidatorScope) -> &'static str {
     }
 }
 
-fn validator_config_error(
+pub(super) fn validator_config_error(
     kind: &str,
     message: String,
     current_value: impl Into<String>,

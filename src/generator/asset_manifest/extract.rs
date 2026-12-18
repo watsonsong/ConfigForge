@@ -26,35 +26,39 @@ pub(super) fn extract_table_asset_references(
             .map(|source| source.fragments.as_slice())
             .unwrap_or(&[]);
         let mut record_key = None;
-        for (field_path, field) in asset_field_paths(view.meta, fragments, Some(target_tags)) {
-            let Some(kind) = &field.meta.asset_kind else {
-                continue;
-            };
-            let Some(value) = resolved_path_value(Some(row), &field_path)
-                .and_then(|value| value.scalar_export_string())
-            else {
-                continue;
-            };
-            let path = value.trim();
-            if path.is_empty() {
-                continue;
+        for (pattern, field) in asset_field_paths(view.meta, fragments, Some(target_tags)) {
+            let paths = crate::data::element_paths(Some(row), &pattern);
+            for concrete in paths {
+                let field_path = concrete.into_owned();
+                let Some(kind) = &field.meta.asset_kind else {
+                    continue;
+                };
+                let Some(value) = resolved_path_value(Some(row), &field_path)
+                    .and_then(|value| value.scalar_export_string())
+                else {
+                    continue;
+                };
+                let path = value.trim();
+                if path.is_empty() {
+                    continue;
+                }
+                let key = record_key.get_or_insert_with(|| {
+                    raw_record_key_or_row_fallback(view.meta, table, index, &table.rows[index])
+                });
+                references.push(AssetManifestEntry {
+                    kind: kind.clone(),
+                    path: path.to_owned(),
+                    referenced_by: vec![AssetReferenceEntry {
+                        table: table.name.clone(),
+                        row: key.clone(),
+                        source: options
+                            .include_source_location
+                            .then(|| source_location(table, index, &field_path))
+                            .flatten(),
+                        field: field_path,
+                    }],
+                });
             }
-            let key = record_key.get_or_insert_with(|| {
-                raw_record_key_or_row_fallback(view.meta, table, index, &table.rows[index])
-            });
-            references.push(AssetManifestEntry {
-                kind: kind.clone(),
-                path: path.to_owned(),
-                referenced_by: vec![AssetReferenceEntry {
-                    table: table.name.clone(),
-                    row: key.clone(),
-                    source: options
-                        .include_source_location
-                        .then(|| source_location(table, index, &field_path))
-                        .flatten(),
-                    field: field_path,
-                }],
-            });
         }
     }
     Ok(())

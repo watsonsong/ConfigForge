@@ -13,3 +13,5 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 `single.xlsx` 验证单 sheet 省略名称。二进制文件是有意提交的输入 fixture，不依赖用户安装 Excel。
 
 使用 `node tests/fixtures/xlsx/generate.mjs` 可确定性重建两个工作簿。脚本只用 Node 标准库维护最小 OOXML 文件和 ZIP，便于精确控制普通表格写入库通常会自动修正的异常缓存。Node 不是 XLSX 功能或这些 Rust/CLI 测试的运行依赖。
+
+`struct-list.xlsx` 的“消耗”工作表使用同一列表的 JSON 和展开列两种写法，分别在第 3 行和第 5 行验证元素路径、工作表、来源列和导出一致性。

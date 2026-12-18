@@ -87,6 +87,20 @@ fn validate_dotted_source_key(
         return Ok(());
     };
 
+    if let Some((root, _)) = parse_list_element_path(first_segment)
+        && let Some(field) = meta.field(root)
+        && let LinkedField::List(element) = &field.linked_field
+        && let LinkedField::Struct(ty) = element.as_ref()
+    {
+        return validate_struct_child_path(
+            &meta.meta.name,
+            context.row_number,
+            key,
+            context.row_source,
+            ty,
+            rest,
+        );
+    }
     if let Some(field) = meta.field(first_segment) {
         if is_expanded_vector_component(field, rest) {
             return Ok(());
@@ -212,6 +226,13 @@ fn validate_struct_child_path(
         ));
     };
 
+    if let Some((root, _)) = parse_list_element_path(segment)
+        && let Some(field) = struct_type.field(root)
+        && let LinkedField::List(element) = &field.linked_field
+        && let LinkedField::Struct(ty) = element.as_ref()
+    {
+        return validate_struct_child_path(table_name, row_number, full_path, row_source, ty, rest);
+    }
     let Some(child) = struct_type.field(segment) else {
         return Err(resolver_schema_error(
             table_name,

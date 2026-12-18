@@ -37,6 +37,12 @@ pub const CF_DATA_SOURCE_PATH_ESCAPE: &str = "CF_DATA_SOURCE_PATH_ESCAPE";
 pub const CF_DATA_DUPLICATE_HEADER: &str = "CF_DATA_DUPLICATE_HEADER";
 
 pub const CF_VALIDATION_DUPLICATE_LIST_ELEMENT: &str = "CF_VALIDATION_DUPLICATE_LIST_ELEMENT";
+pub const CF_VALIDATION_GROUP_COUNT: &str = "CF_VALIDATION_GROUP_COUNT";
+pub const CF_VALIDATION_SYMMETRIC_RELATION: &str = "CF_VALIDATION_SYMMETRIC_RELATION";
+pub const CF_VALIDATION_POSITION_DUPLICATE: &str = "CF_VALIDATION_POSITION_DUPLICATE";
+pub const CF_VALIDATION_SAME_LENGTH: &str = "CF_VALIDATION_SAME_LENGTH";
+pub const CF_VALIDATION_LIST_CONTAINS: &str = "CF_VALIDATION_LIST_CONTAINS";
+pub const CF_VALIDATION_UNIQUE_ACROSS_LISTS: &str = "CF_VALIDATION_UNIQUE_ACROSS_LISTS";
 pub const CF_VALIDATION_LIST_LENGTH: &str = "CF_VALIDATION_LIST_LENGTH";
 pub const CF_VALIDATION_MUTUALLY_EXCLUSIVE: &str = "CF_VALIDATION_MUTUALLY_EXCLUSIVE";
 pub const CF_VALIDATION_AT_LEAST_ONE: &str = "CF_VALIDATION_AT_LEAST_ONE";
@@ -438,6 +444,54 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         "列表元素重复",
         "同一列表中的两个元素解析后取值相同。",
         Some("核对重复下标及首次出现的位置。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_GROUP_COUNT,
+        "validation",
+        "分组数量不符合要求",
+        "分组数量不符合要求。",
+        Some("核对该组的记录数量和筛选条件。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SYMMETRIC_RELATION,
+        "validation",
+        "双向关系不完整",
+        "双向关系不完整。",
+        Some("核对两端配置，补齐反向关系或移除错误引用。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_POSITION_DUPLICATE,
+        "validation",
+        "排序键重复",
+        "排序键重复。",
+        Some("同组内的排序值必须唯一。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SAME_LENGTH,
+        "validation",
+        "列表长度不一致",
+        "列表长度不一致。",
+        Some("按商品或条目顺序补齐缺项，核对多余项。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_LIST_CONTAINS,
+        "validation",
+        "列表成员不符合要求",
+        "列表成员不符合要求。",
+        Some("核对指定值是否应出现在列表中。"),
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_UNIQUE_ACROSS_LISTS,
+        "validation",
+        "同组列表存在重复配置",
+        "同组列表存在重复配置。",
+        Some("对照关联行，每个值只保留在一行。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

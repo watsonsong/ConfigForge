@@ -130,6 +130,10 @@ impl<'a> CppUnrealNames<'a> {
         self.identifier(&index.name, self.options.naming.field)
     }
 
+    pub(super) fn lookup_name(&self, field: &str) -> Result<String> {
+        self.identifier(&format!("lookup_{field}"), self.options.naming.function)
+    }
+
     pub(super) fn index_function_name(&self, index: &CodeIndex) -> Result<String> {
         let prefix = if index.unique { "get_by" } else { "find_by" };
         let suffix = index.name.trim_start_matches("by_");
@@ -395,6 +399,23 @@ pub(super) fn validate_generated_symbols(
         ));
     }
     for code_struct in &_model.structs {
+        for lookup in code_struct
+            .lookups
+            .iter()
+            .filter(|l| l.discriminator.is_some())
+        {
+            let result = lookup.result_name(&code_struct.name);
+            type_symbols.push(GeneratedSymbol::new(
+                "dispatch result",
+                &result,
+                names.struct_type_name(&result)?,
+            ));
+        }
+        code_struct.validate_lookup_names(
+            "cpp_unreal",
+            |f| names.field_name(f),
+            |name| names.lookup_name(name),
+        )?;
         type_symbols.push(GeneratedSymbol::new(
             "struct type",
             &code_struct.name,

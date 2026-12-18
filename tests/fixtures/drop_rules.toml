@@ -1,0 +1,29 @@
+[[structs]]
+name="Drop"
+[[structs.fields]]
+name="item"
+type="int"
+[[structs.fields]]
+name="quality"
+type="string"
+[[structs.fields]]
+name="weight"
+type="int"
+[[tables]]
+name="items"
+source="items.csv"
+[[tables.fields]]
+name="id"
+type="int"
+[[tables.fields]]
+name="drops"
+type="Drop[]"
+[[tables.fields.validators]]
+kind="unique_within_list"
+by=["item","quality"]
+report={hint="第 {index} 项重复，请检查 {element}"}
+[[tables.validators]]
+kind="sum"
+field="drops[].weight"
+equals=100
+report={hint="{group} 权重合计为 {actual}，请调整至 100"}

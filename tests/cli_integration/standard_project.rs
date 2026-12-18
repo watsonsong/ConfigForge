@@ -441,6 +441,47 @@ fn standard_project_generated_code_loads_exported_runtime_data() {
         .success()
         .stdout(predicate::str::contains("target `client` built"));
 
+    // Keep API coverage even when an optional language compiler is unavailable.
+    for (file, method, lookup) in [
+        (
+            "csharp/reference_game_config.cs",
+            "LookupItemId(IGameDataAccess",
+            "data.Items.GetById(this.ItemId)",
+        ),
+        (
+            "java/ReferenceGameConfig.java",
+            "lookupItemId(GameDataAccess",
+            "data.getItems().getById(this.getItemId())",
+        ),
+        (
+            "typescript/reference_game_config.ts",
+            "lookupItemId(data:",
+            "data.items.getById(this.itemId)",
+        ),
+        (
+            "cpp/reference_game_config.cpp",
+            "QuestCost::LookupItemId(",
+            "Data.Items().GetById(this->item_id)",
+        ),
+        (
+            "cpp_unreal/reference_game_config.cpp",
+            "FQuestCost::LookupItemId(",
+            "Target.Value->GetById(this->ItemId)",
+        ),
+    ] {
+        let code = fs::read_to_string(output_root.join("client_code").join(file)).unwrap();
+        let composite = method.replace("ItemId", "ClassLevel");
+        assert!(code.contains(&composite), "{file} missing {composite}");
+        let origin = method.replace("ItemId", "Origin");
+        assert!(code.contains(&origin), "{file} missing {origin}");
+        let dispatch = method.replace("ItemId", "ScopeId");
+        assert!(code.contains(&dispatch), "{file} missing {dispatch}");
+        assert!(
+            code.contains(method) && code.contains(lookup),
+            "{file} missing {method} or {lookup}"
+        );
+    }
+
     let mut server_cmd = Command::cargo_bin("config-forge").expect("binary should build");
     server_cmd.args([
         "--project",

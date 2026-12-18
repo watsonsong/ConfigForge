@@ -124,7 +124,7 @@ pub(crate) fn query_references(
     let view = crate::validation::ExportValidationView::for_target_with_pool(
         &linked, &data, &tags, &pool,
     )?;
-    crate::validation::references(&view, &tags, table, key)
+    crate::validation::references(&linked, &view, &tags, table, key)
 }
 
 fn build_target_inner(

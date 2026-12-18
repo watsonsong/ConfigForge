@@ -453,15 +453,57 @@ pub(crate) fn resolved_path_value<'a>(
     }
 
     let mut segments = field_path.split('.');
-    let first = segments.next()?;
-    let mut value = row.get(first)?;
-    for segment in segments {
-        let DataValue::Struct(children) = &value.value else {
-            return None;
+    let mut name = segments.next()?;
+    let mut value = row.get(segment_name(name))?;
+    for next in segments {
+        let children = match &value.value {
+            DataValue::Struct(children) if !name.contains('[') => children,
+            DataValue::Array(elements) => {
+                let (_, i) = super::source_path::parse_list_element_path(name)?;
+                let DataValue::Struct(children) = &elements.get(i)?.value else {
+                    return None;
+                };
+                children
+            }
+            _ => return None,
         };
-        value = children.get(segment)?;
+        value = children.get(segment_name(next))?;
+        name = next;
     }
-    Some(value)
+    (!name.contains('[')).then_some(value)
+}
+
+fn segment_name(name: &str) -> &str {
+    name.split_once('[').map_or(name, |(head, _)| head)
+}
+// A field declaration is compiled once. Only iterate indices present in this row.
+pub(crate) fn element_paths<'a>(
+    row: Option<&ResolvedRow>,
+    path: &'a str,
+) -> impl Iterator<Item = std::borrow::Cow<'a, str>> + use<'a> {
+    use std::borrow::Cow;
+    fn expand(row: Option<&ResolvedRow>, path: &str, out: &mut Vec<String>) {
+        if let Some((list, tail)) = path.split_once("[]")
+            && let Some(DataValue::Array(values)) = resolved_path_value(row, list).map(|v| &v.value)
+        {
+            for i in 0..values.len() {
+                let concrete = format!("{list}[{i}]{tail}");
+                if tail.contains("[]") {
+                    expand(row, &concrete, out);
+                } else {
+                    out.push(concrete);
+                }
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    let single = if path.contains("[]") {
+        expand(row, path, &mut paths);
+        None
+    } else {
+        Some(Cow::Borrowed(path))
+    };
+    single.into_iter().chain(paths.into_iter().map(Cow::Owned))
 }
 
 pub(crate) fn resolved_path_value_mut<'a>(
@@ -469,12 +511,22 @@ pub(crate) fn resolved_path_value_mut<'a>(
     field_path: &str,
 ) -> Option<&'a mut ResolvedValue> {
     let mut segments = field_path.split('.');
-    let mut value = row.get_mut(segments.next()?)?;
-    for segment in segments {
-        let DataValue::Struct(children) = &mut value.value else {
-            return None;
+    let mut name = segments.next()?;
+    let mut value = row.get_mut(segment_name(name))?;
+    for next in segments {
+        let children = match &mut value.value {
+            DataValue::Struct(children) if !name.contains('[') => children,
+            DataValue::Array(elements) => {
+                let (_, i) = super::source_path::parse_list_element_path(name)?;
+                let DataValue::Struct(children) = &mut elements.get_mut(i)?.value else {
+                    return None;
+                };
+                children
+            }
+            _ => return None,
         };
-        value = children.get_mut(segment)?;
+        value = children.get_mut(segment_name(next))?;
+        name = next;
     }
-    Some(value)
+    (!name.contains('[')).then_some(value)
 }

@@ -81,7 +81,14 @@ impl<'meta> CompiledValidator<'meta> for RequiredWhenValidator<'meta> {
         let Some(table_view) = ctx.export_view.table(self.table_name) else {
             return;
         };
-        if !table_view.is_field_visible(&self.config.field) {
+        if self.config.field.contains("[]") {
+            let tags = ctx.target_tags.as_ref();
+            if !super::common::field_visible(table_view, &self.config.field, tags)
+                || !self.config.when.members_visible(table_view, tags)
+            {
+                return;
+            }
+        } else if !table_view.is_field_visible(&self.config.field) {
             issues.push(self.config_issue(ctx));
             return;
         }
@@ -89,17 +96,27 @@ impl<'meta> CompiledValidator<'meta> for RequiredWhenValidator<'meta> {
             if table_view.table.rows.get(visible_row.row_index).is_none() {
                 continue;
             }
-            if !self.config.when.matches(table_view, visible_row_index) {
-                continue;
-            }
-            let value = field_value(table_view, visible_row_index, &self.config.field);
-            let value = value.as_str();
-            if is_empty_value(value) {
-                issues.push(self.missing_issue(
-                    ctx,
-                    visible_row.row_index,
-                    visible_row.source_row_number,
-                ));
+            for path in
+                super::common::occurrences(table_view, visible_row_index, &self.config.field)
+            {
+                if super::common::parent_missing(table_view, visible_row_index, &path)
+                    || !self
+                        .config
+                        .when
+                        .matches_at(table_view, visible_row_index, &path)
+                {
+                    continue;
+                }
+                let value = field_value(table_view, visible_row_index, &path);
+                let value = value.as_str();
+                if is_empty_value(value) {
+                    issues.push(self.missing_issue(
+                        ctx,
+                        visible_row.row_index,
+                        visible_row.source_row_number,
+                        &path,
+                    ));
+                }
             }
         }
     }
@@ -130,12 +147,13 @@ impl<'meta> RequiredWhenValidator<'meta> {
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
+        path: &str,
     ) -> ValidationIssue {
         let row_number = source_row_number.unwrap_or(row_index + 1);
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` row {} field `{}` is required by required_when",
-                self.table_name, row_number, self.config.field
+                self.table_name, row_number, path
             )
         });
         let mut issue = ValidationIssue::new(
@@ -145,12 +163,13 @@ impl<'meta> RequiredWhenValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.config.field.clone()),
+                field: Some(path.into()),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()
             },
         );
+        super::common::set_element_index(&mut issue, path);
         issue.target = ctx.target_tags.as_ref().map(format_target_tags);
         issue
     }
@@ -165,7 +184,20 @@ impl RequiredWhenConfig {
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
         validate_allowed_params("required_when", meta)?;
         let field = required_string(meta, "required_when", "field")?;
-        linked_field(table, "required_when", &field)?;
+        if field.contains("[]") {
+            let member = super::common::validator_field(table, "required_when", &field)?;
+            if super::common::scalar_field_kind(member).is_none() {
+                return Err(validator_config_error(
+                    "required_when",
+                    "Expected a scalar member".into(),
+                    &field,
+                    "scalar",
+                    "Choose a scalar member.",
+                ));
+            }
+        } else {
+            linked_field(table, "required_when", &field)?;
+        }
         let Some(when) = meta.params.get("when") else {
             return Err(validator_config_error(
                 "required_when",
@@ -176,8 +208,8 @@ impl RequiredWhenConfig {
             ));
         };
         Ok(Self {
+            when: RowCondition::compile_scoped("required_when", table, when, &field)?,
             field,
-            when: RowCondition::compile("required_when", table, when)?,
         })
     }
 }

@@ -44,6 +44,21 @@ impl ValidatorFactory for CompareValidatorFactory {
                 "Move the compare validator to [[tables.validators]].",
             ));
         };
+        match super::common::optional_string(meta, "compare", "mode")?.as_deref() {
+            Some("pairwise" | "set") => {
+                return super::constraints::pairwise(meta, location, linked_meta);
+            }
+            Some("scalar") | None => {}
+            Some(mode) => {
+                return Err(validator_config_error(
+                    "compare",
+                    "invalid mode".into(),
+                    mode,
+                    "scalar, pairwise or set",
+                    "Check compare.mode",
+                ));
+            }
+        }
         let table = super::common::linked_table(linked_meta, "compare", table_name)?;
         let config = CompareConfig::compile(meta, table)?;
         Ok(Box::new(CompareValidator {
@@ -93,54 +108,61 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
             if table_view.table.rows.get(visible_row.row_index).is_none() {
                 continue;
             }
-            if paths
-                .iter()
-                .any(|path| super::common::parent_missing(table_view, visible_row_index, path))
+            for lhs in super::common::occurrences(table_view, visible_row_index, &self.config.left)
             {
-                continue;
-            }
-            let left = ComparisonKey::read(
-                table_view,
-                visible_row_index,
-                &self.config.left,
-                self.config.kind,
-            );
-            let right = ComparisonKey::read(
-                table_view,
-                visible_row_index,
-                &self.config.right,
-                self.config.kind,
-            );
-
-            if left.is_empty() || right.is_empty() {
-                if self.config.skip_if_either_empty {
+                let rhs = super::common::sibling_path(&lhs, &self.config.right);
+                let paths = [lhs.as_ref(), rhs.as_ref()];
+                if paths
+                    .iter()
+                    .any(|path| super::common::parent_missing(table_view, visible_row_index, path))
+                {
                     continue;
                 }
-                issues.push(self.issue(
-                    ctx,
-                    visible_row.row_index,
-                    visible_row.source_row_number,
-                    "validator.compare_operand_missing",
-                    "has empty operand".to_owned(),
-                ));
-                continue;
-            }
-            let Some(ordering) = left.partial_cmp(&right) else {
-                continue;
-            };
-            if !self.config.op.matches(ordering) {
-                issues.push(self.issue(
-                    ctx,
-                    visible_row.row_index,
-                    visible_row.source_row_number,
-                    "validator.compare_failed",
-                    format!(
-                        "expected `{}` {} `{}`, got `{left}` and `{right}`",
-                        self.config.left,
-                        self.config.op.as_str(),
-                        self.config.right
-                    ),
-                ));
+                let left =
+                    ComparisonKey::read(table_view, visible_row_index, &lhs, self.config.kind);
+                let right =
+                    ComparisonKey::read(table_view, visible_row_index, &rhs, self.config.kind);
+
+                if left.is_empty() || right.is_empty() {
+                    if self.config.skip_if_either_empty {
+                        continue;
+                    }
+                    issues.push(self.issue(
+                        ctx,
+                        visible_row.row_index,
+                        visible_row.source_row_number,
+                        paths,
+                        "validator.compare_operand_missing",
+                        "has empty operand".to_owned(),
+                    ));
+                    continue;
+                }
+                let Some(ordering) = left.partial_cmp(&right) else {
+                    continue;
+                };
+                if !self.config.op.matches(ordering) {
+                    let mut issue = self.issue(
+                        ctx,
+                        visible_row.row_index,
+                        visible_row.source_row_number,
+                        paths,
+                        "validator.compare_failed",
+                        format!(
+                            "expected `{}` {} `{}`, got `{left}` and `{right}`",
+                            lhs,
+                            self.config.op.as_str(),
+                            rhs
+                        ),
+                    );
+                    issue.current_value = Some(left.to_string());
+                    issue.expected = Some(format!("{} {right}", self.config.op.as_str()));
+                    issue.context.extend([
+                        ("left_value".into(), left.to_string()),
+                        ("right_value".into(), right.to_string()),
+                        ("op".into(), self.config.op.as_str().into()),
+                    ]);
+                    issues.push(issue);
+                }
             }
         }
     }
@@ -152,6 +174,7 @@ impl<'meta> CompareValidator<'meta> {
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
+        paths: [&str; 2],
         code: &'static str,
         violation: String,
     ) -> ValidationIssue {
@@ -169,12 +192,23 @@ impl<'meta> CompareValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(format!("{},{}", self.config.left, self.config.right)),
+                field: Some(if self.config.left.contains("[]") {
+                    paths[0].into()
+                } else {
+                    format!("{},{}", paths[0], paths[1])
+                }),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()
             },
         );
+        if self.config.left.contains("[]") {
+            super::common::set_element_index(&mut issue, paths[0]);
+            issue.related_locations.push(ValidationIssueLocation {
+                field: Some(paths[1].into()),
+                ..issue.location.clone()
+            });
+        }
         issue.target = ctx.target_tags.as_ref().map(format_target_tags);
         issue
     }
@@ -250,6 +284,7 @@ impl CompareConfig {
                 "Use a supported comparison operator.",
             )
         })?;
+        super::common::same_scope("compare", &left, &right)?;
         let left_field = validator_field(table, "compare", &left)?;
         let right_field = validator_field(table, "compare", &right)?;
         let left_kind = scalar_field_kind(left_field).ok_or_else(|| {

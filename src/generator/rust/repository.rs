@@ -609,3 +609,104 @@ fn render_index_function(
     }
     Ok(())
 }
+
+// A struct is a value, not a repository row. Resolve through the target's
+// existing unique index without adding mutable caches to serialized values.
+pub(super) fn render_member_lookups(
+    content: &mut impl CodeWriterLike,
+    structure: &crate::code_artifact::CodeStruct,
+    names: &RustNames<'_>,
+) -> Result<()> {
+    for lookup in &structure.lookups {
+        if let Some(tag) = &lookup.discriminator {
+            render_dispatched_lookup(content, structure, lookup, tag, names)?;
+            continue;
+        }
+        let table = &lookup.targets[0].table;
+        let key = &lookup.targets[0].index;
+        let method = names.lookup_name(&lookup.name)?;
+        let ty = names.type_name(&structure.name)?;
+        let row = names.row_type_name(table)?;
+        let repo = names.field_name(table)?;
+        let getter = names.index_function_name(key)?;
+        content.raw_fmt(format_args!("impl {ty} {{\n    pub fn {method}<'a>(&self, data: &'a impl GameDataAccess) -> RuntimeDataResult<Option<&'a {row}>> {{\n"));
+        render_lookup_keys(content, lookup, names)?;
+        let arg = lookup_args(key);
+        content.raw_fmt(format_args!(
+            "        Ok(data.{repo}()?.{getter}({arg}))\n    }}\n}}\n\n"
+        ));
+    }
+    Ok(())
+}
+
+fn render_dispatched_lookup(
+    content: &mut impl CodeWriterLike,
+    structure: &crate::code_artifact::CodeStruct,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    tag: &crate::code_artifact::CodeField,
+    names: &RustNames<'_>,
+) -> Result<()> {
+    use crate::code_artifact::ir::BranchValue;
+    let result = names.type_name(&lookup.result_name(&structure.name))?;
+    let owner = names.type_name(&structure.name)?;
+    let method = names.lookup_name(&lookup.name)?;
+    let tag = names.field_name(&tag.name)?;
+    content.raw_fmt(format_args!("pub enum {result}<'a> {{\n"));
+    for table in lookup.destinations() {
+        let variant = names.type_name(table)?;
+        let row = names.row_type_name(table)?;
+        content.raw_fmt(format_args!("    {variant}(&'a {row}),\n"));
+    }
+    content.raw_fmt(format_args!("}}\nimpl {owner} {{\n    pub fn {method}<'a>(&self, data: &'a impl GameDataAccess) -> RuntimeDataResult<Option<{result}<'a>>> {{\n"));
+    render_lookup_keys(content, lookup, names)?;
+    for branch in &lookup.targets {
+        let literal = match branch.value.as_ref().expect("dispatch case") {
+            BranchValue::Integer(n) => format!("{n}i64"),
+            BranchValue::Text(s) => format!("{s:?}"),
+            BranchValue::Variant(ty, v) => {
+                format!("{}::{}", names.type_name(ty)?, names.enum_variant_name(v)?)
+            }
+        };
+        let variant = names.type_name(&branch.table)?;
+        let repo = names.field_name(&branch.table)?;
+        let getter = names.index_function_name(&branch.index)?;
+        let arg = lookup_args(&branch.index);
+        content.raw_fmt(format_args!("        if self.{tag} == {literal} {{ return Ok(data.{repo}()?.{getter}({arg}).map({result}::{variant})); }}\n"));
+    }
+    content.raw("        Ok(None)\n    }\n}\n\n");
+    Ok(())
+}
+
+fn render_lookup_keys(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &RustNames<'_>,
+) -> Result<()> {
+    for (i, field) in lookup.fields.iter().enumerate() {
+        let member = names.field_name(&field.name)?;
+        if field.required {
+            content.raw_fmt(format_args!("        let key{i} = &self.{member};\n"));
+        } else {
+            content.raw_fmt(format_args!(
+                "        let Some(key{i}) = self.{member}.as_ref() else {{ return Ok(None); }};\n"
+            ));
+        }
+    }
+    Ok(())
+}
+fn lookup_args(index: &CodeIndex) -> String {
+    index
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let value = format!("key{i}.clone()");
+            if f.required {
+                value
+            } else {
+                format!("Some({value})")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}

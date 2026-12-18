@@ -216,6 +216,19 @@ fn render_typescript_code(
                 names.ts_type(&field.code_type)?
             ));
         }
+        for lookup in &code_struct.lookups {
+            let method = names.lookup_name(&lookup.name)?;
+            if lookup.discriminator.is_some() {
+                let (params, result) = reader::dispatch_types(lookup, &names)?;
+                content.raw_fmt(format_args!("  {method}(data: {params}): {result};\n"));
+                continue;
+            }
+            let row = names.row_type_name(&lookup.targets[0].table)?;
+            let repo = names.field_name(&lookup.targets[0].table)?;
+            content.raw_fmt(format_args!(
+                "  {method}(data: Pick<GameData, '{repo}'>): {row} | undefined;\n"
+            ));
+        }
         content.raw("}\n\n");
         render_struct_reader_function(&mut content, code_struct, &names)?;
         render_ts_text_helpers(

@@ -77,6 +77,24 @@
           ],
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -315,6 +333,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -420,6 +456,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -444,7 +498,65 @@
     },
     "compare": {
       "additionalProperties": false,
-      "description": "Compare compatible scalar fields in one row.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "pairwise",
+                  "set"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "skip_if_either_empty"
+              ]
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "op": {
+                "not": {
+                  "enum": [
+                    "subset",
+                    "disjoint"
+                  ]
+                }
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "set"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "subset",
+                  "disjoint"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "description": "Compare scalars, list pairs or sets (subset, disjoint).",
       "examples": [
         {
           "kind": "compare",
@@ -462,7 +574,7 @@
         },
         "kind": {
           "const": "compare",
-          "description": "Compare compatible scalar fields in one row.",
+          "description": "Compare scalars, list pairs or sets (subset, disjoint).",
           "enum": [
             "compare"
           ],
@@ -476,6 +588,15 @@
         "message": {
           "type": "string"
         },
+        "mode": {
+          "default": "scalar",
+          "enum": [
+            "scalar",
+            "pairwise",
+            "set"
+          ],
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -486,9 +607,29 @@
             "<",
             "<=",
             ">",
-            ">="
+            ">=",
+            "subset",
+            "disjoint"
           ],
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "right": {
           "description": "field",
@@ -699,6 +840,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -725,7 +884,7 @@
     },
     "cross_table_compare": {
       "additionalProperties": false,
-      "description": "Compare a scalar with a field on a single record reached through a foreign key.",
+      "description": "Compare scalar fields via a single foreign key or grouped list edges.",
       "examples": [
         {
           "kind": "cross_table_compare",
@@ -735,16 +894,61 @@
           "right": "limit"
         }
       ],
+      "oneOf": [
+        {
+          "required": [
+            "relation"
+          ]
+        },
+        {
+          "required": [
+            "edges"
+          ]
+        }
+      ],
       "properties": {
         "desc": {
           "type": "string"
+        },
+        "edges": {
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "group_by": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "key": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "missing": {
+              "enum": [
+                "error",
+                "ignore"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "field"
+          ],
+          "type": "object"
         },
         "export_when": {
           "$ref": "#/definitions/tags"
         },
         "kind": {
           "const": "cross_table_compare",
-          "description": "Compare a scalar with a field on a single record reached through a foreign key.",
+          "description": "Compare scalar fields via a single foreign key or grouped list edges.",
           "enum": [
             "cross_table_compare"
           ],
@@ -777,6 +981,24 @@
           "minLength": 1,
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "right": {
           "description": "field",
           "minLength": 1,
@@ -797,7 +1019,6 @@
       },
       "required": [
         "kind",
-        "relation",
         "left",
         "op",
         "right"
@@ -849,6 +1070,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -948,6 +1187,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -1213,7 +1470,7 @@
     },
     "foreign_key": {
       "additionalProperties": false,
-      "description": "Reference a single unique key and optionally constrain the target row.",
+      "description": "Reference a unique key, an ordered tuple of sibling members or typed discriminator cases.",
       "examples": [
         {
           "kind": "foreign_key",
@@ -1224,11 +1481,115 @@
           }
         }
       ],
+      "oneOf": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "discriminator"
+                ]
+              },
+              {
+                "required": [
+                  "cases"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "target_table"
+          ]
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "target_table"
+                ]
+              },
+              {
+                "required": [
+                  "target_index"
+                ]
+              },
+              {
+                "required": [
+                  "target_when"
+                ]
+              },
+              {
+                "required": [
+                  "requires"
+                ]
+              },
+              {
+                "required": [
+                  "excludes"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "discriminator",
+            "cases"
+          ]
+        }
+      ],
       "properties": {
         "allow_empty": {
           "type": "boolean"
         },
+        "cases": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "excludes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "requires": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target_index": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "target_table": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "target_when": {
+                "$ref": "#/definitions/condition"
+              },
+              "value": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "target_table"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "desc": {
+          "type": "string"
+        },
+        "discriminator": {
+          "description": "field",
+          "minLength": 1,
           "type": "string"
         },
         "excludes": {
@@ -1240,9 +1601,17 @@
         "export_when": {
           "$ref": "#/definitions/tags"
         },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
         "kind": {
           "const": "foreign_key",
-          "description": "Reference a single unique key and optionally constrain the target row.",
+          "description": "Reference a unique key, an ordered tuple of sibling members or typed discriminator cases.",
           "enum": [
             "foreign_key"
           ],
@@ -1253,6 +1622,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "requires": {
           "items": {
@@ -1279,8 +1666,7 @@
         }
       },
       "required": [
-        "kind",
-        "target_table"
+        "kind"
       ],
       "title": "foreign_key",
       "type": "object"
@@ -1369,6 +1755,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "requires": {
           "items": {
             "type": "string"
@@ -1389,6 +1793,108 @@
         "fragment"
       ],
       "title": "fragment_presence",
+      "type": "object"
+    },
+    "group_count": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "min"
+          ]
+        },
+        {
+          "required": [
+            "max"
+          ]
+        }
+      ],
+      "description": "Count matching rows in each visible group.",
+      "examples": [
+        {
+          "group_by": [
+            "pool_id"
+          ],
+          "kind": "group_count",
+          "max": 1,
+          "min": 1,
+          "when": {
+            "equals": true,
+            "field": "enabled"
+          }
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "group_count",
+          "description": "Count matching rows in each visible group.",
+          "enum": [
+            "group_count"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "min": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/definitions/condition"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "group_count",
       "type": "object"
     },
     "index": {
@@ -1548,6 +2054,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -1582,6 +2106,86 @@
       "title": "interval_coverage",
       "type": "object"
     },
+    "list_contains": {
+      "additionalProperties": false,
+      "description": "列表成员不符合要求",
+      "examples": [
+        {
+          "field": "ids",
+          "kind": "list_contains",
+          "value_field": "id"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "expected": {
+          "default": true,
+          "type": "boolean"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "const": "list_contains",
+          "description": "列表成员不符合要求",
+          "enum": [
+            "list_contains"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "value_field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "field",
+        "value_field"
+      ],
+      "title": "list_contains",
+      "type": "object"
+    },
     "list_length": {
       "additionalProperties": false,
       "anyOf": [
@@ -1596,7 +2200,7 @@
           ]
         }
       ],
-      "description": "Limit scalar list size. Set min, max or both.",
+      "description": "Limit scalar or struct list size. Set min, max or both.",
       "examples": [
         {
           "kind": "list_length",
@@ -1613,7 +2217,7 @@
         },
         "kind": {
           "const": "list_length",
-          "description": "Limit scalar list size. Set min, max or both.",
+          "description": "Limit scalar or struct list size. Set min, max or both.",
           "enum": [
             "list_length"
           ],
@@ -1632,6 +2236,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -1692,6 +2314,24 @@
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -1765,6 +2405,24 @@
           "minLength": 1,
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -1831,6 +2489,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -1889,6 +2565,24 @@
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -1966,6 +2660,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2027,6 +2739,24 @@
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -2104,6 +2834,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2159,6 +2907,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2203,7 +2969,7 @@
           ]
         }
       ],
-      "description": "Bound an int or float field. Set min, max or both.",
+      "description": "Bound an int or float, optionally at selected positions within each group.",
       "examples": [
         {
           "kind": "range",
@@ -2232,7 +2998,7 @@
         },
         "kind": {
           "const": "range",
-          "description": "Bound an int or float field. Set min, max or both.",
+          "description": "Bound an int or float, optionally at selected positions within each group.",
           "enum": [
             "range"
           ],
@@ -2249,6 +3015,55 @@
         },
         "name": {
           "type": "string"
+        },
+        "position": {
+          "additionalProperties": false,
+          "properties": {
+            "group_by": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "order_by": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "select": {
+              "enum": [
+                "first",
+                "last",
+                "not_first",
+                "not_last"
+              ]
+            }
+          },
+          "required": [
+            "order_by",
+            "select"
+          ],
+          "type": "object"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -2315,6 +3130,24 @@
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "roots": {
           "items": {
@@ -2394,6 +3227,24 @@
         "pattern": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2449,6 +3300,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2486,6 +3355,81 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "same_length": {
+      "additionalProperties": false,
+      "description": "列表长度不一致",
+      "examples": [
+        {
+          "fields": [
+            "ids",
+            "prices"
+          ],
+          "kind": "same_length"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "same_length",
+          "description": "列表长度不一致",
+          "enum": [
+            "same_length"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fields"
+      ],
+      "title": "same_length",
       "type": "object"
     },
     "source": {
@@ -2594,6 +3538,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -2633,6 +3595,12 @@
           },
           "type": "array"
         },
+        "foreign_keys": {
+          "items": {
+            "$ref": "#/definitions/structForeignKey"
+          },
+          "type": "array"
+        },
         "name": {
           "type": "string"
         }
@@ -2642,9 +3610,138 @@
       ],
       "type": "object"
     },
+    "structForeignKey": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "discriminator"
+                ]
+              },
+              {
+                "required": [
+                  "cases"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "target_table"
+          ]
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "target_table"
+                ]
+              },
+              {
+                "required": [
+                  "target_index"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "discriminator",
+            "cases"
+          ]
+        }
+      ],
+      "properties": {
+        "allow_empty": {
+          "type": "boolean"
+        },
+        "cases": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "excludes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "requires": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target_index": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "target_table": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "target_when": {
+                "$ref": "#/definitions/condition"
+              },
+              "value": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "target_table"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "discriminator": {
+          "type": "string"
+        },
+        "export": {
+          "type": "boolean"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "linked_field": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "target_index": {
+          "type": "string"
+        },
+        "target_table": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "fields"
+      ],
+      "type": "object"
+    },
     "sum": {
       "additionalProperties": false,
-      "description": "Check a group sum. Set equals or at least one of min and max.",
+      "description": "Check a group sum or sum a member within each struct list (list[].member). Set equals or at least one of min and max.",
       "examples": [
         {
           "equals": 100,
@@ -2701,7 +3798,7 @@
         },
         "kind": {
           "const": "sum",
-          "description": "Check a group sum. Set equals or at least one of min and max.",
+          "description": "Check a group sum or sum a member within each struct list (list[].member). Set equals or at least one of min and max.",
           "enum": [
             "sum"
           ],
@@ -2718,6 +3815,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -2737,6 +3852,98 @@
         "field"
       ],
       "title": "sum",
+      "type": "object"
+    },
+    "symmetric_relation": {
+      "additionalProperties": false,
+      "description": "Require a reverse edge for each reference within a group.",
+      "examples": [
+        {
+          "field": "ids",
+          "key": "id",
+          "kind": "symmetric_relation"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "key": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "const": "symmetric_relation",
+          "description": "Require a reverse edge for each reference within a group.",
+          "enum": [
+            "symmetric_relation"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "missing": {
+          "default": "error",
+          "enum": [
+            "error",
+            "ignore"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "key",
+        "field"
+      ],
+      "title": "symmetric_relation",
       "type": "object"
     },
     "table": {
@@ -2869,7 +4076,13 @@
           "$ref": "#/definitions/fragment_presence"
         },
         {
+          "$ref": "#/definitions/group_count"
+        },
+        {
           "$ref": "#/definitions/interval_coverage"
+        },
+        {
+          "$ref": "#/definitions/list_contains"
         },
         {
           "$ref": "#/definitions/max_depth"
@@ -2902,7 +4115,16 @@
           "$ref": "#/definitions/required_when"
         },
         {
+          "$ref": "#/definitions/same_length"
+        },
+        {
           "$ref": "#/definitions/sum"
+        },
+        {
+          "$ref": "#/definitions/symmetric_relation"
+        },
+        {
+          "$ref": "#/definitions/unique_across_lists"
         },
         {
           "$ref": "#/definitions/weighted_sum"
@@ -2933,15 +4155,114 @@
       },
       "type": "object"
     },
+    "unique_across_lists": {
+      "additionalProperties": false,
+      "description": "同组列表存在重复配置",
+      "examples": [
+        {
+          "field": "ids",
+          "group_by": [
+            "pool_id"
+          ],
+          "kind": "unique_across_lists"
+        }
+      ],
+      "properties": {
+        "desc": {
+          "type": "string"
+        },
+        "empty_as_default": {
+          "default": false,
+          "type": "boolean"
+        },
+        "export_when": {
+          "$ref": "#/definitions/tags"
+        },
+        "field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "unique_across_lists",
+          "description": "同组列表存在重复配置",
+          "enum": [
+            "unique_across_lists"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "field"
+      ],
+      "title": "unique_across_lists",
+      "type": "object"
+    },
     "unique_within_list": {
       "additionalProperties": false,
-      "description": "Reject duplicate scalar list elements.",
+      "description": "Reject duplicate scalar elements or a tuple of struct members (by).",
       "examples": [
         {
           "kind": "unique_within_list"
         }
       ],
       "properties": {
+        "by": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          ]
+        },
         "desc": {
           "type": "string"
         },
@@ -2950,7 +4271,7 @@
         },
         "kind": {
           "const": "unique_within_list",
-          "description": "Reject duplicate scalar list elements.",
+          "description": "Reject duplicate scalar elements or a tuple of struct members (by).",
           "enum": [
             "unique_within_list"
           ],
@@ -2961,6 +4282,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",
@@ -3067,6 +4406,24 @@
         "name": {
           "type": "string"
         },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "severity": {
           "default": "error",
           "enum": [
@@ -3125,6 +4482,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "report": {
+          "additionalProperties": false,
+          "properties": {
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hint": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "severity": {
           "default": "error",

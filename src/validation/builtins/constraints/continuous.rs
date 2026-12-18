@@ -104,6 +104,7 @@ impl Sequence {
                             .related_locations
                             .push(run.location(previous, &self.field));
                     }
+                    issue.context.insert("group".into(), group.clone());
                     run.issues.push(issue);
                 };
             let mut previous = values[0];

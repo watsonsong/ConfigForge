@@ -64,7 +64,7 @@ allow_empty = true
 
 - fragment field 作为表级关系的 source field 或 target index field；
 - struct child path，例如 `reward.item_id`；
-- array / map 内复合元素 FK 或 path FK，例如 `rewards[].item_id`、`level_refs[].{class_id,level}`；
+- 跨多个独立列表拼接的复合键，以及 map 内引用；
 - 指向非 unique index 的一对多关系；
 - cross-target full-dataset FK 模式；
 - ObjectTable 作为 FK target table；
@@ -148,7 +148,7 @@ table-level 配置也可用于单字段 FK，但不推荐作为常规写法。�
 
 - 单字段 FK：优先写在 `[[tables.fields]]` 下，配置更贴近字段定义。
 - 多字段 FK：使用 `[[tables.foreign_keys]]`，因为它天然属于整张表的关系约束。
-- 数组 FK：只允许 `fields = ["list_field"]` 引用单字段 target index；不允许与其他字段组成复合 FK。复合 key 数组未来应以 `list<StructRef>` + 元素级 path FK 单独设计。
+- 数组 FK：只允许 `fields = ["list_field"]` 引用单字段 target index；不允许与其他字段组成复合 FK。结构体列表通过 `[[structs.foreign_keys]]` 逐元素建立复合关系。
 
 如果 `target_index` 省略，则默认引用 target table 的 primary index：
 
@@ -596,3 +596,16 @@ Meta raw/link/validate、validation::foreign_key、CodeModel 与 backend helpers
 - Fragment 字段引用已支持校验，嵌套关系的代码辅助函数仍待定义。
 - FK 错误已走结构化 CF_DATA_* producer 和来源 enrichment；更完整的关联位置仍可逐步补齐。
 - 若未来修改 FK 匹配规则，应同时评估 override、唯一性、生成代码与既有项目的兼容性。
+
+### 结构体列表成员的关联查询
+
+- `refs` 在当前目标的可见视图上读取 `nested_validators` 和 `fragment_references` 中的列表路径。复用 `foreign_key` 的 Spec 编译目标和分派表，按目标记录的单列唯一键核对元素值。查询只识别引用关系，不执行目标业务断言。
+- `ListReference` 在每张源表内缓存目标键的唯一性结果，按可见行逐项访问。复用普通引用的位置补全和记录键脱敏逻辑。
+- 共享 CodeModel 在目标过滤后为结构体成员收集 `MemberLookup`。固定和分派查询共享索引选择、字段类型检查与可见性过滤。六个后端生成从数据访问接口读取目标仓库、调用唯一索引的方法，详见[成员查询生成](09g-codegen-index-and-relation-helpers.md#结构体成员查询)。保持结构体的序列化布局，不分配行级 LinkCache，也不改变表级 `link_all` 行为。参见[运行示例](../Design/09b-validator-recipes.md#运行时从消耗项查道具)。
+
+### 结构体复合外键
+
+- `StructMeta.foreign_keys` 复用 `ForeignKeyMeta`。`resolve` 按源成员的 required 状态推导 allow_empty，`validate_target` 与表级外键共享目标表、索引、字段数量、标量类型和枚举校验。结构体另要求至少两个不同的直接标量成员。
+- `collect_nested_validators` 为每个使用位置生成一条以第一个成员为入口的 `foreign_key` 规则。`Target` 保存按声明顺序展开的路径。遍历具体元素时用同一个父路径替换各个成员的前缀。以完整字符串向量查询目标索引，判空时才去除首尾空白。
+- `ListReference` 以目标索引名缓存唯一性结果，比较选定目标行的全部键分量。只有完整匹配才返回一个引用位置。目标键有歧义时拒绝反查。源字段或引用不导出时整条关系跳过。
+- `MemberLookup.fields` 按源声明顺序保存可见键列，代码生成逐项判空后调用已有多参数索引接口。显式 `linked_field` 优先于关系名，均使用各语言的 lookup 命名规则。复合键也可按条件分派。结构体声明经 `StructForeignKeyMeta::validator` 归一到首成员的校验器。每个分支保留完整的源键字段列表。校验和反查共用分支选择和元素路径解析。反查先从目标记录读取分支指定的索引列，再匹配源元组，因此目标主键和分支索引可以不同。

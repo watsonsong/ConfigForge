@@ -1508,7 +1508,7 @@ fn rejects_unknown_field_type_after_linking() {
 }
 
 #[test]
-fn rejects_unsupported_list_element_types() {
+fn accepts_struct_elements_and_rejects_direct_list_nesting() {
     let diagnostics = diagnostics(
         r#"
             [[structs]]
@@ -1537,7 +1537,7 @@ fn rejects_unsupported_list_element_types() {
         .map(|diagnostic| diagnostic.message.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(messages.contains("unsupported list element type `Reward`"));
+    assert!(!messages.contains("unsupported list element type `Reward`"));
     assert!(messages.contains("unsupported list element type `int[]`"));
 }
 

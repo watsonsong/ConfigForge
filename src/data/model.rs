@@ -234,6 +234,18 @@ impl DataTable {
         }
         let cell = location.field.as_deref().and_then(|field| {
             let sources = self.cell_sources.get(row_index)?;
+            // Mixed-layout files can have empty expanded columns next to a populated JSON cell.
+            if field.contains('[')
+                && let Some(row) = self.rows.get(row_index)
+                && let Some(source) = field.rmatch_indices(['.', '[']).find_map(|(end, _)| {
+                    let parent = &field[..end];
+                    row.get(parent)
+                        .filter(|s| !s.trim().is_empty())
+                        .and_then(|_| sources.location(parent))
+                })
+            {
+                return Some(source);
+            }
             sources.location(field).or_else(|| {
                 field
                     .rmatch_indices(['.', '['])

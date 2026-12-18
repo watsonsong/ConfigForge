@@ -48,6 +48,11 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &CSharpNames)
     }
 
     for code_struct in &model.structs {
+        code_struct.validate_lookup_names(
+            "csharp",
+            |f| names.property_name(&f.name),
+            |name| names.lookup_name(name),
+        )?;
         type_symbols.push(GeneratedSymbol::new(
             "struct class",
             &code_struct.name,

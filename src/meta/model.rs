@@ -17,7 +17,7 @@ pub use raw::{
     AssetRegexTarget, AssetSearchPathConfig, AssetsConfig, ColorAlphaPolicy, ColorChannel,
     ColorFormat, ColorSpace, EnumMeta, EnumValueMeta, FieldForeignKeyMeta, FieldMeta,
     ForeignKeyDeclarationSite, ForeignKeyMeta, FragmentMeta, IndexMeta, MetaModel,
-    ResolvedForeignKeyMeta, SourceRef, StructMeta, TableMeta, ValidatorMeta, VectorFormat,
-    list_element_type_name,
+    ResolvedForeignKeyMeta, SourceRef, StructForeignKeyMeta, StructMeta, TableMeta, ValidatorMeta,
+    ValidatorReportMeta, VectorFormat, list_element_type_name,
 };
 pub use types::{PrimitiveFieldType, TableKind, ValidationSeverity, ValueLayout};

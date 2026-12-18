@@ -48,6 +48,11 @@ pub(super) fn validate_generated_symbols(
         ));
     }
     for code_struct in &model.structs {
+        code_struct.validate_lookup_names(
+            "typescript",
+            |f| names.field_name(&f.name),
+            |name| names.lookup_name(name),
+        )?;
         type_symbols.push(GeneratedSymbol::new(
             "struct interface",
             &code_struct.name,

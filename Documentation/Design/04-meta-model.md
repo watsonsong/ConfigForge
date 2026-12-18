@@ -136,13 +136,13 @@ start_item,初始物品,"{""id"":""1"",""count"":""10""}"
 
 - `key` 列保存 Meta field path；既可以是 top-level field name，也可以是 struct expanded value 的 dotted path，list child 也可以使用 `field[0]` / `field[1]` 这类 element-level path。
 - `value` 列保存该 field 的 raw cell value；scalar runtime export 保持与 CollectionTable 一致，仍输出 string。
-- named struct 可写 JSON object 或按 CSV/XLSX field path 展开；标量 list 支持 JSON array 与 element-level path；map 尚未实现。
+- named struct 可写 JSON object 或按 CSV/XLSX field path 展开；标量和结构体列表支持 JSON array 与 element-level path；map 尚未实现。
 - 同一个 ObjectTable source 归一化为一个逻辑 object row，runtime data 导出为单个 object，而不是 records array。
 - 即使 source 只有 header、没有数据行，也必须归一化为一个 empty logical row `{}`，确保 required/default 在单对象上执行。
 - table-level `export/export_when` 和 field-level `export/export_when` 对 ObjectTable 生效；table 可见但所有字段被过滤时导出 `{}`。
 - ObjectTable 当前 不支持 index、primary index、row_export、作为 foreign key target、variant source fragments；可以作为 foreign key source，字段值引用 CollectionTable 的 unique / primary index。
 - ObjectTable 支持 `source = "...csv"` 的兼容单 source 写法，也支持 CSV/XLSX `sources` 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX `override_sources` 按 exact field path patch 已存在字段。
-- ObjectTable 当前支持 struct field path 展开和标量 list element-level path 展开；仍不支持独立明细子表或跨格区域式展开。
+- ObjectTable 当前支持 struct field path 展开和列表元素路径展开；仍不支持独立明细子表或跨格区域式展开。
 
 示例 Meta：
 
@@ -686,7 +686,7 @@ Named struct 不能形成直接或间接循环引用，除非未来引入显式 
 
 ### List / Array
 
-当前支持标量数组字段，语法为 `T[]` 或 `list<T>`，其中 `T` 可为 primitive 或 enum。CSV / ObjectTable cell 使用 JSON array 写法：
+数组字段语法为 `T[]` 或 `list<T>`，其中 `T` 可为受支持的标量、枚举或命名 Struct。CSV / ObjectTable cell 使用 JSON array 写法：
 
 ```toml
 [[tables.fields]]
@@ -706,8 +706,18 @@ starter_item_ids,初始道具,"[2001,2002]"
 - JSON / MessagePack runtime payload 中数组元素仍遵循当前 scalar string-compatible contract，例如 `int[]` 输出为 `["2001", "2002"]`；`bin` 使用 schema-aware typed layout，写入 length prefix 后按元素类型写入。
 - 代码生成映射为 Rust `Vec<T>`、TypeScript `T[]`、C++ `std::vector<T>`；optional list 为对应语言的 optional 容器。
 - list default 必须是 TOML array，且每个元素都必须匹配元素类型。
-- 当前支持标量 list 作为 JSON cell，也支持 `items[0]` / `items[1]` 这类 element-level expanded path；expanded list 下标必须从 0 开始连续。`items[0].field` 这类 struct list 元素展开仍不是稳定能力。
-- 当前只支持标量/enum元素数组；`list<Struct>`、嵌套 list、map 暂不作为稳定能力。
+- 当前支持标量 list 作为 JSON cell，也支持 `items[0]` / `items[1]` 这类 element-level expanded path；expanded list 下标必须从 0 开始连续。结构体列表使用下述成员路径。
+- 不接受直接嵌套数组（如 `int[][]`）和 map。结构体内可以继续声明列表。整体结构体默认值不支持，成员默认值按实例生效。
+
+### 结构体列表
+
+`QuestCost[]` 与 `list<QuestCost>` 等价。一个元素对应一个对象。以[标准任务表](../../tests/fixtures/standard_project/meta/gameplay.toml)为例，同张表中的不同记录可以使用不同输入布局。两种输入生成相同的运行时数据。
+
+- JSON 单元格 `costs` 填 `[{"item_id":2001},{"item_id":2002,"amount":3}]`。元素不能是 null、标量或数组。未声明的对象成员报错，缺少的成员先应用默认值，再检查必填。
+- 展开列从 `costs[0].item_id` 开始。每个有值的下标生成一个元素，尾部空列不创建元素，中间缺号报错。字段路径使用十进制下标，不加前导零。ObjectTable 使用同样的路径作为 key。
+- 同一行不能同时给父数组和展开元素填值。用 `[]` 表示显式空数组。可选列表留空表示缺失。元素顺序按下标保留，隐藏成员不应导致后续元素换号。
+- 结构体字段的校验器逐项执行，错误位置保留零基路径。单键引用可在元素成员上声明 `foreign_key` 或使用同名校验器。`foreign_key.cases` 的判别字段从当前元素的同级成员取值。可通过 [refs](06-export-cli.md#69-反向引用查询) 反查元素位置。Rust、C#、Java、C++、Unreal C++ 和 TypeScript 为固定目标的单键引用生成[索引查询方法](../Guides/runtime-integration.md#从结构体列表查询关联记录)，并为 `cases` 生成[多态查询方法](../Guides/runtime-integration.md#按元素类型查询不同的目标表)。
+- `list_length` 和 `same_length` 可用于结构体列表。可用 `unique_within_list.by` 按一个或多个成员去重，用 `compare`、`required_when` 校验同一元素中的成员，见[奖励示例](09b-validator-recipes.md#奖励列表成员校验)。`sum` 可按列表求成员之和，见[掉落示例](09b-validator-recipes.md#掉落组合与权重)。成员集合比较未开放。JSON 与 MessagePack 的对象成员继续遵循标量字符串契约，二进制按元素结构顺序编码。示例见[策划填写指南](../Guides/README.md#填写结构体列表)。
 
 ## 4.10 复合值书写方式
 
@@ -934,10 +944,11 @@ linked_field = "item"
 
 规则：
 
+- 结构体列表的 `[[structs.foreign_keys]]` 用 `fields` 指定同一元素内至少两个不同的标量成员。固定目标填写 `target_table` 和可选的 `target_index`。按条件选择目标时改填 `discriminator` 和非空 `cases`，每个分支声明唯一的 `value`、目标表和可选索引。判别成员必须是必填的整数、字符串或枚举，分支值须与之匹配。各分支共用有序源成员，目标唯一索引的列数、类型须逐项匹配，省略索引时使用对应表的主索引。见[按条件选择目标复合索引](../Guides/runtime-integration.md#按条件选择目标复合索引)。
 - 单字段外键优先使用字段级 `foreign_key` 语法糖；table-level `[[tables.foreign_keys]]` 主要用于复合外键。
 - 字段级外键只允许引用目标表的一字段 unique / primary index；如果要引用复合 unique index，必须使用 table-level 配置。
 - 标量数组字段可声明外键，语义是数组中的每个元素独立引用目标表的一个 key；数组外键只支持一个 source list field 引用一个单字段 unique / primary index。
-- 数组字段不能参与复合 FK，例如 `fields = ["item_ids", "region"]` 或多个数组字段组成 tuple 都不支持。若需要复合 key 数组，后续设计应使用 `list<StructRef>` 及元素级 field path FK（例如 `level_refs[].class_id + level_refs[].level`），当前不实现。
+- 数组字段不能参与复合 FK，例如 `fields = ["item_ids", "region"]` 或多个数组字段组成 tuple 都不支持。需要逐元素引用复合键时，使用结构体列表和 `[[structs.foreign_keys]]`。同一元素的至少两个不同标量成员按 `fields` 顺序分别对应目标唯一索引的各列，类型和枚举定义需逐列匹配。[声明和查询示例](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。
 - 字段级外键是否可为空默认由字段 `required` 决定：`required = true` 时不允许空，`required = false` 时允许空；也可以通过 `allow_empty` 显式覆盖。
 - table-level 外键省略 `allow_empty` 时，默认按 source fields 的 `required` 派生：所有 source fields 都是 optional 时允许全空，否则不允许全空；也可以通过 `allow_empty` 显式覆盖。
 - required foreign key 缺值时报 required error。

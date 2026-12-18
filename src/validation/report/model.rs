@@ -329,8 +329,11 @@ fn enrich_issues(
                 }
             };
             let catalog = metadata_for(&issue.code);
-            let friendly_title = catalog
-                .map(|info| info.title.to_owned())
+            let friendly_title = issue
+                .context
+                .get("report.title")
+                .cloned()
+                .or_else(|| catalog.map(|info| info.title.to_owned()))
                 .unwrap_or_else(|| issue.message.clone());
             let explanation = issue
                 .explanation
@@ -433,7 +436,13 @@ fn visibility_for_issue(
             .strip_suffix(']')
             .and_then(|p| p.rsplit_once('['))
             .filter(|(_, index)| index.parse::<usize>().is_ok());
-        let mut segments = indexed.map_or(path, |(base, _)| base).split('.');
+        let mut segments = indexed
+            .map_or(path, |(base, _)| base)
+            .split('.')
+            .map(|name| {
+                crate::data::source_path::parse_list_element_path(name)
+                    .map_or(name, |(root, _)| root)
+            });
         let name = segments.next().unwrap_or(path);
         let mut field = table.field(name);
         if field.is_none()
@@ -454,7 +463,11 @@ fn visibility_for_issue(
             let Some(segment) = segments.next() else {
                 break;
             };
-            let crate::meta::LinkedField::Struct(structure) = &field.linked_field else {
+            let ty = match &field.linked_field {
+                crate::meta::LinkedField::List(element) => element.as_ref(),
+                other => other,
+            };
+            let crate::meta::LinkedField::Struct(structure) = ty else {
                 return "not_applicable".to_owned();
             };
             let Some(child) = structure

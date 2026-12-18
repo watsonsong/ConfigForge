@@ -1246,3 +1246,525 @@ output="out"
         .success();
     assert!(root.join("out/shop.json").exists());
 }
+
+#[test]
+fn p0_reports_use_templates_and_recover_after_fix() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(&project,r#"
+[project]
+input="."
+[[tables]]
+name="goods"
+source="goods.csv"
+primary_index="by_id"
+[[tables.indexes]]
+name="by_id"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields.validators]]
+kind="range"
+min=2
+severity="warning"
+message="literal {actual}"
+report={title="编号检查",hint="调整 {actual}，保留 {{id}}"}
+[[tables.fields]]
+name="items"
+type="int[]"
+[[tables.fields]]
+name="prices"
+type="int[]"
+[[tables.validators]]
+kind="list_contains"
+field="items"
+value_field="id"
+expected=false
+[[tables.validators]]
+kind="same_length"
+fields=["items","prices"]
+[[tables.validators]]
+kind="compare"
+mode="pairwise"
+left="prices"
+op="<="
+right="items"
+report={title="价格 <异常>",explanation="第 {row} 行第 {index} 件 {left_value} > {right_value}",hint="核对商品 {record_key}"}
+[[tables.validators]]
+kind="unique_across_lists"
+field="items"
+report={hint="对照第 {related_row} 行的 {element}"}
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#).unwrap();
+    let csv = root.join("goods.csv");
+    let header = "id,items[0],items[1],prices[0],prices[1]\nID,A,B,C,D\n";
+    fs::write(&csv, format!("{header}1,1,5,1,6\n2,5,7,1,\n")).unwrap();
+    let run = |format: &str| {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", format, "--report-output"])
+            .arg(root.join(format!("issues.{format}")));
+        cmd
+    };
+    run("json")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("价格 <异常>"));
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("issues.json")).unwrap()).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 5, "{issues:?}");
+    let get = |kind: &str| issues.iter().find(|i| i["validator"] == kind).unwrap();
+    assert_eq!(get("compare")["friendly_title"], "价格 <异常>");
+    assert_eq!(get("compare")["explanation"], "第 3 行第 2 件 6 > 5");
+    assert!(
+        get("compare")["hint"]
+            .as_str()
+            .unwrap()
+            .starts_with("核对商品 ")
+    );
+    assert_eq!(get("unique_across_lists")["hint"], "对照第 3 行的 5");
+    assert_eq!(get("range")["message"], "literal {actual}");
+    assert_eq!(get("range")["hint"], "调整 1，保留 {id}");
+    assert!(!root.join("out/goods.json").exists());
+    for format in ["html", "markdown"] {
+        run(format).assert().failure();
+        let report = fs::read_to_string(root.join(format!("issues.{format}"))).unwrap();
+        assert!(report.contains("价格 &lt;异常&gt;"));
+        assert!(report.contains("核对商品"));
+    }
+    fs::write(&csv, format!("{header}2,4,5,1,5\n3,6,7,1,2\n")).unwrap();
+    run("json").assert().success();
+    assert!(root.join("out/goods.json").exists());
+}
+
+#[test]
+fn p1_group_graph_and_reward_reports_block_then_recover() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"
+[project]
+input="."
+[[tables]]
+name="events"
+source="events.csv"
+[[tables.fields]]
+name="tag"
+type="int"
+[[tables.fields]]
+name="priority"
+type="int"
+[[tables.fields]]
+name="level"
+type="int"
+[[tables.fields]]
+name="cost"
+type="int"
+[[tables.fields.validators]]
+kind="range"
+min=1
+position={order_by="level",select="not_last"}
+report={hint="修正等级 {order_value}"}
+[[tables.fields]]
+name="disabled"
+type="int[]"
+[[tables.fields]]
+name="allowed"
+type="int[]"
+[[tables.fields]]
+name="rewardType"
+type="string"
+required=true
+[[tables.fields]]
+name="rewardId"
+type="int"
+[[tables.fields.validators]]
+kind="foreign_key"
+discriminator="rewardType"
+cases=[{value="Item",target_table="items"},{value="Currency",target_table="currencies"}]
+report={title="在 {target_table} 核对 {discriminator} 编号 {actual}"}
+[[tables.validators]]
+kind="compare"
+mode="set"
+op="disjoint"
+left="disabled"
+right="allowed"
+report={hint="移除 {conflicts}"}
+[[tables.validators]]
+kind="group_count"
+when={field="priority",equals=1}
+min=1
+max=1
+[[tables.validators]]
+kind="symmetric_relation"
+key="tag"
+field="disabled"
+report={hint="补齐 {target_key} → {source_key}"}
+[[tables.validators]]
+kind="cross_table_compare"
+edges={key="tag",field="disabled"}
+left="priority"
+right="priority"
+op="!="
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pk"
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables]]
+name="currencies"
+source="currencies.csv"
+primary_index="pk"
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("items.csv"), "id\nID\n8\n").unwrap();
+    fs::write(root.join("currencies.csv"), "id\nID\n7\n").unwrap();
+    let header = "tag,priority,level,cost,disabled[0],allowed[0],rewardType,rewardId\nTag,Priority,Level,Cost,Disabled,Allowed,Type,Reward\n";
+    let csv = root.join("events.csv");
+    fs::write(
+        &csv,
+        format!("{header}1,2,1,0,2,2,Item,7\n2,2,2,0,2,1,Currency,7\n"),
+    )
+    .unwrap();
+    let report = root.join("issues.json");
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report);
+        cmd
+    };
+    let mut prior = None;
+    for args in [&["--serial"][..], &["--jobs", "2"][..]] {
+        run().args(args).assert().failure();
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        let issues = json["issues"].as_array().unwrap();
+        assert_eq!(issues.len(), 7, "{issues:#?}");
+        let get = |k: &str| issues.iter().find(|i| i["validator"] == k).unwrap();
+        assert_eq!(
+            get("foreign_key")["friendly_title"],
+            "在 items 核对 Item 编号 7"
+        );
+        assert_eq!(get("compare")["hint"], "移除 2");
+        assert_eq!(get("group_count")["current_value"], "0");
+        assert_eq!(get("range")["hint"], "修正等级 1");
+        assert_eq!(get("symmetric_relation")["hint"], "补齐 2 → 1");
+        assert_eq!(
+            get("cross_table_compare")["related_locations"][0]["source_row_number"],
+            4
+        );
+        assert!(!root.join("out/events.json").exists());
+        if let Some(previous) = prior {
+            assert_eq!(*issues, previous);
+        }
+        prior = Some(issues.clone());
+    }
+    fs::write(
+        csv,
+        format!("{header}1,1,1,10,2,1,Item,8\n2,2,2,0,1,2,Currency,7\n"),
+    )
+    .unwrap();
+    run().assert().success();
+    assert!(root.join("out/events.json").exists());
+}
+
+#[test]
+fn struct_lists_report_source_cells_and_export_matching_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    fs::write(
+        &project,
+        r#"[project]
+input="."
+[[structs]]
+name="Cost"
+[[structs.fields]]
+name="kind"
+type="string"
+required=true
+[[structs.fields]]
+name="item"
+type="int"
+required=true
+[[structs.fields.validators]]
+kind="foreign_key"
+discriminator="kind"
+cases=[{value="Item",target_table="items"}]
+[[structs.fields]]
+name="amount"
+type="int"
+default=1
+[[structs.fields.validators]]
+kind="range"
+min=1
+report={hint="修正 {field} 的数量 {actual}"}
+[[structs.fields]]
+name="server"
+type="string"
+export=false
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pk"
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="costs"
+type="Cost[]"
+[[tables.fields.validators]]
+kind="list_length"
+max=2
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out/json"
+[[targets.exports]]
+type="messagepack"
+output="out/messagepack"
+[[targets.exports]]
+type="bin"
+output="out/bin"
+[[targets.exports]]
+type="rust"
+output="out/rust"
+file_name="game"
+module_name="game"
+[[targets.exports]]
+type="lua_table"
+output="out/lua_table"
+module_name="game"
+root_file="init.lua"
+[[targets.exports]]
+type="schema_doc"
+output="out/schema_doc"
+format="markdown""#,
+    )
+    .unwrap();
+    let csv = root.join("items.csv");
+    let source = r#"id,costs,costs[0].kind,costs[0].item,costs[0].amount,costs[1].kind,costs[1].item,costs[1].amount
+ID,Costs,kind,item,amount,kind,item,amount
+1,"[{""kind"":""Item"",""item"":1,""server"":""hidden""},{""kind"":""Item"",""item"":2,""amount"":0}]",,,,,,
+2,,Item,1,,Item,2,0
+"#;
+    fs::write(&csv, source).unwrap();
+    let report = root.join("issues.json");
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report);
+        cmd
+    };
+    run().assert().failure();
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+    let issues = json["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 2, "{issues:?}");
+    for (row, column) in [(3, "costs"), (4, "costs[1].amount")] {
+        let entry = issues
+            .iter()
+            .find(|i| i["source_row_number"] == row)
+            .unwrap();
+        assert_eq!(entry["field"], "costs[1].amount");
+        assert_eq!(entry["source_column"], column, "{entry:?}");
+        assert_eq!(entry["hint"], "修正 costs[1].amount 的数量 0");
+    }
+    assert!(!root.join("out/json/items.json").exists());
+    fs::write(
+        &csv,
+        source.replace(":0}", ":3}").replace(",2,0\n", ",2,3\n"),
+    )
+    .unwrap();
+    run().assert().success();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("out/json/items.json")).unwrap()).unwrap();
+    let rows = &json["rows"];
+    assert_eq!(rows[0]["costs"], rows[1]["costs"]);
+    assert_eq!(rows[0]["costs"][0]["amount"], "1");
+    assert_eq!(rows[0]["costs"][1]["amount"], "3");
+    assert!(rows[0]["costs"][0].get("server").is_none());
+    assert!(
+        fs::read_to_string(root.join("out/rust/game.rs"))
+            .unwrap()
+            .contains("Option<Vec<Cost>>")
+    );
+    assert!(
+        fs::read_to_string(root.join("out/lua_table/game/items.lua"))
+            .unwrap()
+            .contains("amount = 3")
+    );
+    for file in [
+        "messagepack/items.msgpack",
+        "bin/items.bin",
+        "schema_doc/items.md",
+    ] {
+        assert!(root.join("out").join(file).is_file());
+    }
+}
+
+#[test]
+fn struct_list_rules_report_each_layout_and_accept_repairs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = root.join("ConfigForge.toml");
+    let rules = include_str!("../fixtures/reward_rules.toml");
+    fs::write(
+        &project,
+        format!(
+            r#"[project]
+input="."
+{rules}
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#
+        ),
+    )
+    .unwrap();
+    let csv = root.join("items.csv");
+    let source = r#"id,rewards,rewards[0].item,rewards[1].item,rewards[1].low,rewards[1].high,rewards[2].kind,rewards[2].item,rewards[2].high
+ID,Rewards,item,item,low,high,kind,item,high
+1,"[{""item"":7},{""item"":7,""low"":9,""high"":3},{""kind"":""Item"",""high"":4}]",,,,,,,
+2,,7,007,9,3,Item,,4
+"#;
+    fs::write(&csv, source).unwrap();
+    let report = root.join("issues.json");
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.arg("--project")
+            .arg(&project)
+            .args(["--target", "client", "--report", "json", "--report-output"])
+            .arg(&report);
+        cmd
+    };
+    run().assert().failure();
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+    let issues = json["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 6, "{issues:#?}");
+    for row in [3, 4] {
+        for field in ["rewards[1].item", "rewards[1].low", "rewards[2].item"] {
+            let i = issues
+                .iter()
+                .find(|i| i["source_row_number"] == row && i["field"] == field)
+                .unwrap_or_else(|| panic!("{issues:#?}"));
+            assert_eq!(
+                i["source_column"],
+                if row == 3 { "rewards" } else { field },
+                "{i}"
+            );
+            assert!(i["hint"].as_str().unwrap().contains(field));
+        }
+    }
+    fs::write(
+        csv,
+        source
+            .replace("7,007,9,3,Item,,4", "7,8,2,3,Item,9,4")
+            .replace("7,\"\"low\"\":9", "8,\"\"low\"\":2")
+            .replace("\"\"high\"\":4", "\"\"item\"\":9,\"\"high\"\":4"),
+    )
+    .unwrap();
+    run().assert().success();
+}
+
+#[test]
+fn struct_list_aggregate_and_composite_reports_match_both_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let rules = include_str!("../fixtures/drop_rules.toml");
+    fs::write(root.join("ConfigForge.toml"),format!("[project]\ninput='.'\n{rules}\n[[targets]]\nname='client'\ntags=['client']\n[[targets.exports]]\ntype='json'\noutput='out'\n")).unwrap();
+    let source = r#"id,drops,drops[0].item,drops[0].quality,drops[0].weight,drops[1].item,drops[1].quality,drops[1].weight
+ID,Drops,item,quality,weight,item,quality,weight
+1,"[{""item"":7,""quality"":""A"",""weight"":40},{""item"":7,""quality"":""A"",""weight"":50}]",,,,,,
+2,,7,A,40,007,A,50
+"#;
+    let csv = root.join("items.csv");
+    fs::write(&csv, source).unwrap();
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "ConfigForge.toml",
+            "--target",
+            "client",
+            "--report",
+            "json",
+            "--report-output",
+            "issues.json",
+        ]);
+        cmd
+    };
+    run().assert().failure();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("issues.json")).unwrap()).unwrap();
+    let issues = json["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 4, "{issues:#?}");
+    for row in [3, 4] {
+        for (field, hint) in [
+            ("drops[1].item", "第 2 项重复，请检查 item=7, quality=A"),
+            ("drops", "drops 权重合计为 90，请调整至 100"),
+        ] {
+            assert!(
+                issues.iter().any(|i| i["source_row_number"] == row
+                    && i["field"] == field
+                    && i["hint"] == hint),
+                "{issues:#?}"
+            );
+        }
+    }
+    fs::write(
+        csv,
+        source
+            .replace("007,A,50", "007,B,60")
+            .replace("\"\"A\"\",\"\"weight\"\":50", "\"\"B\"\",\"\"weight\"\":60"),
+    )
+    .unwrap();
+    run().assert().success();
+}

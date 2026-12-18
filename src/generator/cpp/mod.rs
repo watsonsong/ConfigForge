@@ -460,7 +460,35 @@ fn render_header_file(
         header.raw("};\n\n");
     }
 
+    let mut declared = std::collections::BTreeSet::new();
+    for lookup in model
+        .structs
+        .iter()
+        .flat_map(|s| &s.lookups)
+        .flat_map(|l| &l.targets)
+    {
+        if declared.insert(&lookup.table) {
+            header.raw_fmt(format_args!(
+                "struct {};\n",
+                names.row_type_name(&lookup.table)?
+            ));
+        }
+    }
     for code_struct in &model.structs {
+        for lookup in code_struct
+            .lookups
+            .iter()
+            .filter(|l| l.discriminator.is_some())
+        {
+            let result = names.type_name(&lookup.result_name(&code_struct.name))?;
+            header.raw_fmt(format_args!("struct {result} {{\n"));
+            for table in lookup.destinations() {
+                let row = names.row_type_name(table)?;
+                let slot = names.field_name(table)?;
+                header.raw_fmt(format_args!("    const {row}* {slot} = nullptr;\n"));
+            }
+            header.raw("};\n\n");
+        }
         push_doc(&mut header, code_struct.desc.as_deref());
         header.raw_fmt(format_args!(
             "struct {} {{\n",
@@ -472,6 +500,23 @@ fn render_header_file(
                 "    {} {};\n",
                 names.cpp_field_type(field)?,
                 names.field_name(&field.name)?
+            ));
+        }
+        for lookup in &code_struct.lookups {
+            if lookup.discriminator.is_some() {
+                let result = names.type_name(&lookup.result_name(&code_struct.name))?;
+                let method = names.lookup_name(&lookup.name)?;
+                let access = "GameDataAccess";
+                header.raw_fmt(format_args!(
+                    "    std::optional<{result}> {method}(const {access}& Data) const;\n"
+                ));
+                continue;
+            }
+            let row = names.row_type_name(&lookup.targets[0].table)?;
+            let method = names.lookup_name(&lookup.name)?;
+            let access = "GameDataAccess";
+            header.raw_fmt(format_args!(
+                "    const {row}* {method}(const {access}& Data) const;\n"
             ));
         }
         render_cpp_text_helper_declarations(
@@ -787,6 +832,67 @@ fn render_source_file(
     }
     content.raw("} // namespace\n\n");
 
+    for code_struct in &model.structs {
+        for lookup in &code_struct.lookups {
+            if let Some(tag) = &lookup.discriminator {
+                use crate::code_artifact::ir::BranchValue;
+                let result = names.type_name(&lookup.result_name(&code_struct.name))?;
+                let method = names.lookup_name(&lookup.name)?;
+                let owner = names.type_name(&code_struct.name)?;
+                let access = "GameDataAccess";
+                let tag = names.field_name(&tag.name)?;
+
+                content.raw_fmt(format_args!(
+                    "std::optional<{result}> {owner}::{method}(const {access}& Data) const {{\n"
+                ));
+                let key = render_lookup_args(content, lookup, names)?;
+                for b in &lookup.targets {
+                    let test = match b.value.as_ref().expect("dispatch case") {
+                        BranchValue::Text(s) => {
+                            let text = serde_json::to_string(s).expect("string");
+                            format!("this->{tag} == {text}")
+                        }
+                        BranchValue::Integer(n) => {
+                            let value = if *n == i64::MIN {
+                                "(-9223372036854775807LL - 1)".into()
+                            } else {
+                                format!("{n}LL")
+                            };
+                            format!("this->{tag} == {value}")
+                        }
+                        BranchValue::Variant(ty, v) => format!(
+                            "this->{tag} == {}::{}",
+                            names.type_name(ty)?,
+                            names.enum_variant_name(v)?
+                        ),
+                    };
+                    let repo = names.type_name(&b.table)?;
+                    let getter = names.index_function_name(&b.index)?;
+                    let slot = names.field_name(&b.table)?;
+                    content.raw_fmt(format_args!("    if ({test}) {{\n"));
+                    content.raw_fmt(format_args!(
+                        "        const auto* Row = Data.{repo}().{getter}({key});\n"
+                    ));
+                    content.raw_fmt(format_args!("        if (!Row) return {{}};\n        {result} Result{{}};\n        Result.{slot} = Row;\n        return Result;\n    }}\n"));
+                }
+                content.raw("    return {};\n}\n\n");
+                continue;
+            }
+            let row = names.row_type_name(&lookup.targets[0].table)?;
+            let method = names.lookup_name(&lookup.name)?;
+            let access = "GameDataAccess";
+            let getter = names.index_function_name(&lookup.targets[0].index)?;
+            let owner = names.type_name(&code_struct.name)?;
+            content.raw_fmt(format_args!(
+                "const {row}* {owner}::{method}(const {access}& Data) const {{\n"
+            ));
+            let repo = names.type_name(&lookup.targets[0].table)?;
+            let key = render_lookup_args(content, lookup, names)?;
+            content.raw_fmt(format_args!(
+                "    return Data.{repo}().{getter}({key});\n}}\n\n"
+            ));
+        }
+    }
     for table in &model.tables {
         render_row_relation_methods(&mut content, model, table, names)?;
     }
@@ -818,4 +924,23 @@ fn push_doc_indented(content: &mut impl CodeWriterLike, desc: Option<&str>, inde
             content.newline();
         }
     }
+}
+
+fn render_lookup_args(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &CppNames<'_>,
+) -> Result<String> {
+    let mut args = Vec::new();
+    for field in &lookup.fields {
+        let mut key = format!("this->{}", names.field_name(&field.name)?);
+        if !field.required {
+            content.raw_fmt(format_args!(
+                "    if (!{key}.has_value()) {{ return {{}}; }}\n"
+            ));
+            key.push_str(".value()");
+        }
+        args.push(key);
+    }
+    Ok(args.join(", "))
 }

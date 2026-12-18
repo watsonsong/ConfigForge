@@ -73,7 +73,7 @@ pub(super) fn render_csharp_code(
             content,
             &class_modifier,
             &names.type_name(&code_struct.name)?,
-            &code_struct.fields,
+            (&code_struct.fields, &code_struct.lookups),
             &names,
             &input.target.options.i18n,
             &code_struct.name,
@@ -95,7 +95,7 @@ pub(super) fn render_csharp_code(
                 content,
                 &class_modifier,
                 &names.fragment_type_name(&table.name, &fragment.name)?,
-                &fragment.fields,
+                (&fragment.fields, &[]),
                 &names,
                 &input.target.options.i18n,
                 &format!("{}.{}", table.name, fragment.name),
@@ -265,7 +265,7 @@ fn render_csharp_class(
     content: &mut impl CodeWriterLike,
     class_modifier: &str,
     type_name: &str,
-    fields: &[CodeField],
+    (fields, lookups): (&[CodeField], &[crate::code_artifact::ir::MemberLookup]),
     names: &CSharpNames,
     i18n: &I18nOptions,
     text_context: &str,
@@ -279,6 +279,23 @@ fn render_csharp_class(
             names.csharp_field_type(field)?,
             names.property_name(&field.name)?,
             names.field_initializer(field)?
+        ));
+    }
+    for lookup in lookups {
+        let method = names.lookup_name(&lookup.name)?;
+        if let Some(tag) = &lookup.discriminator {
+            render_dispatch(content, lookup, tag, names)?;
+            continue;
+        }
+        let row = names.row_type_name(&lookup.targets[0].table)?;
+        let getter = names.index_function_name(&lookup.targets[0].index)?;
+        let repo = names.property_name(&lookup.targets[0].table)?;
+        content.raw_fmt(format_args!(
+            "\n        public {row}? {method}(IGameDataAccess data)\n        {{\n"
+        ));
+        let args = render_lookup_args(content, lookup, names)?;
+        content.raw_fmt(format_args!(
+            "            return data.{repo}.{getter}({args});\n        }}\n"
         ));
     }
     render_csharp_text_helpers(content, text_context, fields, names, i18n)?;
@@ -449,4 +466,66 @@ fn render_row_read_method(
     }
     content.raw("                };\n            }\n            finally\n            {\n                reader.EndRecord();\n            }\n        }\n    }\n\n");
     Ok(())
+}
+
+fn render_dispatch(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    tag: &CodeField,
+    names: &CSharpNames,
+) -> Result<()> {
+    use crate::code_artifact::ir::BranchValue;
+    let result = names.type_name(&format!("{}_target", lookup.name))?;
+    let method = names.lookup_name(&lookup.name)?;
+
+    let tag = names.property_name(&tag.name)?;
+    content.raw_fmt(format_args!(
+        "        public sealed class {result}\n        {{\n"
+    ));
+    for table in lookup.destinations() {
+        let row = names.row_type_name(table)?;
+        let slot = names.property_name(table)?;
+        content.raw_fmt(format_args!("            public {row}? {slot} {{ get; }}\n            internal {result}({row} row) {{ this.{slot} = row; }}\n"));
+    }
+    content.raw_fmt(format_args!(
+        "        }}\n        public {result}? {method}(IGameDataAccess data)\n        {{\n"
+    ));
+    let args = render_lookup_args(content, lookup, names)?;
+    for branch in &lookup.targets {
+        let literal = match branch.value.as_ref().expect("dispatch case") {
+            BranchValue::Text(s) => serde_json::to_string(s).expect("string"),
+            BranchValue::Integer(n) => format!("{n}L"),
+            BranchValue::Variant(ty, v) => {
+                format!("{}.{}", names.type_name(ty)?, names.enum_value_name(v)?)
+            }
+        };
+        let getter = names.index_function_name(&branch.index)?;
+        let repo = names.property_name(&branch.table)?;
+        content.raw_fmt(format_args!("            if (this.{tag} == {literal})\n            {{\n                var row = data.{repo}.{getter}({args});\n                return row is null ? null : new {result}(row);\n            }}\n"));
+    }
+    content.raw("            return null;\n        }\n");
+    Ok(())
+}
+
+fn render_lookup_args(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &CSharpNames,
+) -> Result<String> {
+    let mut args = Vec::new();
+    for field in &lookup.fields {
+        let key = names.property_name(&field.name)?;
+        if !field.required {
+            content.raw_fmt(format_args!(
+                "            if (this.{key} is null) return null;\n"
+            ));
+        }
+        let suffix = if !field.required && names.is_value_type(&field.code_type) {
+            ".Value"
+        } else {
+            ""
+        };
+        args.push(format!("this.{key}{suffix}"));
+    }
+    Ok(args.join(", "))
 }

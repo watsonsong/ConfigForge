@@ -54,6 +54,7 @@ pub(crate) const COMMON: &[Parameter] = &[
     optional("desc", "string"),
     choice("severity", &["error", "warning"], Some("error")),
     optional("message", "string"),
+    optional("report", "report"),
     optional("export_when", "tag condition"),
 ];
 
@@ -139,6 +140,54 @@ const INTERVAL: &[Parameter] = &[START, END, MODE, BOUNDS, GROUP];
 
 const RULES: &[Description] = &[
     Description {
+        kind: "group_count",
+        summary: "Count matching rows in each visible group.",
+        parameters: &[
+            GROUP,
+            optional("when", "row condition"),
+            optional("min", "non-negative integer"),
+            optional("max", "non-negative integer"),
+        ],
+        example_body: "group_by = [\"pool_id\"]\nwhen = { field = \"enabled\", equals = true }\nmin = 1\nmax = 1",
+    },
+    Description {
+        kind: "symmetric_relation",
+        summary: "Require a reverse edge for each reference within a group.",
+        parameters: &[
+            GROUP,
+            required("key", "field"),
+            FIELD,
+            choice("missing", &["error", "ignore"], Some("error")),
+        ],
+        example_body: "key = \"id\"\nfield = \"ids\"",
+    },
+    Description {
+        kind: "unique_across_lists",
+        summary: "同组列表存在重复配置",
+        parameters: &[
+            FIELD,
+            GROUP,
+            defaulted("empty_as_default", "boolean", "false"),
+        ],
+        example_body: "field = \"ids\"\ngroup_by = [\"pool_id\"]",
+    },
+    Description {
+        kind: "list_contains",
+        summary: "列表成员不符合要求",
+        parameters: &[
+            FIELD,
+            required("value_field", "field"),
+            defaulted("expected", "boolean", "true"),
+        ],
+        example_body: "field = \"ids\"\nvalue_field = \"id\"",
+    },
+    Description {
+        kind: "same_length",
+        summary: "列表长度不一致",
+        parameters: &[required("fields", "field[]")],
+        example_body: "fields = [\"ids\", \"prices\"]",
+    },
+    Description {
         kind: "arithmetic",
         summary: "Bound an integer sum, product or difference, optionally adding another field.",
         parameters: &[
@@ -173,8 +222,17 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "compare",
-        summary: "Compare compatible scalar fields in one row.",
-        parameters: &[LEFT, OP, RIGHT, SKIP],
+        summary: "Compare scalars, list pairs or sets (subset, disjoint).",
+        parameters: &[
+            LEFT,
+            Parameter {
+                choices: &["==", "!=", "<", "<=", ">", ">=", "subset", "disjoint"],
+                ..OP
+            },
+            RIGHT,
+            SKIP,
+            choice("mode", &["scalar", "pairwise", "set"], Some("scalar")),
+        ],
         example_body: "left = \"amount\"\nop = \"<=\"\nright = \"limit\"",
     },
     Description {
@@ -191,8 +249,15 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "cross_table_compare",
-        summary: "Compare a scalar with a field on a single record reached through a foreign key.",
-        parameters: &[required("relation", "FK"), LEFT, OP, RIGHT, SKIP],
+        summary: "Compare scalar fields via a single foreign key or grouped list edges.",
+        parameters: &[
+            optional("relation", "FK"),
+            optional("edges", "edges"),
+            LEFT,
+            OP,
+            RIGHT,
+            SKIP,
+        ],
         example_body: "relation = \"item\"\nleft = \"amount\"\nop = \"<=\"\nright = \"limit\"",
     },
     Description {
@@ -217,9 +282,12 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "foreign_key",
-        summary: "Reference a single unique key and optionally constrain the target row.",
+        summary: "Reference a unique key, an ordered tuple of sibling members or typed discriminator cases.",
         parameters: &[
-            required("target_table", "string"),
+            optional("fields", "field[]"),
+            optional("target_table", "string"),
+            optional("discriminator", "field"),
+            optional("cases", "cases"),
             optional("target_index", "string"),
             optional("allow_empty", "boolean"),
             optional("requires", "string[]"),
@@ -254,7 +322,7 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "list_length",
-        summary: "Limit scalar list size. Set min, max or both.",
+        summary: "Limit scalar or struct list size. Set min, max or both.",
         parameters: &[LOW, HIGH],
         example_body: "min = 1\nmax = 5",
     },
@@ -322,8 +390,15 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "range",
-        summary: "Bound an int or float field. Set min, max or both.",
-        parameters: &[MIN, MAX, EX_MIN, EX_MAX, EMPTY],
+        summary: "Bound an int or float, optionally at selected positions within each group.",
+        parameters: &[
+            MIN,
+            MAX,
+            EX_MIN,
+            EX_MAX,
+            EMPTY,
+            optional("position", "position"),
+        ],
         example_body: "min = 0\nmax = 100",
     },
     Description {
@@ -372,7 +447,7 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "sum",
-        summary: "Check a group sum. Set equals or at least one of min and max.",
+        summary: "Check a group sum or sum a member within each struct list (list[].member). Set equals or at least one of min and max.",
         parameters: &[
             FIELD,
             GROUP,
@@ -386,8 +461,8 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "unique_within_list",
-        summary: "Reject duplicate scalar list elements.",
-        parameters: &[],
+        summary: "Reject duplicate scalar elements or a tuple of struct members (by).",
+        parameters: &[optional("by", "string or string[]")],
         example_body: "",
     },
     Description {
@@ -480,6 +555,7 @@ foreign_key={name="item",target_table="items",allow_empty=true}
                 ][..],
             ),
             ("string", &["zh", "en", "begin_at", "end_at"][..]),
+            ("int[]", &["ids", "prices"][..]),
             ("bool", &["enabled"][..]),
         ] {
             for field in fields {
@@ -512,6 +588,7 @@ foreign_key={name="item",target_table="items",allow_empty=true}
                 }
             }
             schema.push_str(&entry.example);
+            schema.push_str("\nreport = {title='{rule}',explanation='{table}',hint='Check {actual} against {expected}'}\n");
             let model = MetaModel::from_toml_str(&schema).unwrap();
             let linked = model.link().unwrap();
             CompiledValidationPlan::compile(&linked, &registry)

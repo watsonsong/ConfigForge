@@ -333,7 +333,7 @@ fn renders_all_formats_with_escaping() {
 
     let markdown =
         render_designer_validation_report(&report, DesignerReportFormat::Markdown).unwrap();
-    assert!(markdown.contains("bad \\| <value><br>next"));
+    assert!(markdown.contains("bad \\| &lt;value&gt;<br>next"));
 
     let csv = render_designer_validation_report(&report, DesignerReportFormat::Csv).unwrap();
     assert!(csv.starts_with("id,severity,blocking,code"));

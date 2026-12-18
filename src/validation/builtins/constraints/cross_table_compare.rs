@@ -177,6 +177,11 @@ impl<'a> Spec<'a> {
                     self.right
                 ),
             );
+            issue.context.extend([
+                ("left_value".into(), left.to_string()),
+                ("right_value".into(), right.to_string()),
+                ("op".into(), self.op.as_str().into()),
+            ]);
             issue.context.insert("relation".into(), fk.name.into());
             issue
                 .related_locations

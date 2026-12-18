@@ -4984,6 +4984,7 @@ fn table_group_helper_groups_visible_rows_with_hidden_support_field() {
             .expect("target view");
     let table_view = view.table("drops").expect("drops table view");
     let validator_meta = crate::meta::ValidatorMeta {
+        report: None,
         kind: "sum".to_owned(),
         name: None,
         desc: None,
@@ -5059,6 +5060,7 @@ fn table_order_helper_stably_sorts_rows_by_scalar_field() {
     .expect("order_by compiles");
     let group_by = super::builtins::table_common::GroupByConfig::compile(
         &crate::meta::ValidatorMeta {
+            report: None,
             kind: "monotonic".to_owned(),
             name: None,
             desc: None,

@@ -32,13 +32,12 @@ fn validate_field_layout(
     let is_struct = model.struct_meta(&field.field_type).is_some();
     let list_element_type = list_element_type_name(&field.field_type);
     if let Some(element_type) = list_element_type
-        && (list_element_type_name(element_type).is_some()
-            || model.struct_meta(element_type).is_some())
+        && list_element_type_name(element_type).is_some()
     {
         diagnostics.push(MetaDiagnostic::new(
                 MetaDiagnosticCode::UnsupportedFeature,
                 format!(
-                    "{} field `{}` uses unsupported list element type `{}`; list fields currently support only primitive or enum elements",
+                    "{} field `{}` uses unsupported list element type `{}`; list fields currently support primitive, enum or named struct elements",
                     owner, field.name, element_type
                 ),
             ));

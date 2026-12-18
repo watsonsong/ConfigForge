@@ -74,7 +74,7 @@ pub(super) fn resolve_struct_occurrence_value(
     Ok((!children.is_empty()).then(|| context.computed_empty_object(DataValue::Struct(children))))
 }
 
-fn resolve_struct_json_value(
+pub(super) fn resolve_struct_json_value(
     context: ValueContext<'_, '_>,
     struct_type: &LinkedStructType<'_>,
     value: &serde_json::Value,
@@ -148,19 +148,24 @@ fn resolve_struct_json_value(
                 }
             }
             LinkedField::List(element_type) => {
-                let raw = json_value_to_cell(child_value).map_err(|_| {
-                    resolver_value_error(
-                        child_context,
-                        CF_DATA_INVALID_TYPE,
-                        format!(
-                            "table `{}` row {} field `{}` must be a JSON array",
-                            context.table_name, context.row_number, child_path.text
-                        ),
-                        child_value.to_string(),
-                        "JSON array",
-                        "Use JSON array syntax for list field values.",
-                    )
-                })?;
+                let raw = matches!(element_type.as_ref(), LinkedField::Struct(_))
+                    .then(|| raw_child(&child.meta.name))
+                    .flatten()
+                    .map(|s| Ok(s.to_owned()))
+                    .unwrap_or_else(|| json_value_to_cell(child_value))
+                    .map_err(|_| {
+                        resolver_value_error(
+                            child_context,
+                            CF_DATA_INVALID_TYPE,
+                            format!(
+                                "table `{}` row {} field `{}` must be a JSON array",
+                                context.table_name, context.row_number, child_path.text
+                            ),
+                            child_value.to_string(),
+                            "JSON array",
+                            "Use JSON array syntax for list field values.",
+                        )
+                    })?;
                 let array = child_context.parse_list_cell(
                     element_type,
                     &raw,

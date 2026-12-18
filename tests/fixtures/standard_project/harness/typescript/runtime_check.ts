@@ -58,6 +58,26 @@ setGlobalTextCatalog(moCatalog);
 
 function assertTranslatedText(data: GameData): void {
   const item = data.items.getById(2001);
+  const cost = data.quests.getById(5001)?.costs?.[0];
+  if (!cost || cost.lookupItemId(data) !== item) throw new Error("struct list lookup failed");
+  if (cost.lookupClassLevel(data) !== data.classLevels.getByClassLevel(2, 1)) throw new Error("composite lookup failed");
+  if (data.quests.getById(5001)?.costs?.[1].lookupClassLevel({
+    get classLevels(): never { throw new Error("empty composite key opened target"); },
+  }) !== undefined) throw new Error("unexpected composite hit");
+  const origin = cost.lookupOrigin({
+    classLevels: data.classLevels,
+    get lootPools(): never { throw new Error("unselected composite branch accessed"); },
+  });
+  if (origin?.table !== "class_levels" || origin.row !== data.classLevels.getByClassLevel(1, 2)) throw new Error("level origin failed");
+  const secondOrigin = data.quests.getById(5001)?.costs?.[1].lookupOrigin(data);
+  if (secondOrigin?.table !== "loot_pools" || secondOrigin.row !== data.lootPools.getByPoolEntry(100, 2)) throw new Error("pool origin failed");
+  const profession = cost.lookupScopeId({
+    classes: data.classes,
+    get rarityLevels(): never { throw new Error("unselected table accessed"); },
+  });
+  const rarity = data.quests.getById(5001)?.costs?.[1].lookupScopeId(data);
+  if (profession?.table !== "classes" || profession.row !== data.classes.getById(2)) throw new Error("profession lookup failed");
+  if (rarity?.table !== "rarity_levels" || rarity.row !== data.rarityLevels.getById(2)) throw new Error("rarity lookup failed");
   if (!item || itemsNameText(item) !== "铁矿石") {
     throw new Error("item text translation failed");
   }

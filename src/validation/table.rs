@@ -533,7 +533,8 @@ fn validate_cell(
         .unwrap_or_default();
     let resolved_value = table_view.resolved_value(visible_row_index, &field.meta.name);
     if let Some(error) = table_view.field_error(visible_row.row_index, &field.meta.name) {
-        if value.trim().is_empty()
+        if matches!(&field.linked_field,LinkedField::List(t) if matches!(t.as_ref(),LinkedField::Struct(_)))
+            || value.trim().is_empty()
             || matches!(&error, ConfigForgeError::ValidationReport(report)
                 if report.diagnostics.iter().any(|diagnostic| diagnostic.code == CF_DATA_SOURCE_SCHEMA_INVALID))
             || field
@@ -701,6 +702,9 @@ fn validate_fragment_values_for_row(
         let Some((fragment_name, field_name)) = key.split_once('.') else {
             return Ok(());
         };
+        if let Some((root,_))=crate::data::source_path::parse_list_element_path(fragment_name)
+            && let Some(field)=meta.field(root)
+            && matches!(&field.linked_field,LinkedField::List(t) if matches!(t.as_ref(),LinkedField::Struct(_))){return Ok(());}
         if matches!(
             meta.field(fragment_name).map(|field| &field.linked_field),
             Some(LinkedField::Struct(_))

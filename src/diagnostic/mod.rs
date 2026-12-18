@@ -437,6 +437,15 @@ fn format_diagnostic_parts(
     if !context.is_empty() {
         write!(formatter, " ({})", context.join(", "))?;
     }
+    if let Some(title) = diagnostic.context().and_then(|c| c.get("report.title")) {
+        write!(formatter, " [{title}]")?;
+    }
+    if let Some(text) = diagnostic
+        .context()
+        .and_then(|c| c.get("report.explanation"))
+    {
+        write!(formatter, " {text}")?;
+    }
     if let Some(hint) = diagnostic.hint() {
         write!(formatter, " [{hint}]")?;
     }

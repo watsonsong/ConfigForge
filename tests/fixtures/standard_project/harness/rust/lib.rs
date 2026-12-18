@@ -264,6 +264,43 @@ fn binary_fixture_loader_from_env() -> FsBinaryRuntimeDataLoader {
 }
 
 fn assert_standard_data(data: &GameData) {
+    for id in [5001, 5002] {
+        let quest = data.quests.get_by_id(id).expect("quest with costs");
+        let costs = quest.costs.as_ref().expect("costs");
+        assert_eq!(costs.len(), 2);
+        assert!(matches!(costs[0].lookup_origin(data).unwrap(),
+            Some(QuestCostOriginTarget::ClassLevels(row)) if std::ptr::eq(row, data.class_levels.get_by_class_level(1, 2).unwrap())));
+        assert!(matches!(costs[1].lookup_origin(data).unwrap(),
+            Some(QuestCostOriginTarget::LootPools(row)) if std::ptr::eq(row, data.loot_pools.get_by_pool_entry(100, 2).unwrap())));
+        let mut bad_origin = costs[1].clone();
+        bad_origin.origin_kind = 1;
+        assert!(bad_origin.lookup_origin(data).unwrap().is_none());
+        bad_origin.origin_kind = 2;
+        bad_origin.origin_id = None;
+        assert!(bad_origin.lookup_origin(data).unwrap().is_none());
+        assert!(std::ptr::eq(costs[0].lookup_class_level(data).unwrap().unwrap(),
+            data.class_levels.get_by_class_level(2, 1).unwrap()));
+        assert!(costs[1].lookup_class_level(data).unwrap().is_none());
+        let mut partial = costs[0].clone();
+        partial.required_level = None;
+        assert!(partial.lookup_class_level(data).unwrap().is_none());
+        assert!(matches!(costs[0].lookup_scope_id(data).unwrap(),
+            Some(QuestCostScopeIdTarget::Classes(row)) if std::ptr::eq(row, data.classes.get_by_id(2).unwrap())));
+        assert!(matches!(costs[1].lookup_scope_id(data).unwrap(),
+            Some(QuestCostScopeIdTarget::RarityLevels(row)) if std::ptr::eq(row, data.rarity_levels.get_by_id(2).unwrap())));
+        let mut missing = costs[0].clone();
+        missing.scope_id = None;
+        assert!(missing.lookup_scope_id(data).unwrap().is_none());
+        missing.scope_id = Some(404);
+        assert!(missing.lookup_scope_id(data).unwrap().is_none());
+        for cost in costs {
+            let item = cost.lookup_item_id(data).unwrap().expect("linked cost item");
+            assert!(std::ptr::eq(item, data.items.get_by_id(cost.item_id).unwrap()));
+        }
+        assert_eq!((costs[0].item_id, costs[0].amount), (2001, 1));
+        assert_eq!((costs[1].item_id, costs[1].amount), (2002, 3));
+    }
+    assert!(data.quests.get_by_id(5003).unwrap().costs.as_ref().unwrap().is_empty());
     let item = data.items.get_by_id(2001).expect("item id should be indexed");
     assert_eq!(item.price, 5);
     assert_eq!(item.rarity_id, 2);

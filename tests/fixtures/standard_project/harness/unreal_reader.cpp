@@ -9,6 +9,7 @@ using namespace ReferenceGameConfig;
 struct Reader final : IConfigForgeRuntimeDataReader {
     int64 Ordinal = 0;
     bool Equipment = false;
+    bool EmptyCosts = false;
     int Depth = 0;
 
     void EnterIndex(int64) override { assert(false); }
@@ -21,7 +22,7 @@ struct Reader final : IConfigForgeRuntimeDataReader {
         const FString Field(Name);
         const bool Present = Equipment
             ? Field == "attributes" || Field == "skill" || Field == "max_health"
-            : Field == "stack";
+            : Field == "stack" || (EmptyCosts && Field == "costs");
         if (Present) ++Depth;
         return Present;
     }
@@ -36,6 +37,57 @@ struct Reader final : IConfigForgeRuntimeDataReader {
 };
 
 int main() {
+    FGameData Data{};
+    FItemsRow Item{};
+    Item.Id = 2001;
+    Data.Items.Rows.Add(Item);
+    Data.Items.ById.Add(2001, 0);
+    FQuestCost Cost{};
+    Data.ClassLevels.Rows.Add(FClassLevelsRow{});
+    Data.ClassLevels.ByClassLevel.Add(FClassLevelsByClassLevelKey{2, 1}, 0);
+    assert(Cost.LookupClassLevel(Data) == nullptr);
+    Cost.RequiredClassId = 2;
+    assert(Cost.LookupClassLevel(Data) == nullptr);
+    Cost.RequiredLevel = 1;
+    assert(Cost.LookupClassLevel(Data) == &Data.ClassLevels.Rows[0]);
+    Data.LootPools.Rows.Add(FLootPoolsRow{});
+    Data.LootPools.ByPoolEntry.Add(FLootPoolsByPoolEntryKey{2, 1}, 0);
+    Cost.OriginKind = 1;
+    Cost.OriginStep = 1;
+    assert(!Cost.LookupOrigin(Data).IsSet());
+    Cost.OriginId = 2;
+    const auto FirstOrigin = Cost.LookupOrigin(Data);
+    assert(FirstOrigin.IsSet() && FirstOrigin.GetValue().ClassLevels == &Data.ClassLevels.Rows[0] && !FirstOrigin.GetValue().LootPools);
+    Cost.OriginKind = 2;
+    const auto SecondOrigin = Cost.LookupOrigin(Data);
+    assert(SecondOrigin.IsSet() && SecondOrigin.GetValue().LootPools == &Data.LootPools.Rows[0] && !SecondOrigin.GetValue().ClassLevels);
+    Cost.OriginKind = 99;
+    assert(!Cost.LookupOrigin(Data).IsSet());
+    Cost.ItemId = 2001;
+    assert(Cost.LookupItemId(Data) == &Data.Items.Rows[0]);
+    assert(!Cost.LookupScopeId(Data).IsSet());
+    Data.Classes.Rows.Add(FClassesRow{});
+    Data.Classes.ById.Add(2, 0);
+    Data.RarityLevels.Rows.Add(FRarityLevelsRow{});
+    Data.RarityLevels.ById.Add(2, 0);
+    Cost.ScopeId = 2;
+    Cost.Scope = ECostScope::Profession;
+    const auto Profession = Cost.LookupScopeId(Data);
+    assert(Profession.IsSet() && Profession.GetValue().Classes == &Data.Classes.Rows[0] && !Profession.GetValue().RarityLevels);
+    Cost.Scope = ECostScope::Rarity;
+    const auto Rarity = Cost.LookupScopeId(Data);
+    assert(Rarity.IsSet() && Rarity.GetValue().RarityLevels == &Data.RarityLevels.Rows[0] && !Rarity.GetValue().Classes);
+    Cost.Scope = static_cast<ECostScope>(99);
+    assert(!Cost.LookupScopeId(Data).IsSet());
+    Cost.ItemId = 404;
+    assert(Cost.LookupItemId(Data) == nullptr);
+    for (bool Present : {false, true}) {
+        Reader Input;
+        Input.EmptyCosts = Present;
+        const auto Quest = FQuestsRow::ReadQuestsRow(Input);
+        assert(Quest.IsOk() && Quest.Value.Costs.IsSet() == Present);
+        if (Present) assert(Quest.Value.Costs.GetValue().Num() == 0);
+    }
     for (int64 Ordinal : {-1, 0, 1, 2, 3}) {
         Reader Input;
         Input.Ordinal = Ordinal;

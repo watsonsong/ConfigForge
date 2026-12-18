@@ -795,6 +795,8 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
 ```
 
+结构体列表支持成员 `foreign_key` 简写、同名校验器和 `[[structs.foreign_keys]]` 复合外键。查询复合主键时按目标索引字段顺序重复传入 `--key`。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见[职业等级反查](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。[条件复合外键](../Guides/runtime-integration.md#按条件选择目标复合索引)也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 `cases` 分支，按外键校验的文本键匹配，整数键 `003` 与 `3` 写法不同。隐藏成员和未导出的引用跳过。条件约束 `target_when` 等不改变引用身份。未给关系命名时使用 `costs[].item_id` 这样的声明路径。普通表级外键之后依次输出列表成员校验器和简写引用。
+
 - 默认工程为当前目录的 `ConfigForge.toml`。必须指定目标、表和主键。复合主键按索引顺序重复传参，例如 `--key 7 --key 2`。键按源数据中的写法传入。支持 `--tag`、`--jobs` 和 `--serial`。
 - 按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。
 - JSON 成功结果写入 stdout，包含 `schema_version`、`status`、`target`、`table`、`key` 和 `references`。每条结果含引用方的 `record_key`、`relation` 和 `location`。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。

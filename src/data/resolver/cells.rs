@@ -95,6 +95,11 @@ pub(super) fn resolve_list_cell_value(
     element_type: &LinkedField<'_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
+    if let LinkedField::Struct(ty) = element_type
+        && let Some(value) = super::struct_list::expanded(context, ty)?
+    {
+        return Ok(Some(value));
+    }
     let indexed_cells = indexed_list_cells(context.row, context.field_path);
     if let Some(raw) = context.row.non_empty_cell(context.field_path) {
         if let Some((_, _, first_indexed_path)) = indexed_cells.first() {

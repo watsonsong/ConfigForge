@@ -43,6 +43,11 @@ fn collect_fields<'a, 'meta>(
         };
         match &field.linked_field {
             LinkedField::Struct(value) => collect_fields(&value.fields, &path, target_tags, paths),
+            LinkedField::List(ty) => {
+                if let LinkedField::Struct(st) = ty.as_ref() {
+                    collect_fields(&st.fields, &format!("{path}[]"), target_tags, paths);
+                }
+            }
             LinkedField::Primitive(PrimitiveFieldType::Asset) => paths.push((path, field)),
             _ => {}
         }

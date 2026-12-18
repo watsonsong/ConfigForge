@@ -232,3 +232,287 @@ output="out"
     fs::write(csv, format!("{data}7,1,,\n")).unwrap();
     query(root, "levels", &["7", "1"], false);
 }
+
+#[test]
+fn struct_list_refs_follow_typed_branches_shorthand_and_visibility() {
+    let temp = fixture();
+    let root = temp.path();
+    let project = PROJECT.replace(
+        "[[targets]]",
+        r#"
+[[tables.fields]]
+name="costs"
+type="Cost[]"
+[[structs]]
+name="Cost"
+[[structs.fields]]
+name="kind"
+type="string"
+required=true
+[[structs.fields]]
+name="item"
+type="int"
+[[structs.fields.validators]]
+kind="foreign_key"
+name="cost_item"
+discriminator="kind"
+cases=[{value="Item",target_table="items"},{value="Token",target_table="tokens"}]
+[[structs.fields]]
+name="code"
+type="string"
+foreign_key={name="cost_code",target_table="items",target_index="by_code"}
+[[structs.fields]]
+name="hidden"
+type="int"
+foreign_key={name="secret",target_table="items",export=false}
+[[tables]]
+name="tokens"
+source="tokens.csv"
+primary_index="pk"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[targets]]"#,
+    );
+    fs::write(root.join("ConfigForge.toml"), project).unwrap();
+    fs::write(root.join("tokens.csv"), "id\nID\n3\n").unwrap();
+    fs::write(
+        root.join("quests.csv"),
+        r#"hide,reward,server_reward,costs,costs[0].kind,costs[0].item,costs[0].code
+Hide,Reward,Other,Costs,Kind,Item,Code
+client,,,"[{""kind"":""Item"",""item"":3}]",,,
+,,,"[{""kind"":""Token"",""item"":3},{""kind"":""Item"",""item"":3,""hidden"":3}]",,,
+,,,,Item,3,C
+"#,
+    )
+    .unwrap();
+    let result = query(root, "items", &["3"], true);
+    let refs = result["references"].as_array().unwrap();
+    assert_eq!(refs.len(), 3, "{refs:#?}");
+    assert_eq!(refs[0]["relation"], "cost_item");
+    assert_eq!(refs[0]["location"]["field"], "costs[1].item");
+    assert_eq!(refs[0]["location"]["source_column_name"], "costs");
+    assert_eq!(refs[1]["location"]["source_column_name"], "costs[0].item");
+    assert_eq!(refs[2]["relation"], "cost_code");
+    let tokens = query(root, "tokens", &["3"], true);
+    assert_eq!(tokens["references"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        tokens["references"][0]["location"]["field"],
+        "costs[0].item"
+    );
+    assert!(!root.join("out").exists());
+}
+
+#[test]
+fn composite_member_refs_match_whole_keys_and_preserve_repeated_occurrences() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let schema = r#"[project]
+input="."
+[[structs]]
+name="Requirement"
+[[structs.fields]]
+name="hero"
+type="int"
+[[structs.fields]]
+name="rank"
+type="int"
+[[structs.fields]]
+name="note"
+type="string"
+[[structs.foreign_keys]]
+name="level"
+fields=["hero","rank"]
+target_table="items"
+target_index="pair"
+allow_empty=true
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pair"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="level"
+type="int"
+required=true
+[[tables.fields]]
+name="needs"
+type="Requirement[]"
+[[tables.indexes]]
+name="pair"
+fields=["id","level"]
+unique=true
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#;
+
+    let project = root.join("ConfigForge.toml");
+    fs::write(&project, schema).unwrap();
+    let csv = root.join("items.csv");
+    let rows = r#"id,level,needs,needs[0].hero,needs[0].rank
+ID,Level,Needs,Hero,Rank
+1,10,"[{""hero"":2,""rank"":20},{""hero"":2,""rank"":20},{""hero"":2,""rank"":10}]",,
+2,20,,2,20
+"#;
+    fs::write(&csv, rows).unwrap();
+    let refs = query(root, "items", &["2", "20"], true);
+    let hits = refs["references"].as_array().unwrap();
+    assert_eq!(hits.len(), 3, "{hits:?}");
+    assert_eq!(hits[0]["relation"], "level");
+    assert_eq!(hits[0]["record_key"], "id=1,level=10");
+    assert_eq!(hits[1]["location"]["field"], "needs[1].hero");
+    assert_eq!(hits[2]["location"]["source_column_name"], "needs[0].hero");
+    assert_eq!(
+        query(root, "items", &["1", "10"], true)["references"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert!(!root.join("out").exists());
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "ConfigForge.toml",
+            "--target",
+            "client",
+            "--report",
+            "json",
+            "--report-output",
+            "issues.json",
+        ]);
+        cmd
+    };
+    run().assert().failure();
+    let report: Value =
+        serde_json::from_slice(&fs::read(root.join("issues.json")).unwrap()).unwrap();
+    assert_eq!(report["issues"][0]["field"], "needs[2].hero", "{report}");
+    assert_eq!(report["issues"][0]["source_column"], "needs");
+    fs::write(&csv, rows.replace("\"\"rank\"\":10", "\"\"rank\"\":20")).unwrap();
+    run().assert().success();
+    fs::write(
+        &project,
+        schema.replace("name=\"rank\"", "name=\"rank\"\nexport=false"),
+    )
+    .unwrap();
+    assert!(
+        query(root, "items", &["2", "20"], true)["references"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn composite_dispatch_refs_isolate_identical_keys_by_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("ConfigForge.toml"),
+        r#"[project]
+input="."
+[[structs]]
+name="Requirement"
+[[structs.fields]]
+name="hero"
+type="int"
+[[structs.fields]]
+name="rank"
+type="int"
+[[structs.fields]]
+name="note"
+required=true
+type="string"
+[[structs.foreign_keys]]
+name="level"
+fields=["hero","rank"]
+discriminator="note"
+cases=[{value="a",target_table="items"},{value="b",target_table="other",target_index="alternate"}]
+allow_empty=true
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="pair"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="level"
+type="int"
+required=true
+[[tables.fields]]
+name="needs"
+type="Requirement[]"
+[[tables.indexes]]
+name="pair"
+fields=["id","level"]
+unique=true
+[[tables]]
+name="other"
+source="other.csv"
+primary_index="pk"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+[[tables.fields]]
+name="level"
+type="int"
+required=true
+[[tables.indexes]]
+name="pk"
+fields=["id"]
+unique=true
+[[tables.indexes]]
+name="alternate"
+fields=["id","level"]
+unique=true
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("other.csv"), "id,level\nID,Level\n1,10\n").unwrap();
+    fs::write(
+        root.join("items.csv"),
+        r#"id,level,needs,needs[0].hero,needs[0].rank,needs[0].note
+ID,Level,Needs,Hero,Rank,Note
+1,10,"[{""note"":""a"",""hero"":1,""rank"":10},{""note"":""b"",""hero"":1,""rank"":10}]",,,
+2,20,,1,10,b
+"#,
+    )
+    .unwrap();
+    for (table, key, expected) in [
+        ("items", vec!["1", "10"], vec!["needs[0].hero"]),
+        ("other", vec!["1"], vec!["needs[1].hero", "needs[0].hero"]),
+    ] {
+        let result = query(root, table, &key, true);
+        let hits = result["references"].as_array().unwrap();
+        assert_eq!(
+            hits.iter()
+                .map(|h| h["location"]["field"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            expected,
+            "{result}"
+        );
+    }
+    assert!(!root.join("out").exists());
+}

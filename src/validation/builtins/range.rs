@@ -90,6 +90,11 @@ impl ValidatorFactory for RangeValidatorFactory {
             table_name,
             field_name,
 
+            position: meta
+                .params
+                .contains_key("position")
+                .then(|| super::position::Position::compile(meta, table))
+                .transpose()?,
             config,
             severity: meta.severity,
             export_when: meta.export_when.clone(),
@@ -104,6 +109,7 @@ struct RangeValidator<'meta> {
     field_name: &'meta str,
 
     config: RangeValidatorConfig,
+    position: Option<super::position::Position>,
     severity: ValidationSeverity,
     export_when: ExportCondition,
     validator_name: String,
@@ -120,6 +126,14 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
         ctx: &ValidationContext<'meta, 'data>,
         issues: &mut Vec<ValidationIssue>,
     ) {
+        self.validate_cached(ctx, issues, &mut Default::default());
+    }
+    fn validate_cached<'data>(
+        &self,
+        ctx: &ValidationContext<'meta, 'data>,
+        issues: &mut Vec<ValidationIssue>,
+        cache: &mut crate::validation::registry::ValidationCache,
+    ) {
         if !self.should_run(ctx.target_tags.as_ref()) {
             return;
         }
@@ -131,18 +145,39 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
             return;
         }
 
-        for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
+        let selection = self
+            .position
+            .as_ref()
+            .map(|p| (p, p.index(&mut cache.positions, table_view, issues)));
+        if let Some((p, idx)) = selection {
+            p.report_duplicates(idx, table_view, self.severity, &self.validator_name, issues);
+        }
+        let start = issues.len();
+        for (visible_row_index, visible_row, path) in table_view
+            .visible_rows
+            .iter()
+            .enumerate()
+            .flat_map(|(i, row)| {
+                super::common::occurrences(table_view, i, self.field_name).map(move |p| (i, row, p))
+            })
+        {
+            let field_name = path.as_ref();
+            if selection.is_some_and(|(p, idx)| !p.accepts(idx, visible_row_index)) {
+                continue;
+            }
+
             if table_view.table.rows.get(visible_row.row_index).is_none()
-                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+                || super::common::parent_missing(table_view, visible_row_index, field_name)
             {
                 continue;
             }
-            let parsed_value = match numeric_field(table_view, visible_row_index, self.field_name) {
+            let parsed_value = match numeric_field(table_view, visible_row_index, field_name) {
                 Ok(Some(value)) => value,
                 Err(()) => continue,
                 Ok(None) if self.config.allow_empty => continue,
                 Ok(None) => {
                     issues.push(self.issue(
+                        field_name,
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
@@ -160,6 +195,7 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
                 };
                 if violates {
                     issues.push(self.issue(
+                        field_name,
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
@@ -178,6 +214,7 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
                 };
                 if violates {
                     issues.push(self.issue(
+                        field_name,
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
@@ -186,6 +223,9 @@ impl<'meta> CompiledValidator<'meta> for RangeValidator<'meta> {
                     ));
                 }
             }
+        }
+        if let Some((_, idx)) = selection {
+            idx.enrich(table_view, &mut issues[start..]);
         }
     }
 }
@@ -201,6 +241,7 @@ impl<'meta> RangeValidator<'meta> {
 
     fn issue(
         &self,
+        field_name: &str,
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
@@ -211,7 +252,7 @@ impl<'meta> RangeValidator<'meta> {
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` row {} field `{}` value {}",
-                self.table_name, row_number, self.field_name, violation
+                self.table_name, row_number, field_name, violation
             )
         });
         let mut issue = ValidationIssue::new(
@@ -221,12 +262,13 @@ impl<'meta> RangeValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.field_name.to_owned()),
+                field: Some(field_name.to_owned()),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()
             },
         );
+        issue.expected = Some(violation);
         issue.current_value = actual.map(|n| n.to_string());
         issue.target = ctx.target_tags.as_ref().map(format_target_tags);
         issue

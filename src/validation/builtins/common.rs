@@ -101,6 +101,18 @@ pub(super) fn validate_allowed_params(kind: &str, meta: &ValidatorMeta) -> Resul
     Ok(())
 }
 
+pub(super) fn nested(meta: &ValidatorMeta, key: &str, allowed: &[&str]) -> Result<ValidatorMeta> {
+    let table = meta.params[key]
+        .as_table()
+        .filter(|t| t.keys().all(|s| allowed.contains(&s.as_str())))
+        .ok_or_else(|| {
+            super::constraints::invalid(&meta.kind, key, "a table with supported parameters")
+        })?;
+    let mut inner = meta.clone();
+    inner.params = table.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    Ok(inner)
+}
+
 pub(super) fn required_string(meta: &ValidatorMeta, kind: &str, key: &str) -> Result<String> {
     optional_string(meta, kind, key)?.ok_or_else(|| {
         validator_config_error(
@@ -267,27 +279,66 @@ fn path_field<'a, 'meta>(
     tags: Option<&crate::meta::TargetTags>,
 ) -> Option<&'a LinkedFieldMeta<'meta>> {
     let mut names = path.split('.');
-    let root = names.next()?;
+    let mut segment = names.next()?;
+    let root = segment.strip_suffix("[]").unwrap_or(segment);
     let mut field = if let Some(fragment) = table.fragment(root) {
         if tags.is_some_and(|tags| !fragment.meta.is_exported_for(tags)) {
             return None;
         }
+        segment = names.next()?;
         fragment
-            .field(names.next()?)
+            .field(segment.strip_suffix("[]").unwrap_or(segment))
             .filter(|f| tags.is_none_or(|t| f.meta.is_exported_for(t)))?
     } else {
         table.field(root)?
     };
     for name in names {
-        let LinkedField::Struct(parent) = &field.linked_field else {
+        let ty = match &field.linked_field {
+            LinkedField::List(t) if segment.ends_with("[]") => t.as_ref(),
+            _ if segment.ends_with("[]") => return None,
+            t => t,
+        };
+        let LinkedField::Struct(parent) = ty else {
             return None;
         };
+        segment = name;
+        let name = name.strip_suffix("[]").unwrap_or(name);
         field = parent.fields.iter().find(|f| f.meta.name == name)?;
         if tags.is_some_and(|tags| !field.meta.is_exported_for(tags)) {
             return None;
         }
     }
-    Some(field)
+    (!segment.ends_with("[]")).then_some(field)
+}
+
+pub(super) fn same_scope(kind: &str, anchor: &str, other: &str) -> Result<()> {
+    if anchor.rsplit_once("[]").map(|p| p.0) != other.rsplit_once("[]").map(|p| p.0) {
+        return Err(validator_config_error(
+            kind,
+            format!("Fields {anchor} and {other} must share the same list scope"),
+            other,
+            anchor,
+            "Use the same list prefix through the last [].",
+        ));
+    }
+    Ok(())
+}
+
+// The concrete prefix already contains every enclosing list index.
+pub(super) fn sibling_path<'a>(anchor: &str, other: &'a str) -> std::borrow::Cow<'a, str> {
+    match (anchor.rsplit_once(']'), other.rsplit_once("[]")) {
+        (Some((prefix, _)), Some((_, suffix))) => format!("{prefix}]{suffix}").into(),
+        _ => other.into(),
+    }
+}
+
+pub(super) fn set_element_index(issue: &mut crate::validation::ValidationIssue, path: &str) {
+    if let Some((_, tail)) = path.rsplit_once('[')
+        && let Some((index, _)) = tail.split_once(']')
+        && let Ok(i) = index.parse::<usize>()
+    {
+        issue.context.insert("index".into(), (i + 1).to_string());
+    }
 }
 
 pub(super) fn validator_field<'meta>(
@@ -306,13 +357,25 @@ pub(super) fn field_visible(
     path: &str,
     tags: Option<&crate::meta::TargetTags>,
 ) -> bool {
-    let root = path.split('.').next().unwrap_or(path);
+    let root = path.split(['.', '[']).next().unwrap_or(path);
     (view.is_field_visible(root) || view.meta.fragment(root).is_some())
         && path_field(view.meta, path, tags).is_some()
 }
 
+// A field declaration is compiled once. Only iterate indices present in this row.
+pub(super) fn occurrences<'a>(
+    view: &ExportTableView<'_, '_>,
+    row: usize,
+    path: &'a str,
+) -> impl Iterator<Item = std::borrow::Cow<'a, str>> {
+    crate::data::element_paths(view.visible_resolved_row(row), path)
+}
+
 pub(super) fn parent_missing(view: &ExportTableView<'_, '_>, index: usize, path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(parent, _)| {
+        if parent.ends_with(']') {
+            return false;
+        }
         !matches!(
             resolved_data_value(view, index, parent),
             Some(DataValue::Struct(_))

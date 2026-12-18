@@ -3,6 +3,7 @@
 
 mod cells;
 mod schema;
+mod struct_list;
 mod structure;
 
 #[cfg(test)]
@@ -115,6 +116,26 @@ impl<'meta> DataResolver<'meta> {
     }
 
     // Recover independent cell errors when another cell prevented table resolution.
+    // Called by the diagnostic pass when a sibling failed and the parent
+    // could not be materialized. Retain the full logical path for errors.
+    pub(crate) fn check_member(
+        table_name: &str,
+        row: &DataRow,
+        row_number: usize,
+        path: &str,
+        field: &LinkedFieldMeta<'_>,
+        target_tags: Option<&TargetTags>,
+    ) -> Result<bool> {
+        let ctx = ResolveContext {
+            table_name,
+            row,
+            row_number,
+            row_source: None,
+            target_tags,
+        };
+        Ok(resolve_field_value(ctx.value(&FieldPath::new(path.into())), field)?.is_some())
+    }
+
     pub(crate) fn check_field(
         table: &DataTable,
         index: usize,
@@ -368,6 +389,9 @@ impl<'a, 'path> ValueContext<'a, 'path> {
         raw: &str,
         source_kind: ValueSourceKind,
     ) -> Result<Vec<super::ArrayElementValue>> {
+        if let LinkedField::Struct(ty) = element_type {
+            return struct_list::parse(*self, ty, raw);
+        }
         parse_list_cell_value(
             self.table_name,
             self.row_number,

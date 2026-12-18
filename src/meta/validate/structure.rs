@@ -11,12 +11,13 @@ pub(super) fn validate_struct_meta(
     diagnostics: &mut Vec<MetaDiagnostic>,
 ) {
     let owner = format!("struct `{}`", struct_meta.name);
-    validate_field_names(
+    let names = validate_field_names(
         &owner,
         struct_meta.fields.iter().map(|field| field.name.as_str()),
         diagnostics,
     );
 
+    super::foreign_key::validate_struct_keys(model, struct_meta, &names, diagnostics);
     for field in &struct_meta.fields {
         for validator in &field.validators {
             validate_validator_meta(

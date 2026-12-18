@@ -36,7 +36,44 @@ pub(crate) struct CodeEnumValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MemberLookup {
+    pub name: String,
+    pub fields: Vec<CodeField>,
+    pub discriminator: Option<CodeField>,
+    pub targets: Vec<MemberTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MemberTarget {
+    pub table: String,
+    pub index: CodeIndex,
+    pub value: Option<BranchValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum BranchValue {
+    Integer(i64),
+    Text(String),
+    Variant(String, String),
+}
+
+impl MemberLookup {
+    // Keep case order and share the result slot for aliases of the same table.
+    pub fn destinations(&self) -> impl Iterator<Item = &str> {
+        let mut seen = std::collections::HashSet::new();
+        self.targets
+            .iter()
+            .filter_map(move |t| seen.insert(t.table.as_str()).then_some(t.table.as_str()))
+    }
+
+    pub fn result_name(&self, owner: &str) -> String {
+        format!("{owner}_{}_target", self.name)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CodeStruct {
+    pub lookups: Vec<MemberLookup>,
     pub name: String,
     pub desc: Option<String>,
     pub fields: Vec<CodeField>,
@@ -237,7 +274,7 @@ pub(crate) fn build_code_model(
         )?;
     }
 
-    let structs = meta
+    let mut structs = meta
         .structs
         .iter()
         .map(|struct_meta| {
@@ -253,6 +290,7 @@ pub(crate) fn build_code_model(
                 &format!("struct `{}` fields", struct_meta.meta.name),
             )?;
             Ok(CodeStruct {
+                lookups: Vec::new(),
                 name: struct_meta.meta.name.clone(),
                 desc: struct_meta.meta.desc.clone(),
                 fields,
@@ -421,11 +459,213 @@ pub(crate) fn build_code_model(
     ensure_model_unique_names(&structs, |item| item.name.as_str(), "struct")?;
     ensure_model_unique_names(&tables, |item| item.name.as_str(), "table")?;
 
+    for structure in &mut structs {
+        collect_member_lookups(meta, target_tags, &tables, structure);
+    }
     Ok(CodeModel {
         enums,
         structs,
         tables,
     })
+}
+
+fn member_target(
+    tables: &[CodeTable],
+    fields: &[CodeField],
+    name: &str,
+    index: Option<&str>,
+    value: Option<BranchValue>,
+) -> Option<MemberTarget> {
+    let table = tables.iter().find(|t| t.name == name)?;
+    let key = table
+        .indexes
+        .iter()
+        .find(|i| index.map_or(i.primary, |n| n == i.name))?;
+    if !key.unique
+        || fields.len() != key.fields.len()
+        || fields
+            .iter()
+            .zip(&key.fields)
+            .any(|(a, b)| a.code_type != b.code_type)
+    {
+        return None;
+    }
+    Some(MemberTarget {
+        table: name.into(),
+        index: key.clone(),
+        value,
+    })
+}
+
+// A polymorphic API must expose every branch or none, including when only
+// one component of the source key or a destination index is filtered out.
+fn validator_lookup(
+    structure: &CodeStruct,
+    tables: &[CodeTable],
+    anchor: &str,
+    rule: &crate::meta::ValidatorMeta,
+) -> Option<MemberLookup> {
+    let find = |name: &str| structure.fields.iter().find(|f| f.name == name).cloned();
+    let fields = if let Some(parts) = rule.params.get("fields") {
+        let parts = parts.as_array()?;
+        if parts.len() < 2 || parts[0].as_str() != Some(anchor) {
+            return None;
+        }
+        parts
+            .iter()
+            .map(|p| find(p.as_str()?))
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        vec![find(anchor)?]
+    };
+    let name = if fields.len() > 1 {
+        rule.name.as_deref().unwrap_or(anchor)
+    } else {
+        anchor
+    };
+    let target =
+        |name: &str, index: Option<&str>, value| member_target(tables, &fields, name, index, value);
+    let (discriminator, targets) = if let Some(cases) = rule.params.get("cases") {
+        let cases = cases.as_array()?;
+        if cases.is_empty() {
+            return None;
+        }
+        let tag = find(rule.params.get("discriminator")?.as_str()?).filter(|f| f.required)?;
+        let mut seen = std::collections::HashSet::new();
+        let branches = cases
+            .iter()
+            .map(|case| {
+                let value = match (&tag.code_type, case.get("value")?) {
+                    (CodeTypeRef::Int, toml::Value::Integer(n)) => BranchValue::Integer(*n),
+                    (CodeTypeRef::String, toml::Value::String(s)) => BranchValue::Text(s.clone()),
+                    (CodeTypeRef::Enum { name }, toml::Value::String(s)) => {
+                        BranchValue::Variant(name.clone(), s.clone())
+                    }
+                    _ => return None,
+                };
+                if !seen.insert(value.clone()) {
+                    return None;
+                }
+                target(
+                    case.get("target_table")?.as_str()?,
+                    case.get("target_index").and_then(toml::Value::as_str),
+                    Some(value),
+                )
+            })
+            .collect::<Option<Vec<_>>>();
+
+        (Some(tag), branches?)
+    } else {
+        (
+            None,
+            vec![target(
+                rule.params.get("target_table")?.as_str()?,
+                rule.params
+                    .get("target_index")
+                    .and_then(toml::Value::as_str),
+                None,
+            )?],
+        )
+    };
+    Some(MemberLookup {
+        name: name.into(),
+        fields,
+        discriminator,
+        targets,
+    })
+}
+
+fn collect_member_lookups(
+    model: &LinkedMetaModel<'_>,
+    tags: &crate::meta::TargetTags,
+    tables: &[CodeTable],
+    structure: &mut CodeStruct,
+) {
+    let Some(meta) = model.struct_meta(&structure.name) else {
+        return;
+    };
+    for fk in &meta.meta.foreign_keys {
+        if fk.export
+            && fk.export_when.matches(tags)
+            && let Some(first) = fk.fields.first()
+            && let Some(mut plan) = validator_lookup(structure, tables, first, &fk.validator())
+        {
+            if let Some(name) = &fk.linked_field {
+                plan.name = name.clone();
+            }
+            structure.lookups.push(plan);
+        }
+    }
+    for field in &structure.fields {
+        let Some(member) = meta.field(&field.name) else {
+            continue;
+        };
+        let mut rules = member
+            .meta
+            .validators
+            .iter()
+            .filter(|v| v.kind == "foreign_key" && v.export_when.matches(tags));
+        let rule = rules.next();
+        if rules.next().is_some() {
+            continue;
+        }
+        if let Some(fk) = &member.meta.foreign_key {
+            if fk.is_exported_for(tags)
+                && rule.is_none()
+                && let Some(target) = member_target(
+                    tables,
+                    std::slice::from_ref(field),
+                    &fk.target_table,
+                    fk.target_index.as_deref(),
+                    None,
+                )
+            {
+                structure.lookups.push(MemberLookup {
+                    name: field.name.clone(),
+                    fields: vec![field.clone()],
+                    discriminator: None,
+                    targets: vec![target],
+                });
+            }
+        } else if let Some(rule) = rule
+            && let Some(plan) = validator_lookup(structure, tables, &field.name, rule)
+        {
+            structure.lookups.push(plan);
+        }
+    }
+}
+
+impl CodeStruct {
+    pub(crate) fn validate_lookup_names(
+        &self,
+        language: &str,
+        field_name: impl Fn(&CodeField) -> Result<String>,
+        method_name: impl Fn(&str) -> Result<String>,
+    ) -> Result<()> {
+        if self.lookups.is_empty() {
+            return Ok(());
+        }
+        let mut symbols = Vec::new();
+        for field in &self.fields {
+            symbols.push(super::GeneratedSymbol::new(
+                "member",
+                &field.name,
+                field_name(field)?,
+            ));
+        }
+        for lookup in &self.lookups {
+            symbols.push(super::GeneratedSymbol::new(
+                "member lookup",
+                &lookup.name,
+                method_name(&lookup.name)?,
+            ));
+        }
+        super::ensure_unique_generated_symbols(
+            language,
+            &format!("struct {} members", self.name),
+            symbols,
+        )
+    }
 }
 
 impl CodeTableKind {

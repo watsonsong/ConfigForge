@@ -84,3 +84,8 @@ workbook('sources.xlsx', [
   ['object_duplicate', [row(1, text('A1', 'key'), text('B1', 'value')), row(2, text('A2', 'x'), value('B2', 1)), row(3, text('A3', 'x'), value('B3', 2))]],
 ]);
 workbook('single.xlsx', [['only', [row(1, text('A1', 'id')), row(3, value('A3', 1))]]]);
+workbook('struct-list.xlsx', [['消耗', [
+  row(1, text('A1', 'id'), text('B1', 'costs'), text('C1', 'costs[0].item'), text('D1', 'costs[0].amount')),
+  row(3, value('A3', 1), text('B3', '[{"item":7,"amount":2}]')),
+  row(5, value('A5', 2), value('C5', 7), value('D5', 2)),
+]]]);

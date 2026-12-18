@@ -2,14 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod arithmetic;
+mod collection;
 mod continuous;
+mod count;
 pub(in crate::validation) mod cross_table_compare;
+pub(in crate::validation) mod edges;
 mod fragments;
 pub(in crate::validation) mod interval;
 mod lists;
+pub(super) fn pairwise<'a>(
+    meta: &'a ValidatorMeta,
+    location: ValidatorLocation<'a>,
+    model: &'a LinkedMetaModel<'a>,
+) -> Result<Box<dyn CompiledValidator<'a> + 'a>> {
+    Rule::Pair.compile(meta, location, model)
+}
 mod placeholder;
 mod presence;
-mod reference;
+pub(in crate::validation) mod reference;
 mod weighted_sum;
 
 use crate::{
@@ -28,6 +38,12 @@ use super::common::{linked_table, validator_config_error};
 
 #[derive(Clone, Copy)]
 enum Rule {
+    Symmetric,
+    Count,
+    Across,
+    Contains,
+    Same,
+    Pair,
     Arithmetic,
     Fragment,
     Reference,
@@ -48,6 +64,11 @@ enum Rule {
 
 pub(in crate::validation) fn register(registry: &mut ValidatorRegistry) {
     for rule in [
+        Rule::Same,
+        Rule::Contains,
+        Rule::Count,
+        Rule::Symmetric,
+        Rule::Across,
         Rule::Arithmetic,
         Rule::Fragment,
         Rule::Reference,
@@ -73,6 +94,12 @@ impl Rule {
     fn code(self) -> &'static str {
         use crate::diagnostic::code;
         match self {
+            Self::Pair => "validator.compare_failed",
+            Self::Same => code::CF_VALIDATION_SAME_LENGTH,
+            Self::Contains => code::CF_VALIDATION_LIST_CONTAINS,
+            Self::Count => code::CF_VALIDATION_GROUP_COUNT,
+            Self::Symmetric => code::CF_VALIDATION_SYMMETRIC_RELATION,
+            Self::Across => code::CF_VALIDATION_UNIQUE_ACROSS_LISTS,
             Self::Arithmetic => code::CF_VALIDATION_ARITHMETIC,
             Self::Fragment => code::CF_VALIDATION_FRAGMENT,
             Self::Reference => code::CF_VALIDATION_FOREIGN_KEY,
@@ -96,6 +123,12 @@ impl Rule {
 impl ValidatorFactory for Rule {
     fn kind(&self) -> &'static str {
         match self {
+            Self::Pair => "compare",
+            Self::Same => "same_length",
+            Self::Contains => "list_contains",
+            Self::Count => "group_count",
+            Self::Symmetric => "symmetric_relation",
+            Self::Across => "unique_across_lists",
             Self::Arithmetic => "arithmetic",
             Self::Fragment => "fragment_presence",
             Self::Reference => "foreign_key",
@@ -118,7 +151,10 @@ impl ValidatorFactory for Rule {
     fn scope(&self) -> ValidatorScope {
         match self {
             Self::Reference | Self::Unique | Self::Length => ValidatorScope::Field,
-            Self::WeightedSum
+            Self::Count
+            | Self::Symmetric
+            | Self::Across
+            | Self::WeightedSum
             | Self::Continuous
             | Self::NoOverlap
             | Self::NoGap
@@ -135,6 +171,34 @@ impl ValidatorFactory for Rule {
     ) -> Result<Box<dyn CompiledValidator<'a> + 'a>> {
         let kind = self.kind();
         let (table_name, check) = match (self, location) {
+            (Self::Count, ValidatorLocation::Table { table_name }) => (
+                table_name,
+                Check::Count(count::Spec::compile(
+                    meta,
+                    linked_table(model, kind, table_name)?,
+                )?),
+            ),
+            (
+                Self::Symmetric | Self::CrossTableCompare,
+                ValidatorLocation::Table { table_name },
+            ) if matches!(self, Self::Symmetric) || meta.params.contains_key("edges") => (
+                table_name,
+                Check::Edges(edges::Spec::compile(
+                    meta,
+                    linked_table(model, kind, table_name)?,
+                )?),
+            ),
+            (
+                Self::Pair | Self::Same | Self::Contains | Self::Across,
+                ValidatorLocation::Table { table_name },
+            ) => (
+                table_name,
+                Check::Collection(collection::Spec::compile(
+                    *self,
+                    meta,
+                    linked_table(model, kind, table_name)?,
+                )?),
+            ),
             (
                 Self::Unique | Self::Length,
                 ValidatorLocation::Field {
@@ -238,7 +302,7 @@ impl ValidatorFactory for Rule {
     }
 }
 
-fn invalid(kind: &str, parameter: &str, expected: &str) -> crate::ConfigForgeError {
+pub(super) fn invalid(kind: &str, parameter: &str, expected: &str) -> crate::ConfigForgeError {
     validator_config_error(
         kind,
         format!("validator `{kind}` requires {expected} for `{parameter}`"),
@@ -249,6 +313,9 @@ fn invalid(kind: &str, parameter: &str, expected: &str) -> crate::ConfigForgeErr
 }
 
 enum Check<'a> {
+    Count(count::Spec),
+    Edges(edges::Spec),
+    Collection(collection::Spec),
     Arithmetic(arithmetic::Spec),
     Fragment(fragments::Spec),
     Reference(Box<reference::Spec<'a>>),
@@ -306,6 +373,9 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             issues,
         };
         match &self.check {
+            Check::Count(s) => s.validate(&mut run),
+            Check::Edges(s) => s.validate(&mut run, &mut cache.edges),
+            Check::Collection(spec) => spec.validate(&mut run),
             Check::Arithmetic(spec) => spec.validate(&mut run),
             Check::Fragment(spec) => spec.validate(&mut run),
             Check::Reference(spec) => spec.validate(&mut run, ctx),

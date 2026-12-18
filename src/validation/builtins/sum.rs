@@ -11,7 +11,7 @@ use super::common::{
     validate_allowed_params, validator_config_error,
 };
 use super::numeric::{Number, numeric_field, optional_numeric};
-use super::table_common::{GroupByConfig, GroupedRow, GroupedRows, RowGroupKey};
+use super::table_common::{GroupByConfig, GroupedRow, GroupedRows};
 use crate::validation::diagnostic::ValidationIssueLocation;
 use crate::validation::registry::{
     CompiledValidator, ValidatorFactory, ValidatorLocation, ValidatorScope,
@@ -83,120 +83,121 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
             return;
         };
 
+        if let Some((list, member)) = self.config.field.rsplit_once("[].") {
+            use super::common::{field_visible, occurrences, resolved_data_value};
+            if !field_visible(table_view, &self.config.field, ctx.target_tags.as_ref()) {
+                return;
+            }
+            for (i, visible) in table_view.visible_rows.iter().enumerate() {
+                for path in occurrences(table_view, i, list) {
+                    let Some(crate::data::DataValue::Array(values)) =
+                        resolved_data_value(table_view, i, &path)
+                    else {
+                        continue;
+                    };
+                    let row = GroupedRow {
+                        visible_row_index: i,
+                        row_index: visible.row_index,
+                        source_row_number: visible.source_row_number,
+                    };
+                    let inputs = (0..values.len()).map(|n| {
+                        (
+                            &row,
+                            std::borrow::Cow::Owned(format!("{path}[{n}].{member}")),
+                        )
+                    });
+                    self.check(ctx, table_view, &path, Some(&row), inputs, issues);
+                }
+            }
+            return;
+        }
         let grouped_rows = GroupedRows::from_table_view(table_view, &self.config.group_by);
         for (group_key, rows) in grouped_rows.iter() {
-            let mut actual = self.config.zero;
-            let mut invalid = false;
-            for row in rows {
-                let field = &self.config.field;
-                if table_view.field_error(row.row_index, field).is_some() {
-                    // The field validator already reports this cell.
-                    invalid = true;
-                    continue;
-                }
-                let reason = match numeric_field(table_view, row.visible_row_index, field) {
-                    Ok(None) if self.config.skip_empty => continue,
-                    Ok(None) => "expected a non-empty numeric value",
-                    Err(()) => "expected a finite numeric value",
-                    Ok(Some(value)) => {
-                        if invalid {
-                            continue;
-                        }
-                        if let Some(next) = actual.checked_add(value) {
-                            actual = next;
-                            continue;
-                        }
-                        "sum overflow"
-                    }
-                };
-                invalid = true;
-                let mut location = ValidationIssueLocation {
-                    table: Some(self.table_name.to_owned()),
-                    field: Some(field.clone()),
-                    row_index: Some(row.row_index),
-                    ..Default::default()
-                };
-                table_view
-                    .table
-                    .enrich_location(row.row_index, &mut location);
-                let mut issue = ValidationIssue::new(
-                    crate::diagnostic::code::CF_VALIDATION_SUM_INPUT,
-                    self.severity,
-                    self.validator_name.clone(),
-                    self.message
-                        .clone()
-                        .unwrap_or_else(|| format!("field `{field}` sum: {reason}")),
-                    location,
-                );
-                issue.target = ctx.target_tags.as_ref().map(format_target_tags);
-                issue.current_value = Some(field_value(table_view, row.visible_row_index, field));
-                issue.expected = Some(reason.to_owned());
-                issue.context.insert("group".to_owned(), group_key.label());
-                issues.push(issue);
-            }
-            if invalid {
-                continue;
-            }
-            let matches = |bound| actual.within(bound, self.config.epsilon);
-            if let Some(equals) = self.config.equals {
-                if !matches(equals) {
-                    issues.push(self.issue(
-                        ctx,
-                        group_key,
-                        rows,
-                        "validator.sum_mismatch",
-                        actual,
-                        format!("expected sum `{equals}`"),
-                    ));
-                }
-                continue;
-            }
-            if let Some(min) = self.config.min
-                && actual < min
-                && !matches(min)
-            {
-                issues.push(self.issue(
-                    ctx,
-                    group_key,
-                    rows,
-                    "validator.sum_too_small",
-                    actual,
-                    format!("expected sum at least `{min}`"),
-                ));
-                continue;
-            }
-            if let Some(max) = self.config.max
-                && actual > max
-                && !matches(max)
-            {
-                issues.push(self.issue(
-                    ctx,
-                    group_key,
-                    rows,
-                    "validator.sum_too_large",
-                    actual,
-                    format!("expected sum at most `{max}`"),
-                ));
-            }
+            let inputs = rows
+                .iter()
+                .map(|row| (row, std::borrow::Cow::Borrowed(self.config.field.as_str())));
+            self.check(ctx, table_view, &group_key.label(), None, inputs, issues);
         }
     }
 }
 
-impl<'meta> SumValidator<'meta> {
-    fn issue(
+impl SumValidator<'_> {
+    fn check<'a>(
         &self,
-        ctx: &ValidationContext<'meta, '_>,
-        group_key: &RowGroupKey<'_>,
-        rows: &[GroupedRow],
-        code: &'static str,
-        actual: Number,
-        violation: String,
-    ) -> ValidationIssue {
-        let group_label = group_key.label();
+        ctx: &ValidationContext<'_, '_>,
+        table_view: &crate::validation::ExportTableView<'_, '_>,
+        label: &str,
+        list_row: Option<&GroupedRow>,
+        inputs: impl Iterator<Item = (&'a GroupedRow, std::borrow::Cow<'a, str>)> + Clone,
+        issues: &mut Vec<ValidationIssue>,
+    ) {
+        let locations = inputs.clone();
+        let mut actual = self.config.zero;
+        let mut invalid = false;
+        for (row, field) in inputs {
+            let field = field.as_ref();
+            if table_view.field_error(row.row_index, field).is_some() {
+                // The field validator already reports this cell.
+                invalid = true;
+                continue;
+            }
+            let reason = match numeric_field(table_view, row.visible_row_index, field) {
+                Ok(None) if self.config.skip_empty => continue,
+                Ok(None) => "expected a non-empty numeric value",
+                Err(()) => "expected a finite numeric value",
+                Ok(Some(value)) => {
+                    if invalid {
+                        continue;
+                    }
+                    if let Some(next) = actual.checked_add(value) {
+                        actual = next;
+                        continue;
+                    }
+                    "sum overflow"
+                }
+            };
+            invalid = true;
+            let mut location = ValidationIssueLocation {
+                table: Some(self.table_name.to_owned()),
+                field: Some(field.to_owned()),
+                row_index: Some(row.row_index),
+                ..Default::default()
+            };
+            table_view
+                .table
+                .enrich_location(row.row_index, &mut location);
+            let mut issue = ValidationIssue::new(
+                crate::diagnostic::code::CF_VALIDATION_SUM_INPUT,
+                self.severity,
+                self.validator_name.clone(),
+                self.message
+                    .clone()
+                    .unwrap_or_else(|| format!("field `{field}` sum: {reason}")),
+                location,
+            );
+            issue.target = ctx.target_tags.as_ref().map(format_target_tags);
+            issue.current_value = Some(field_value(table_view, row.visible_row_index, field));
+            issue.expected = Some(reason.to_owned());
+            issue.context.insert("group".to_owned(), label.to_owned());
+            issues.push(issue);
+        }
+        if invalid {
+            return;
+        }
+
+        let Some((code, violation)) = self.config.violation(actual) else {
+            return;
+        };
+        let group_label = label.to_owned();
+        let field = if list_row.is_some() {
+            label
+        } else {
+            &self.config.field
+        };
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` group `{}` field `{}` sum {} actual `{actual}`",
-                self.table_name, group_label, self.config.field, violation
+                self.table_name, group_label, field, violation
             )
         });
         let mut issue = ValidationIssue::new(
@@ -206,7 +207,9 @@ impl<'meta> SumValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.config.field.clone()),
+                field: Some(field.to_owned()),
+                row_index: list_row.map(|r| r.row_index),
+                source_row_number: list_row.and_then(|r| r.source_row_number),
                 ..Default::default()
             },
         );
@@ -215,19 +218,24 @@ impl<'meta> SumValidator<'meta> {
         issue.expected = Some(violation);
         issue.explanation = Some(format!("group: {group_label}"));
         issue.context.insert("group".to_owned(), group_label);
-        if let Some(table) = ctx.export_view.table(self.table_name) {
-            for row in rows {
-                let mut location = ValidationIssueLocation {
-                    table: Some(self.table_name.to_owned()),
-                    field: Some(self.config.field.clone()),
-                    row_index: Some(row.row_index),
-                    ..Default::default()
-                };
-                table.table.enrich_location(row.row_index, &mut location);
-                issue.related_locations.push(location);
-            }
+        if let Some(row) = list_row {
+            table_view
+                .table
+                .enrich_location(row.row_index, &mut issue.location);
         }
-        issue
+        for (row, path) in locations {
+            let mut location = ValidationIssueLocation {
+                table: Some(self.table_name.to_owned()),
+                field: Some(path.into_owned()),
+                row_index: Some(row.row_index),
+                ..Default::default()
+            };
+            table_view
+                .table
+                .enrich_location(row.row_index, &mut location);
+            issue.related_locations.push(location);
+        }
+        issues.push(issue);
     }
 }
 
@@ -243,10 +251,49 @@ struct SumConfig {
 }
 
 impl SumConfig {
+    fn violation(&self, actual: Number) -> Option<(&'static str, String)> {
+        let matches = |bound| actual.within(bound, self.epsilon);
+        if let Some(equals) = self.equals
+            && !matches(equals)
+        {
+            return Some(("validator.sum_mismatch", format!("expected sum `{equals}`")));
+        }
+        if let Some(min) = self.min
+            && actual < min
+            && !matches(min)
+        {
+            return Some((
+                "validator.sum_too_small",
+                format!("expected sum at least `{min}`"),
+            ));
+        }
+        if let Some(max) = self.max
+            && actual > max
+            && !matches(max)
+        {
+            return Some((
+                "validator.sum_too_large",
+                format!("expected sum at most `{max}`"),
+            ));
+        }
+        None
+    }
+
     fn compile(meta: &ValidatorMeta, table: &crate::meta::LinkedTableMeta<'_>) -> Result<Self> {
         validate_allowed_params("sum", meta)?;
         let field = required_string(meta, "sum", "field")?;
-        let field_meta = linked_field(table, "sum", &field)?;
+        let field_meta = if field.contains("[]") {
+            if meta.params.contains_key("group_by") {
+                return Err(super::constraints::invalid(
+                    "sum",
+                    "group_by",
+                    "no row grouping for a list member",
+                ));
+            }
+            super::common::validator_field(table, "sum", &field)?
+        } else {
+            linked_field(table, "sum", &field)?
+        };
         let Some(field_kind) = scalar_field_kind(field_meta) else {
             return Err(validator_config_error(
                 "sum",
@@ -300,7 +347,7 @@ impl SumConfig {
             return Err(validator_config_error(
                 "sum",
                 "validator `sum` parameter `min` must be less than or equal to `max`".to_owned(),
-                format!("min={min}, max={max}"),
+                format!("min={min}, max=`{max}`"),
                 "min less than or equal to max",
                 "Lower min or raise max so the bounds are satisfiable.",
             ));

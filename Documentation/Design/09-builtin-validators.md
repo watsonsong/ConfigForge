@@ -2,6 +2,8 @@
 
 ## 文档导航
 
+[基础规则的 29 个应用示例](09b-validator-recipes.md) · [P0 与 P1 详细设计](09a-validator-extensions.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
+
 - [9.1 当前状态](#91-当前状态)
 - [9.2 设计目标](#92-设计目标)
 - [9.3 总体设计原则](#93-总体设计原则)
@@ -745,7 +747,7 @@ items.csv 第 8 行 ingredient_ids[0] · 木材(10) → 木板(20) → 木箱(30
 
 | 规则与位置 | 建议参数与判定 |
 | --- | --- |
-| `unique_within_list` · 字段 | 每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。例如整数列表的 `007` 与 `7` 等价，字符串列表保留原文。 |
+| `unique_within_list` · 字段 | 每行独立检查标量列表或按 `by` 指定的结构体成员去重，按类型化键相等判断，报告首次和重复下标。例如整数列表的 `007` 与 `7` 等价，字符串列表保留原文。 |
 | `list_length` · 字段 | `min`、`max` 至少一个，非负整数闭区间，按实际元素数计，保留重复项。 |
 | `mutually_exclusive` · 记录 | `fields` 至少两个不同字段，已填数量 ≤ 1。缺失、空串、空列表算未填，0、false 和非空默认值算已填。 |
 | `at_least_one` · 记录 | 同一计数规则，已填数量 ≥ 1。 |
@@ -799,7 +801,13 @@ kind = "range"
 min = 1
 ```
 
-当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，结构体列表仍不展开为多个实例。
+当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 `first_reward.count` 和 `bonus_reward.count`。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，[结构体列表](04-meta-model.md#结构体列表)中的字段规则逐元素执行，例如 `costs[1].amount`。
+
+结构体列表上的 `unique_within_list` 必须用 `by` 指定一个相对标量路径或非空、无重复路径的数组，可穿过普通结构体。组合键逐分量比较，任一成员缺失时跳过该元素，默认值参与去重。报告定位重复项的首个键，关联首次出现的位置及双方的其他键。每个列表实例单独计数，标量列表不接受 `by`。
+
+表级 `sum` 可指定 `field="pools[].drops[].weight"`。按最内层列表独立汇总每条记录，禁止同时设置 `group_by`。缺失列表跳过，显式空列表合计为 0。缺失成员按 `skip_empty` 处理，默认报告输入错误并停止该组的总额判定。复用 `equals` 或 `min` / `max`、`epsilon` 和溢出检查。见[掉落组合与权重](09b-validator-recipes.md#掉落组合与权重)。
+
+表级 `compare` 的默认模式和 `required_when` 可用 `[]` 逐元素引用标量成员。所有参与字段（含 `all`、`any`、`none` 内的条件）到最内层 `[]` 为止的前缀必须完全相同。禁止跨列表配对或混入行字段。空列表不产生检查，当前目标隐藏的成员不参与检查。比较失败定位左值并关联右值。三条规则的 `{index}` 是最内层第几项，从 1 开始，`{field}` 保留从 0 开始的完整路径。见[奖励示例](09b-validator-recipes.md#奖励列表成员校验)。
 
 ### 9.17.4 交付顺序
 
@@ -934,7 +942,7 @@ target_when = { field = "enabled", equals = true }
 ```
 
 - 只检查引用是否存在时，直接在字段上写 `foreign_key = { target_table = "items" }` 即可。两种形式选用一种。省略 `target_index` 使用主索引，索引必须唯一且仅含一个与源同类型的标量字段。默认仅非必填字段允许空引用，可用 `allow_empty` 覆盖。
-- `requires` 要求目标行激活列出的全部 Fragment，`excludes` 禁止其中任何一个激活。`target_when` 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行，不生成关联查询函数。
+- `requires` 要求目标行激活列出的全部 Fragment，`excludes` 禁止其中任何一个激活。`target_when` 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行。结构体成员的运行时索引查询只按键查找，不重复执行目标业务条件。对于 `cases`，六个后端在同一元素上读取必填判别字段，按整数、区分大小写的字符串或枚举值选择唯一分支。查询只访问选定分支的目标仓库和索引。返回类型和示例见[条件分派查询](../Guides/runtime-integration.md#按元素类型查询不同的目标表)。
 - 在当前表上用 `fragment_presence` 约束同一行的组合。触发 Fragment 可见且激活时才检查依赖和互斥；至少配置一个非空列表。不可见的依赖或外键目标条件会报配置错误，可用规则的 `export_when` 限制适用目标。
 
 ```toml
@@ -961,3 +969,50 @@ max = 4294967295
 ```
 
 最后一条验证基础耐久加上每级成长乘以最高等级的结果能否存入 u32。`fields` 至少包含两个整数路径，按顺序求和（默认 `sum`）、连乘（`product`）或逐项相减（`difference`），最后加上可选的 `add_field`。至少指定一个含边界的整数上下限。中间运算使用受检 i128，溢出和缺少整数均报错。比较与算术跳过未激活或不可见的 Fragment 及缺失的父对象。
+
+## 9.21 列表校验与关系规则
+
+具体配置以 [P0 与 P1 详细设计](09a-validator-extensions.md) 为准。下表的 edge_compare 表示业务需求，由 cross_table_compare 扩展承接。P0 已实现，另可使用 `compare.mode = "pairwise"` 逐项比较。P1 已实现，集合使用 `compare.mode = "set"`，每组条数使用 `group_count`，首尾行筛选使用 `range.position`，类型分派使用 `foreign_key.cases`。所有比较限定在当前 target 的可见数据内。
+
+| 优先级 | 候选规则 | 验收边界 |
+| --- | --- | --- |
+| P0 | `same_length` | 同行两列以上列表按元素数比较。商品、原价、现价长度为 2/2/1 时一次列出所有长度。全空通过，非空要求用 `list_length`。 |
+| P0 | `list_contains` | 以同行标量为查找值，支持要求包含或禁止包含。套装禁止直接包含自身，允许两个不同套装互引。需要禁止间接环时另用 `no_cycle`。 |
+| P0 | `unique_across_lists` | 以物品分组，展开区服列表检查每个区服只出现一次，报告双方行号和元素位置。允许不同物品复用区服。空列表可显式映射为组内唯一的默认项，与专属项共存。 |
+| P1 | `symmetric_relation` | 在同一场次内，A 排斥 B 且 B 有配置时要求 B 排斥 A。区分非法枚举与合法但未开放的节点。每对只报一次。 |
+| P1 | `edge_compare` | 仅沿指定关系比较端点字段。互斥事件优先级必须不同，无边的事件可同优先级。分组键参与定位目标。 |
+| P1 | 分组末行条件 | 按组内显式排序键定位末行，供范围规则使用。非满级经验大于零，满级允许零。单行即末行，空表跳过，排序键冲突先报错。等级连续性独立校验。 |
+
+列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能从报告定位双方。用独立小型夹具验证，覆盖不同 target 下关系可见性变化。涉及运行时裁决顺序、奖励来源传播等项目算法，保留项目检查器，优先评估如何将其诊断合入报告。
+
+### 结构体列表的复合外键
+
+建议用 [`[[structs.foreign_keys]]`](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引) 声明复合关系。需要自定义报告时也可在第一个成员上使用 `foreign_key` 校验器，按顺序列出同一结构体的直接成员。以下示例紧接在 `required_class_id` 字段下。两种方式任选其一。
+
+```toml
+[[structs.fields.validators]]
+kind = "foreign_key"
+name = "class_level"
+fields = ["required_class_id", "required_level"]
+target_table = "class_levels"
+target_index = "by_class_level"
+allow_empty = true
+report = { hint = "请核对 {field} 所在消耗项的职业和等级组合 {actual}，确保职业等级表存在该记录。" }
+```
+
+`fields` 至少包含两个不同的标量字段，第一项必须是当前成员。以最内层列表元素为单位，按位置和类型匹配一个唯一索引。部分键缺失时定位首个空成员，完整键未命中时定位第一项，其他键列为关联位置。查询参数使用有序元组，报告的逗号分隔文本仅用于显示。需要按条件选择目标时，在首个成员下声明以下校验器。它与[结构体级写法](../Guides/runtime-integration.md#按条件选择目标复合索引)二选一。各分支共享 `fields`。
+
+```toml
+# 放在 origin_id 的 [[structs.fields]] 定义下
+[[structs.fields.validators]]
+kind = "foreign_key"
+name = "origin"
+fields = ["origin_id", "origin_step"]
+discriminator = "origin_kind"
+allow_empty = true
+cases = [
+  { value = 1, target_table = "class_levels", target_index = "by_class_level" },
+  { value = 2, target_table = "loot_pools", target_index = "by_pool_entry" },
+]
+report = { hint = "核对 {field} 所在元素的来源类型、编号和阶段，确认三者对应同一条目标记录。" }
+```

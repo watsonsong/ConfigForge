@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 pub(super) struct List<'a> {
     path: &'a str,
+    by: Vec<String>,
     bounds: Option<(usize, usize)>,
 }
 
@@ -27,9 +28,40 @@ impl<'a> List<'a> {
     ) -> Result<Self> {
         let kind = rule.kind();
         let field = validator_field(table, kind, path)?;
-        if !matches!(field.linked_field, LinkedField::List(_)) {
-            return Err(invalid(kind, path, "a scalar list field"));
-        }
+        let LinkedField::List(element) = &field.linked_field else {
+            return Err(invalid(kind, path, "a list field"));
+        };
+        let by = if matches!(rule, Rule::Unique)
+            && matches!(element.as_ref(), LinkedField::Struct(_))
+        {
+            use super::super::common::{optional_string_array, required_string, scalar_field_kind};
+            let members = if meta.params.get("by").is_some_and(toml::Value::is_array) {
+                optional_string_array(meta, kind, "by")?.unwrap_or_default()
+            } else {
+                vec![required_string(meta, kind, "by")?]
+            };
+            if members.is_empty()
+                || members
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len()
+                    != members.len()
+            {
+                return Err(invalid(kind, "by", "one or more distinct scalar members"));
+            }
+            for member in &members {
+                let key = validator_field(table, kind, &format!("{path}[].{member}"))?;
+                if member.contains(['[', ']']) || scalar_field_kind(key).is_none() {
+                    return Err(invalid(kind, "by", "a scalar member path"));
+                }
+            }
+            members
+        } else {
+            if meta.params.contains_key("by") {
+                return Err(invalid(kind, "by", "a struct list"));
+            }
+            Vec::new()
+        };
         let bounds = if matches!(rule, Rule::Length) {
             validate_allowed_params(kind, meta)?;
             let min = optional_usize(meta, kind, "min")?;
@@ -46,15 +78,23 @@ impl<'a> List<'a> {
             validate_allowed_params(kind, meta)?;
             None
         };
-        Ok(Self { path, bounds })
+        Ok(Self { path, bounds, by })
     }
 
     pub(super) fn validate(&self, run: &mut Run<'_, '_, '_>) {
-        if !field_visible(run.view, self.path, run.tags) {
+        if !field_visible(run.view, self.path, run.tags)
+            || self
+                .by
+                .iter()
+                .any(|m| !field_visible(run.view, &format!("{}[].{m}", self.path), run.tags))
+        {
             return;
         }
-        for index in 0..run.view.visible_rows.len() {
-            let Some(DataValue::Array(values)) = resolved_data_value(run.view, index, self.path)
+        for (index, path) in (0..run.view.visible_rows.len()).flat_map(|i| {
+            super::super::common::occurrences(run.view, i, self.path).map(move |p| (i, p))
+        }) {
+            let field_path = path.as_ref();
+            let Some(DataValue::Array(values)) = resolved_data_value(run.view, index, field_path)
             else {
                 continue;
             };
@@ -66,7 +106,7 @@ impl<'a> List<'a> {
                         format!("at most {max} elements")
                     };
                     run.issues.push(run.issue(
-                        run.location(index, self.path),
+                        run.location(index, field_path),
                         values.len().to_string(),
                         expected,
                     ));
@@ -75,21 +115,73 @@ impl<'a> List<'a> {
             }
             let mut first = HashMap::new();
             for (i, element) in values.iter().enumerate() {
-                let DataValue::Scalar(value) = &element.value else {
-                    continue;
+                let key_path = |n: usize| match self.by.first() {
+                    Some(m) => format!("{field_path}[{n}].{m}"),
+                    None => format!("{field_path}[{n}]"),
                 };
-                let key = canonical_scalar(value);
-                let original = *first.entry(key.clone()).or_insert(i);
-                if original != i {
-                    let path = format!("{}[{i}]", self.path);
-                    let previous = format!("{}[{original}]", self.path);
+                let key = if self.by.is_empty() {
+                    let DataValue::Scalar(value) = &element.value else {
+                        continue;
+                    };
+                    vec![canonical_scalar(value)]
+                } else {
+                    let Some(parts) = self
+                        .by
+                        .iter()
+                        .map(|m| {
+                            let DataValue::Scalar(value) = resolved_data_value(
+                                run.view,
+                                index,
+                                &format!("{field_path}[{i}].{m}"),
+                            )?
+                            else {
+                                return None;
+                            };
+                            Some(canonical_scalar(value))
+                        })
+                        .collect::<Option<Vec<_>>>()
+                    else {
+                        continue;
+                    };
+                    parts
+                };
+                // Compare tuples directly. Display formatting never participates in equality.
+                let entry = first.entry(key);
+                if let std::collections::hash_map::Entry::Occupied(existing) = entry {
+                    let original = *existing.get();
+                    let path = key_path(i);
+                    let previous = key_path(original);
+                    let display = if self.by.len() > 1 {
+                        self.by
+                            .iter()
+                            .zip(existing.key())
+                            .map(|(m, v)| format!("{m}={v}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    } else {
+                        existing.key()[0].clone()
+                    };
                     let mut issue = run.issue(
                         run.location(index, &path),
-                        key,
+                        display,
                         format!("a value distinct from {previous}"),
                     );
+                    issue.context.insert("index".into(), (i + 1).to_string());
+                    issue.context.insert(
+                        "element".into(),
+                        issue.current_value.clone().unwrap_or_default(),
+                    );
                     issue.related_locations.push(run.location(index, &previous));
+                    for member in self.by.iter().skip(1) {
+                        for n in [i, original] {
+                            issue
+                                .related_locations
+                                .push(run.location(index, &format!("{field_path}[{n}].{member}")));
+                        }
+                    }
                     run.issues.push(issue);
+                } else {
+                    entry.or_insert(i);
                 }
             }
         }

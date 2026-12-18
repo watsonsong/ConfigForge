@@ -45,12 +45,30 @@ pub(super) fn define(defs: &mut Value) {
 }
 
 fn parameter(p: &Parameter) -> Value {
+    let groups = json!({"type":"array","items":{"type":"string","minLength":1},"minItems":1,"uniqueItems":true});
+    let field = json!({"type":"string","minLength":1});
     let mut schema = match p.ty {
+        "edges" => object(
+            json!({"key":field,"field":field,"group_by":groups,"missing":{"enum":["error","ignore"]}}),
+            &["key", "field"],
+        ),
+        "position" => object(
+            json!({"order_by":field,"group_by":groups,"select":{"enum":["first","last","not_first","not_last"]}}),
+            &["order_by", "select"],
+        ),
+        "cases" => cases_schema(),
+        "report" => object(
+            json!({"title":{"type":"string","minLength":1},"hint":{"type":"string","minLength":1},"explanation":{"type":"string","minLength":1}}),
+            &[],
+        ),
         "tag condition" => return reference("tags"),
         "row condition" => return reference("condition"),
         "field" | "FK" => json!({"type":"string","minLength":1,"description":p.ty}),
         "field[]" | "FK[]" | "string[]" => strings(),
         "scalar[]" => array(json!({"type":["string","number","boolean"]})),
+        "string or string[]" => {
+            json!({"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true}]})
+        }
         "number or string" => json!({"type":["number","string"]}),
         "non-negative integer" => json!({"type":"integer","minimum":0}),
         "boolean" | "integer" | "number" | "string" => json!({"type":p.ty}),
@@ -84,6 +102,26 @@ fn present(names: &[&str]) -> Vec<Value> {
 
 fn constraints(kind: &str, schema: &mut Value) {
     match kind {
+        "compare" => {
+            schema["allOf"] = json!([
+            {"if":{"required":["mode"],"properties":{"mode":{"enum":["pairwise","set"]}}},"then":{"not":{"required":["skip_if_either_empty"]}}},
+            {"if":{"required":["mode"],"properties":{"mode":{"const":"set"}}},"then":{"properties":{"op":{"enum":["subset","disjoint"]}}},"else":{"properties":{"op":{"not":{"enum":["subset","disjoint"]}}}}}
+            ])
+        }
+        "cross_table_compare" => schema["oneOf"] = json!(present(&["relation", "edges"])),
+        "foreign_key" => {
+            schema["oneOf"] = json!([
+            {"required":["target_table"],"not":{"anyOf":present(&["discriminator","cases"])}},
+            {"required":["discriminator","cases"],"not":{"anyOf":present(&["target_table","target_index","target_when","requires","excludes"])}}
+            ])
+        }
+        "symmetric_relation" | "group_count" | "unique_across_lists" => {
+            if kind == "group_count" {
+                schema["anyOf"] = json!(present(&["min", "max"]));
+            }
+            schema["properties"]["group_by"]["minItems"] = json!(1);
+            schema["properties"]["group_by"]["uniqueItems"] = json!(true);
+        }
         "fragment_presence" => schema["anyOf"] = json!(present(&["requires", "excludes"])),
         "arithmetic" | "range" | "list_length" => schema["anyOf"] = json!(present(&["min", "max"])),
         "color" => schema["anyOf"] = json!(present(&["min", "max", "alpha_min", "alpha_max"])),
@@ -130,4 +168,15 @@ fn condition() -> Value {
         ));
     }
     json!({"oneOf":alternatives})
+}
+
+pub(super) fn cases_schema() -> Value {
+    let field = json!({"type":"string","minLength":1});
+
+    let mut a = array(object(
+        json!({"value":{"type":["integer","string"]},"target_table":field,"target_index":field,"target_when":reference("condition"),"requires":strings(),"excludes":strings()}),
+        &["value", "target_table"],
+    ));
+    a["minItems"] = json!(1);
+    a
 }

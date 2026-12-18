@@ -289,6 +289,7 @@ fn render_rust_code(
         }
         content.raw("}\n\n");
         render_struct_reader_impl(content, code_struct, &names)?;
+        repository::render_member_lookups(content, code_struct, &names)?;
         render_rust_text_helpers(
             content,
             &names.type_name(&code_struct.name)?,

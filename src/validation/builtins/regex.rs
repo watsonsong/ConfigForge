@@ -116,19 +116,32 @@ impl<'meta> CompiledValidator<'meta> for RegexValidator<'meta> {
             return;
         }
 
-        for (visible_row_index, visible_row) in table_view.visible_rows.iter().enumerate() {
+        for (visible_row_index, visible_row, path) in table_view
+            .visible_rows
+            .iter()
+            .enumerate()
+            .flat_map(|(i, row)| {
+                super::common::occurrences(table_view, i, self.field_name).map(move |p| (i, row, p))
+            })
+        {
+            let field_name = path.as_ref();
             if table_view.table.rows.get(visible_row.row_index).is_none()
-                || super::common::parent_missing(table_view, visible_row_index, self.field_name)
+                || super::common::parent_missing(table_view, visible_row_index, field_name)
             {
                 continue;
             }
-            let value = field_value(table_view, visible_row_index, self.field_name);
+            let value = field_value(table_view, visible_row_index, field_name);
             let value = value.as_str();
             if value.trim().is_empty() && self.config.allow_empty {
                 continue;
             }
             if !self.config.is_match(value) {
-                issues.push(self.issue(ctx, visible_row.row_index, visible_row.source_row_number));
+                issues.push(self.issue(
+                    field_name,
+                    ctx,
+                    visible_row.row_index,
+                    visible_row.source_row_number,
+                ));
             }
         }
     }
@@ -137,6 +150,7 @@ impl<'meta> CompiledValidator<'meta> for RegexValidator<'meta> {
 impl<'meta> RegexValidator<'meta> {
     fn issue(
         &self,
+        field_name: &str,
         ctx: &ValidationContext<'meta, '_>,
         row_index: usize,
         source_row_number: Option<usize>,
@@ -145,7 +159,7 @@ impl<'meta> RegexValidator<'meta> {
         let message = self.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` row {} field `{}` value does not match regex `{}`",
-                self.table_name, row_number, self.field_name, self.config.pattern
+                self.table_name, row_number, field_name, self.config.pattern
             )
         });
         let mut issue = ValidationIssue::new(
@@ -155,7 +169,7 @@ impl<'meta> RegexValidator<'meta> {
             message,
             ValidationIssueLocation {
                 table: Some(self.table_name.to_owned()),
-                field: Some(self.field_name.to_owned()),
+                field: Some(field_name.to_owned()),
                 row_index: Some(row_index),
                 source_row_number,
                 ..Default::default()
@@ -168,7 +182,7 @@ impl<'meta> RegexValidator<'meta> {
                 .iter()
                 .position(|row| row.row_index == row_index);
             if let Some(index) = visible_index {
-                issue.current_value = Some(field_value(table, index, self.field_name));
+                issue.current_value = Some(field_value(table, index, field_name));
             }
         }
         issue.expected = Some(format!("regex `{}`", self.config.pattern));

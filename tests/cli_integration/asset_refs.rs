@@ -389,3 +389,38 @@ fn completed_nested_assets_match_across_all_runtime_formats() {
     let lua = fs::read_to_string(root.join("lua_table/config/items.lua")).unwrap();
     assert!(lua.contains("UI/Icon.png"));
 }
+
+#[test]
+fn struct_list_assets_resolve_and_keep_indexed_manifest_paths() {
+    for object in [false, true] {
+        for (key, value) in [
+            ("visual[0].inner.icon", "Icon.png"),
+            ("visual", r#"[{"inner":{"icon":"Icon.png"}}]"#),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            asset_project(root, object, true);
+            let config = root.join("ConfigForge.toml");
+            let text = fs::read_to_string(&config).unwrap().replacen(
+                "type = \"Visual\"",
+                "type = \"list<Visual>\"",
+                1,
+            );
+            fs::write(config, text).unwrap();
+            write_cells(root, object, &[("id", "001"), (key, value)]);
+            run(root, true);
+            let data: Value =
+                serde_json::from_slice(&fs::read(root.join("out/items.json")).unwrap()).unwrap();
+            let row = if object { &data } else { &data["rows"][0] };
+            assert_eq!(row["visual"][0]["inner"]["icon"], "UI/Icon.png");
+            let manifest: Value = serde_json::from_slice(
+                &fs::read(root.join("manifest/asset_manifest.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                manifest["assets"][0]["referenced_by"][0]["field"],
+                "visual[0].inner.icon"
+            );
+        }
+    }
+}

@@ -186,6 +186,10 @@ fn exported_value_from_array_element(
     value: &ArrayElementValue,
     field_type: &LinkedField<'_>,
 ) -> Result<ExportedValue> {
+    let field_type = match field_type {
+        LinkedField::List(element) => element.as_ref(),
+        other => other,
+    };
     match &value.value {
         DataValue::Scalar(_) => Ok(ExportedValue::Scalar(
             value.scalar_export_string().unwrap_or_default(),

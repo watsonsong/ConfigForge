@@ -17,9 +17,10 @@ pub use model::{
     FieldMeta, ForeignKeyDeclarationSite, ForeignKeyMeta, FragmentMeta, IndexMeta, LinkedField,
     LinkedFieldMeta, LinkedForeignKeyMeta, LinkedFragmentMeta, LinkedFragmentPayload,
     LinkedIndexMeta, LinkedMetaModel, LinkedStructMeta, LinkedStructType, LinkedTableMeta,
-    MetaModel, PrimitiveFieldType, ResolvedForeignKeyMeta, RowExportPolicy, SourceRef, StructMeta,
-    TableKind, TableMeta, TagMatchMode, TargetTags, ValidationSeverity, ValidatorMeta, ValueLayout,
-    VectorFormat, list_element_type_name,
+    MetaModel, PrimitiveFieldType, ResolvedForeignKeyMeta, RowExportPolicy, SourceRef,
+    StructForeignKeyMeta, StructMeta, TableKind, TableMeta, TagMatchMode, TargetTags,
+    ValidationSeverity, ValidatorMeta, ValidatorReportMeta, ValueLayout, VectorFormat,
+    list_element_type_name,
 };
 
 mod provenance;

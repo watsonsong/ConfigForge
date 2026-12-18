@@ -179,6 +179,8 @@ pub struct EnumValueMeta {
 #[serde(deny_unknown_fields)]
 pub struct StructMeta {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foreign_keys: Vec<StructForeignKeyMeta>,
     #[serde(default)]
     pub desc: Option<String>,
     #[serde(default)]
@@ -448,6 +450,90 @@ pub struct FieldForeignKeyMeta {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct StructForeignKeyMeta {
+    pub name: String,
+    #[serde(default)]
+    pub desc: Option<String>,
+    #[serde(default = "default_export")]
+    pub export: bool,
+    #[serde(default)]
+    pub export_when: ExportCondition,
+    #[serde(default)]
+    pub fields: Vec<String>,
+    #[serde(default)]
+    pub target_table: Option<String>,
+    #[serde(default)]
+    pub discriminator: Option<String>,
+    #[serde(default)]
+    pub cases: Option<Vec<toml::Table>>,
+    #[serde(default)]
+    pub target_index: Option<String>,
+    #[serde(default)]
+    pub allow_empty: Option<bool>,
+    #[serde(default)]
+    pub linked_field: Option<String>,
+}
+
+impl StructForeignKeyMeta {
+    pub(crate) fn target(&self, table: &str, index: Option<&str>) -> ForeignKeyMeta {
+        ForeignKeyMeta {
+            name: self.name.clone(),
+            desc: self.desc.clone(),
+            export: self.export,
+            export_when: self.export_when.clone(),
+            fields: self.fields.clone(),
+            target_table: table.into(),
+            target_index: index.map(str::to_owned),
+            allow_empty: self.allow_empty,
+            linked_field: self.linked_field.clone(),
+        }
+    }
+
+    pub(crate) fn validator(&self) -> ValidatorMeta {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert(
+            "fields".into(),
+            toml::Value::Array(
+                self.fields
+                    .iter()
+                    .cloned()
+                    .map(toml::Value::String)
+                    .collect(),
+            ),
+        );
+        for (key, value) in [
+            ("target_table", &self.target_table),
+            ("target_index", &self.target_index),
+            ("discriminator", &self.discriminator),
+        ] {
+            if let Some(v) = value {
+                params.insert(key.into(), v.clone().into());
+            }
+        }
+        if let Some(cases) = &self.cases {
+            params.insert(
+                "cases".into(),
+                toml::Value::Array(cases.iter().cloned().map(toml::Value::Table).collect()),
+            );
+        }
+        if let Some(empty) = self.allow_empty {
+            params.insert("allow_empty".into(), empty.into());
+        }
+        ValidatorMeta {
+            kind: "foreign_key".into(),
+            name: Some(self.name.clone()),
+            desc: self.desc.clone(),
+            export_when: self.export_when.clone(),
+            severity: ValidationSeverity::Error,
+            message: None,
+            report: None,
+            params,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct ForeignKeyMeta {
     pub name: String,
     #[serde(default)]
@@ -488,7 +574,16 @@ pub struct ResolvedForeignKeyMeta<'meta> {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ValidatorReportMeta {
+    pub title: Option<String>,
+    pub explanation: Option<String>,
+    pub hint: Option<String>,
+}
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct ValidatorMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<ValidatorReportMeta>,
     pub kind: String,
     #[serde(default)]
     pub name: Option<String>,
@@ -636,31 +731,7 @@ impl TableMeta {
     pub fn resolved_foreign_keys(&self) -> Vec<ResolvedForeignKeyMeta<'_>> {
         let mut resolved = Vec::new();
         for foreign_key in &self.foreign_keys {
-            let fields = foreign_key
-                .fields
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            // Missing allow_empty inherits requiredness so optional references do not need duplicate FK config.
-            let allow_empty = foreign_key.allow_empty.unwrap_or_else(|| {
-                fields.iter().all(|field_name| {
-                    self.field(field_name)
-                        .map(|field| !field.required)
-                        .unwrap_or(false)
-                })
-            });
-            resolved.push(ResolvedForeignKeyMeta {
-                name: foreign_key.name.as_str(),
-                desc: foreign_key.desc.as_deref(),
-                export: foreign_key.export,
-                export_when: &foreign_key.export_when,
-                fields,
-                target_table: foreign_key.target_table.as_str(),
-                target_index: foreign_key.target_index.as_deref(),
-                allow_empty,
-                linked_field: foreign_key.linked_field.as_deref(),
-                declared_at: ForeignKeyDeclarationSite::Table(foreign_key),
-            });
+            resolved.push(foreign_key.resolve(&self.fields));
         }
 
         for field in &self.fields {
@@ -804,6 +875,32 @@ impl IndexMeta {
 }
 
 impl ForeignKeyMeta {
+    pub(crate) fn resolve(&self, source: &[FieldMeta]) -> ResolvedForeignKeyMeta<'_> {
+        let fields = self.fields.iter().map(String::as_str).collect::<Vec<_>>();
+        // Missing allow_empty inherits requiredness so optional references do not need duplicate FK config.
+        let allow_empty = self.allow_empty.unwrap_or_else(|| {
+            fields.iter().all(|field_name| {
+                source
+                    .iter()
+                    .find(|f| f.name == *field_name)
+                    .map(|field| !field.required)
+                    .unwrap_or(false)
+            })
+        });
+        ResolvedForeignKeyMeta {
+            name: self.name.as_str(),
+            desc: self.desc.as_deref(),
+            export: self.export,
+            export_when: &self.export_when,
+            fields,
+            target_table: self.target_table.as_str(),
+            target_index: self.target_index.as_deref(),
+            allow_empty,
+            linked_field: self.linked_field.as_deref(),
+            declared_at: ForeignKeyDeclarationSite::Table(self),
+        }
+    }
+
     pub fn is_exported_for(&self, target: &TargetTags) -> bool {
         self.export && self.export_when.matches(target)
     }

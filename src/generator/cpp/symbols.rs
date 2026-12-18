@@ -54,6 +54,23 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &CppNames<'_>
         ));
     }
     for code_struct in &model.structs {
+        for lookup in code_struct
+            .lookups
+            .iter()
+            .filter(|l| l.discriminator.is_some())
+        {
+            let result = lookup.result_name(&code_struct.name);
+            type_symbols.push(GeneratedSymbol::new(
+                "dispatch result",
+                &result,
+                names.type_name(&result)?,
+            ));
+        }
+        code_struct.validate_lookup_names(
+            "cpp",
+            |f| names.field_name(&f.name),
+            |name| names.lookup_name(name),
+        )?;
         type_symbols.push(GeneratedSymbol::new(
             "struct",
             &code_struct.name,

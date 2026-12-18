@@ -59,6 +59,11 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &JavaNames) -
     }
 
     for code_struct in &model.structs {
+        code_struct.validate_lookup_names(
+            "java",
+            |f| names.getter_name(&f.name),
+            |name| names.lookup_name(name),
+        )?;
         type_symbols.push(GeneratedSymbol::new(
             "struct class",
             &code_struct.name,

@@ -52,7 +52,14 @@ pub(super) fn render_struct_reader_function(
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
     let type_name = names.type_name(&code_struct.name)?;
-    render_reader_function_body(content, &type_name, &code_struct.fields, None, names)?;
+    render_reader_function_body(
+        content,
+        &type_name,
+        &code_struct.fields,
+        None,
+        &code_struct.lookups,
+        names,
+    )?;
     Ok(())
 }
 
@@ -63,7 +70,7 @@ pub(super) fn render_fragment_reader_function(
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
     let type_name = names.fragment_payload_type_name(table, fragment)?;
-    render_reader_function_body(content, &type_name, &fragment.fields, None, names)?;
+    render_reader_function_body(content, &type_name, &fragment.fields, None, &[], names)?;
     Ok(())
 }
 
@@ -73,7 +80,7 @@ pub(super) fn render_row_reader_function(
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
     let type_name = names.row_type_name(&table.name)?;
-    render_reader_function_body(content, &type_name, &table.fields, Some(table), names)?;
+    render_reader_function_body(content, &type_name, &table.fields, Some(table), &[], names)?;
     Ok(())
 }
 
@@ -82,6 +89,7 @@ fn render_reader_function_body(
     type_name: &str,
     fields: &[CodeField],
     table: Option<&CodeTable>,
+    lookups: &[crate::code_artifact::ir::MemberLookup],
     names: &TypeScriptNames<'_>,
 ) -> Result<()> {
     let function_name = names.reader_function_name(type_name)?;
@@ -101,6 +109,40 @@ fn render_reader_function_body(
             "    {}: {},\n",
             names.field_name(&read.field.name)?,
             names.ts_read_field_expr(read)?
+        ));
+    }
+    for lookup in lookups {
+        let method = names.lookup_name(&lookup.name)?;
+
+        if let Some(tag) = &lookup.discriminator {
+            use crate::code_artifact::ir::BranchValue;
+            let (params, result) = dispatch_types(lookup, names)?;
+            let tag = names.field_name(&tag.name)?;
+            content.raw_fmt(format_args!("    {method}(data: {params}): {result} {{\n"));
+            let args = render_lookup_args(content, lookup, names)?;
+            content.raw_fmt(format_args!("      switch (this.{tag}) {{\n"));
+            for b in &lookup.targets {
+                let test = match b.value.as_ref().expect("dispatch case") {
+                    BranchValue::Text(s) => serde_json::to_string(s).expect("string"),
+                    BranchValue::Integer(n) => n.to_string(),
+                    BranchValue::Variant(_, v) => format!("{:?}", names.enum_value_name(v)?),
+                };
+                let repo = names.field_name(&b.table)?;
+                let getter = names.index_function_name(&b.index)?;
+                let table = &b.table;
+                content.raw_fmt(format_args!("        case {test}: {{\n          const row = data.{repo}.{getter}({args});\n          return row === undefined ? undefined : {{ table: {table:?}, row }};\n        }}\n"));
+            }
+            content.raw("        default: return undefined;\n      }\n    },\n");
+            continue;
+        }
+        let repo = names.field_name(&lookup.targets[0].table)?;
+        let getter = names.index_function_name(&lookup.targets[0].index)?;
+        content.raw_fmt(format_args!(
+            "    {method}(data: Pick<GameData, '{repo}'>) {{\n"
+        ));
+        let args = render_lookup_args(content, lookup, names)?;
+        content.raw_fmt(format_args!(
+            "      return data.{repo}.{getter}({args});\n    }},\n"
         ));
     }
     if let Some(table) = table {
@@ -125,4 +167,41 @@ fn render_reader_function_body(
     content.raw("  return value;\n");
     content.raw("}\n\n");
     Ok(())
+}
+
+pub(super) fn dispatch_types(
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &TypeScriptNames<'_>,
+) -> Result<(String, String)> {
+    let mut repos = Vec::new();
+    let mut cases = Vec::new();
+    for table in lookup.destinations() {
+        repos.push(format!("'{}'", names.field_name(table)?));
+        cases.push(format!(
+            "{{ readonly table: {table:?}; readonly row: {} }}",
+            names.row_type_name(table)?
+        ));
+    }
+    Ok((
+        format!("Pick<GameData, {}>", repos.join(" | ")),
+        format!("{} | undefined", cases.join(" | ")),
+    ))
+}
+
+fn render_lookup_args(
+    content: &mut impl CodeWriterLike,
+    lookup: &crate::code_artifact::ir::MemberLookup,
+    names: &TypeScriptNames<'_>,
+) -> Result<String> {
+    let mut args = Vec::new();
+    for field in &lookup.fields {
+        let key = names.field_name(&field.name)?;
+        if !field.required {
+            content.raw_fmt(format_args!(
+                "      if (this.{key} === undefined) return undefined;\n"
+            ));
+        }
+        args.push(format!("this.{key}"));
+    }
+    Ok(args.join(", "))
 }

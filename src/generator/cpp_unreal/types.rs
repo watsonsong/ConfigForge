@@ -92,6 +92,20 @@ pub(super) fn render_struct_declaration(
     names: &CppUnrealNames<'_>,
     options: &CppUnrealCodegenOptions,
 ) -> Result<()> {
+    for lookup in code_struct
+        .lookups
+        .iter()
+        .filter(|l| l.discriminator.is_some())
+    {
+        let result = names.struct_type_name(&lookup.result_name(&code_struct.name))?;
+        content.raw_fmt(format_args!("struct {result} {{\n"));
+        for table in lookup.destinations() {
+            let row = names.row_type_name(table)?;
+            let slot = names.member_name(table)?;
+            content.raw_fmt(format_args!("    const {row}* {slot} = nullptr;\n"));
+        }
+        content.raw("};\n\n");
+    }
     let type_name = names.struct_type_name(&code_struct.name)?;
     render_struct_prefix(content, &type_name, options, true);
     content.raw_fmt(format_args!(
@@ -105,6 +119,23 @@ pub(super) fn render_struct_declaration(
             "    {} {};\n",
             names.cpp_field_type(field)?,
             names.field_name(field)?
+        ));
+    }
+    for lookup in &code_struct.lookups {
+        if lookup.discriminator.is_some() {
+            let result = names.struct_type_name(&lookup.result_name(&code_struct.name))?;
+            let method = names.lookup_name(&lookup.name)?;
+            let access = names.game_data_access_interface_name()?;
+            content.raw_fmt(format_args!(
+                "    TOptional<{result}> {method}(const {access}& Data) const;\n"
+            ));
+            continue;
+        }
+        let row = names.row_type_name(&lookup.targets[0].table)?;
+        let method = names.lookup_name(&lookup.name)?;
+        let access = names.game_data_access_interface_name()?;
+        content.raw_fmt(format_args!(
+            "    const {row}* {method}(const {access}& Data) const;\n"
         ));
     }
     render_text_helper_declarations(content, &code_struct.name, &code_struct.fields, names)?;

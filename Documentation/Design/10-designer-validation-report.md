@@ -499,3 +499,82 @@ Owner/domain 的项目映射、剩余 producer enrichment 和可配置分组仍�
 - Build export task 当前支持 `format`、`file_name`、`title`；`include_warnings`、`include_errors`、`group_by` 尚未实现，当前始终输出全部 issue 并使用固定分组。
 - `export_visibility` 基于 schema + target tags 判断；未统计 row_filtered、已检查数量和全部未参与检查的记录，无法解析的路径为 not_applicable。issue ID 只在单份报告内稳定。
 - validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；声明定位和 producer 的剩余边界见 [Diagnostic 契约](../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束)。
+## 10.13 可配置的校验说明与修改建议
+
+**Implemented MVP**。当前显式 Validator 的公共字段已有 `name`、`desc`、`message` 等，报告已有 `friendly_title`、`explanation`、`hint`。本节新增可选的 `report` 表，覆盖[现有全部内置规则](09b-validator-recipes.md)与[新增及扩展规则](09a-validator-extensions.md)。不改变旧 `message` 的字面量语义。隐式类型、索引等系统错误继续走错误码目录。
+
+### 策划看到什么
+
+以付费商品表第 18 行、商品 10032 为例。没有配置文案时也应说明哪两项违反了什么约束。项目只需覆盖业务上有特殊含义的部分。
+
+```toml
+[[tables.validators]]
+kind = "compare"
+mode = "pairwise"
+left = "price"
+op = "<="
+right = "originalPrice"
+
+[tables.validators.report]
+title = "礼包价格需要核对"
+explanation = "商品 {record_key} 的第 {index} 项现价 {left_value}，超过原价 {right_value}。"
+hint = "先核对第 {index} 项对应的子商品，再检查原价和现价是否填反。"
+```
+
+> **礼包价格需要核对**
+> 付费商品表 · 第 18 行 · 现价 · 商品 10032
+> 商品 id=10032 的第 2 项现价 65，超过原价 60。
+> **修改建议** 先核对第 2 项对应的子商品，再检查原价和现价是否填反。
+
+若两列不等长，缺少可比较的序号，该条改用内置长度说明和补齐列表的建议。若需专门的长度提示，可另配 `same_length`。标题仍可沿用。
+
+已有规则也可只改建议。以下为限购数量字段，沿用系统标题、实际值和期望范围。
+
+```toml
+[[tables.fields.validators]]
+kind = "range"
+min = 1
+max = 99
+message = "限购数量超出范围"
+
+[tables.fields.validators.report]
+hint = "当前填了 {actual}。请填 1 至 99，停售请关闭商品开关。"
+```
+
+跨行冲突的建议应带对照位置，避免让策划猜测应删除哪条记录。
+
+```toml
+[[tables.validators]]
+kind = "unique_across_lists"
+field = "servers"
+group_by = ["itemId"]
+
+[tables.validators.report]
+title = "同一物品重复定价"
+explanation = "{group} 的区服 {element} 已在第 {related_row} 行配置。"
+hint = "对照两行的价格和生效范围，只在其中一行保留该区服。"
+```
+
+### 组合规则
+
+1. 三个键各自可选，分别映射到同名报告字段（title 映射 friendly_title）。按字段依次取有效的实例模板、规则产生的对应说明、错误码目录默认值。标题最终回退原始 message。新增规则必须有默认标题、事实说明和可执行的建议。旧规则补齐缺失默认值，按失败原因区分，如“数量不足”与“超过上限”。
+2. 默认标题用任务语言，如“默认武器未在可选列表中”。说明给实际值与期望，建议指明核对对象和操作。无法确定哪一方错误时同时列出双方，不推断应删除的数据。定位、关联行、严重度、技术详情由渲染器独立展示，模板无权隐藏或改写。
+3. 所有规则可用 `{table}`、`{field}`、`{record_key}`、`{row}`（源行号）、`{target}`、`{actual}`、`{expected}`、`{related_row}`（第一关联源行）、`{rule}`（name 或 kind）。表和字段优先显示可用的业务描述，技术名始终保留在定位信息中。组合键按声明顺序显示。
+4. 专用变量见下表。模板仅做一次具名替换，双写花括号输出字面量。不支持表达式、读取任意列、环境变量或调用函数。未知键、空白模板、括号错误和规则不支持的变量在配置检查阶段指出路径。某条错误恰好缺少变量时，整段回退默认文案，其他段独立生效。零、false 和空列表都是有效值。
+5. 所有输出共用渲染结果。HTML 和 Markdown 按输出环境转义，JSON 保留结构化值，终端过滤控制字符。简报保留定位与修改建议，详细模式附原文、错误码、kind 和关联位置。稳定 ID、分组与排序不依赖模板文案。未配置模板时保留已有消息与默认建议。HTML 和 Markdown 的消息栏同时展示标题、说明与原文，Markdown 转义 HTML 特殊字符。
+
+| 规则 | 额外变量 | 默认建议示例 |
+|---|---|---|
+| same_length | lengths | 按商品顺序逐列补齐或移除多余项 |
+| list_contains、unique_across_lists、unique_within_list | element、index，跨行另有 group | 核对指定元素及首次出现的位置 |
+| compare、cross_table_compare | left_value、right_value、op，逐项另有 index，集合另有 conflicts | 核对两个操作数，集合模式列出冲突项 |
+| group_count、sum、weighted_sum、continuous、monotonic | group | 对照同组记录，核对筛选条件和缺失项 |
+| range 带 position | group、order_value | 核对等级排序与末级配置 |
+| symmetric_relation | group、source_key、target_key | 在目标补反向关系或取消源端关联 |
+| foreign_key 分派 | discriminator、target_table | 核对类型后再查目标表编号 |
+| 结构体列表成员的 required_when | index | 按元素序号提示补填具体字段 |
+| 其他现有规则 | 通用变量 | 按[对应场景](09b-validator-recipes.md)给建议 |
+
+结构体列表组合去重的 `{element}` 为按声明顺序展示的键值对，例如 `item=7, quality=A`。列表求和的 `{group}` 是具体列表路径，合计不符时 `{actual}` 是该组合计，关联位置列出成员。
+
+index 为从 1 开始的元素位置。结构体列表的按成员去重、同元素比较和条件必填均提供最内层 index，field 中的实际下标仍从 0 开始。见[奖励列表成员校验](09b-validator-recipes.md#奖励列表成员校验)。默认项、无主键表、缺失目标等场景可能没有对应值。报告中只展示当前目标允许披露的值，模板仅使用白名单变量，插入值移除控制字符并限制到 512 个字符。没有额外的敏感词识别。集合冲突使用 `{conflicts}`，关系端点可使用 `{source_key}`、`{target_key}` 和 `{group}`。
