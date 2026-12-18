@@ -2389,3 +2389,203 @@ fn pool_counts_partial_invalid_key_cannot_mask_unrelated_parent() {
         .collect();
     assert_eq!(groups, ["region=2,pool=2"], "{report:#?}");
 }
+
+const GROWTH: &str = include_str!("../../../tests/fixtures/growth_coverage.toml");
+fn growth_report(
+    schema: &str,
+    styles: &[(&str, &str, &str)],
+    levels: &[(&str, &str)],
+) -> ValidationReport {
+    let model = MetaModel::from_toml_str(schema).unwrap();
+    let linked = model.link().unwrap();
+    let data = DataSet::new(vec![
+        DataTable::new(
+            "class_styles",
+            styles
+                .iter()
+                .map(|&(style, lo, hi)| {
+                    [
+                        ("id", style),
+                        ("class_id", "1"),
+                        ("style_id", style),
+                        ("enabled", "true"),
+                        ("min_level", lo),
+                        ("max_level", hi),
+                    ]
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .into_iter()
+                    .collect::<crate::data::DataRow>()
+                })
+                .collect(),
+        ),
+        DataTable::new(
+            "growth",
+            levels
+                .iter()
+                .map(|&(style, level)| {
+                    [("profession", "1"), ("style", style), ("level", level)]
+                        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                        .into_iter()
+                        .collect::<crate::data::DataRow>()
+                })
+                .collect(),
+        ),
+    ]);
+    match validate_data_set_for_target_with_report(&linked, &TargetTags::new(["client"]), &data) {
+        Ok(report) => report,
+        Err(error) => validation_report_error::<()>(Err(error)),
+    }
+}
+
+#[test]
+fn growth_coverage_keeps_parent_groups_separate_and_sorts_detail_values() {
+    let r = growth_report(
+        GROWTH,
+        &[("1", "2", "3"), ("2", "1", "5"), ("3", "1", "1")],
+        &[("1", "3"), ("2", "4"), ("1", "2"), ("2", "1")],
+    );
+    assert_eq!(r.issues.len(), 3, "{r:#?}");
+    let gap = r
+        .issues
+        .iter()
+        .find(|i| i.current_value.as_deref() == Some("缺少 2–3"))
+        .unwrap();
+    assert_eq!(gap.location.row_index, Some(1));
+    assert_eq!(gap.related_locations[0].row_index, Some(3));
+    assert_eq!(
+        gap.related_locations[1].table.as_deref(),
+        Some("class_styles")
+    );
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.current_value.as_deref() == Some("缺少 5"))
+    );
+    let empty = r
+        .issues
+        .iter()
+        .find(|i| i.current_value.as_deref() == Some("整组缺失"))
+        .unwrap();
+    assert_eq!(empty.record_key.as_deref(), Some("id=3"));
+    assert_eq!(
+        empty.context["report.title"],
+        "progression class_id=1,style_id=3"
+    );
+    assert!(empty.related_locations.is_empty());
+}
+
+#[test]
+fn growth_coverage_duplicates_and_invalid_slots_do_not_fill_gaps() {
+    let schema = GROWTH.replace("step = 1", "step = 2");
+    let r = growth_report(
+        &schema,
+        &[("1", "1", "9")],
+        &[
+            ("1", "3"),
+            ("1", "3"),
+            ("1", "3"),
+            ("1", "4"),
+            ("1", "10"),
+            ("1", "9"),
+        ],
+    );
+    let values: Vec<_> = r
+        .issues
+        .iter()
+        .map(|i| i.current_value.as_deref().unwrap())
+        .collect();
+    for v in ["缺少 1", "重复 3", "步长错位 4", "越界 10", "缺少 5–7"] {
+        assert!(values.contains(&v), "{r:#?}");
+    }
+    assert_eq!(values.len(), 6);
+    for i in r
+        .issues
+        .iter()
+        .filter(|i| i.current_value.as_deref() == Some("重复 3"))
+    {
+        assert_eq!(i.related_locations[0].row_index, Some(0));
+    }
+}
+
+#[test]
+fn growth_coverage_mixed_and_extreme_bounds() {
+    let fixed_start = GROWTH.replace("start_field = \"min_level\"", "start = 1");
+    for s in [
+        &fixed_start,
+        &GROWTH.replace("end_field = \"max_level\"", "end = 1"),
+        &fixed_start.replace("end_field = \"max_level\"", "end = 1"),
+    ] {
+        let r = growth_report(s, &[("1", "1", "1")], &[("1", "1")]);
+        assert!(r.issues.is_empty(), "{r:#?}");
+    }
+    let wide = fixed_start
+        .replace("start = 1", "start = -9223372036854775808")
+        .replace("end_field = \"max_level\"", "end = 9223372036854775807");
+    let r = growth_report(&wide, &[("1", "1", "1")], &[("1", "0")]);
+    assert_eq!(r.issues.len(), 2, "{r:#?}");
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.current_value.as_deref() == Some("缺少 1–9223372036854775807"))
+    );
+}
+
+#[test]
+fn growth_coverage_distinguishes_invalid_bounds_and_unknown_detail() {
+    let r = growth_report(
+        &GROWTH.replace("step = 1", "step = 2"),
+        &[("1", "5", "1"), ("2", "1", "4"), ("3", "1", "5")],
+        &[("3", "bad"), ("3", "7")],
+    );
+    let issues: Vec<_> = r
+        .issues
+        .iter()
+        .filter(|i| i.code == CF_VALIDATION_CONTINUOUS)
+        .collect();
+    assert_eq!(issues.len(), 3, "{r:#?}");
+    assert_eq!(
+        issues
+            .iter()
+            .filter(|i| i.location.field.as_deref() == Some("max_level")
+                && i.related_locations[0].field.as_deref() == Some("min_level"))
+            .count(),
+        2
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.current_value.as_deref() == Some("越界 7"))
+    );
+    let hidden = GROWTH.replace("name = \"max_level\"", "name = 'max_level'\nexport = false");
+    let r = growth_report(&hidden, &[("1", "1", "3")], &[]);
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.code == CF_VALIDATION_INVALID_CONFIG),
+        "{r:#?}"
+    );
+}
+
+#[test]
+fn growth_coverage_rejects_conflicting_or_invalid_sources() {
+    for s in [
+        GROWTH.replace("start_field = \"min_level\"", ""),
+        GROWTH.replace("end_field = \"max_level\"", "end_field = 'enabled'"),
+        GROWTH.replace("step = 1", "start = 1"),
+        GROWTH.replace("step = 1", "step = -1"),
+        GROWTH.replace("step = 1", "group_by = ['style']"),
+        GROWTH.replace("relation = \"progression\"", ""),
+        GROWTH.replace("\r\n", "\n").replace(
+            "name = \"level\"\ntype = \"int\"\nrequired = true",
+            "name = 'level'\ntype = 'int'",
+        ),
+    ] {
+        let model = MetaModel::from_toml_str(&s).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{s}"
+        );
+    }
+}

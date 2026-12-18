@@ -108,6 +108,16 @@ fn constraints(kind: &str, schema: &mut Value) {
             {"if":{"required":["mode"],"properties":{"mode":{"const":"set"}}},"then":{"properties":{"op":{"enum":["subset","disjoint"]}}},"else":{"properties":{"op":{"not":{"enum":["subset","disjoint"]}}}}}
             ])
         }
+        "continuous" => {
+            schema["properties"]["step"]["minimum"] = json!(1);
+            schema["if"] = json!({"required":["relation"]});
+            schema["then"] = json!({
+                "not":{"required":["group_by"]},
+                "allOf":[{"oneOf":present(&["start","start_field"])},{"oneOf":present(&["end","end_field"])}]
+            });
+            schema["else"] =
+                json!({"not":{"anyOf":present(&["parent_when","start_field","end_field"])}});
+        }
         "cross_table_compare" => schema["oneOf"] = json!(present(&["relation", "edges"])),
         "foreign_key" => {
             schema["oneOf"] = json!([

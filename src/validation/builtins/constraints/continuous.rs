@@ -8,14 +8,27 @@ use super::super::{
     },
     table_common::{GroupByConfig, GroupedRows},
 };
-use super::{Run, invalid};
+use super::{Run, expected_groups, invalid};
+use crate::{
+    meta::LinkedMetaModel,
+    validation::{ExportTableView, ValidationContext, ValidationIssueLocation},
+};
+fn integer_value(view: &ExportTableView<'_, '_>, row: usize, field: &str) -> Option<i64> {
+    match resolved_data_value(view, row, field) {
+        Some(DataValue::Scalar(ScalarValue::Int(n))) => Some(*n),
+        _ => None,
+    }
+}
+mod coverage;
 use crate::{
     Result,
     data::{DataValue, ScalarValue},
     meta::{LinkedTableMeta, ValidatorMeta},
 };
+use coverage::Coverage;
 
-pub(super) struct Sequence {
+pub(super) struct Sequence<'a> {
+    coverage: Option<Box<Coverage<'a>>>,
     field: String,
     group_by: GroupByConfig,
     start: Option<i64>,
@@ -23,8 +36,12 @@ pub(super) struct Sequence {
     step: i64,
 }
 
-impl Sequence {
-    pub(super) fn compile(meta: &ValidatorMeta, table: &LinkedTableMeta<'_>) -> Result<Self> {
+impl<'a> Sequence<'a> {
+    pub(super) fn compile(
+        meta: &ValidatorMeta,
+        table: &'a LinkedTableMeta<'a>,
+        model: &'a LinkedMetaModel<'a>,
+    ) -> Result<Self> {
         let kind = "continuous";
         validate_allowed_params(kind, meta)?;
         let field = required_string(meta, kind, "field")?;
@@ -55,8 +72,21 @@ impl Sequence {
                 "ascending bounds aligned to step",
             ));
         }
+        let coverage = if meta.params.contains_key("relation") {
+            Some(Box::new(Coverage::compile(
+                meta, table, model, &field, start, end,
+            )?))
+        } else {
+            for name in ["start_field", "end_field", "parent_when"] {
+                if meta.params.contains_key(name) {
+                    return Err(invalid(kind, name, "a relation"));
+                }
+            }
+            None
+        };
         let group_by = GroupByConfig::compile(meta, table, kind)?;
         Ok(Self {
+            coverage,
             field,
             group_by,
             start,
@@ -65,8 +95,17 @@ impl Sequence {
         })
     }
 
-    pub(super) fn validate(&self, run: &mut Run<'_, '_, '_>) {
+    pub(super) fn validate(
+        &self,
+        run: &mut Run<'_, 'a, '_>,
+        ctx: &ValidationContext<'a, '_>,
+        cache: &mut expected_groups::Cache,
+    ) {
         if !run.operands_visible(std::iter::once(self.field.as_str())) {
+            return;
+        }
+        if let Some(coverage) = &self.coverage {
+            coverage.validate(run, ctx, cache, &self.field, self.step);
             return;
         }
         let groups = GroupedRows::from_table_view(run.view, &self.group_by);
@@ -81,10 +120,8 @@ impl Sequence {
                     invalid_group = true;
                     break;
                 }
-                if let Some(DataValue::Scalar(ScalarValue::Int(value))) =
-                    resolved_data_value(run.view, index, &self.field)
-                {
-                    values.push((*value, index));
+                if let Some(value) = integer_value(run.view, index, &self.field) {
+                    values.push((value, index));
                 }
             }
             if invalid_group || values.is_empty() {

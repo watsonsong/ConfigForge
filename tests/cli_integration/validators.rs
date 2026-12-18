@@ -316,3 +316,74 @@ output="out"
     run("2,7,true,\n").assert().success();
     assert!(root.join("out").exists());
 }
+
+#[test]
+fn growth_coverage_reports_missing_styles_filtered_levels_and_dynamic_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = format!(
+        r#"[project]
+input="."
+{}
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+        include_str!("../fixtures/growth_coverage.toml")
+    );
+    std::fs::write(root.join("ConfigForge.toml"), project).unwrap();
+    std::fs::write(root.join("styles.csv"),"id,class_id,style_id,enabled,min_level,max_level\nID,Class,Style,Enabled,Min,Max\n11,1,1,true,1,3\n12,1,2,true,3,4\n13,1,3,false,1,2\n").unwrap();
+    let run = |rows: &str| {
+        std::fs::write(
+            root.join("growth.csv"),
+            format!("profession,style,level,hide\nClass,Style,Level,Hide\n{rows}"),
+        )
+        .unwrap();
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "ConfigForge.toml",
+            "--target",
+            "client",
+            "--report",
+            "json",
+            "--report-output",
+            "issues.json",
+        ]);
+        cmd
+    };
+    let report = || {
+        serde_json::from_slice::<Value>(&std::fs::read(root.join("issues.json")).unwrap()).unwrap()
+    };
+    run("").assert().failure();
+    let r = report();
+    assert_eq!(r["issues"].as_array().unwrap().len(), 2, "{r}");
+    run("1,1,1,\n1,1,2,client\n1,1,3,\n1,2,3,client\n")
+        .assert()
+        .failure();
+    let r = report();
+    let issues = r["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 2, "{r}");
+    let empty = issues
+        .iter()
+        .find(|i| i["table"] == "class_styles")
+        .unwrap();
+    assert_eq!(empty["record_key"], "id=12");
+    assert_eq!(empty["source_row_number"], 4);
+    assert_eq!(empty["friendly_title"], "progression class_id=1,style_id=2");
+    assert_eq!(empty["explanation"], "3–4（步长 1），整组缺失");
+    assert_eq!(empty["hint"], "核对 class_styles 与 growth 的等级范围");
+    let gap = issues.iter().find(|i| i["table"] == "growth").unwrap();
+    assert_eq!(gap["current_value"], "缺少 2");
+    assert_eq!(gap["source_row_number"], 5);
+    assert_eq!(gap["related_locations"][0]["source_row_number"], 3);
+    assert_eq!(gap["related_locations"][1]["table"], "class_styles");
+    assert!(!root.join("out").exists());
+    run("1,2,4,\n1,1,3,\n1,1,2,\n1,2,3,\n1,1,1,\n")
+        .assert()
+        .success();
+    assert!(root.join("out").exists());
+}

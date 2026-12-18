@@ -59,7 +59,7 @@
 | TOML 编辑器支持 | Implemented MVP | [本地 JSON Schema 与 Taplo](03-configuration.md#39-toml-编辑器配置)、[可运行校验示例](07-user-manual-and-qa.md#运行校验器示例) |
 | 校验器目录 | Implemented MVP | [离线查询、JSON 元数据和 Markdown 参考手册](06-export-cli.md#662-查询内置校验器) |
 | validators | Implemented MVP | 已注册规则见 [按作用域分类的清单](09-builtin-validators.md#94-当前规则分层)；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 [`09-builtin-validators.md`](09-builtin-validators.md)。 |
-| [跨表关联计数](09c-expected-groups.md) | Implemented MVP | `group_count` 沿命名外键检查每条可见主记录，包括没有明细的组。支持主表条件、明细条件、复合唯一索引和报告模板。 |
+| [跨表关联计数与序列覆盖](09c-expected-groups.md) | Implemented MVP | `group_count` 沿命名外键检查每条可见主记录，包括没有明细的组。`continuous` 按主记录的固定或动态边界检查完整序列。两者共享复合唯一索引和报告模板。见[实现设计](../Implementation/15-expected-group-validation.md)。 |
 | 列表与报告模板 | Implemented MVP | [P0 列表、P1 集合、分组、关系和外键分派](09a-validator-extensions.md)已实现，34 个内置规则支持 [report 模板](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)。 |
 | 策划增强校验 | Implemented MVP | 已接入 [Struct 子字段、列表、字段组合、连续性、环、深度、可达性、孤立校验和反向查询](09-builtin-validators.md#917-策划增强校验)、[时间与区间校验](09-builtin-validators.md#918-时间与区间校验)以及[占位符、跨表比较与加权求和](09-builtin-validators.md#919-占位符跨表比较与加权求和)。 |
 | fragments | Stable | 已稳定支持 polymorphic variant source mode，包括 source `fragments` 声明、Fragment 字段规则、同一实例内比较、依赖与互斥、条件外键及整数算术校验、target-aware validation、runtime nested object export 和 code artifact 类型生成；fragment join mode 不实现。 |
@@ -78,14 +78,6 @@
 ## 后续产品候选（待评审）
 
 以使用 ConfigForge 原生 Meta、数据源和运行时接口的新工程为前提。以下按策划能发现的问题排序，均为候选能力。
-
-### P0 跨表完整性
-
-[产品设计与配置示例](09c-expected-groups.md) · [实现与测试设计](../Implementation/15-expected-group-validation.md)
-
-- **按业务范围检查组合覆盖**。职业流派表声明合法组合及等级上限，等级表应逐级覆盖。复用复合键和 `continuous`，区分整条流派缺失、中间断级和末级缺失。只检查显式声明的组合，避免要求无效的职业与流派组合。
-
-验收样例覆盖空明细表、仅有停用条目、目标过滤后整组消失、复合键部分相同和正常数据。先用通用的主从表关系验证，再决定是否扩展到结构体列表。
 
 ### P1 多目标一致性与改动影响
 

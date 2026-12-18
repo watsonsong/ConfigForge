@@ -1,0 +1,71 @@
+[[tables]]
+name = "class_styles"
+source = "styles.csv"
+primary_index = "pk"
+[[tables.fields]]
+name = "id"
+type = "int"
+required = true
+[[tables.fields]]
+name = "class_id"
+type = "int"
+required = true
+[[tables.fields]]
+name = "style_id"
+type = "int"
+required = true
+[[tables.fields]]
+name = "enabled"
+type = "bool"
+required = true
+[[tables.fields]]
+name = "min_level"
+type = "int"
+required = true
+[[tables.fields]]
+name = "max_level"
+type = "int"
+required = true
+[[tables.indexes]]
+name = "pk"
+fields = ["id"]
+unique = true
+[[tables.indexes]]
+name = "by_class_style"
+fields = ["class_id", "style_id"]
+unique = true
+
+[[tables]]
+name = "growth"
+source = "growth.csv"
+row_export = { excluded_tags_field = "hide" }
+[[tables.fields]]
+name = "hide"
+type = "string"
+export = false
+[[tables.fields]]
+name = "profession"
+type = "int"
+required = true
+[[tables.fields]]
+name = "style"
+type = "int"
+required = true
+[[tables.fields]]
+name = "level"
+type = "int"
+required = true
+[[tables.foreign_keys]]
+name = "progression"
+fields = ["profession", "style"]
+target_table = "class_styles"
+target_index = "by_class_style"
+[[tables.validators]]
+kind = "continuous"
+relation = "progression"
+parent_when = { field = "enabled", equals = true }
+field = "level"
+start_field = "min_level"
+end_field = "max_level"
+step = 1
+report = { title = "{relation} {group}", explanation = "{expected}，{actual}", hint = "核对 {parent_table} 与 {detail_table} 的等级范围" }

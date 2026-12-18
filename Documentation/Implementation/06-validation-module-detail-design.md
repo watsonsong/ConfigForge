@@ -2,7 +2,7 @@
 
 相关文档：[校验语义](../Design/05-data-validation.md)、[内置 validators](../Design/09-builtin-validators.md)、[诊断](02-diagnostic-module-detail-design.md)、[FK 实现](11-foreign-key-detail-design.md)、[Designer Report](../Design/10-designer-validation-report.md)。
 
-专题：[主表预期组校验与动态连续性规划](15-expected-group-validation.md)。
+专题：[主表预期组校验与动态连续性](15-expected-group-validation.md)。
 
 ## 6.1 职责与当前结构
 

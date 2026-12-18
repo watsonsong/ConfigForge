@@ -1,6 +1,6 @@
 # P0 跨表完整性与组合覆盖
 
-**已实现**：`group_count` 关联分组、`parent_when` 和三个关系报告变量。第 4 节的 `continuous` 关联模式与动态边界仍为设计提案。可运行的复合键示例见[掉落池规则](../../tests/fixtures/pool_counts.toml)和 [CLI 测试](../../tests/cli_integration/validators.rs)。
+`group_count` 和 `continuous` 均已支持关联分组、`parent_when` 和三个关系报告变量。可运行的复合键示例见[掉落池规则](../../tests/fixtures/pool_counts.toml)和 [CLI 测试](../../tests/cli_integration/validators.rs)。
 
 ## 1. 选择规则
 
@@ -95,7 +95,7 @@ cargo test --test cli_integration pool_counts_report_physical_parent_and_detail_
 
 若明细条件或键值解析失败，计数只报告能确定的不足或超限。复合键仍可识别的部分会缩小可能受影响的组。源数据错误仍需修复。
 
-## 4. 职业 × 流派 × 等级覆盖（待实现）
+## 4. 职业 × 流派 × 等级覆盖
 
 让 `class_styles` 定义游戏实际开放的组合。即使法师和狂暴流派分别存在，也不自动要求“法师 × 狂暴”。主表每行有必填整数 `class_id`、`style_id`、`max_level`。以下索引声明放在主表下。
 
@@ -144,6 +144,33 @@ report = { title = "成长配置 {group} 不完整", explanation = "应为 {expe
 > 应为 1–3（步长 1），实际为整组缺失。
 > 对照 class_styles 的等级上限，核对 growth 中该流派的等级和重复行。
 
+### 每个流派使用独立的起始等级和等级上限
+
+有些流派从 1 级开始，有些进阶流派从 3 级开始。为 `class_styles` 增加必填整数 `min_level` 和必填布尔值 `enabled`。用下方配置替换上一例的校验器，保留外键声明。
+
+```toml
+[[tables.validators]]
+kind = "continuous"
+relation = "progression"
+parent_when = { field = "enabled", equals = true }
+field = "level"
+start_field = "min_level"
+end_field = "max_level"
+step = 1
+report = { title = "{relation} {group}", explanation = "{expected}，{actual}", hint = "核对 {parent_table} 与 {detail_table} 的等级范围" }
+```
+
+[完整示例](../../tests/fixtures/growth_coverage.toml)使用主键 `id` 定位主记录，按 `(class_id, style_id)` 匹配成长表。用以下命令运行包含空表、过滤和修复流程的 CLI 测试。
+
+```bash
+cargo test --test cli_integration growth_coverage_reports_missing_styles_filtered_levels_and_dynamic_bounds
+```
+
+- 组合 (1,1) 要求 1 到 3 级。若 2 级被当前目标过滤，报告为“缺少 2”，定位 3 级并关联 1 级和主记录。
+- 组合 (1,2) 要求 3 到 4 级。全部明细不可见时，只报一次“整组缺失”，定位主表。未启用的 (1,3) 不参与检查。
+- 若改为每两级一个档位，设置 `step = 2`。起点 3、终点 7 时期望 3、5、7。填 4 会报步长错位，不能替代 5。终点填 6 时先修正主表范围。
+- 连续缺失值按步长合并。若明细等级或关联键解析失败，受影响组暂不推断缺失段，仍报告能确定的重复、越界和错位。修复源数据后再检查完整性。
+
 ## 5. 非连续维度的合法组合
 
 例如商店按“地区、商品、结算货币”定价。用 `offers` 唯一索引 `by_offer` 声明允许售卖的三元组。下面的规则要求每个组合恰有一条当前生效的价格，允许保留历史记录。
@@ -176,7 +203,7 @@ report = { title = "商品定价 {group} 异常", hint = "检查该地区与货�
 | `table`、`field`、`row`、`record_key`、`related_row` | 沿用实际主定位和第一关联位置，主定位可能在任一表。记录键取该行主键 |
 | `group` | 固定为主表被引用索引的有序列名与值，即使主定位是明细、外键指向备用索引也保持一致 |
 | `actual`、`expected` | 计数与数量范围，或序列偏差与期望值段。缺整组时明确写“整组缺失” |
-| `relation`、`parent_table`、`detail_table` | 新增，当前仅在 `group_count` 的关系模式开放，分别为关系名、主表名和明细表名 |
+| `relation`、`parent_table`、`detail_table` | 新增，在 `group_count` 和 `continuous` 的关系模式开放，分别为关系名、主表名和明细表名 |
 | `rule`、`target` | 保持公共语义 |
 
 空组默认提示补明细或核对关系键，过滤后为零提示检查启用条件，超限提示核对多余行。断档提示缺失区间，重复提示核对重复的两条记录，动态上限无效提示先修主表。没有可用关联行时不虚构源行。所有输出格式使用同一条问题及其关联位置。

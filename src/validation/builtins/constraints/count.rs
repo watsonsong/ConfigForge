@@ -123,12 +123,7 @@ impl<'a> Spec<'a> {
                     (n, m) => format!("{n}–{m} 条"),
                 };
                 let mut issue = run.issue(location, actual.clone(), expected.clone());
-                issue.context.extend([
-                    ("group".into(), label.clone()),
-                    ("relation".into(), fk.name.into()),
-                    ("parent_table".into(), fk.target_table_name.into()),
-                    ("detail_table".into(), view.table.name.clone()),
-                ]);
+                spec.annotate(&mut issue, &label, &view.table.name);
                 issue.explanation = Some(format!(
                     "{label} 在 {} 中匹配 {actual} 条，要求{expected}。",
                     view.table.name

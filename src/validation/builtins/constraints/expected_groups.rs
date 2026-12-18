@@ -78,6 +78,7 @@ pub(super) struct Spec<'a> {
 }
 pub(super) struct Group {
     pub label: String,
+    pub parent_index: usize,
     pub parent: ValidationIssueLocation,
     pub rows: Vec<usize>,
     pub uncertain: usize,
@@ -111,6 +112,15 @@ impl<'a> Spec<'a> {
             index,
             condition,
         })
+    }
+
+    pub fn annotate(&self, issue: &mut super::ValidationIssue, label: &str, detail: &str) {
+        issue.context.extend([
+            ("group".into(), label.into()),
+            ("relation".into(), self.fk.name.into()),
+            ("parent_table".into(), self.fk.target_table_name.into()),
+            ("detail_table".into(), detail.into()),
+        ]);
     }
 
     pub fn collect(
@@ -171,6 +181,7 @@ impl<'a> Spec<'a> {
             };
             buckets[i] = Some(selected.len());
             selected.push(Group {
+                parent_index: i,
                 label,
                 parent: Run::view_location(parent, i, &self.index.fields[0].meta.name),
                 rows: Vec::new(),

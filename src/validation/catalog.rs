@@ -239,10 +239,14 @@ const RULES: &[Description] = &[
     },
     Description {
         kind: "continuous",
-        summary: "Check integer sequences with a positive step, optionally by group.",
+        summary: "Check integer sequences by local group or by parent with fixed or dynamic bounds.",
         parameters: &[
             FIELD,
             GROUP,
+            optional("relation", "FK"),
+            optional("parent_when", "row condition"),
+            optional("start_field", "field"),
+            optional("end_field", "field"),
             optional("start", "integer"),
             optional("end", "integer"),
             defaulted("step", "integer", "1"),

@@ -797,7 +797,28 @@
     },
     "continuous": {
       "additionalProperties": false,
-      "description": "Check integer sequences with a positive step, optionally by group.",
+      "description": "Check integer sequences by local group or by parent with fixed or dynamic bounds.",
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "parent_when"
+              ]
+            },
+            {
+              "required": [
+                "start_field"
+              ]
+            },
+            {
+              "required": [
+                "end_field"
+              ]
+            }
+          ]
+        }
+      },
       "examples": [
         {
           "field": "level",
@@ -805,12 +826,22 @@
           "start": 1
         }
       ],
+      "if": {
+        "required": [
+          "relation"
+        ]
+      },
       "properties": {
         "desc": {
           "type": "string"
         },
         "end": {
           "type": "integer"
+        },
+        "end_field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
         },
         "export_when": {
           "$ref": "#/definitions/tags"
@@ -828,7 +859,7 @@
         },
         "kind": {
           "const": "continuous",
-          "description": "Check integer sequences with a positive step, optionally by group.",
+          "description": "Check integer sequences by local group or by parent with fixed or dynamic bounds.",
           "enum": [
             "continuous"
           ],
@@ -838,6 +869,14 @@
           "type": "string"
         },
         "name": {
+          "type": "string"
+        },
+        "parent_when": {
+          "$ref": "#/definitions/condition"
+        },
+        "relation": {
+          "description": "FK",
+          "minLength": 1,
           "type": "string"
         },
         "report": {
@@ -869,6 +908,11 @@
         "start": {
           "type": "integer"
         },
+        "start_field": {
+          "description": "field",
+          "minLength": 1,
+          "type": "string"
+        },
         "step": {
           "default": 1,
           "minimum": 1,
@@ -879,6 +923,43 @@
         "kind",
         "field"
       ],
+      "then": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "start"
+                ]
+              },
+              {
+                "required": [
+                  "start_field"
+                ]
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "end"
+                ]
+              },
+              {
+                "required": [
+                  "end_field"
+                ]
+              }
+            ]
+          }
+        ],
+        "not": {
+          "required": [
+            "group_by"
+          ]
+        }
+      },
       "title": "continuous",
       "type": "object"
     },

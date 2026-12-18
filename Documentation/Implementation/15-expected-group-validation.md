@@ -1,6 +1,6 @@
 # 15. 主表预期组校验实现设计
 
-**状态：关联分组与计数已实现。** 序列比较和动态边界仍为后续设计。 [产品语义及 TOML 示例](../Design/09c-expected-groups.md)。本页不改变现有配置的行为。
+**状态：关联分组、计数与动态序列覆盖已实现。** [产品语义及 TOML 示例](../Design/09c-expected-groups.md)。本页不改变现有配置的行为。
 
 ## 15.1 入口与依赖
 
@@ -8,7 +8,7 @@
 |---|---|
 | `src/validation/builtins/constraints/mod.rs` | 仍注册两个 Table 规则。编译时向计数与连续性传入 LinkedMetaModel，参考 `cross_table_compare` 解析命名外键 |
 | `constraints/count.rs` | 保留单表分组路径，提取命中数、未知数及上下限判定。关系模式增加主表位置和空组 |
-| `constraints/continuous.rs` | 保留普通模式的可选边界与错误行为。提取数值收集、排序与相邻比较，增加关系模式的完整区间检查 |
+| `constraints/continuous.rs` | 保留普通模式的可选边界与错误行为。复用整数读取逻辑，关系模式由 `continuous/coverage.rs` 执行动态范围和缺段检查 |
 | 新增 `constraints/expected_groups.rs` | 只负责关系绑定、预期组遍历、键匹配和跨表位置。与 `table_common::GroupedRows` 并列，避免给普通分组添加关联查询开销 |
 | `src/validation/templates.rs` | 在 `supported` 中对两种规则且配置 `relation` 时开放三个新槽，沿用编译、渲染、行号与记录键补全流程 |
 | 参数白名单和 `src/config_schema/validators.rs` | 同步参数定义、类型、互斥和必填约束。重新生成 project、meta、validator 三份 Schema，用真实 TOML 反向验证 |
@@ -19,7 +19,7 @@
 
 1. 计数使用 `Source::Local(GroupByConfig)` 和 `Source::Relation(expected_groups::Spec)` 区分模式。无关系时拒绝 `parent_when`、`start_field`、`end_field`，保留已有语义。
 2. 在当前明细 LinkedTableMeta 上调用 `foreign_key(name)`，解析 LinkedForeignKeyMeta、目标表和目标 LinkedIndexMeta。沿用 Meta 对键数、标量类型、枚举和顺序的验证。要求两端均为集合表，目标唯一或主索引。找不到关系、数组键、非固定目标和同时出现 `group_by` 均以非法配置拒绝。允许同表的两个角色，主记录和明细记录仍按各自条件选择。
-3. 用各自的表编译 `RowCondition`。`parent_when` 属于主表，`group_count.when` 属于明细。计数沿用现有非负上下限检查。`continuous` 的 `field` 在明细，动态边界在主表，均为必填整数标量。边界编译为 `Bound::Constant(i64)` 或 `Bound::ParentField`。常量上下限在编译期检查，动态值在主记录上检查。
+3. 用各自的表编译 `RowCondition`。`parent_when` 属于主表，`group_count.when` 属于明细。计数沿用现有非负上下限检查。`continuous` 的 `field` 在明细，动态边界在主表，均为必填整数标量。边界编译为 `Bound::Constant(i64)` 或 `Bound::Parent`。常量上下限在编译期检查，动态值在主记录上检查。
 4. Schema 用互斥分支区分本地与关系模式。字段所属表、关系类型、可见性等依赖 Meta 或 Target 的约束由编译和运行阶段检查。未知参数或槽名拒绝，不能静默切回本地分组。
 
 ## 15.3 按目标建立一次关系分组
@@ -43,6 +43,8 @@
 - 其他情况不额外报数量错误。条件求值复用 `try_matches`。源数据错误保留。空桶仍执行相同逻辑，`max=0` 允许空桶。
 
 ## 15.5 序列比较
+
+`expected_groups::Group.parent_index` 是主表可见行序号。解析边界与生成位置使用同一个可见序号，不能直接传物理行号。两个规则共用 `Spec::annotate` 设置关系名、组标签和表名。普通序列保留既有报告行为，关联模式在进组前检查动态字段可见性。
 
 每个主记录独立解析起止。缺失、类型解析失败时已有字段错误负责，跳过该组。动态倒序或步长不整除时发一条边界问题，优先定位动态终点，否则定位动态起点。差值、步数和下一值一律用 i128 计算，覆盖 i64 两端。
 

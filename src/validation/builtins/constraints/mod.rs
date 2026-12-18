@@ -280,7 +280,7 @@ impl ValidatorFactory for Rule {
                 let table = linked_table(model, kind, table_name)?;
                 (
                     table_name,
-                    Check::Sequence(continuous::Sequence::compile(meta, table)?),
+                    Check::Sequence(continuous::Sequence::compile(meta, table, model)?),
                 )
             }
             (
@@ -323,7 +323,7 @@ enum Check<'a> {
     Reference(Box<reference::Spec<'a>>),
     List(lists::List<'a>),
     Presence(presence::Presence),
-    Sequence(continuous::Sequence),
+    Sequence(continuous::Sequence<'a>),
     Interval(interval::Spec),
     WeightedSum(weighted_sum::Spec),
     CrossTableCompare(cross_table_compare::Spec<'a>),
@@ -386,7 +386,7 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             Check::WeightedSum(spec) => spec.validate(&mut run),
             Check::List(list) => list.validate(&mut run),
             Check::Presence(group) => group.validate(&mut run),
-            Check::Sequence(sequence) => sequence.validate(&mut run),
+            Check::Sequence(sequence) => sequence.validate(&mut run, ctx, &mut cache.comparisons),
             Check::Interval(spec) => spec.validate(&mut run, &mut cache.intervals),
         }
     }
