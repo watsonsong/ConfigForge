@@ -2,6 +2,8 @@
 
 相关文档：[校验语义](../Design/05-data-validation.md)、[内置 validators](../Design/09-builtin-validators.md)、[诊断](02-diagnostic-module-detail-design.md)、[FK 实现](11-foreign-key-detail-design.md)、[Designer Report](../Design/10-designer-validation-report.md)。
 
+专题：[主表预期组校验与动态连续性规划](15-expected-group-validation.md)。
+
 ## 6.1 职责与当前结构
 
 validation 依赖 meta、data、diagnostic 和 asset resolver，不依赖 generator、artifact toolkit 或 build。负责 normalized data、target/full view、基础规则、显式 validator、报告模型与渲染；build 负责调度和失败后报告写入。

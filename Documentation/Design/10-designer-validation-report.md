@@ -568,6 +568,7 @@ hint = "对照两行的价格和生效范围，只在其中一行保留该区服
 | same_length | lengths | 按商品顺序逐列补齐或移除多余项 |
 | list_contains、unique_across_lists、unique_within_list | element、index，跨行另有 group | 核对指定元素及首次出现的位置 |
 | compare、cross_table_compare | left_value、right_value、op，逐项另有 index，集合另有 conflicts | 核对两个操作数，集合模式列出冲突项 |
+| group_count 配置 relation | relation、parent_table、detail_table | [关联计数](09c-expected-groups.md)不足定位主记录，超限定位首条超额明细。group 始终取被引用索引键 |
 | group_count、sum、weighted_sum、continuous、monotonic | group | 对照同组记录，核对筛选条件和缺失项 |
 | range 带 position | group、order_value | 核对等级排序与末级配置 |
 | symmetric_relation | group、source_key、target_key | 在目标补反向关系或取消源端关联 |

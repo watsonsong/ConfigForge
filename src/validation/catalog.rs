@@ -141,9 +141,11 @@ const INTERVAL: &[Parameter] = &[START, END, MODE, BOUNDS, GROUP];
 const RULES: &[Description] = &[
     Description {
         kind: "group_count",
-        summary: "Count matching rows in each visible group.",
+        summary: "Count matching rows per visible group or referenced parent, including empty groups.",
         parameters: &[
             GROUP,
+            optional("relation", "FK"),
+            optional("parent_when", "row condition"),
             optional("when", "row condition"),
             optional("min", "non-negative integer"),
             optional("max", "non-negative integer"),

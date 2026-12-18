@@ -55,7 +55,7 @@ pub trait ValidatorFactory: Send + Sync {
 pub struct ValidationCache {
     pub(super) edges: super::builtins::constraints::edges::Cache,
     pub(super) positions: super::builtins::position::Cache,
-    pub(super) comparisons: super::builtins::constraints::cross_table_compare::Cache,
+    pub(super) comparisons: super::builtins::constraints::expected_groups::Cache,
     pub(super) intervals: super::builtins::constraints::interval::Cache,
     pub(super) graphs: super::relation_graph::GraphCache,
 }

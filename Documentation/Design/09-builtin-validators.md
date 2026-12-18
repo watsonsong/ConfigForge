@@ -2,6 +2,8 @@
 
 ## 文档导航
 
+- [跨表主从完整性和多维组合覆盖（关联计数已实现，动态连续性待实现）](09c-expected-groups.md)
+
 [基础规则的 29 个应用示例](09b-validator-recipes.md) · [P0 与 P1 详细设计](09a-validator-extensions.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
 
 - [9.1 当前状态](#91-当前状态)

@@ -2211,3 +2211,181 @@ fn composite_dispatch_checks_even_unused_branches() {
         );
     }
 }
+
+const POOL_COUNTS: &str = include_str!("../../../tests/fixtures/pool_counts.toml");
+
+fn pool_report(
+    schema: &str,
+    parents: &[(&str, &str, &str, &str)],
+    details: &[(&str, &str, &str, &str)],
+) -> ValidationReport {
+    let model = MetaModel::from_toml_str(schema).unwrap();
+    let linked = model.link().unwrap();
+    let data = DataSet::new(vec![
+        DataTable::new(
+            "pools",
+            parents
+                .iter()
+                .map(|&(id, region, pool, enabled)| {
+                    [
+                        ("id", id),
+                        ("region", region),
+                        ("pool", pool),
+                        ("enabled", enabled),
+                    ]
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .into_iter()
+                    .collect::<crate::data::DataRow>()
+                })
+                .collect(),
+        ),
+        DataTable::new(
+            "entries",
+            details
+                .iter()
+                .map(|&(area, pool, active, hide)| {
+                    [
+                        ("area", area),
+                        ("pool_id", pool),
+                        ("active", active),
+                        ("hide", hide),
+                    ]
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .into_iter()
+                    .collect::<crate::data::DataRow>()
+                })
+                .collect(),
+        ),
+    ]);
+    match validate_data_set_for_target_with_report(&linked, &TargetTags::new(["client"]), &data) {
+        Ok(report) => report,
+        Err(error) => validation_report_error::<()>(Err(error)),
+    }
+}
+
+#[test]
+fn pool_counts_seed_empty_groups_and_distinguish_index_from_primary_key() {
+    let parents = [
+        ("7", "1", "2", "true"),
+        ("8", "2", "2", "true"),
+        ("9", "3", "2", "false"),
+    ];
+    let empty = pool_report(POOL_COUNTS, &parents, &[]);
+    assert_eq!(empty.issues.len(), 2, "{empty:#?}");
+    let i = &empty.issues[1];
+    assert_eq!(i.record_key.as_deref(), Some("id=8"));
+    assert_eq!(i.context["report.title"], "owner_pool region=2,pool=2");
+    assert_eq!(i.location.field.as_deref(), Some("region"));
+    assert!(i.related_locations.is_empty());
+    let r = pool_report(
+        POOL_COUNTS,
+        &parents,
+        &[
+            ("1", "2", "true", ""),
+            ("2", "2", "true", "client"),
+            ("2", "2", "false", ""),
+        ],
+    );
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    assert_eq!(r.issues[0].related_locations[0].row_index, Some(2));
+    assert_eq!(
+        r.issues[0].hint.as_deref(),
+        Some("核对 pools → entries，实际 0，要求 1 条")
+    );
+}
+
+#[test]
+fn pool_counts_reject_invalid_bindings_and_template_scopes() {
+    for schema in [
+        POOL_COUNTS.replace("relation=\"owner_pool\"", "relation='missing'"),
+        POOL_COUNTS.replace("min=1", "group_by=['area']\nmin=1"),
+        POOL_COUNTS.replace("relation=\"owner_pool\"", ""),
+        POOL_COUNTS.replace("field=\"enabled\"", "field='active'"),
+        POOL_COUNTS
+            .lines()
+            .filter(|l| !l.starts_with("relation=") && !l.starts_with("parent_when="))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ] {
+        let model = MetaModel::from_toml_str(&schema).unwrap();
+        let linked = model.link().unwrap();
+        assert!(
+            CompiledValidationPlan::compile(&linked, &ValidatorRegistry::with_builtin_validators())
+                .is_err(),
+            "{schema}"
+        );
+    }
+}
+
+#[test]
+fn pool_counts_ignore_ambiguous_keys_and_only_report_proven_failures() {
+    let parents = [("7", "1", "2", "true")];
+    let count = |r: ValidationReport| {
+        r.issues
+            .into_iter()
+            .filter(|i| i.code == CF_VALIDATION_GROUP_COUNT)
+            .count()
+    };
+    assert_eq!(
+        count(pool_report(
+            POOL_COUNTS,
+            &[parents[0], ("8", "1", "2", "false")],
+            &[]
+        )),
+        0
+    );
+    for row in [("1", "2", "bad", ""), ("bad", "2", "true", "")] {
+        assert_eq!(count(pool_report(POOL_COUNTS, &parents, &[row])), 0);
+        let strict = POOL_COUNTS
+            .replace("min=1", "min=2")
+            .replace("max=1", "max=2");
+        assert_eq!(count(pool_report(&strict, &parents, &[row])), 1);
+    }
+    let none = POOL_COUNTS
+        .replace("min=1", "min=0")
+        .replace("max=1", "max=0");
+    let r = pool_report(&none, &parents, &[("1", "2", "true", "")]);
+    assert_eq!(r.issues.len(), 1, "{r:#?}");
+    assert_eq!(r.issues[0].location.table.as_deref(), Some("entries"));
+    assert_eq!(r.issues[0].related_locations.len(), 1);
+    assert_eq!(
+        r.issues[0].related_locations[0].table.as_deref(),
+        Some("pools")
+    );
+}
+
+#[test]
+fn pool_counts_accept_field_shorthand_and_guard_visibility() {
+    let schema=POOL_COUNTS.replace("\r\n","\n").replace("[[tables.foreign_keys]]\nname=\"owner_pool\"\nfields=[\"area\",\"pool_id\"]\ntarget_table=\"pools\"\ntarget_index=\"by_region\"","")
+    .replace("name=\"pool_id\"","name='pool_id'\nforeign_key={name='owner_pool',target_table='pools'}");
+    let parents = [("7", "1", "2", "true")];
+    let r = pool_report(&schema, &parents, &[("1", "7", "true", "")]);
+    assert!(r.issues.is_empty(), "{r:#?}");
+    let hidden = schema.replace("name=\"enabled\"", "name='enabled'\nexport=false");
+    let r = pool_report(&hidden, &parents, &[]);
+    assert!(
+        r.issues
+            .iter()
+            .any(|i| i.code == CF_VALIDATION_INVALID_CONFIG),
+        "{r:#?}"
+    );
+    let disabled = hidden.replace("min=1", "export_when={any=['server']}\nmin=1");
+    let r = pool_report(&disabled, &parents, &[]);
+    assert!(r.issues.is_empty(), "{r:#?}");
+}
+
+#[test]
+fn pool_counts_partial_invalid_key_cannot_mask_unrelated_parent() {
+    let report = pool_report(
+        POOL_COUNTS,
+        &[("7", "1", "2", "true"), ("8", "2", "2", "true")],
+        &[("1", "bad", "true", "")],
+    );
+    let groups: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|i| i.code == CF_VALIDATION_GROUP_COUNT)
+        .map(|i| i.context["group"].as_str())
+        .collect();
+    assert_eq!(groups, ["region=2,pool=2"], "{report:#?}");
+}

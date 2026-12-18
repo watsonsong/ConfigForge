@@ -18,7 +18,7 @@
 6. [06-export-cli.md](06-export-cli.md) — Data export format、artifact、CLI 命令和参数设计。
 7. [07-user-manual-and-qa.md](07-user-manual-and-qa.md) — 最小工程、常见操作和校验器示例。
 8. [08-asset-validation-and-manifest.md](08-asset-validation-and-manifest.md) — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。
-9. [09-builtin-validators.md](09-builtin-validators.md) — 字段、记录、列表、分组、依赖图校验及配置示例。[基础规则的 29 个应用示例](09b-validator-recipes.md) · [P0 与 P1 详细设计](09a-validator-extensions.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
+9. [09-builtin-validators.md](09-builtin-validators.md) — 字段、记录、列表、分组、依赖图校验及配置示例。[基础规则的 29 个应用示例](09b-validator-recipes.md) · [P0 与 P1 详细设计](09a-validator-extensions.md) · [跨表完整性与组合覆盖](09c-expected-groups.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
 10. [10-designer-validation-report.md](10-designer-validation-report.md) — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。
 11. [11-schema-doc-generator.md](11-schema-doc-generator.md) — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 `schema_doc` export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。
 12. [12-qa.md](12-qa.md) — 验收维度、诊断与回归测试。
@@ -59,6 +59,7 @@
 | TOML 编辑器支持 | Implemented MVP | [本地 JSON Schema 与 Taplo](03-configuration.md#39-toml-编辑器配置)、[可运行校验示例](07-user-manual-and-qa.md#运行校验器示例) |
 | 校验器目录 | Implemented MVP | [离线查询、JSON 元数据和 Markdown 参考手册](06-export-cli.md#662-查询内置校验器) |
 | validators | Implemented MVP | 已注册规则见 [按作用域分类的清单](09-builtin-validators.md#94-当前规则分层)；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 [`09-builtin-validators.md`](09-builtin-validators.md)。 |
+| [跨表关联计数](09c-expected-groups.md) | Implemented MVP | `group_count` 沿命名外键检查每条可见主记录，包括没有明细的组。支持主表条件、明细条件、复合唯一索引和报告模板。 |
 | 列表与报告模板 | Implemented MVP | [P0 列表、P1 集合、分组、关系和外键分派](09a-validator-extensions.md)已实现，34 个内置规则支持 [report 模板](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)。 |
 | 策划增强校验 | Implemented MVP | 已接入 [Struct 子字段、列表、字段组合、连续性、环、深度、可达性、孤立校验和反向查询](09-builtin-validators.md#917-策划增强校验)、[时间与区间校验](09-builtin-validators.md#918-时间与区间校验)以及[占位符、跨表比较与加权求和](09-builtin-validators.md#919-占位符跨表比较与加权求和)。 |
 | fragments | Stable | 已稳定支持 polymorphic variant source mode，包括 source `fragments` 声明、Fragment 字段规则、同一实例内比较、依赖与互斥、条件外键及整数算术校验、target-aware validation、runtime nested object export 和 code artifact 类型生成；fragment join mode 不实现。 |
@@ -76,27 +77,22 @@
 
 ## 后续产品候选（待评审）
 
-结构体列表的固定、条件分派、复合及复合分派查询已在六个后端实现。见[运行时示例](../Guides/runtime-integration.md#按条件选择目标复合索引)。
+以使用 ConfigForge 原生 Meta、数据源和运行时接口的新工程为前提。以下按策划能发现的问题排序，均为候选能力。
 
-### 实际配置项目覆盖评估（2026-12-18）
+### P0 跨表完整性
 
-以 SoulTarkov 的 cfg.xml 引用的 37 个模块为范围，统计 310 个 config、140 个 bean、154 个 enum。排除自定义 checker。以下数字衡量源数据形态和声明频率，不能换算成导出成功率。未将私有项目转换成 ConfigForge 工程或执行全量等价验证。
+[产品设计与配置示例](09c-expected-groups.md) · [实现与测试设计](../Implementation/15-expected-group-validation.md)
 
-| 场景 | 观察结果 | 当前覆盖与缺口 |
-|---|---|---|
-| 物理列 | 292 个 config 声明 input，去重后 329 份 CSV。逐份读取，第一列都以 `##` 开头且每份都有带点的列名 | 支持 CSV/XLSX、标题行、展开路径、忽略无关列。需要显式映射源列，避免把带标记的主键静默当成无关列 |
-| 列表与结构体 | 576 个 list 声明，526 处 sep，131 处 format。按模块限定名、忽略大小写匹配 bean，81 个 config 直接声明 191 个结构体列表字段 | 已有 JSON 和展开列、成员校验、组合唯一、聚合、关联查询。紧凑文本需要独立解析入口 |
-| 索引和引用 | 434 处 ref，含 31 处 bean 内引用，28 个 primaryIndex 带加号 | 支持唯一和复合索引、固定与分派外键、直接反查。仍需按声明确认目标索引、空值和默认值语义。直接反查不能给出多跳路径 |
-| 端和玩法版本 | 706 处 client、59 处 server 过滤，109 个 config 指定 pve，10 个指定 pvp | 已有标签可见性、多目标构建、整行覆盖和对象字段补丁。按目标切换整套基础来源和跨目标差异检查仍有缺口 |
-| 资源与本地化 | 90 处 bp_path、72 处 resource_path，override.xml 中 22 项指向同一本地化表 | 已有资产检查、清单、反查和 POT。须验证蓝图路径规范、分片重复键及缺译策略，不能从声明次数推定合并语义 |
-| 时间 | 8 个 datetime 字段，包含两种格式 | 可暂用字符串。缺少统一时间类型、时区策略、有效期和区间冲突检查 |
+- **按业务范围检查组合覆盖**。职业流派表声明合法组合及等级上限，等级表应逐级覆盖。复用复合键和 `continuous`，区分整条流派缺失、中间断级和末级缺失。只检查显式声明的组合，避免要求无效的职业与流派组合。
 
-抽查方法与限制：对上述 191 个字段以表头末段匹配字段名，在 input 中寻找含逗号或冒号且去空白后不以左方括号开头的值。64 个 config 的 147 个字段命中，这是候选筛查，可能受同名列和普通文本影响。创建角色表初始消耗品采用带括号元组，匹配参数表采用无括号地区与数值对。99 组 input 与 pve 各含单文件的声明中，64 组字节不同，35 组完全一致。字节不同可能仅来自注释、行序或换行。
+验收样例覆盖空明细表、仅有停用条目、目标过滤后整组消失、复合键部分相同和正常数据。先用通用的主从表关系验证，再决定是否扩展到结构体列表。
 
-### 建议实施顺序（待评审）
+### P1 多目标一致性与改动影响
 
-1. **P0 显式列映射和导入预检**。按 source 绑定物理表头与规范路径，保留原列号。检查必需列未映射、同一路径多重绑定、未消费列与备注列。先用职业属性的复合主键和展开属性做样例，避免全局截断前缀导致同名冲突。
-2. **P0 紧凑单元格解析**。先支持标量列表和固定成员顺序的单层结构体列表，如 `1;2`、`(1,3);(2,4)` 和 `cn,60;eu,30`。显式配置分隔符、括号和空项策略，区分尾分隔符、空成员、缺项及多项。复用现有类型转换和来源定位。验收要求三种写法（紧凑、JSON、展开列）产生相同数据、校验结果和 refs 逻辑路径。错误报告保留各自物理来源。
-3. **P1 玩法版本来源选择，再做只读差异报告**。先支持互斥的基础来源组，拒绝多选和未选，明确回退规则。用两套职业等级表验证新增、删除和变更。按唯一键对齐目标视图，区分不可见字段、默认值和实际值差异，不影响单目标构建。
-4. **P1 引用影响分析**。在 refs 上增加限深、环路终止、路径和截断提示，覆盖复合分派及重复列表元素。用同键异表验证隔离。无入边仅作清理线索。
-5. **P2 专项校验和报告**。先验证资源路径与本地化分片，再按需求引入时间格式、时区和区间规则。积累可公开的脱敏回归样例与耗时数据，再评估缓存和增量构建。
+- **按目标对照有效数据**。用客户端与服务端共享道具、不同玩法共用职业等级两个场景验证。按唯一键对齐，声明哪些字段必须一致、哪些数值允许独立调优。区分实际缺行和按设计不可见，显示两端来源。先支持只读对照，再按规则阻断发布。
+- **沿引用链定位影响**。在直接 `refs` 上增加限深反查。修改道具时可追到掉落池、任务和商店，显示每一跳的记录键、列表下标及物理来源。复合分派只走命中分支，遇环终止，结果截断时提示。没有配置引用不能直接推断记录可删除。
+
+### P2 发布前检查
+
+- **本地化完整性**。按目标要求的语言集合检查已使用文本键是否缺译，复用现有 `placeholder` 检查译文参数。明确哪些语言允许回退，并从缺译项反查使用它的界面或任务。
+- **校验报告基线**。按规则、表、稳定记录键和成员路径识别新增、持续及已修复问题。先验证调整行序不会制造新问题，再考虑用于 CI 准入。

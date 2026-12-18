@@ -1809,7 +1809,12 @@
           ]
         }
       ],
-      "description": "Count matching rows in each visible group.",
+      "dependencies": {
+        "parent_when": [
+          "relation"
+        ]
+      },
+      "description": "Count matching rows per visible group or referenced parent, including empty groups.",
       "examples": [
         {
           "group_by": [
@@ -1824,6 +1829,12 @@
           }
         }
       ],
+      "not": {
+        "required": [
+          "relation",
+          "group_by"
+        ]
+      },
       "properties": {
         "desc": {
           "type": "string"
@@ -1841,7 +1852,7 @@
         },
         "kind": {
           "const": "group_count",
-          "description": "Count matching rows in each visible group.",
+          "description": "Count matching rows per visible group or referenced parent, including empty groups.",
           "enum": [
             "group_count"
           ],
@@ -1859,6 +1870,14 @@
           "type": "integer"
         },
         "name": {
+          "type": "string"
+        },
+        "parent_when": {
+          "$ref": "#/definitions/condition"
+        },
+        "relation": {
+          "description": "FK",
+          "minLength": 1,
           "type": "string"
         },
         "report": {

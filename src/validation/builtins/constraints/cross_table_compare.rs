@@ -3,22 +3,22 @@
 
 use super::super::{
     common::{
-        ComparisonKey, ScalarFieldKind, linked_field, linked_table, optional_bool, required_string,
+        ComparisonKey, ScalarFieldKind, linked_field, optional_bool, required_string,
         scalar_field_kind, validate_allowed_params,
     },
     compare::CompareOp,
 };
+use super::expected_groups::Cache;
 use super::{Run, invalid};
 use crate::{
     Result,
     diagnostic::code::CF_VALIDATION_INVALID_CONFIG,
     meta::{
-        LinkedField, LinkedForeignKeyMeta, LinkedIndexMeta, LinkedMetaModel, LinkedTableMeta,
+        LinkedForeignKeyMeta, LinkedIndexMeta, LinkedMetaModel, LinkedTableMeta,
         ValidationSeverity, ValidatorMeta,
     },
     validation::{ValidationContext, ValidationIssueLocation, key_policy::raw_cell_key},
 };
-use std::collections::HashMap;
 
 const KIND: &str = "cross_table_compare";
 
@@ -32,10 +32,6 @@ pub(super) struct Spec<'a> {
     skip: bool,
 }
 
-// A duplicate target key has no unambiguous operand. Index validation owns that error.
-type Lookup = HashMap<Vec<String>, Option<usize>>;
-pub(in crate::validation) type Cache = HashMap<(String, String), Lookup>;
-
 impl<'a> Spec<'a> {
     pub(super) fn compile(
         meta: &ValidatorMeta,
@@ -43,20 +39,7 @@ impl<'a> Spec<'a> {
         model: &'a LinkedMetaModel<'a>,
     ) -> Result<Self> {
         validate_allowed_params(KIND, meta)?;
-        let relation = required_string(meta, KIND, "relation")?;
-        let fk = table
-            .foreign_key(&relation)
-            .filter(|fk| {
-                !fk.fields
-                    .iter()
-                    .any(|f| matches!(f.linked_field, LinkedField::List(_)))
-            })
-            .ok_or_else(|| invalid(KIND, "relation", "a declared single-valued foreign key"))?;
-        let target = linked_table(model, KIND, fk.target_table_name)?;
-        let index = target
-            .index(fk.target_index_name)
-            .filter(|idx| idx.meta.unique)
-            .ok_or_else(|| invalid(KIND, "relation", "a unique target index"))?;
+        let (fk, target, index) = super::expected_groups::bind(meta, table, model, KIND)?;
         let left = required_string(meta, KIND, "left")?;
         let right = required_string(meta, KIND, "right")?;
         let kind = scalar_field_kind(linked_field(table, KIND, &left)?)
@@ -128,18 +111,7 @@ impl<'a> Spec<'a> {
         {
             return;
         }
-        let lookup = cache
-            .entry((fk.target_table_name.into(), fk.target_index_name.into()))
-            .or_insert_with(|| {
-                let mut map = Lookup::new();
-                for (i, row) in target.visible_rows.iter().enumerate() {
-                    let key = raw_cell_key(&target.table.rows[row.row_index], &self.index.fields);
-                    map.entry(key)
-                        .and_modify(|hit| *hit = None)
-                        .or_insert(Some(i));
-                }
-                map
-            });
+        let lookup = super::expected_groups::lookup(cache, fk, self.index, target);
         for (i, row) in run.view.visible_rows.iter().enumerate() {
             let key = raw_cell_key(&run.view.table.rows[row.row_index], &fk.fields);
             if key.iter().any(|s| s.trim().is_empty()) {

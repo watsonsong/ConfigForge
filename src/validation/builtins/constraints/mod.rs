@@ -5,8 +5,9 @@ mod arithmetic;
 mod collection;
 mod continuous;
 mod count;
-pub(in crate::validation) mod cross_table_compare;
+mod cross_table_compare;
 pub(in crate::validation) mod edges;
+pub(in crate::validation) mod expected_groups;
 mod fragments;
 pub(in crate::validation) mod interval;
 mod lists;
@@ -175,6 +176,7 @@ impl ValidatorFactory for Rule {
                 table_name,
                 Check::Count(count::Spec::compile(
                     meta,
+                    model,
                     linked_table(model, kind, table_name)?,
                 )?),
             ),
@@ -313,7 +315,7 @@ pub(super) fn invalid(kind: &str, parameter: &str, expected: &str) -> crate::Con
 }
 
 enum Check<'a> {
-    Count(count::Spec),
+    Count(count::Spec<'a>),
     Edges(edges::Spec),
     Collection(collection::Spec),
     Arithmetic(arithmetic::Spec),
@@ -373,7 +375,7 @@ impl<'a> CompiledValidator<'a> for Constraint<'a> {
             issues,
         };
         match &self.check {
-            Check::Count(s) => s.validate(&mut run),
+            Check::Count(s) => s.validate(&mut run, ctx, &mut cache.comparisons),
             Check::Edges(s) => s.validate(&mut run, &mut cache.edges),
             Check::Collection(spec) => spec.validate(&mut run),
             Check::Arithmetic(spec) => spec.validate(&mut run),
@@ -468,7 +470,7 @@ impl Run<'_, '_, '_> {
         let message = self.meta.message.clone().unwrap_or_else(|| {
             format!(
                 "table `{}` field `{}` {}: expected {expected}, got {actual}",
-                self.view.table.name,
+                location.table.as_deref().unwrap_or(&self.view.table.name),
                 location.field.as_deref().unwrap_or_default(),
                 self.rule.kind()
             )

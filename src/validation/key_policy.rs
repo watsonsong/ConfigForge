@@ -137,7 +137,7 @@ pub(crate) fn raw_record_key_or_row_fallback(
     }
 }
 
-fn raw_labeled_key(row: &DataRow, fields: &[LinkedFieldMeta<'_>]) -> Option<String> {
+pub(super) fn raw_labeled_key(row: &DataRow, fields: &[LinkedFieldMeta<'_>]) -> Option<String> {
     let parts = fields
         .iter()
         .map(|field| {

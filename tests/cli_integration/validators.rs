@@ -249,3 +249,70 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
     }
     assert!(!root.join("out").exists());
 }
+
+#[test]
+fn pool_counts_report_physical_parent_and_detail_rows_then_publish_after_fix() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let project = format!(
+        r#"[project]
+input="."
+{}
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"
+"#,
+        include_str!("../fixtures/pool_counts.toml")
+    );
+    std::fs::write(root.join("ConfigForge.toml"), project).unwrap();
+    std::fs::write(
+        root.join("pools.csv"),
+        "id,region,pool,enabled\nID,Region,Pool,Enabled\n8,1,7,false\n9,2,7,true\n",
+    )
+    .unwrap();
+    let run = |rows: &str| {
+        std::fs::write(
+            root.join("entries.csv"),
+            format!("area,pool_id,active,hide\nArea,Pool,Active,Hide\n{rows}"),
+        )
+        .unwrap();
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "ConfigForge.toml",
+            "--target",
+            "client",
+            "--report",
+            "json",
+            "--report-output",
+            "report.json",
+        ]);
+        cmd
+    };
+    let read = || {
+        serde_json::from_slice::<Value>(&std::fs::read(root.join("report.json")).unwrap()).unwrap()
+    };
+    run("").assert().failure();
+    let report = read();
+    let i = &report["issues"][0];
+    assert_eq!(i["table"], "pools", "{report}");
+    assert_eq!(i["record_key"], "id=9");
+    assert_eq!(i["source_row_number"], 4);
+    assert_eq!(i["source_column"], "region");
+    assert_eq!(i["friendly_title"], "owner_pool region=2,pool=7");
+    assert_eq!(i["hint"], "核对 pools → entries，实际 0，要求 1 条");
+    run("2,7,true,\n2,7,false,\n2,7,true,\n").assert().failure();
+    let report = read();
+    let i = &report["issues"][0];
+    assert_eq!(i["table"], "entries", "{report}");
+    assert_eq!(i["source_row_number"], 5);
+    assert_eq!(i["source_column"], "area");
+    assert_eq!(i["related_locations"][0]["table"], "pools", "{report}");
+    assert_eq!(i["related_locations"][0]["source_row_number"], 4);
+    assert!(!root.join("out").exists());
+    run("2,7,true,\n").assert().success();
+    assert!(root.join("out").exists());
+}

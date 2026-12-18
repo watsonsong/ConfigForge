@@ -117,6 +117,9 @@ fn constraints(kind: &str, schema: &mut Value) {
         }
         "symmetric_relation" | "group_count" | "unique_across_lists" => {
             if kind == "group_count" {
+                schema["not"] = json!({"required":["relation","group_by"]});
+                schema["dependencies"] = json!({"parent_when":["relation"]});
+                schema["properties"]["relation"]["minLength"] = json!(1);
                 schema["anyOf"] = json!(present(&["min", "max"]));
             }
             schema["properties"]["group_by"]["minItems"] = json!(1);

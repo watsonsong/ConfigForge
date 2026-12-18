@@ -19,6 +19,9 @@ fn supported(meta: &ValidatorMeta, key: &str) -> bool {
     match key {
         "table" | "field" | "record_key" | "row" | "target" | "actual" | "expected"
         | "related_row" | "rule" => true,
+        "relation" | "parent_table" | "detail_table" => {
+            meta.kind == "group_count" && meta.params.contains_key("relation")
+        }
         "lengths" => meta.kind == "same_length",
         "element" => matches!(
             meta.kind.as_str(),
