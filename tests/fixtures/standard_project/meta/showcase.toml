@@ -145,7 +145,7 @@ foreign_key = { target_table = "items", allow_empty = true }
 name = "talents"
 source = "talents.csv"
 primary_index = "by_id"
-desc = "从初始天赋 1 反向沿前置关系解锁其他天赋，依赖链最多两条边。"
+desc = "从初始天赋 1 反向沿前置关系解锁其他天赋，依赖链最多两条边。天赋连线必须双向且不能连接自身，每条连线对应一项消耗，每个技能只能由一个天赋解锁。"
 
 [[tables.validators]]
 kind = "no_cycle"
@@ -166,6 +166,25 @@ direction = "reverse"
 kind = "no_isolated"
 relations = ["requires"]
 
+[[tables.validators]]
+kind = "list_contains"
+field = "links"
+value_field = "id"
+expected = false
+
+[[tables.validators]]
+kind = "symmetric_relation"
+key = "id"
+field = "links"
+
+[[tables.validators]]
+kind = "same_length"
+fields = ["links", "link_costs"]
+
+[[tables.validators]]
+kind = "unique_across_lists"
+field = "skill_ids"
+
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -177,6 +196,21 @@ type = "int[]"
 required = true
 foreign_key = { name = "requires", target_table = "talents", allow_empty = true }
 
+[[tables.fields]]
+name = "links"
+type = "int[]"
+required = true
+
+[[tables.fields]]
+name = "link_costs"
+type = "int[]"
+required = true
+
+[[tables.fields]]
+name = "skill_ids"
+type = "int[]"
+required = true
+
 [[tables.indexes]]
 name = "by_id"
 fields = ["id"]
@@ -186,7 +220,13 @@ primary = true
 [[tables]]
 name = "prize_pool"
 source = "prize_pool.csv"
-desc = "每个奖池权重合计 100，期望发放 3.4 件，每件回收价不高于道具基础价格。"
+desc = "每个奖池有两项奖励，权重合计 100，期望发放 3.4 件，每件回收价不高于道具基础价格。"
+
+[[tables.validators]]
+kind = "group_count"
+group_by = ["pool_id"]
+min = 2
+max = 2
 
 [[tables.validators]]
 kind = "sum"
