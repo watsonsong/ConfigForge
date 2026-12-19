@@ -51,6 +51,7 @@ canonical `Design/` and `Implementation/` documents have since changed.
 - [phase-0013](phase-0013.md) — CSV source allocation and collection buffer reuse.
 - [phase-0014](phase-0014.md) — shared row source metadata and override traces.
 - [phase-0015](phase-0015.md) — typed field path sharing and row allocation measurements.
+- [2026-12-19](2026-12-19-project-review.md) — project review: verified validation/publication gaps, test baseline, and practices worth borrowing from the reference configuration project.
 
 ## File Naming Convention
 

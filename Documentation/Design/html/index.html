@@ -41,7 +41,7 @@
 <li><a href="#design-6">06-export-cli.md</a> — Data export format、artifact、CLI 命令和参数设计。</li>
 <li><a href="#design-7">07-user-manual-and-qa.md</a> — 最小工程、常见操作和校验器示例。</li>
 <li><a href="#design-8">08-asset-validation-and-manifest.md</a> — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。</li>
-<li><a href="#design-9">09-builtin-validators.md</a> — 字段、记录、列表、分组、依赖图校验及配置示例。</li>
+<li><a href="#design-9">09-builtin-validators.md</a> — 字段、记录、列表、分组、依赖图校验及配置示例。<a href="../09b-validator-recipes.md">基础规则的 29 个应用示例</a> · <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> · <a href="../09c-expected-groups.md">跨表完整性与组合覆盖</a> · <a href="#design-10-1013-可配置的校验说明与修改建议">可配置报告</a></li>
 <li><a href="#design-10">10-designer-validation-report.md</a> — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。</li>
 <li><a href="#design-11">11-schema-doc-generator.md</a> — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 <code>schema_doc</code> export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。</li>
 <li><a href="#design-12">12-qa.md</a> — 验收维度、诊断与回归测试。</li>
@@ -109,7 +109,7 @@
 <tr>
 <td>struct/list fields</td>
 <td>Stable</td>
-<td>支持 JSON 单元格和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">字段路径展开</a>。标量数组展开从 0 连续编号，暂不支持 map。</td>
+<td>支持 JSON 单元格和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">字段路径展开</a>。标量和<a href="#design-4-结构体列表">结构体列表</a>从 0 连续编号，支持逐元素字段校验、<a href="../09b-validator-recipes.md#掉落组合与权重">组合唯一、列表求和和关联查询</a>，暂不支持 map。</td>
 </tr>
 <tr>
 <td>scalar/list default</td>
@@ -140,6 +140,16 @@
 <td>validators</td>
 <td>Implemented MVP</td>
 <td>已注册规则见 <a href="#design-9-94-当前规则分层">按作用域分类的清单</a>；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 <a href="#design-9"><code>09-builtin-validators.md</code></a>。</td>
+</tr>
+<tr>
+<td><a href="../09c-expected-groups.md">跨表关联计数与序列覆盖</a></td>
+<td>Implemented MVP</td>
+<td><code>group_count</code> 沿命名外键检查每条可见主记录，包括没有明细的组。<code>continuous</code> 按主记录的固定或动态边界检查完整序列。两者共享复合唯一索引和报告模板。见<a href="../../Implementation/15-expected-group-validation.md">实现设计</a>。</td>
+</tr>
+<tr>
+<td>列表与报告模板</td>
+<td>Implemented MVP</td>
+<td><a href="../09a-validator-extensions.md">P0 列表、P1 集合、分组、关系和外键分派</a>已实现，34 个内置规则支持 <a href="#design-10-1013-可配置的校验说明与修改建议">report 模板</a>。</td>
 </tr>
 <tr>
 <td>策划增强校验</td>
@@ -207,6 +217,18 @@
 <td><a href="#design-11">表文档</a>只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。</td>
 </tr>
 </tbody></table>
+<h2 id="design-0-后续产品候选待评审">后续产品候选（待评审）</h2>
+<p>以使用 ConfigForge 原生 Meta、数据源和运行时接口的新工程为前提。以下按策划能发现的问题排序，均为候选能力。</p>
+<h3 id="design-0-p1-多目标一致性与改动影响">P1 多目标一致性与改动影响</h3>
+<ul>
+<li><strong>按目标对照有效数据</strong>。用客户端与服务端共享道具、不同玩法共用职业等级两个场景验证。按唯一键对齐，声明哪些字段必须一致、哪些数值允许独立调优。区分实际缺行和按设计不可见，显示两端来源。先支持只读对照，再按规则阻断发布。</li>
+<li><strong>沿引用链定位影响</strong>。在直接 <code>refs</code> 上增加限深反查。修改道具时可追到掉落池、任务和商店，显示每一跳的记录键、列表下标及物理来源。复合分派只走命中分支，遇环终止，结果截断时提示。没有配置引用不能直接推断记录可删除。</li>
+</ul>
+<h3 id="design-0-p2-发布前检查">P2 发布前检查</h3>
+<ul>
+<li><strong>本地化完整性</strong>。按目标要求的语言集合检查已使用文本键是否缺译，复用现有 <code>placeholder</code> 检查译文参数。明确哪些语言允许回退，并从缺译项反查使用它的界面或任务。</li>
+<li><strong>校验报告基线</strong>。按规则、表、稳定记录键和成员路径识别新增、持续及已修复问题。先验证调整行序不会制造新问题，再考虑用于 CI 准入。</li>
+</ul>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -1578,13 +1600,13 @@ start_item,初始物品,&quot;{&quot;&quot;id&quot;&quot;:&quot;&quot;1&quot;&qu
 <ul>
 <li><code>key</code> 列保存 Meta field path；既可以是 top-level field name，也可以是 struct expanded value 的 dotted path，list child 也可以使用 <code>field[0]</code> / <code>field[1]</code> 这类 element-level path。</li>
 <li><code>value</code> 列保存该 field 的 raw cell value；scalar runtime export 保持与 CollectionTable 一致，仍输出 string。</li>
-<li>named struct 可写 JSON object 或按 CSV/XLSX field path 展开；标量 list 支持 JSON array 与 element-level path；map 尚未实现。</li>
+<li>named struct 可写 JSON object 或按 CSV/XLSX field path 展开；标量和结构体列表支持 JSON array 与 element-level path；map 尚未实现。</li>
 <li>同一个 ObjectTable source 归一化为一个逻辑 object row，runtime data 导出为单个 object，而不是 records array。</li>
 <li>即使 source 只有 header、没有数据行，也必须归一化为一个 empty logical row <code>{}</code>，确保 required/default 在单对象上执行。</li>
 <li>table-level <code>export/export_when</code> 和 field-level <code>export/export_when</code> 对 ObjectTable 生效；table 可见但所有字段被过滤时导出 <code>{}</code>。</li>
 <li>ObjectTable 当前 不支持 index、primary index、row_export、作为 foreign key target、variant source fragments；可以作为 foreign key source，字段值引用 CollectionTable 的 unique / primary index。</li>
 <li>ObjectTable 支持 <code>source = &quot;...csv&quot;</code> 的兼容单 source 写法，也支持 CSV/XLSX <code>sources</code> 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX <code>override_sources</code> 按 exact field path patch 已存在字段。</li>
-<li>ObjectTable 当前支持 struct field path 展开和标量 list element-level path 展开；仍不支持独立明细子表或跨格区域式展开。</li>
+<li>ObjectTable 当前支持 struct field path 展开和列表元素路径展开；仍不支持独立明细子表或跨格区域式展开。</li>
 </ul>
 <p>示例 Meta：</p>
 <pre><code class="language-toml">[[tables]]
@@ -2298,7 +2320,7 @@ desc = &quot;奖励数量。&quot;
 </code></pre>
 <p>Named struct 不能形成直接或间接循环引用，除非未来引入显式 indirection 类型。</p>
 <h3 id="design-4-list--array">List / Array</h3>
-<p>当前支持标量数组字段，语法为 <code>T[]</code> 或 <code>list&lt;T&gt;</code>，其中 <code>T</code> 可为 primitive 或 enum。CSV / ObjectTable cell 使用 JSON array 写法：</p>
+<p>数组字段语法为 <code>T[]</code> 或 <code>list&lt;T&gt;</code>，其中 <code>T</code> 可为受支持的标量、枚举或命名 Struct。CSV / ObjectTable cell 使用 JSON array 写法：</p>
 <pre><code class="language-toml">[[tables.fields]]
 name = &quot;starter_item_ids&quot;
 type = &quot;int[]&quot;
@@ -2313,8 +2335,17 @@ starter_item_ids,初始道具,&quot;[2001,2002]&quot;
 <li>JSON / MessagePack runtime payload 中数组元素仍遵循当前 scalar string-compatible contract，例如 <code>int[]</code> 输出为 <code>[&quot;2001&quot;, &quot;2002&quot;]</code>；<code>bin</code> 使用 schema-aware typed layout，写入 length prefix 后按元素类型写入。</li>
 <li>代码生成映射为 Rust <code>Vec&lt;T&gt;</code>、TypeScript <code>T[]</code>、C++ <code>std::vector&lt;T&gt;</code>；optional list 为对应语言的 optional 容器。</li>
 <li>list default 必须是 TOML array，且每个元素都必须匹配元素类型。</li>
-<li>当前支持标量 list 作为 JSON cell，也支持 <code>items[0]</code> / <code>items[1]</code> 这类 element-level expanded path；expanded list 下标必须从 0 开始连续。<code>items[0].field</code> 这类 struct list 元素展开仍不是稳定能力。</li>
-<li>当前只支持标量/enum元素数组；<code>list&lt;Struct&gt;</code>、嵌套 list、map 暂不作为稳定能力。</li>
+<li>当前支持标量 list 作为 JSON cell，也支持 <code>items[0]</code> / <code>items[1]</code> 这类 element-level expanded path；expanded list 下标必须从 0 开始连续。结构体列表使用下述成员路径。</li>
+<li>不接受直接嵌套数组（如 <code>int[][]</code>）和 map。结构体内可以继续声明列表。整体结构体默认值不支持，成员默认值按实例生效。</li>
+</ul>
+<h3 id="design-4-结构体列表">结构体列表</h3>
+<p><code>QuestCost[]</code> 与 <code>list&lt;QuestCost&gt;</code> 等价。一个元素对应一个对象。以<a href="../../../tests/fixtures/standard_project/meta/gameplay.toml">标准任务表</a>为例，同张表中的不同记录可以使用不同输入布局。两种输入生成相同的运行时数据。</p>
+<ul>
+<li>JSON 单元格 <code>costs</code> 填 <code>[{&quot;item_id&quot;:2001},{&quot;item_id&quot;:2002,&quot;amount&quot;:3}]</code>。元素不能是 null、标量或数组。未声明的对象成员报错，缺少的成员先应用默认值，再检查必填。</li>
+<li>展开列从 <code>costs[0].item_id</code> 开始。每个有值的下标生成一个元素，尾部空列不创建元素，中间缺号报错。字段路径使用十进制下标，不加前导零。ObjectTable 使用同样的路径作为 key。</li>
+<li>同一行不能同时给父数组和展开元素填值。用 <code>[]</code> 表示显式空数组。可选列表留空表示缺失。元素顺序按下标保留，隐藏成员不应导致后续元素换号。</li>
+<li>结构体字段的校验器逐项执行，错误位置保留零基路径。单键引用可在元素成员上声明 <code>foreign_key</code> 或使用同名校验器。<code>foreign_key.cases</code> 的判别字段从当前元素的同级成员取值。可通过 <a href="#design-6-69-反向引用查询">refs</a> 反查元素位置。Rust、C#、Java、C++、Unreal C++ 和 TypeScript 为固定目标的单键引用生成<a href="../../Guides/runtime-integration.md#从结构体列表查询关联记录">索引查询方法</a>，并为 <code>cases</code> 生成<a href="../../Guides/runtime-integration.md#按元素类型查询不同的目标表">多态查询方法</a>。</li>
+<li><code>list_length</code> 和 <code>same_length</code> 可用于结构体列表。可用 <code>unique_within_list.by</code> 按一个或多个成员去重，用 <code>compare</code>、<code>required_when</code> 校验同一元素中的成员，见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励示例</a>。<code>sum</code> 可按列表求成员之和，见<a href="../09b-validator-recipes.md#掉落组合与权重">掉落示例</a>。成员集合比较未开放。JSON 与 MessagePack 的对象成员继续遵循标量字符串契约，二进制按元素结构顺序编码。示例见<a href="../../Guides/README.md#填写结构体列表">策划填写指南</a>。</li>
 </ul>
 <h2 id="design-4-410-复合值书写方式">4.10 复合值书写方式</h2>
 <p>这里描述的是 <strong>struct / array 等复合值如何在二维数据表中书写</strong>，而不是固定使用“列展开”或“行展开”这样的物理名词。</p>
@@ -2505,10 +2536,11 @@ linked_field = &quot;item&quot;
 </code></pre>
 <p>规则：</p>
 <ul>
+<li>结构体列表的 <code>[[structs.foreign_keys]]</code> 用 <code>fields</code> 指定同一元素内至少两个不同的标量成员。固定目标填写 <code>target_table</code> 和可选的 <code>target_index</code>。按条件选择目标时改填 <code>discriminator</code> 和非空 <code>cases</code>，每个分支声明唯一的 <code>value</code>、目标表和可选索引。判别成员必须是必填的整数、字符串或枚举，分支值须与之匹配。各分支共用有序源成员，目标唯一索引的列数、类型须逐项匹配，省略索引时使用对应表的主索引。见<a href="../../Guides/runtime-integration.md#按条件选择目标复合索引">按条件选择目标复合索引</a>。</li>
 <li>单字段外键优先使用字段级 <code>foreign_key</code> 语法糖；table-level <code>[[tables.foreign_keys]]</code> 主要用于复合外键。</li>
 <li>字段级外键只允许引用目标表的一字段 unique / primary index；如果要引用复合 unique index，必须使用 table-level 配置。</li>
 <li>标量数组字段可声明外键，语义是数组中的每个元素独立引用目标表的一个 key；数组外键只支持一个 source list field 引用一个单字段 unique / primary index。</li>
-<li>数组字段不能参与复合 FK，例如 <code>fields = [&quot;item_ids&quot;, &quot;region&quot;]</code> 或多个数组字段组成 tuple 都不支持。若需要复合 key 数组，后续设计应使用 <code>list&lt;StructRef&gt;</code> 及元素级 field path FK（例如 <code>level_refs[].class_id + level_refs[].level</code>），当前不实现。</li>
+<li>数组字段不能参与复合 FK，例如 <code>fields = [&quot;item_ids&quot;, &quot;region&quot;]</code> 或多个数组字段组成 tuple 都不支持。需要逐元素引用复合键时，使用结构体列表和 <code>[[structs.foreign_keys]]</code>。同一元素的至少两个不同标量成员按 <code>fields</code> 顺序分别对应目标唯一索引的各列，类型和枚举定义需逐列匹配。<a href="../../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引">声明和查询示例</a>。</li>
 <li>字段级外键是否可为空默认由字段 <code>required</code> 决定：<code>required = true</code> 时不允许空，<code>required = false</code> 时允许空；也可以通过 <code>allow_empty</code> 显式覆盖。</li>
 <li>table-level 外键省略 <code>allow_empty</code> 时，默认按 source fields 的 <code>required</code> 派生：所有 source fields 都是 optional 时允许全空，否则不允许全空；也可以通过 <code>allow_empty</code> 显式覆盖。</li>
 <li>required foreign key 缺值时报 required error。</li>
@@ -4133,6 +4165,7 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 <pre><code class="language-bash">cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
 </code></pre>
+<p>结构体列表支持成员 <code>foreign_key</code> 简写、同名校验器和 <code>[[structs.foreign_keys]]</code> 复合外键。查询复合主键时按目标索引字段顺序重复传入 <code>--key</code>。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见<a href="../../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引">职业等级反查</a>。<a href="../../Guides/runtime-integration.md#按条件选择目标复合索引">条件复合外键</a>也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 <code>cases</code> 分支，按外键校验的文本键匹配，整数键 <code>003</code> 与 <code>3</code> 写法不同。隐藏成员和未导出的引用跳过。条件约束 <code>target_when</code> 等不改变引用身份。未给关系命名时使用 <code>costs[].item_id</code> 这样的声明路径。普通表级外键之后依次输出列表成员校验器和简写引用。</p>
 <ul>
 <li>默认工程为当前目录的 <code>ConfigForge.toml</code>。必须指定目标、表和主键。复合主键按索引顺序重复传参，例如 <code>--key 7 --key 2</code>。键按源数据中的写法传入。支持 <code>--tag</code>、<code>--jobs</code> 和 <code>--serial</code>。</li>
 <li>按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。</li>
@@ -5236,6 +5269,10 @@ assets/icons/classes/warrior.png
 <article id="design-9"><p class="source"><a href="../09-builtin-validators.md">Markdown 源文档：09-builtin-validators.md</a></p><h1 id="design-9-09-游戏常用内置-validators-设计">09. 游戏常用内置 Validators 设计</h1>
 <h2 id="design-9-文档导航">文档导航</h2>
 <ul>
+<li><a href="../09c-expected-groups.md">跨表主从完整性和多维组合覆盖（关联计数与动态连续性）</a></li>
+</ul>
+<p><a href="../09b-validator-recipes.md">基础规则的 29 个应用示例</a> · <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> · <a href="#design-10-1013-可配置的校验说明与修改建议">可配置报告</a></p>
+<ul>
 <li><a href="#design-9-91-当前状态">9.1 当前状态</a></li>
 <li><a href="#design-9-92-设计目标">9.2 设计目标</a></li>
 <li><a href="#design-9-93-总体设计原则">9.3 总体设计原则</a></li>
@@ -5938,7 +5975,7 @@ severity = &quot;warning&quot;
 </thead>
 <tbody><tr>
 <td><code>unique_within_list</code> · 字段</td>
-<td>每行独立检查标量列表，按类型化键相等判断，报告首次和重复下标。例如整数列表的 <code>007</code> 与 <code>7</code> 等价，字符串列表保留原文。</td>
+<td>每行独立检查标量列表或按 <code>by</code> 指定的结构体成员去重，按类型化键相等判断，报告首次和重复下标。例如整数列表的 <code>007</code> 与 <code>7</code> 等价，字符串列表保留原文。</td>
 </tr>
 <tr>
 <td><code>list_length</code> · 字段</td>
@@ -5994,7 +6031,10 @@ step = 1
 kind = &quot;range&quot;
 min = 1
 </code></pre>
-<p>当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，结构体列表仍不展开为多个实例。</p>
+<p>当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，<a href="#design-4-结构体列表">结构体列表</a>中的字段规则逐元素执行，例如 <code>costs[1].amount</code>。</p>
+<p>结构体列表上的 <code>unique_within_list</code> 必须用 <code>by</code> 指定一个相对标量路径或非空、无重复路径的数组，可穿过普通结构体。组合键逐分量比较，任一成员缺失时跳过该元素，默认值参与去重。报告定位重复项的首个键，关联首次出现的位置及双方的其他键。每个列表实例单独计数，标量列表不接受 <code>by</code>。</p>
+<p>表级 <code>sum</code> 可指定 <code>field=&quot;pools[].drops[].weight&quot;</code>。按最内层列表独立汇总每条记录，禁止同时设置 <code>group_by</code>。缺失列表跳过，显式空列表合计为 0。缺失成员按 <code>skip_empty</code> 处理，默认报告输入错误并停止该组的总额判定。复用 <code>equals</code> 或 <code>min</code> / <code>max</code>、<code>epsilon</code> 和溢出检查。见<a href="../09b-validator-recipes.md#掉落组合与权重">掉落组合与权重</a>。</p>
+<p>表级 <code>compare</code> 的默认模式和 <code>required_when</code> 可用 <code>[]</code> 逐元素引用标量成员。所有参与字段（含 <code>all</code>、<code>any</code>、<code>none</code> 内的条件）到最内层 <code>[]</code> 为止的前缀必须完全相同。禁止跨列表配对或混入行字段。空列表不产生检查，当前目标隐藏的成员不参与检查。比较失败定位左值并关联右值。三条规则的 <code>{index}</code> 是最内层第几项，从 1 开始，<code>{field}</code> 保留从 0 开始的完整路径。见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励示例</a>。</p>
 <h3 id="design-9-9174-交付顺序">9.17.4 交付顺序</h3>
 <ol>
 <li>已接入 <code>no_cycle</code> 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。</li>
@@ -6126,7 +6166,7 @@ target_when = { field = &quot;enabled&quot;, equals = true }
 </code></pre>
 <ul>
 <li>只检查引用是否存在时，直接在字段上写 <code>foreign_key = { target_table = &quot;items&quot; }</code> 即可。两种形式选用一种。省略 <code>target_index</code> 使用主索引，索引必须唯一且仅含一个与源同类型的标量字段。默认仅非必填字段允许空引用，可用 <code>allow_empty</code> 覆盖。</li>
-<li><code>requires</code> 要求目标行激活列出的全部 Fragment，<code>excludes</code> 禁止其中任何一个激活。<code>target_when</code> 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行，不生成关联查询函数。</li>
+<li><code>requires</code> 要求目标行激活列出的全部 Fragment，<code>excludes</code> 禁止其中任何一个激活。<code>target_when</code> 对目标行的普通字段使用 9.6 的条件语法。三个参数均可省略，同时配置时必须全部满足。引用仅查找当前目标可见行。结构体成员的运行时索引查询只按键查找，不重复执行目标业务条件。对于 <code>cases</code>，六个后端在同一元素上读取必填判别字段，按整数、区分大小写的字符串或枚举值选择唯一分支。查询只访问选定分支的目标仓库和索引。返回类型和示例见<a href="../../Guides/runtime-integration.md#按元素类型查询不同的目标表">条件分派查询</a>。</li>
 <li>在当前表上用 <code>fragment_presence</code> 约束同一行的组合。触发 Fragment 可见且激活时才检查依赖和互斥；至少配置一个非空列表。不可见的依赖或外键目标条件会报配置错误，可用规则的 <code>export_when</code> 限制适用目标。</li>
 </ul>
 <pre><code class="language-toml">[[tables.validators]]
@@ -6151,6 +6191,73 @@ min = 0
 max = 4294967295
 </code></pre>
 <p>最后一条验证基础耐久加上每级成长乘以最高等级的结果能否存入 u32。<code>fields</code> 至少包含两个整数路径，按顺序求和（默认 <code>sum</code>）、连乘（<code>product</code>）或逐项相减（<code>difference</code>），最后加上可选的 <code>add_field</code>。至少指定一个含边界的整数上下限。中间运算使用受检 i128，溢出和缺少整数均报错。比较与算术跳过未激活或不可见的 Fragment 及缺失的父对象。</p>
+<h2 id="design-9-921-列表校验与关系规则">9.21 列表校验与关系规则</h2>
+<p>具体配置以 <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> 为准。下表的 edge_compare 表示业务需求，由 cross_table_compare 扩展承接。P0 已实现，另可使用 <code>compare.mode = &quot;pairwise&quot;</code> 逐项比较。P1 已实现，集合使用 <code>compare.mode = &quot;set&quot;</code>，每组条数使用 <code>group_count</code>，首尾行筛选使用 <code>range.position</code>，类型分派使用 <code>foreign_key.cases</code>。所有比较限定在当前 target 的可见数据内。</p>
+<table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>候选规则</th>
+<th>验收边界</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>P0</td>
+<td><code>same_length</code></td>
+<td>同行两列以上列表按元素数比较。商品、原价、现价长度为 2/2/1 时一次列出所有长度。全空通过，非空要求用 <code>list_length</code>。</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><code>list_contains</code></td>
+<td>以同行标量为查找值，支持要求包含或禁止包含。套装禁止直接包含自身，允许两个不同套装互引。需要禁止间接环时另用 <code>no_cycle</code>。</td>
+</tr>
+<tr>
+<td>P0</td>
+<td><code>unique_across_lists</code></td>
+<td>以物品分组，展开区服列表检查每个区服只出现一次，报告双方行号和元素位置。允许不同物品复用区服。空列表可显式映射为组内唯一的默认项，与专属项共存。</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><code>symmetric_relation</code></td>
+<td>在同一场次内，A 排斥 B 且 B 有配置时要求 B 排斥 A。区分非法枚举与合法但未开放的节点。每对只报一次。</td>
+</tr>
+<tr>
+<td>P1</td>
+<td><code>edge_compare</code></td>
+<td>仅沿指定关系比较端点字段。互斥事件优先级必须不同，无边的事件可同优先级。分组键参与定位目标。</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>分组末行条件</td>
+<td>按组内显式排序键定位末行，供范围规则使用。非满级经验大于零，满级允许零。单行即末行，空表跳过，排序键冲突先报错。等级连续性独立校验。</td>
+</tr>
+</tbody></table>
+<p>列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能从报告定位双方。用独立小型夹具验证，覆盖不同 target 下关系可见性变化。涉及运行时裁决顺序、奖励来源传播等项目算法，保留项目检查器，优先评估如何将其诊断合入报告。</p>
+<h3 id="design-9-结构体列表的复合外键">结构体列表的复合外键</h3>
+<p>建议用 <a href="../../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引"><code>[[structs.foreign_keys]]</code></a> 声明复合关系。需要自定义报告时也可在第一个成员上使用 <code>foreign_key</code> 校验器，按顺序列出同一结构体的直接成员。以下示例紧接在 <code>required_class_id</code> 字段下。两种方式任选其一。</p>
+<pre><code class="language-toml">[[structs.fields.validators]]
+kind = &quot;foreign_key&quot;
+name = &quot;class_level&quot;
+fields = [&quot;required_class_id&quot;, &quot;required_level&quot;]
+target_table = &quot;class_levels&quot;
+target_index = &quot;by_class_level&quot;
+allow_empty = true
+report = { hint = &quot;请核对 {field} 所在消耗项的职业和等级组合 {actual}，确保职业等级表存在该记录。&quot; }
+</code></pre>
+<p><code>fields</code> 至少包含两个不同的标量字段，第一项必须是当前成员。以最内层列表元素为单位，按位置和类型匹配一个唯一索引。部分键缺失时定位首个空成员，完整键未命中时定位第一项，其他键列为关联位置。查询参数使用有序元组，报告的逗号分隔文本仅用于显示。需要按条件选择目标时，在首个成员下声明以下校验器。它与<a href="../../Guides/runtime-integration.md#按条件选择目标复合索引">结构体级写法</a>二选一。各分支共享 <code>fields</code>。</p>
+<pre><code class="language-toml"># 放在 origin_id 的 [[structs.fields]] 定义下
+[[structs.fields.validators]]
+kind = &quot;foreign_key&quot;
+name = &quot;origin&quot;
+fields = [&quot;origin_id&quot;, &quot;origin_step&quot;]
+discriminator = &quot;origin_kind&quot;
+allow_empty = true
+cases = [
+  { value = 1, target_table = &quot;class_levels&quot;, target_index = &quot;by_class_level&quot; },
+  { value = 2, target_table = &quot;loot_pools&quot;, target_index = &quot;by_pool_entry&quot; },
+]
+report = { hint = &quot;核对 {field} 所在元素的来源类型、编号和阶段，确认三者对应同一条目标记录。&quot; }
+</code></pre>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-6"><code>06-export-cli.md</code></a>、<a href="#design-9"><code>09-builtin-validators.md</code></a>、<a href="../../Implementation/02-diagnostic-module-detail-design.md"><code>../Implementation/02-diagnostic-module-detail-design.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
@@ -6827,6 +6934,119 @@ Generated at: 2026-06-07T12:34:56Z
 <li><code>export_visibility</code> 基于 schema + target tags 判断；未统计 row_filtered、已检查数量和全部未参与检查的记录，无法解析的路径为 not_applicable。issue ID 只在单份报告内稳定。</li>
 <li>validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；声明定位和 producer 的剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 契约</a>。</li>
 </ul>
+<h2 id="design-10-1013-可配置的校验说明与修改建议">10.13 可配置的校验说明与修改建议</h2>
+<p><strong>Implemented MVP</strong>。当前显式 Validator 的公共字段已有 <code>name</code>、<code>desc</code>、<code>message</code> 等，报告已有 <code>friendly_title</code>、<code>explanation</code>、<code>hint</code>。本节新增可选的 <code>report</code> 表，覆盖<a href="../09b-validator-recipes.md">现有全部内置规则</a>与<a href="../09a-validator-extensions.md">新增及扩展规则</a>。不改变旧 <code>message</code> 的字面量语义。隐式类型、索引等系统错误继续走错误码目录。</p>
+<h3 id="design-10-策划看到什么">策划看到什么</h3>
+<p>以付费商品表第 18 行、商品 10032 为例。没有配置文案时也应说明哪两项违反了什么约束。项目只需覆盖业务上有特殊含义的部分。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;compare&quot;
+mode = &quot;pairwise&quot;
+left = &quot;price&quot;
+op = &quot;&lt;=&quot;
+right = &quot;originalPrice&quot;
+
+[tables.validators.report]
+title = &quot;礼包价格需要核对&quot;
+explanation = &quot;商品 {record_key} 的第 {index} 项现价 {left_value}，超过原价 {right_value}。&quot;
+hint = &quot;先核对第 {index} 项对应的子商品，再检查原价和现价是否填反。&quot;
+</code></pre>
+<blockquote>
+<p><strong>礼包价格需要核对</strong>
+付费商品表 · 第 18 行 · 现价 · 商品 10032
+商品 id=10032 的第 2 项现价 65，超过原价 60。
+<strong>修改建议</strong> 先核对第 2 项对应的子商品，再检查原价和现价是否填反。</p>
+</blockquote>
+<p>若两列不等长，缺少可比较的序号，该条改用内置长度说明和补齐列表的建议。若需专门的长度提示，可另配 <code>same_length</code>。标题仍可沿用。</p>
+<p>已有规则也可只改建议。以下为限购数量字段，沿用系统标题、实际值和期望范围。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;range&quot;
+min = 1
+max = 99
+message = &quot;限购数量超出范围&quot;
+
+[tables.fields.validators.report]
+hint = &quot;当前填了 {actual}。请填 1 至 99，停售请关闭商品开关。&quot;
+</code></pre>
+<p>跨行冲突的建议应带对照位置，避免让策划猜测应删除哪条记录。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;unique_across_lists&quot;
+field = &quot;servers&quot;
+group_by = [&quot;itemId&quot;]
+
+[tables.validators.report]
+title = &quot;同一物品重复定价&quot;
+explanation = &quot;{group} 的区服 {element} 已在第 {related_row} 行配置。&quot;
+hint = &quot;对照两行的价格和生效范围，只在其中一行保留该区服。&quot;
+</code></pre>
+<h3 id="design-10-组合规则">组合规则</h3>
+<ol>
+<li>三个键各自可选，分别映射到同名报告字段（title 映射 friendly_title）。按字段依次取有效的实例模板、规则产生的对应说明、错误码目录默认值。标题最终回退原始 message。新增规则必须有默认标题、事实说明和可执行的建议。旧规则补齐缺失默认值，按失败原因区分，如“数量不足”与“超过上限”。</li>
+<li>默认标题用任务语言，如“默认武器未在可选列表中”。说明给实际值与期望，建议指明核对对象和操作。无法确定哪一方错误时同时列出双方，不推断应删除的数据。定位、关联行、严重度、技术详情由渲染器独立展示，模板无权隐藏或改写。</li>
+<li>所有规则可用 <code>{table}</code>、<code>{field}</code>、<code>{record_key}</code>、<code>{row}</code>（源行号）、<code>{target}</code>、<code>{actual}</code>、<code>{expected}</code>、<code>{related_row}</code>（第一关联源行）、<code>{rule}</code>（name 或 kind）。表和字段优先显示可用的业务描述，技术名始终保留在定位信息中。组合键按声明顺序显示。</li>
+<li>专用变量见下表。模板仅做一次具名替换，双写花括号输出字面量。不支持表达式、读取任意列、环境变量或调用函数。未知键、空白模板、括号错误和规则不支持的变量在配置检查阶段指出路径。某条错误恰好缺少变量时，整段回退默认文案，其他段独立生效。零、false 和空列表都是有效值。</li>
+<li>所有输出共用渲染结果。HTML 和 Markdown 按输出环境转义，JSON 保留结构化值，终端过滤控制字符。简报保留定位与修改建议，详细模式附原文、错误码、kind 和关联位置。稳定 ID、分组与排序不依赖模板文案。未配置模板时保留已有消息与默认建议。HTML 和 Markdown 的消息栏同时展示标题、说明与原文，Markdown 转义 HTML 特殊字符。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>额外变量</th>
+<th>默认建议示例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>same_length</td>
+<td>lengths</td>
+<td>按商品顺序逐列补齐或移除多余项</td>
+</tr>
+<tr>
+<td>list_contains、unique_across_lists、unique_within_list</td>
+<td>element、index，跨行另有 group</td>
+<td>核对指定元素及首次出现的位置</td>
+</tr>
+<tr>
+<td>compare、cross_table_compare</td>
+<td>left_value、right_value、op，逐项另有 index，集合另有 conflicts</td>
+<td>核对两个操作数，集合模式列出冲突项</td>
+</tr>
+<tr>
+<td>group_count、continuous 配置 relation</td>
+<td>relation、parent_table、detail_table</td>
+<td><a href="../09c-expected-groups.md">关联规则</a>的 group 始终取被引用索引键。整组缺失定位主记录，断档关联相邻记录和主记录，动态范围非法定位主表边界</td>
+</tr>
+<tr>
+<td>group_count、sum、weighted_sum、continuous、monotonic</td>
+<td>group</td>
+<td>对照同组记录，核对筛选条件和缺失项</td>
+</tr>
+<tr>
+<td>range 带 position</td>
+<td>group、order_value</td>
+<td>核对等级排序与末级配置</td>
+</tr>
+<tr>
+<td>symmetric_relation</td>
+<td>group、source_key、target_key</td>
+<td>在目标补反向关系或取消源端关联</td>
+</tr>
+<tr>
+<td>foreign_key 分派</td>
+<td>discriminator、target_table</td>
+<td>核对类型后再查目标表编号</td>
+</tr>
+<tr>
+<td>结构体列表成员的 required_when</td>
+<td>index</td>
+<td>按元素序号提示补填具体字段</td>
+</tr>
+<tr>
+<td>其他现有规则</td>
+<td>通用变量</td>
+<td>按<a href="../09b-validator-recipes.md">对应场景</a>给建议</td>
+</tr>
+</tbody></table>
+<p>结构体列表组合去重的 <code>{element}</code> 为按声明顺序展示的键值对，例如 <code>item=7, quality=A</code>。列表求和的 <code>{group}</code> 是具体列表路径，合计不符时 <code>{actual}</code> 是该组合计，关联位置列出成员。</p>
+<p>index 为从 1 开始的元素位置。结构体列表的按成员去重、同元素比较和条件必填均提供最内层 index，field 中的实际下标仍从 0 开始。见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励列表成员校验</a>。默认项、无主键表、缺失目标等场景可能没有对应值。报告中只展示当前目标允许披露的值，模板仅使用白名单变量，插入值移除控制字符并限制到 512 个字符。没有额外的敏感词识别。集合冲突使用 <code>{conflicts}</code>，关系端点可使用 <code>{source_key}</code>、<code>{target_key}</code> 和 <code>{group}</code>。</p>
 </article>
 <article id="design-11"><p class="source"><a href="../11-schema-doc-generator.md">Markdown 源文档：11-schema-doc-generator.md</a></p><h1 id="design-11-11-schema--table-文档生成器设计">11. Schema / Table 文档生成器设计</h1>
 <h2 id="design-11-文档导航">文档导航</h2>

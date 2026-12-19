@@ -32,6 +32,9 @@ For future technical overview design, detailed design, user manual writing, and 
 - [`Design/07-user-manual-and-qa.md`](Design/07-user-manual-and-qa.md) — minimal project, common operations and workbook setup.
 - [`Design/08-asset-validation-and-manifest.md`](Design/08-asset-validation-and-manifest.md) — asset reference validation, asset kind policy, target-aware checks, export-time completion, and Asset Manifest export design.
 - [`Design/09-builtin-validators.md`](Design/09-builtin-validators.md) — built-in rules, scope, business semantics and links to the CLI catalog.
+- [`Design/09a-validator-extensions.md`](Design/09a-validator-extensions.md) — P0/P1 validator extensions and detailed semantics.
+- [`Design/09b-validator-recipes.md`](Design/09b-validator-recipes.md) — runnable recipes for the base validators.
+- [`Design/09c-expected-groups.md`](Design/09c-expected-groups.md) — cross-table counts, continuous coverage and report templates.
 - [`Design/10-designer-validation-report.md`](Design/10-designer-validation-report.md) — Designer Validation Report design and current implementation boundaries for CLI/build report exports, HTML/Markdown/JSON/CSV output, issue enrichment, and owner/domain grouping.
 - [`Design/11-schema-doc-generator.md`](Design/11-schema-doc-generator.md) — Schema / Table documentation generator design for `schema_doc` export tasks, Markdown / HTML table docs, target-aware visibility, indexes, foreign keys, asset fields, and POT/text summaries.
 - [`Design/12-qa.md`](Design/12-qa.md) — acceptance scenarios, regression tests and diagnostic assertions.
@@ -67,6 +70,7 @@ Use the implementation documents after product behavior has been confirmed in `D
 - [`Implementation/12-struct-expanded-value-detail-design.md`](Implementation/12-struct-expanded-value-detail-design.md) — Struct source layout auto detection and expanded source field-path layout for CollectionTable/ObjectTable, validation/export contracts and tests.
 - [`Implementation/13-runtime-binary-format-detail-design.md`](Implementation/13-runtime-binary-format-detail-design.md) — Implemented `bin` runtime data packed binary format, schema revision, encoding rules, artifact generator / code artifact / reader integration, and compliance fixtures.
 - [`Implementation/14-schema-doc-html-relationship-diagrams.md`](Implementation/14-schema-doc-html-relationship-diagrams.md) — Schema Doc HTML reading experience, compact metadata bar, relationship diagrams, source map, fragment composition, and normalized graph model.
+- [`Implementation/15-expected-group-validation.md`](Implementation/15-expected-group-validation.md) — expected parent groups, continuous coverage, composite membership and report-template implementation.
 
 ## Technical Practice Set
 
