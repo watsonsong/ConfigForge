@@ -11,7 +11,6 @@
 - [8.7 Asset Manifest 导出](#87-asset-manifest-导出)
 - [8.8 与 runtime data / codegen 的关系](#88-与-runtime-data--codegen-的关系)
 - [8.9 资源解析边界](#89-资源解析边界)
-- [8.10 当前契约与后续扩展](#810-当前契约与后续扩展)
 
 本文从现有 Data Validation / Export CLI 设计中拆出，专门收敛 `asset` 字段、资源存在性校验、target-aware 资源策略、资源引用自动补齐和 Asset Manifest 聚合导出的用户可见行为。当前实现已完成 asset validation / completion 闭环，并将 `type = "asset_manifest"` 作为与 JSON、MessagePack、bin、POT、Lua 同级的 data export task 接入，支持 deterministic JSON 和 Unreal DataTable 兼容 CSV。Rust 模块边界和当前实现细节见 `Documentation/Implementation/01-module-outline.md`、`03-project-module-detail-design.md`、`04-meta-module-detail-design.md`、`06-validation-module-detail-design.md` 和 `08-exporter-module-detail-design.md`。
 
@@ -625,9 +624,3 @@ Simple 模式不输出 `AssetKind`、`ReferencedBy`、`Tables`、`Fields`、`Rec
 - 存在性检查由全局和 kind policy 控制；禁止路径通过 target tags 与 kind deny policy 表达。当前没有独立的 target-level asset policy 配置。
 - runtime data 和 manifest 使用 canonical logical ref，不输出本机 resolved 绝对路径。
 - 正则只用于校验，不参与路径重写。
-
-## 8.10 当前契约与后续扩展
-
-Meta / Project 配置、filesystem resolver、target-aware validation、runtime asset string 补齐和 JSON/CSV Asset Manifest 均已实现，边界见 [8.2 当前状态](#82-当前状态)。
-
-未来扩展包括 Unity Asset Database、Unreal Asset Registry、远端 catalog provider 和打包工具消费示例；它们不改变当前本地 filesystem 校验与 runtime 字符串契约。

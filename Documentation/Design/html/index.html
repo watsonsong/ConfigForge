@@ -10,7 +10,7 @@
 </head>
 <body>
 <header><h1>ConfigForge 设计文档阅读版</h1><p>由 Design Markdown 自动生成。涵盖当前契约、实现状态和明确标注的未来扩展。</p><p>修改源文档后运行 <code>npm run docs:build --prefix tools/docs</code>；工程维护方式见 <a href="../../Tech/documentation-maintenance.md">文档维护流程</a>。</p></header>
-<div class="layout"><nav aria-label="设计文档目录"><a href="#design-0">ConfigForge Consolidated Design</a>
+<div class="layout"><nav aria-label="设计文档目录"><a href="#design-0">ConfigForge 产品设计</a>
 <a href="#design-1">01. 工具概述</a>
 <a href="#design-2">02. 执行阶段设计</a>
 <a href="#design-3">03. 配置文件设计</a>
@@ -20,48 +20,20 @@
 <a href="#design-7">07. 用户手册</a>
 <a href="#design-8">08. Asset 引用校验、补齐与 Asset Manifest 设计</a>
 <a href="#design-9">09. 游戏常用内置 Validators 设计</a>
+<a href="#design-9a">09a. 列表、分组和引用校验</a>
+<a href="#design-9b">09b. 内置校验器应用示例</a>
+<a href="#design-9c">09c. 跨表完整性与组合覆盖</a>
 <a href="#design-10">10. Designer Validation Report 设计</a>
 <a href="#design-11">11. Schema / Table 文档生成器设计</a>
 <a href="#design-12">12. QA 验收与诊断断言</a>
-<a href="#design-13">13. 内置值类型与引擎映射</a></nav><main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-consolidated-design">ConfigForge Consolidated Design</h1>
-<p>本目录是 ConfigForge 的<strong>收敛版设计说明</strong>。它是当前唯一的产品设计入口，作为后续技术概要设计、详细设计、用户手册和 QA 测试用例设计的共同输入。</p>
-<h2 id="design-0-文档定位">文档定位</h2>
-<ul>
-<li>本目录描述 ConfigForge 作为工具应具备的产品能力、配置模型、执行阶段和用户可见行为。</li>
-<li>本目录表达<strong>当前确认后的设计口径</strong>；历史推导、临时方案和阶段记录放在 <code>../DevLogs/</code>。</li>
-<li>本目录不是 Rust 模块设计，也不限定具体代码结构；技术概要设计和详细设计应在此基础上继续拆分实现方案。</li>
-</ul>
-<h2 id="design-0-阅读顺序">阅读顺序</h2>
-<ol>
-<li><a href="#design-1">01-overview.md</a> — 工具目的、用户角色、要解决的问题、术语和范围。</li>
-<li><a href="#design-2">02-execution-pipeline.md</a> — CLI 从读取配置到生成产物的完整阶段、输入输出和阶段要求。</li>
-<li><a href="#design-3">03-configuration.md</a> — Project、Meta、Source、Target 的当前配置及未来插件边界。</li>
-<li><a href="#design-4">04-meta-model.md</a> — 表、字段、类型、默认值、索引、外键、多源、Fragment 等 Meta 语义。</li>
-<li><a href="#design-5">05-data-validation.md</a> — 数据视图、过滤、缺省值、校验规则、诊断和确定性要求。</li>
-<li><a href="#design-6">06-export-cli.md</a> — Data export format、artifact、CLI 命令和参数设计。</li>
-<li><a href="#design-7">07-user-manual-and-qa.md</a> — 最小工程、常见操作和校验器示例。</li>
-<li><a href="#design-8">08-asset-validation-and-manifest.md</a> — Asset 引用校验、asset kind、target-aware 资源策略、导出补齐和 Asset Manifest 设计。</li>
-<li><a href="#design-9">09-builtin-validators.md</a> — 字段、记录、列表、分组、依赖图校验及配置示例。<a href="../09b-validator-recipes.md">基础规则的 29 个应用示例</a> · <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> · <a href="../09c-expected-groups.md">跨表完整性与组合覆盖</a> · <a href="#design-10-1013-可配置的校验说明与修改建议">可配置报告</a></li>
-<li><a href="#design-10">10-designer-validation-report.md</a> — 面向策划 / QA / CI 平台的 Designer Validation Report 设计，包括 CLI/build 报告导出入口、HTML/Markdown/JSON/CSV 输出、issue enrichment、owner/domain 分组和当前扩展边界。</li>
-<li><a href="#design-11">11-schema-doc-generator.md</a> — 面向策划 / QA / 服务端 / 客户端协作的 Schema / Table 文档生成器设计，包括 <code>schema_doc</code> export task、Markdown / HTML 输出结构、target-aware 可见性、字段/index/FK/asset/POT 摘要和当前扩展边界。</li>
-<li><a href="#design-12">12-qa.md</a> — 验收维度、诊断与回归测试。</li>
-<li><a href="#design-13">13-engine-mappings.md</a> — 语言和引擎的值类型映射。</li>
-</ol>
-<h2 id="design-0-html-阅读版">HTML 阅读版</h2>
-<p><a href="index.html"><code>html/index.html</code></a> 是本目录 Markdown 的静态完整阅读版，包含目录、状态矩阵和所有设计正文。Markdown 是唯一编辑源；使用 <code>npm ci --prefix tools/docs --include=dev</code>、<code>npm run docs:build --prefix tools/docs</code> 从仓库根刷新 HTML，使用 <code>npm run docs:check --prefix tools/docs</code> 检查同步状态。工具仅用于维护文档，HTML 离线阅读无需 Node 或网络。详见 <a href="../../Tech/documentation-maintenance.md">文档维护流程</a>。</p>
-<h2 id="design-0-当前明确的设计决策">当前明确的设计决策</h2>
-<ul>
-<li><a href="#design-3">配置与路径</a>定义工程导入、来源和目标。<a href="#design-4">Meta</a>定义表、字段、索引与变体。</li>
-<li><a href="#design-5">数据校验</a>定义哪些行与字段可见，以及如何应用默认值、校验引用和生成诊断。</li>
-<li><a href="#design-2">执行阶段</a>定义单目标与多目标的依赖关系。<a href="#design-6">导出与 CLI</a>定义任务、输出和发布规则。</li>
-</ul>
+<a href="#design-13">13. 内置值类型与引擎映射</a></nav><main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-产品设计">ConfigForge 产品设计</h1>
+<p>按能力查当前边界。配置和示例见<a href="../../README.md#产品专题">专题索引</a>，离线阅读用 <a href="index.html">HTML</a>。</p>
 <h2 id="design-0-当前实现状态矩阵">当前实现状态矩阵</h2>
-<p>本目录描述目标态设计与当前确认行为。为避免把目标态误解为已完成能力，当前实现状态按以下口径阅读：</p>
+<p>状态按当前实现范围划分。</p>
 <ul>
 <li><strong>Stable</strong>：已实现并有常规测试覆盖，可作为当前用户契约。</li>
 <li><strong>Implemented MVP</strong>：已形成最小闭环，但后续 API、诊断或生成器能力仍可能扩展。</li>
 <li><strong>Partial</strong>：只实现了目标能力中的明确子集，未实现部分必须显式报错或在文档中标注。</li>
-<li><strong>Planned / Not implemented</strong>：目标态保留，当前代码不应静默接受。</li>
 </ul>
 <table>
 <thead>
@@ -109,7 +81,7 @@
 <tr>
 <td>struct/list fields</td>
 <td>Stable</td>
-<td>支持 JSON 单元格和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">字段路径展开</a>。标量和<a href="#design-4-结构体列表">结构体列表</a>从 0 连续编号，支持逐元素字段校验、<a href="../09b-validator-recipes.md#掉落组合与权重">组合唯一、列表求和和关联查询</a>，暂不支持 map。</td>
+<td>支持 JSON 单元格和<a href="../../Implementation/12-struct-expanded-value-detail-design.md">字段路径展开</a>。标量和<a href="#design-4-结构体列表">结构体列表</a>从 0 连续编号，支持逐元素字段校验、<a href="#design-9b-掉落组合与权重">组合唯一、列表求和和关联查询</a>，嵌套混写限制见<a href="#design-4-array-fieldpath">数组路径</a>。</td>
 </tr>
 <tr>
 <td>scalar/list default</td>
@@ -142,14 +114,14 @@
 <td>已注册规则见 <a href="#design-9-94-当前规则分层">按作用域分类的清单</a>；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 <a href="#design-9"><code>09-builtin-validators.md</code></a>。</td>
 </tr>
 <tr>
-<td><a href="../09c-expected-groups.md">跨表关联计数与序列覆盖</a></td>
+<td><a href="#design-9c">跨表关联计数与序列覆盖</a></td>
 <td>Implemented MVP</td>
 <td><code>group_count</code> 沿命名外键检查每条可见主记录，包括没有明细的组。<code>continuous</code> 按主记录的固定或动态边界检查完整序列。两者共享复合唯一索引和报告模板。见<a href="../../Implementation/15-expected-group-validation.md">实现设计</a>。</td>
 </tr>
 <tr>
 <td>列表与报告模板</td>
 <td>Implemented MVP</td>
-<td><a href="../09a-validator-extensions.md">P0 列表、P1 集合、分组、关系和外键分派</a>已实现，34 个内置规则支持 <a href="#design-10-1013-可配置的校验说明与修改建议">report 模板</a>。</td>
+<td><a href="#design-9a">列表、集合、分组、关系和外键分派</a>已实现，34 个内置规则支持 <a href="#design-10-1013-可配置的校验说明与修改建议">report 模板</a>。</td>
 </tr>
 <tr>
 <td>策划增强校验</td>
@@ -170,6 +142,11 @@
 <td>runtime data export</td>
 <td>Stable</td>
 <td>JSON、MessagePack、bin 支持运行时表数据。其他聚合与混合类型见<a href="../../Implementation/10-build-module-detail-design.md#内置生成器索引">生成器索引</a>。</td>
+</tr>
+<tr>
+<td><a href="#design-4-source-order-collection-access">顺序访问</a></td>
+<td>Partial</td>
+<td>Rust、C++ 和 TypeScript 根据 <code>preserve_source_order</code> 生成顺序访问接口。其他后端不保证同样的开关行为。</td>
 </tr>
 <tr>
 <td>codegen backends</td>
@@ -217,18 +194,6 @@
 <td><a href="#design-11">表文档</a>只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。</td>
 </tr>
 </tbody></table>
-<h2 id="design-0-后续产品候选待评审">后续产品候选（待评审）</h2>
-<p>以使用 ConfigForge 原生 Meta、数据源和运行时接口的新工程为前提。以下按策划能发现的问题排序，均为候选能力。</p>
-<h3 id="design-0-p1-多目标一致性与改动影响">P1 多目标一致性与改动影响</h3>
-<ul>
-<li><strong>按目标对照有效数据</strong>。用客户端与服务端共享道具、不同玩法共用职业等级两个场景验证。按唯一键对齐，声明哪些字段必须一致、哪些数值允许独立调优。区分实际缺行和按设计不可见，显示两端来源。先支持只读对照，再按规则阻断发布。</li>
-<li><strong>沿引用链定位影响</strong>。在直接 <code>refs</code> 上增加限深反查。修改道具时可追到掉落池、任务和商店，显示每一跳的记录键、列表下标及物理来源。复合分派只走命中分支，遇环终止，结果截断时提示。没有配置引用不能直接推断记录可删除。</li>
-</ul>
-<h3 id="design-0-p2-发布前检查">P2 发布前检查</h3>
-<ul>
-<li><strong>本地化完整性</strong>。按目标要求的语言集合检查已使用文本键是否缺译，复用现有 <code>placeholder</code> 检查译文参数。明确哪些语言允许回退，并从缺译项反查使用它的界面或任务。</li>
-<li><strong>校验报告基线</strong>。按规则、表、稳定记录键和成员路径识别新增、持续及已修复问题。先验证调整行序不会制造新问题，再考虑用于 CI 准入。</li>
-</ul>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -1638,44 +1603,9 @@ type = &quot;RewardItem&quot;
 <li>override source 以整条 record 为单位覆盖，必须通过 primary index 匹配。</li>
 <li>可选择 <code>preserve_source_order = true</code> 暴露源顺序数组访问。</li>
 </ul>
-<h4 id="design-4-source-order-collection-access规划">Source-order collection access（规划）</h4>
-<p>有些 CollectionTable 并不需要传统意义上的业务索引，而是需要把数据按 source / export 顺序作为一个稳定数组提供给业务逻辑。例如随机角色名可以拆成三张表：姓氏、男性名、女性名；每张表只有一个 <code>string</code> 字段（不是 <code>text</code>，因为它不参与翻译），业务在运行时用随机数选择数组下标。</p>
-<p>推荐 Meta 形态：</p>
-<pre><code class="language-toml">[[tables]]
-name = &quot;character_surnames&quot;
-kind = &quot;collection&quot;
-source = &quot;character_surnames.csv&quot;
-preserve_source_order = true
-desc = &quot;随机角色姓氏池；按 CSV 顺序导出为数组，由业务随机访问。&quot;
-
-[[tables.fields]]
-name = &quot;value&quot;
-type = &quot;string&quot;
-required = true
-
-[[tables]]
-name = &quot;character_male_given_names&quot;
-kind = &quot;collection&quot;
-source = &quot;character_male_given_names.csv&quot;
-preserve_source_order = true
-
-[[tables.fields]]
-name = &quot;value&quot;
-type = &quot;string&quot;
-required = true
-
-[[tables]]
-name = &quot;character_female_given_names&quot;
-kind = &quot;collection&quot;
-source = &quot;character_female_given_names.csv&quot;
-preserve_source_order = true
-
-[[tables.fields]]
-name = &quot;value&quot;
-type = &quot;string&quot;
-required = true
-</code></pre>
-<p><code>preserve_source_order</code> 的语义：</p>
+<h4 id="design-4-source-order-collection-access">Source-order collection access</h4>
+<p>Rust、C++ 和 TypeScript 根据 <code>preserve_source_order</code> 生成顺序访问接口。其他后端不保证同样的开关行为。例如，随机姓氏表可以只声明一个字符串字段，启用顺序访问后由业务选择下标。
+<code>preserve_source_order</code> 的语义：</p>
 <ul>
 <li>只适用于 CollectionTable；ObjectTable 没有 collection row 顺序。</li>
 <li>表示生成代码必须保留当前 target 导出视图中的 row 顺序，并提供 <code>len</code> / <code>row_at(index)</code> / <code>rows()</code> 或目标语言等价 API。</li>
@@ -1683,12 +1613,7 @@ required = true
 <li><code>preserve_source_order = true</code> 不创建 index，也不让 source-order 成为 foreign key target；FK target 仍必须引用显式 unique / primary index。</li>
 <li>随机策略不进入 generated code。生成代码只提供稳定数组访问；业务侧负责 RNG、权重、去重或地域/性别等组合逻辑。</li>
 </ul>
-<p>默认 codegen 策略规划：</p>
-<ul>
-<li>如果 CollectionTable 声明了一个或多个 index，默认只生成 index lookup API，不生成 public <code>rows()</code> / <code>Rows()</code> / <code>rows()</code> 顺序数组访问；需要遍历或随机访问时必须显式声明 <code>preserve_source_order = true</code>。</li>
-<li>如果 CollectionTable 没有 index 且需要被生成代码访问，推荐显式声明 <code>preserve_source_order = true</code>。后续实现可在 Meta validate / CodeModel 构造阶段对“无 index 且未 preserve source order，但被 codegen target 导出”的表给出 warning 或 error，避免生成一个业务侧无法查询的 repository。</li>
-<li>runtime data payload 仍可以保持 <code>{ meta, rows }</code> 或 binary row stream；这里的规划只约束 generated code 是否暴露/保留 source-order collection API，不改变 exporter 的 wire shape。</li>
-</ul>
+<p>这三个后端默认不公开顺序访问接口。开启后仍可使用索引查询，运行时数据格式不变。</p>
 <h3 id="design-4-shared-table-schema--reusable-field-groups目标态">Shared table schema / reusable field groups（目标态）</h3>
 <p>实际配置中常见“多张 source 表共享基础字段，进入同一运行时逻辑表”的建模方式。例如标准参考游戏中，策划侧可拆成 <code>materials.csv</code> / <code>weapons.csv</code> / <code>armors.csv</code> 三个 source，但它们都属于 <code>items</code> 运行时表，共享 <code>id</code>、<code>name</code>、<code>price</code>，并要求全局 ID 不重复；weapons / armors 还都拥有 attributes fragment。当前 variant source mode 已能表达“多个 source 合并为同一 polymorphic table”。Meta 仍没有 field group、mixin 或 reusable common field schema，因此 common fields 仍需要在 <code>items</code> table 内手工声明；fragment payload 复用则通过 typed fragment 引用标准 <code>AttributeSet</code> struct 表达。</p>
 <p>目标态可考虑新增 reusable field group：</p>
@@ -2345,7 +2270,7 @@ starter_item_ids,初始道具,&quot;[2001,2002]&quot;
 <li>展开列从 <code>costs[0].item_id</code> 开始。每个有值的下标生成一个元素，尾部空列不创建元素，中间缺号报错。字段路径使用十进制下标，不加前导零。ObjectTable 使用同样的路径作为 key。</li>
 <li>同一行不能同时给父数组和展开元素填值。用 <code>[]</code> 表示显式空数组。可选列表留空表示缺失。元素顺序按下标保留，隐藏成员不应导致后续元素换号。</li>
 <li>结构体字段的校验器逐项执行，错误位置保留零基路径。单键引用可在元素成员上声明 <code>foreign_key</code> 或使用同名校验器。<code>foreign_key.cases</code> 的判别字段从当前元素的同级成员取值。可通过 <a href="#design-6-69-反向引用查询">refs</a> 反查元素位置。Rust、C#、Java、C++、Unreal C++ 和 TypeScript 为固定目标的单键引用生成<a href="../../Guides/runtime-integration.md#从结构体列表查询关联记录">索引查询方法</a>，并为 <code>cases</code> 生成<a href="../../Guides/runtime-integration.md#按元素类型查询不同的目标表">多态查询方法</a>。</li>
-<li><code>list_length</code> 和 <code>same_length</code> 可用于结构体列表。可用 <code>unique_within_list.by</code> 按一个或多个成员去重，用 <code>compare</code>、<code>required_when</code> 校验同一元素中的成员，见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励示例</a>。<code>sum</code> 可按列表求成员之和，见<a href="../09b-validator-recipes.md#掉落组合与权重">掉落示例</a>。成员集合比较未开放。JSON 与 MessagePack 的对象成员继续遵循标量字符串契约，二进制按元素结构顺序编码。示例见<a href="../../Guides/README.md#填写结构体列表">策划填写指南</a>。</li>
+<li><code>list_length</code> 和 <code>same_length</code> 可用于结构体列表。可用 <code>unique_within_list.by</code> 按一个或多个成员去重，用 <code>compare</code>、<code>required_when</code> 校验同一元素中的成员，见<a href="#design-9b-奖励列表成员校验">奖励示例</a>。<code>sum</code> 可按列表求成员之和，见<a href="#design-9b-掉落组合与权重">掉落示例</a>。成员集合比较未开放。JSON 与 MessagePack 的对象成员继续遵循标量字符串契约，二进制按元素结构顺序编码。示例见<a href="../../Guides/README.md#填写结构体列表">策划填写指南</a>。</li>
 </ul>
 <h2 id="design-4-410-复合值书写方式">4.10 复合值书写方式</h2>
 <p>这里描述的是 <strong>struct / array 等复合值如何在二维数据表中书写</strong>，而不是固定使用“列展开”或“行展开”这样的物理名词。</p>
@@ -2446,20 +2371,8 @@ type = &quot;Offense&quot;
 <li>named struct 字段上的 <code>layout = &quot;json_cell&quot;</code> / <code>layout = &quot;expanded_value&quot;</code> 不再提供任何 source policy 语义；新设计要求省略该字段，避免 Meta 与 source header/key 之间出现第二套控制来源。</li>
 </ul>
 <h3 id="design-4-array-fieldpath">Array FieldPath</h3>
-<p>当前 list 字段以 JSON cell 解析。以下 <code>expanded_value</code> 固定槽 array path 是后续设计，尚未作为当前实现能力；如果未来复合值使用 <code>expanded_value</code>，固定槽 array 可用数组 slot：</p>
-<pre><code class="language-text">rewards[0].item_id
-rewards[0].count
-rewards[1].item_id
-rewards[1].count
-</code></pre>
-<p>设计建议：</p>
-<ul>
-<li>数组 slot 使用 0-based index。</li>
-<li>对 Lua 等习惯 1-based 下标的目标语言，数组下标差异由代码生成器或 runtime adapter 处理；Meta 和 source mapping 的 canonical 表达仍使用 0-based。</li>
-<li>同一元素的字段应相邻排列，避免 <code>rewards[0].x, rewards[1].x, rewards[0].y</code> 这种交错布局。</li>
-<li>如果能通过连续相邻列推断元素分组，未来可考虑省略显式 <code>[0]</code>，但当前 canonical 写法仍保留 index。</li>
-<li>expanded value 中的 array index 默认必须连续；不支持 sparse，除非未来显式设计。</li>
-</ul>
+<p>列表可以使用单格 JSON 或带显式下标的展开路径。标量写作 <code>items[0]</code>，结构体写作 <code>rewards[0].item_id</code> 和 <code>rewards[0].count</code>。下标从 0 开始且必须连续。见<a href="#design-4-结构体列表">结构体列表</a>。</p>
+<p>同一层级不要同时提供父级 JSON 和展开子列。已知限制是结构体列表元素内的嵌套结构混写时，展开值可能被忽略，不能依赖校验拦截。</p>
 <h2 id="design-4-411-index-与-primary-index">4.11 Index 与 Primary Index</h2>
 <p>CollectionTable 可定义多个 index。</p>
 <pre><code class="language-toml">[[tables.indexes]]
@@ -2974,11 +2887,10 @@ default = 1
 <li>index 字段存在；</li>
 <li>index 字段类型可作为 key；</li>
 <li>unique index 在当前验证视图中无重复 key；</li>
-<li>primary index 存在且 unique；</li>
+<li>若声明主索引，它必须唯一。已知限制是目标隐藏主索引时，当前校验可能跳过该索引的判重。需要唯一性保证的目标应保留索引和键字段可见。</li>
 <li><code>primary_index</code> 与 <code>primary = true</code> 一致；</li>
 <li><code>ordered = true</code> 的 index 字段类型还必须可稳定排序；第一阶段允许 int、float、bool、string、text、asset、enum 以及这些类型组成的复合 key，struct/list 不允许作为 ordered key。float ordered key 仍应要求 finite，并可继续给出“不推荐用于稳定业务边界”的 warning；目标语言必须使用与 validation 一致的比较语义。</li>
 <li><code>preserve_source_order</code> 只能用于 CollectionTable，表示生成代码可暴露当前 target visible rows 的稳定顺序访问；它不创建 index，也不把 source order 当成 foreign key target；</li>
-<li>若后续启用“无 index 且未 preserve source order 的 codegen 表”诊断，应在 CodeModel 构造或 Meta/codegen validation 阶段给出清晰 warning/error，避免业务获得无法查询的 generated table。</li>
 </ul>
 <h2 id="design-5-58-foreign-key-validation">5.8 Foreign Key Validation</h2>
 <p>检查：</p>
@@ -3362,10 +3274,6 @@ namespace = &quot;game::config&quot;
 <td><code>sqlite</code></td>
 <td>可选数据库格式。</td>
 </tr>
-<tr>
-<td><code>protobuf</code></td>
-<td>未来设计，不作为当前实现要求。</td>
-</tr>
 </tbody></table>
 <p>不使用 <code>custom</code> 作为模糊格式。自定义格式必须声明明确 ID，例如 <code>studio_binary_v1</code>。</p>
 <h3 id="design-6-lua-table">Lua Table</h3>
@@ -3389,12 +3297,6 @@ row_layout = &quot;array_with_metatable&quot;
 lazy_require = true
 </code></pre>
 <p>详细实现设计见 <a href="../../Implementation/09i-lua-embedded-data-generator.md"><code>../Implementation/09i-lua-embedded-data-generator.md</code></a>。</p>
-<p>Protobuf 未来规则：</p>
-<ul>
-<li>不使用 <code>stable_hash</code> 自动生成 field number 作为生产推荐策略。</li>
-<li>如需要 Protobuf，Meta field 应支持显式 <code>field_number</code>。</li>
-<li>删除/重命名字段需要 schema evolution 策略和 reserved number 设计。</li>
-</ul>
 <h3 id="design-6-621-生成代码的-runtime-data-加载抽象">6.2.1 生成代码的 Runtime Data 加载抽象</h3>
 <p>当前 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>Codegen backend capability matrix</code></a> 中的 format-agnostic backend 使用 <strong>Meta-agnostic reader loader 契约</strong>，即接入方只实现通用 <code>open(path)</code> / <code>Open(path)</code> 并返回对应语言的 runtime reader；生成代码内部负责按 Meta 读取表、字段、fragment 和 object payload，并构造 typed rows / objects。生成代码 API 不包含按表生成的 <code>load_&lt;table&gt;_rows</code> / <code>Load&lt;Table&gt;Rows</code> / <code>load&lt;Table&gt;Rows</code> / <code>Load&lt;Table&gt;Rows</code> loader 方法。</p>
 <p>生成代码必须把“如何取得配置文件”和“如何把通用序列化数据组装成当前 Meta 对应的 typed rows / typed objects”分层：</p>
@@ -3526,16 +3428,8 @@ lazy_require = true
 </tr>
 </tbody></table>
 <p>命名上应避免让 lazy facade 的 async / fallible accessor 伪装成 eager field。现有 eager <code>data.items.getById(...)</code> 可继续保留；lazy TypeScript 不应生成 <code>data.items</code> 这种看似同步的属性，而应生成 <code>await data.items()</code> 或 <code>await data.getItems()</code>。</p>
-<h4 id="design-6-6212-collectiontable-source-order-api规划">6.2.1.2 CollectionTable source-order API（规划）</h4>
-<p>CollectionTable 的 generated repository 需要区分“按 index 查询”和“按导出顺序访问”两类能力。默认规划为：只要表声明了 index，生成代码就只承诺 index lookup；不再默认暴露或语义上承诺 <code>rows()</code> / <code>Rows()</code> / <code>rows()</code> 顺序数组。需要遍历、随机访问或按策划表顺序驱动业务逻辑时，Meta 必须显式声明 <code>preserve_source_order = true</code>。</p>
-<p>典型 case 是随机角色名：<code>character_surnames</code>、<code>character_male_given_names</code>、<code>character_female_given_names</code> 三张 CollectionTable 每张只有一个 <code>string value</code> 字段、没有 index，并声明 <code>preserve_source_order = true</code>。生成代码应提供：</p>
-<ul>
-<li>row count：<code>len()</code> / <code>Size()</code> / <code>length</code>；</li>
-<li>下标访问：<code>row_at(index)</code> / <code>RowAt(index)</code> / <code>rowAt(index)</code>；</li>
-<li>可选的只读切片/视图：<code>rows()</code> / <code>Rows()</code> / <code>rows()</code>，仅在 <code>preserve_source_order = true</code> 时生成；</li>
-<li>不内置 RNG。业务代码自行生成随机下标并读取 row value。</li>
-</ul>
-<p>对 indexed table，若没有 <code>preserve_source_order = true</code>，generated code 不应让业务依赖 source order。<code>preserve_source_order</code> 约束的是公开能力，而不是强制规定底层 owner storage：当表有多个 index 或 relation cache 需要稳定 handle 时，生成器可以保留 private row storage，并让各 index 存 row index / row handle，避免同一行在多个索引中复制；只有公开 <code>rows</code> / ordinal API 必须由 <code>preserve_source_order = true</code> 显式开启。</p>
+<h4 id="design-6-6212-collectiontable-source-order-api">6.2.1.2 CollectionTable source-order API</h4>
+<p>Rust、C++ 和 TypeScript 根据 <code>preserve_source_order</code> 生成顺序访问接口。其他后端不保证同样的开关行为。启用后可按目标过滤后的行序取长度、按下标访问或遍历，详见 <a href="#design-4-source-order-collection-access">CollectionTable</a>。</p>
 <h4 id="design-6-6213-生成的-foreign-key-relation-helper">6.2.1.3 生成的 Foreign Key Relation Helper</h4>
 <p>当 foreign key 声明了 <code>linked_field</code> 时，代码生成器应在不改变 runtime data shape 的前提下生成关联访问 helper。原始 source field 仍作为普通字段暴露，例如 <code>default_class_id</code> 仍是整数；<code>linked_field = &quot;default_class&quot;</code> 只额外生成一个只读 relation getter，用于从当前 row/object 的 FK key 自动跳转到目标 CollectionTable 的唯一索引行。</p>
 <p>生成 API 的核心语义：</p>
@@ -4368,12 +4262,7 @@ output = &quot;Generated/Client&quot;
 <td>30 × 2 + 70 × 4 = 340。结合权重总和 100，期望数量为 3.4。回收价不能高于关联道具的基础价</td>
 </tr>
 </tbody></table>
-<h2 id="design-7-73-qa-测试维度">7.3 QA 测试维度</h2>
-<p>见 <a href="#design-12-121-qa-测试维度">QA 测试维度与回归入口</a>。</p>
-<h2 id="design-7-74-qa-断言建议">7.4 QA 断言建议</h2>
-<p>见 <a href="#design-12-122-qa-断言建议">QA 断言建议</a>。</p>
-<h2 id="design-7-75-用户可见错误质量要求">7.5 用户可见错误质量要求</h2>
-<p>见 <a href="#design-12-123-用户可见错误质量要求">错误定位与修复提示</a>。</p>
+<p>验收、诊断断言和用户可见错误要求见 <a href="#design-12">QA 手册</a>。</p>
 <h2 id="design-7-76-使用-xlsx-工作簿">7.6 使用 XLSX 工作簿</h2>
 <p>将工作簿放入 project.input 目录，Meta 显式选择 provider 和 sheet：</p>
 <pre><code class="language-toml">[[tables]]
@@ -4400,7 +4289,6 @@ required = true
 <li><a href="#design-8-87-asset-manifest-导出">8.7 Asset Manifest 导出</a></li>
 <li><a href="#design-8-88-与-runtime-data--codegen-的关系">8.8 与 runtime data / codegen 的关系</a></li>
 <li><a href="#design-8-89-资源解析边界">8.9 资源解析边界</a></li>
-<li><a href="#design-8-810-当前契约与后续扩展">8.10 当前契约与后续扩展</a></li>
 </ul>
 <p>本文从现有 Data Validation / Export CLI 设计中拆出，专门收敛 <code>asset</code> 字段、资源存在性校验、target-aware 资源策略、资源引用自动补齐和 Asset Manifest 聚合导出的用户可见行为。当前实现已完成 asset validation / completion 闭环，并将 <code>type = &quot;asset_manifest&quot;</code> 作为与 JSON、MessagePack、bin、POT、Lua 同级的 data export task 接入，支持 deterministic JSON 和 Unreal DataTable 兼容 CSV。Rust 模块边界和当前实现细节见 <code>Documentation/Implementation/01-module-outline.md</code>、<code>03-project-module-detail-design.md</code>、<code>04-meta-module-detail-design.md</code>、<code>06-validation-module-detail-design.md</code> 和 <code>08-exporter-module-detail-design.md</code>。</p>
 <h2 id="design-8-81-设计目标">8.1 设计目标</h2>
@@ -5262,16 +5150,13 @@ assets/icons/classes/warrior.png
 <li>runtime data 和 manifest 使用 canonical logical ref，不输出本机 resolved 绝对路径。</li>
 <li>正则只用于校验，不参与路径重写。</li>
 </ul>
-<h2 id="design-8-810-当前契约与后续扩展">8.10 当前契约与后续扩展</h2>
-<p>Meta / Project 配置、filesystem resolver、target-aware validation、runtime asset string 补齐和 JSON/CSV Asset Manifest 均已实现，边界见 <a href="#design-8-82-当前状态">8.2 当前状态</a>。</p>
-<p>未来扩展包括 Unity Asset Database、Unreal Asset Registry、远端 catalog provider 和打包工具消费示例；它们不改变当前本地 filesystem 校验与 runtime 字符串契约。</p>
 </article>
 <article id="design-9"><p class="source"><a href="../09-builtin-validators.md">Markdown 源文档：09-builtin-validators.md</a></p><h1 id="design-9-09-游戏常用内置-validators-设计">09. 游戏常用内置 Validators 设计</h1>
 <h2 id="design-9-文档导航">文档导航</h2>
 <ul>
-<li><a href="../09c-expected-groups.md">跨表主从完整性和多维组合覆盖（关联计数与动态连续性）</a></li>
+<li><a href="#design-9c">跨表主从完整性和多维组合覆盖（关联计数与动态连续性）</a></li>
 </ul>
-<p><a href="../09b-validator-recipes.md">基础规则的 29 个应用示例</a> · <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> · <a href="#design-10-1013-可配置的校验说明与修改建议">可配置报告</a></p>
+<p><a href="#design-9b">基础规则的 29 个应用示例</a> · <a href="#design-9a">列表、分组与关系</a> · <a href="#design-10-1013-可配置的校验说明与修改建议">可配置报告</a></p>
 <ul>
 <li><a href="#design-9-91-当前状态">9.1 当前状态</a></li>
 <li><a href="#design-9-92-设计目标">9.2 设计目标</a></li>
@@ -5313,9 +5198,9 @@ assets/icons/classes/warrior.png
 <ul>
 <li>不引入通用表达式语言。</li>
 <li>不支持任意 SQL/脚本式 group/aggregate/filter。</li>
-<li>不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。</li>
+<li>跨表计数和序列覆盖通过<a href="#design-9c">命名外键与预期组</a>实现，不能任意连接数据表。</li>
 <li>Fragment 的存在由 source 声明决定，校验规则不改变激活状态。</li>
-<li>不把外键关系重新建模为普通 validator。</li>
+<li>表级外键定义关系。字段 <code>foreign_key</code> 校验器可按判别值选择目标，两者配置范围不同。</li>
 </ul>
 <h2 id="design-9-93-总体设计原则">9.3 总体设计原则</h2>
 <h3 id="design-9-931-继续使用-kind不切回-type">9.3.1 继续使用 <code>kind</code>，不切回 <code>type</code></h3>
@@ -5892,7 +5777,7 @@ right = &quot;max_level&quot;
 <li>配置标识使用 <code>kind</code>；当前不提供 <code>type</code> 或 <code>weight_sum</code> alias。</li>
 <li><code>string_length</code> 默认采用 <code>unicode_scalar</code>，<code>monotonic.strict</code> 默认为 <code>true</code>。</li>
 <li>record/table validator 可以显式引用 hidden support fields，但不改变导出可见性。</li>
-<li><code>compare</code> 当前比较 field-vs-field；literal operand、grapheme 长度和跨表聚合均为未来扩展，需独立定义配置和测试契约。</li>
+<li><code>compare</code> 比较字段与字段。跨表值比较使用 <code>cross_table_compare</code>，按主记录检查明细数量使用 <code>group_count</code>。</li>
 </ul>
 <h2 id="design-9-917-策划增强校验">9.17 策划增强校验</h2>
 <p><strong>已接入四种关系图规则、反向查询、普通 Struct 子字段、列表、字段组合、连续性、时间与区间、占位符、跨表比较和加权求和校验。</strong> 以下 TOML 是配置片段，需补齐表、字段和主索引声明。所有规则显式启用，沿用公共参数、严重度和报告机制。已有项目不自动开启图检查。</p>
@@ -6033,8 +5918,8 @@ min = 1
 </code></pre>
 <p>当前支持 9.4 中的所有 Field 规则。在普通 Struct 定义上声明字段规则，所有使用该类型的实例共享约束。分别报告 <code>first_reward.count</code> 和 <code>bonus_reward.count</code>。可选父对象缺失时跳过整棵子树，父对象存在但子字段缺失时沿用子字段的 required/default。JSON 单元格定位到原格并附逻辑路径，展开列定位到具体列。兄弟字段可通过完整路径比较，<a href="#design-4-结构体列表">结构体列表</a>中的字段规则逐元素执行，例如 <code>costs[1].amount</code>。</p>
 <p>结构体列表上的 <code>unique_within_list</code> 必须用 <code>by</code> 指定一个相对标量路径或非空、无重复路径的数组，可穿过普通结构体。组合键逐分量比较，任一成员缺失时跳过该元素，默认值参与去重。报告定位重复项的首个键，关联首次出现的位置及双方的其他键。每个列表实例单独计数，标量列表不接受 <code>by</code>。</p>
-<p>表级 <code>sum</code> 可指定 <code>field=&quot;pools[].drops[].weight&quot;</code>。按最内层列表独立汇总每条记录，禁止同时设置 <code>group_by</code>。缺失列表跳过，显式空列表合计为 0。缺失成员按 <code>skip_empty</code> 处理，默认报告输入错误并停止该组的总额判定。复用 <code>equals</code> 或 <code>min</code> / <code>max</code>、<code>epsilon</code> 和溢出检查。见<a href="../09b-validator-recipes.md#掉落组合与权重">掉落组合与权重</a>。</p>
-<p>表级 <code>compare</code> 的默认模式和 <code>required_when</code> 可用 <code>[]</code> 逐元素引用标量成员。所有参与字段（含 <code>all</code>、<code>any</code>、<code>none</code> 内的条件）到最内层 <code>[]</code> 为止的前缀必须完全相同。禁止跨列表配对或混入行字段。空列表不产生检查，当前目标隐藏的成员不参与检查。比较失败定位左值并关联右值。三条规则的 <code>{index}</code> 是最内层第几项，从 1 开始，<code>{field}</code> 保留从 0 开始的完整路径。见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励示例</a>。</p>
+<p>表级 <code>sum</code> 可指定 <code>field=&quot;pools[].drops[].weight&quot;</code>。按最内层列表独立汇总每条记录，禁止同时设置 <code>group_by</code>。缺失列表跳过，显式空列表合计为 0。缺失成员按 <code>skip_empty</code> 处理，默认报告输入错误并停止该组的总额判定。复用 <code>equals</code> 或 <code>min</code> / <code>max</code>、<code>epsilon</code> 和溢出检查。见<a href="#design-9b-掉落组合与权重">掉落组合与权重</a>。</p>
+<p>表级 <code>compare</code> 的默认模式和 <code>required_when</code> 可用 <code>[]</code> 逐元素引用标量成员。所有参与字段（含 <code>all</code>、<code>any</code>、<code>none</code> 内的条件）到最内层 <code>[]</code> 为止的前缀必须完全相同。禁止跨列表配对或混入行字段。空列表不产生检查，当前目标隐藏的成员不参与检查。比较失败定位左值并关联右值。三条规则的 <code>{index}</code> 是最内层第几项，从 1 开始，<code>{field}</code> 保留从 0 开始的完整路径。见<a href="#design-9b-奖励列表成员校验">奖励示例</a>。</p>
 <h3 id="design-9-9174-交付顺序">9.17.4 交付顺序</h3>
 <ol>
 <li>已接入 <code>no_cycle</code> 和 Struct 子字段规则。用自环、三节点环、菱形依赖、重复使用同一 Struct 和 target 隐藏字段做验收。</li>
@@ -6192,47 +6077,8 @@ max = 4294967295
 </code></pre>
 <p>最后一条验证基础耐久加上每级成长乘以最高等级的结果能否存入 u32。<code>fields</code> 至少包含两个整数路径，按顺序求和（默认 <code>sum</code>）、连乘（<code>product</code>）或逐项相减（<code>difference</code>），最后加上可选的 <code>add_field</code>。至少指定一个含边界的整数上下限。中间运算使用受检 i128，溢出和缺少整数均报错。比较与算术跳过未激活或不可见的 Fragment 及缺失的父对象。</p>
 <h2 id="design-9-921-列表校验与关系规则">9.21 列表校验与关系规则</h2>
-<p>具体配置以 <a href="../09a-validator-extensions.md">P0 与 P1 详细设计</a> 为准。下表的 edge_compare 表示业务需求，由 cross_table_compare 扩展承接。P0 已实现，另可使用 <code>compare.mode = &quot;pairwise&quot;</code> 逐项比较。P1 已实现，集合使用 <code>compare.mode = &quot;set&quot;</code>，每组条数使用 <code>group_count</code>，首尾行筛选使用 <code>range.position</code>，类型分派使用 <code>foreign_key.cases</code>。所有比较限定在当前 target 的可见数据内。</p>
-<table>
-<thead>
-<tr>
-<th>优先级</th>
-<th>候选规则</th>
-<th>验收边界</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>P0</td>
-<td><code>same_length</code></td>
-<td>同行两列以上列表按元素数比较。商品、原价、现价长度为 2/2/1 时一次列出所有长度。全空通过，非空要求用 <code>list_length</code>。</td>
-</tr>
-<tr>
-<td>P0</td>
-<td><code>list_contains</code></td>
-<td>以同行标量为查找值，支持要求包含或禁止包含。套装禁止直接包含自身，允许两个不同套装互引。需要禁止间接环时另用 <code>no_cycle</code>。</td>
-</tr>
-<tr>
-<td>P0</td>
-<td><code>unique_across_lists</code></td>
-<td>以物品分组，展开区服列表检查每个区服只出现一次，报告双方行号和元素位置。允许不同物品复用区服。空列表可显式映射为组内唯一的默认项，与专属项共存。</td>
-</tr>
-<tr>
-<td>P1</td>
-<td><code>symmetric_relation</code></td>
-<td>在同一场次内，A 排斥 B 且 B 有配置时要求 B 排斥 A。区分非法枚举与合法但未开放的节点。每对只报一次。</td>
-</tr>
-<tr>
-<td>P1</td>
-<td><code>edge_compare</code></td>
-<td>仅沿指定关系比较端点字段。互斥事件优先级必须不同，无边的事件可同优先级。分组键参与定位目标。</td>
-</tr>
-<tr>
-<td>P1</td>
-<td>分组末行条件</td>
-<td>按组内显式排序键定位末行，供范围规则使用。非满级经验大于零，满级允许零。单行即末行，空表跳过，排序键冲突先报错。等级连续性独立校验。</td>
-</tr>
-</tbody></table>
-<p>列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能从报告定位双方。用独立小型夹具验证，覆盖不同 target 下关系可见性变化。涉及运行时裁决顺序、奖励来源传播等项目算法，保留项目检查器，优先评估如何将其诊断合入报告。</p>
+<p><a href="#design-9a">列表、分组和关系示例</a>按业务场景列出配置。逐项与集合比较分别使用 <code>compare.mode = &quot;pairwise&quot;</code> 和 <code>compare.mode = &quot;set&quot;</code>，关系两端的比较使用 <code>cross_table_compare</code>。按主记录检查明细数量与序列见<a href="#design-9c">预期组</a>。</p>
+<p>列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能定位双方，关系检查使用当前目标可见的数据。</p>
 <h3 id="design-9-结构体列表的复合外键">结构体列表的复合外键</h3>
 <p>建议用 <a href="../../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引"><code>[[structs.foreign_keys]]</code></a> 声明复合关系。需要自定义报告时也可在第一个成员上使用 <code>foreign_key</code> 校验器，按顺序列出同一结构体的直接成员。以下示例紧接在 <code>required_class_id</code> 字段下。两种方式任选其一。</p>
 <pre><code class="language-toml">[[structs.fields.validators]]
@@ -6258,6 +6104,813 @@ cases = [
 ]
 report = { hint = &quot;核对 {field} 所在元素的来源类型、编号和阶段，确认三者对应同一条目标记录。&quot; }
 </code></pre>
+</article>
+<article id="design-9a"><p class="source"><a href="../09a-validator-extensions.md">Markdown 源文档：09a-validator-extensions.md</a></p><h1 id="design-9a-09a-列表分组和引用校验">09a. 列表、分组和引用校验</h1>
+<p>本页补充<a href="#design-9">内置规则说明</a>，各示例可以作为项目配置片段。现有语法见<a href="#design-9b">应用示例</a>，输出见<a href="#design-10-1013-可配置的校验说明与修改建议">报告设计</a>。每段独立，省略宿主表和字段。</p>
+<h2 id="design-9a-选型">选型</h2>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>对外配置</th>
+<th>作用域与理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>多列等长</td>
+<td><code>same_length</code></td>
+<td>Record。比较多个动态长度，保留 Field 的 <code>list_length</code> 静态上下限</td>
+</tr>
+<tr>
+<td>包含或排除同行值</td>
+<td><code>list_contains</code></td>
+<td>Record。两个不同形状的操作数，直接自引不等同于环</td>
+</tr>
+<tr>
+<td>展开后唯一</td>
+<td><code>unique_across_lists</code></td>
+<td>Table。跨行索引需要全组数据，保留 <code>unique_within_list</code> 的字段作用域</td>
+</tr>
+<tr>
+<td>逐项比较</td>
+<td><code>compare</code></td>
+<td>Record。沿用操作数、算符和标量比较器</td>
+</tr>
+<tr>
+<td>子集、互斥</td>
+<td><code>compare</code></td>
+<td>Record。集合模式限定两种关系，不改变字段是否填写的 <code>mutually_exclusive</code></td>
+</tr>
+<tr>
+<td>每组条数</td>
+<td><code>group_count</code></td>
+<td>Table。统计匹配行，<code>sum</code> 仍要求数值列</td>
+</tr>
+<tr>
+<td>首末行</td>
+<td><code>range</code></td>
+<td>Field。按表预计算位置，仅限制该字段规则的适用行</td>
+</tr>
+<tr>
+<td>双向关系</td>
+<td><code>symmetric_relation</code></td>
+<td>Table。分组建图并查反向边</td>
+</tr>
+<tr>
+<td>端点比较</td>
+<td><code>cross_table_compare</code></td>
+<td>Record。按边复用标量比较，保留现有单目标路径，沿用原工厂声明位置</td>
+</tr>
+<tr>
+<td>按类型引用</td>
+<td><code>foreign_key</code></td>
+<td>Field。分派到现有单键目标检查，区别于 Fragment 的目标行条件</td>
+</tr>
+</tbody></table>
+<h2 id="design-9a-公共约定">公共约定</h2>
+<p>默认在当前 target 的 ExportView 上，沿用 <code>export_when</code>、<code>severity</code> 和已有字段路径规则。集合和逐项比较使用标量列表。<code>same_length</code> 也支持结构体列表，结构体成员上的字段校验器逐元素执行。长度可跨类型。成员、集合和关系节点键按同一逻辑类型精确相等，枚举须同定义，这三种用途不接受浮点值。顺序比较沿用标量算符类型检查。分组键沿用 <code>sum</code>，省略表示全表一组，显式空数组、重复路径和不兼容类型在编译期拒绝。</p>
+<p>读取缺省值应用后的数据。显式空列表是有效值。操作数缺失、父对象未激活或解析失败时跳过相应比较，必填与解析错误由基础校验负责。启用规则引用不可见字段时报配置错误。下文位置从 1 开始，报告保留原始行列。冲突以首个来源为关联位置，按源顺序稳定输出。</p>
+<h2 id="design-9a-商品包与套装">商品包与套装</h2>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;same_length&quot;
+fields = [&quot;goodsList&quot;, &quot;originalPrice&quot;, &quot;price&quot;]
+
+[[tables.validators]]
+kind = &quot;compare&quot;
+mode = &quot;pairwise&quot;
+left = &quot;price&quot;
+op = &quot;&lt;=&quot;
+right = &quot;originalPrice&quot;
+</code></pre>
+<ul>
+<li><code>fields</code> 必须为至少两个不同列表。每行最多一条错误，列出全部长度，以第一个字段作为对照。三列全空通过，需要至少一个商品时另加 <code>list_length</code>。</li>
+<li><code>compare.mode</code> 缺省为原标量模式。逐项模式只接受两列列表，长度不等就停止逐项检查并报长度错误。若同一行已有同级或更严重的等长错误覆盖两列，仅展示后者，保留规则来源和修改建议。若只配逐项比较，长度不等时同样产生 <code>CF_VALIDATION_SAME_LENGTH</code>。两列等长时逐项失败沿用 <code>validator.compare_failed</code>。不得用短列截断后判成功。两列都空通过。每个失败位置报告序号、两值和算符。</li>
+<li>原价 [80, 60]，现价 [70, 65]，提示“第 2 件商品现价 65 高于原价 60，请核对第二项价格或商品顺序”。若商品数量为 3，还需独立提示两列价格均缺一项。</li>
+</ul>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;list_contains&quot;
+field = &quot;fullSetPart&quot;
+value_field = &quot;id&quot;
+expected = false
+</code></pre>
+<p><code>field</code> 为列表，<code>value_field</code> 为同行标量，均必填。布尔 <code>expected</code> 默认 true。套装 42 含 [7,42] 时指出第 2 项，建议移除自身。反向用途为默认武器必须在可用武器中。空列表只通过禁止包含，重复命中只报首次。A 包含 B、B 包含 A 不触发本例。</p>
+<h2 id="design-9a-区服定价">区服定价</h2>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;unique_across_lists&quot;
+field = &quot;servers&quot;
+group_by = [&quot;itemId&quot;]
+empty_as_default = true
+</code></pre>
+<p>必填列表 <code>field</code>，可选布尔 <code>empty_as_default</code> 默认 false，空列表通常不贡献键。开启后空列表贡献独立的默认键，与任何实际区服可共存。物品 8 先配 [CN,JP] 再配 [JP,US]，定位第二行第 1 项及第一行第 2 项。另一物品可继续配 JP。同组第二条默认行失败。组键缺失或解析失败的行跳过。行内先去重，行内重复由 <code>unique_within_list</code> 负责。每个后续冲突行、每个冲突值各报一次。</p>
+<h2 id="design-9a-集合关系">集合关系</h2>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;compare&quot;
+mode = &quot;set&quot;
+left = &quot;startingSkills&quot;
+op = &quot;subset&quot;
+right = &quot;learnableSkills&quot;
+
+[[tables.validators]]
+kind = &quot;compare&quot;
+mode = &quot;set&quot;
+left = &quot;allow&quot;
+op = &quot;disjoint&quot;
+right = &quot;deny&quot;
+</code></pre>
+<p>集合忽略顺序与重复。子集允许相等，报告左差集；互斥报告交集。每行一次，按左列首次出现顺序附元素位置。初始 [2,5]、可学 [2,3] 时提示核对技能 5。空左集两种均通过，空右集仅在左集非空时违反子集。新模式不接受标量专用的 <code>skip_if_either_empty</code>，拒绝模式与算符混用。</p>
+<h2 id="design-9a-每组数量与末级经验">每组数量与末级经验</h2>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;group_count&quot;
+group_by = [&quot;classId&quot;]
+when = { field = &quot;isDefault&quot;, equals = true }
+min = 1
+max = 1
+</code></pre>
+<p>先按所有可见行建组，再用已有 <code>when</code> 筛选计数，省略条件即统计全部。上下限为非负整数闭区间，至少一个且 min ≤ max。职业有武器但零把默认武器时定位组首行，超过上限定位首个超额行并关联已匹配行。每组一条。使用 <code>group_by</code> 时不推测未出现的职业；要检查零行职业，改用<a href="#design-9c">外键关联分组</a>。未分组空表计 0。条件无法求值时，仅在已知命中超上限或加上未知行仍低于下限时报错。分组键无法确定且可能命中的每行，最多为任一组补足一条。复合条件仍利用已知结果，例如 <code>any</code> 已有一项为真时按命中统计。</p>
+<pre><code class="language-toml"># 放在升级经验字段下
+[[tables.fields.validators]]
+kind = &quot;range&quot;
+min = 0
+
+[[tables.fields.validators]]
+kind = &quot;range&quot;
+min = 1
+position = { group_by = [&quot;classId&quot;], order_by = &quot;level&quot;, select = &quot;not_last&quot; }
+</code></pre>
+<p><code>position</code> 可选。必填单一整数排序键与 <code>select</code>（first、last、not_first、not_last），可选分组。按键升序，先确定成员位置再检查值。单行同时为首尾，空组不报错。重复排序键报告双方并跳过该组位置判断，缺失或解析失败也跳过该组判断。普通范围仍执行。等级 1、2、3 的经验 [10,0,0] 仅第 2 级失败。起点与断档另用 <code>continuous</code>。首版不改变通用行条件的求值范围。</p>
+<h2 id="design-9a-同场次事件互斥">同场次事件互斥</h2>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;symmetric_relation&quot;
+group_by = [&quot;matchId&quot;]
+key = &quot;eventTag&quot;
+field = &quot;exclusiveTags&quot;
+missing = &quot;ignore&quot;
+
+[[tables.validators]]
+kind = &quot;cross_table_compare&quot;
+edges = { group_by = [&quot;matchId&quot;], key = &quot;eventTag&quot;, field = &quot;exclusiveTags&quot;, missing = &quot;ignore&quot; }
+left = &quot;priority&quot;
+op = &quot;!=&quot;
+right = &quot;priority&quot;
+</code></pre>
+<p>两处使用同一组内自引用定义。必填标量 <code>key</code>、同类型列表 <code>field</code>，可选 <code>group_by</code>。节点由组键和 key 唯一确定。可选 <code>missing</code> 默认 error，ignore 仅跳过本组未配置的合法目标，枚举非法仍报错。重复节点报告冲突，跳过涉及歧义端点的推断。双向规则检查 A→B 时要求 B→A，定位 A 的元素并关联 B 的列表。自环满足双向性，禁止自环另配包含规则。重复边只算一次。</p>
+<p>比较规则必须二选一使用既有 <code>relation</code> 或新 <code>edges</code>。后者只比较同表中实际存在的有向边，左取源、右取目标。相同字段的 ==、!= 对互逆边只报一次，方向敏感比较分别执行。A 与 B 互斥且同优先级时建议调整一方，C 与 A 同优先级但无边则通过。缺少反向边不妨碍检查已知方向。此处组内列表无需构造虚假的全局唯一 FK。</p>
+<h2 id="design-9a-奖励类型决定引用目标">奖励类型决定引用目标</h2>
+<pre><code class="language-toml"># 放在 rewardId 字段下，rewardType 为同行字符串
+[[tables.fields.validators]]
+kind = &quot;foreign_key&quot;
+discriminator = &quot;rewardType&quot;
+cases = [
+  { value = &quot;Item&quot;, target_table = &quot;items&quot; },
+  { value = &quot;Currency&quot;, target_table = &quot;currencies&quot; }
+]
+allow_empty = false
+</code></pre>
+<p>沿用固定目标语法，或成对提供 <code>discriminator</code> 和非空 <code>cases</code>，两套参数互斥。判别字段限同行必填字符串、枚举或整数。每项必填同型常量及目标表，可选 <code>target_index</code>、<code>target_when</code>、<code>requires</code>、<code>excludes</code>，按现有单键规则逐分支编译。拒绝重复常量、非法枚举、不可见目标和异型索引。共用外层空引用策略，允许空时先跳过。未知分支报判别字段错误，不逐表试探。判别值解析失败只留基础错误。</p>
+<p>例如 Item/7 只在货币表存在，仍提示“道具表找不到 7，请核对奖励类型和编号”。仅做校验，不改变生成代码、静态 FK 反查和关系图。结构体列表中可对元素内的标量成员使用分派外键，判别字段取自同一元素。直接按两个并行数组分派和跨表联合返回类型不支持。</p>
+<h2 id="design-9a-报告模板实例">报告模板实例</h2>
+<p>在局内事件表中，同场次内允许多个事件共用优先级。只有实际声明互斥的两个事件需要不同的优先级。下面的两个规则共享关系索引，各自使用独立的修改建议。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;symmetric_relation&quot;
+group_by = [&quot;matchId&quot;]
+key = &quot;eventTag&quot;
+field = &quot;exclusiveTags&quot;
+missing = &quot;ignore&quot;
+report = { title = &quot;事件互斥配置不完整&quot;, explanation = &quot;{group} 中，{source_key} 排斥 {target_key}，对方没有反向配置。&quot;, hint = &quot;检查第 {related_row} 行，补齐反向互斥或取消原关系。&quot; }
+
+[[tables.validators]]
+kind = &quot;cross_table_compare&quot;
+edges = { group_by = [&quot;matchId&quot;], key = &quot;eventTag&quot;, field = &quot;exclusiveTags&quot;, missing = &quot;ignore&quot; }
+left = &quot;priority&quot;
+right = &quot;priority&quot;
+op = &quot;!=&quot;
+report = { title = &quot;互斥事件优先级相同&quot;, explanation = &quot;{source_key} 与 {target_key} 的优先级都是 {left_value}。&quot;, hint = &quot;核对两个事件的触发顺序，调整其中一项优先级。&quot; }
+</code></pre>
+<p>例如场次 10 中事件 3 和 5 双向互斥，两者的优先级均为 7，报告只列出一次冲突并关联双方位置。若同场次的事件 8 也使用 7，但未声明与上述事件互斥，则不会触发这条比较。</p>
+<h2 id="design-9a-诊断与回归验证">诊断与回归验证</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>报告中的错误码</th>
+<th>可使用的业务变量</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>子集或互斥冲突</td>
+<td><code>validator.compare_failed</code></td>
+<td><code>{op}</code>、<code>{conflicts}</code></td>
+</tr>
+<tr>
+<td>匹配行数越界</td>
+<td><code>CF_VALIDATION_GROUP_COUNT</code></td>
+<td><code>{group}</code>、<code>{actual}</code>、<code>{expected}</code></td>
+</tr>
+<tr>
+<td>首末行数值越界或排序键重复</td>
+<td><code>field.range_violation</code>、<code>CF_VALIDATION_POSITION_DUPLICATE</code></td>
+<td><code>{group}</code>、<code>{order_value}</code></td>
+</tr>
+<tr>
+<td>双向关系或端点比较失败</td>
+<td><code>CF_VALIDATION_SYMMETRIC_RELATION</code>、<code>CF_VALIDATION_CROSS_TABLE_COMPARE</code></td>
+<td><code>{group}</code>、<code>{source_key}</code>、<code>{target_key}</code></td>
+</tr>
+<tr>
+<td>奖励分派失败</td>
+<td><code>CF_VALIDATION_FOREIGN_KEY</code></td>
+<td><code>{discriminator}</code>、<code>{target_table}</code></td>
+</tr>
+</tbody></table>
+<p>关系索引中的结构错误按来源合并，保留严重度最高的声明及其模板。同级时保留首条。未知类型没有目标表，依赖目标表的模板会回退。</p>
+<p>可运行案例见 <a href="../../../tests/cli_integration/validation.rs">CLI 集成测试</a> 中的 <code>p1_group_graph_and_reward_reports_block_then_recover</code>。同一份配置同时检查活动事件和两种奖励，覆盖串并行诊断一致性、错误阻断与修复后导出。</p>
+</article>
+<article id="design-9b"><p class="source"><a href="../09b-validator-recipes.md">Markdown 源文档：09b-validator-recipes.md</a></p><h1 id="design-9b-09b-内置校验器应用示例">09b. 内置校验器应用示例</h1>
+<p>以下为<a href="#design-9">现有规则</a>的独立片段，参数取自内置目录。字段规则紧跟相应字段，其他规则放到目标表。使用前将示例路径换成实际字段。存在性示例使用可空字段。图示例中 <code>item</code> 代表已声明的自引用关系，方向从本行指向引用目标。每例给出失败数据与人工修改建议，文案仅作示范。<a href="#design-9a">另五个内置规则及 compare、range、cross_table_compare、foreign_key 扩展案例见列表、分组与关系专题</a>。</p>
+<h2 id="design-9b-强化总消耗--arithmetic">强化总消耗 · <code>arithmetic</code></h2>
+<p>每级 50000，累计 100000 级，乘积超过 u32。核对等级单位或扩大运行时类型。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;arithmetic&quot;
+fields = [&quot;amount&quot;, &quot;level&quot;]
+op = &quot;product&quot;
+max = 4294967295
+</code></pre>
+<h2 id="design-9b-奖励至少填一种--at_least_one">奖励至少填一种 · <code>at_least_one</code></h2>
+<p>道具数量和金币都未填。补任意一项，同时填两项也允许。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;at_least_one&quot;
+fields = [&quot;amount&quot;, &quot;coins&quot;]
+</code></pre>
+<h2 id="design-9b-队伍标记颜色--color">队伍标记颜色 · <code>color</code></h2>
+<p>队伍色要求红色通道至少为 20，实际为 12。提高红色通道或核对队伍配色。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;color&quot;
+channels = [&quot;r&quot;]
+min = 20
+</code></pre>
+<h2 id="design-9b-限购数量--compare">限购数量 · <code>compare</code></h2>
+<p>购买量 12，同行上限 10。核对购买量与限购上限。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;compare&quot;
+left = &quot;amount&quot;
+op = &quot;&lt;=&quot;
+right = &quot;limit&quot;
+</code></pre>
+<h2 id="design-9b-等级缺档--continuous">等级缺档 · <code>continuous</code></h2>
+<p>等级只有 1、3。补齐第 2 级或修正错填的等级编号。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;continuous&quot;
+field = &quot;level&quot;
+start = 1
+</code></pre>
+<h2 id="design-9b-礼包堆叠限制--cross_table_compare">礼包堆叠限制 · <code>cross_table_compare</code></h2>
+<p>礼包数量 12，沿 item 外键查到堆叠上限 10。拆包或核对道具编号。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;cross_table_compare&quot;
+relation = &quot;item&quot;
+left = &quot;amount&quot;
+op = &quot;&lt;=&quot;
+right = &quot;limit&quot;
+</code></pre>
+<h2 id="design-9b-活动起止时间--date_range">活动起止时间 · <code>date_range</code></h2>
+<p>两个带时区的时间换算到同一时刻。延后结束时间。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;date_range&quot;
+start = &quot;begin_at&quot;
+end = &quot;end_at&quot;
+</code></pre>
+<h2 id="design-9b-奖励二选一--exactly_one">奖励二选一 · <code>exactly_one</code></h2>
+<p>道具数量和金币同时填写。保留一种，两个都留空也会失败。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;exactly_one&quot;
+fields = [&quot;amount&quot;, &quot;coins&quot;]
+</code></pre>
+<h2 id="design-9b-上线道具引用--foreign_key">上线道具引用 · <code>foreign_key</code></h2>
+<p>奖励道具 ID 存在，但 enabled 为 false。改用可发放的道具。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;foreign_key&quot;
+target_table = &quot;items&quot;
+target_when = { field = &quot;enabled&quot;, equals = true }
+</code></pre>
+<h2 id="design-9b-装备不可堆叠--fragment_presence">装备不可堆叠 · <code>fragment_presence</code></h2>
+<p>同一实例同时激活 equipment 和 stack。移除不适用的 Fragment。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;fragment_presence&quot;
+fragment = &quot;equipment&quot;
+excludes = [&quot;stack&quot;]
+</code></pre>
+<h2 id="design-9b-排行榜奖励覆盖--interval_coverage">排行榜奖励覆盖 · <code>interval_coverage</code></h2>
+<p>奖励仅覆盖第 2 至 100 名。补第 1 名，单查内部空档发现不了此错误。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;interval_coverage&quot;
+start = &quot;lo&quot;
+end = &quot;hi&quot;
+bounds = &quot;closed&quot;
+min = 1
+max = 100
+</code></pre>
+<h2 id="design-9b-队伍出战名单--list_length">队伍出战名单 · <code>list_length</code></h2>
+<p>出战列表有 6 人。缩减至 1 至 5 人。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;list_length&quot;
+min = 1
+max = 5
+</code></pre>
+<h2 id="design-9b-合成依赖深度--max_depth">合成依赖深度 · <code>max_depth</code></h2>
+<p>配方沿材料引用形成 7 条边的链。检查是否意外引用中间产物。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;max_depth&quot;
+relations = [&quot;item&quot;]
+max = 5
+</code></pre>
+<h2 id="design-9b-升级经验递增--monotonic">升级经验递增 · <code>monotonic</code></h2>
+<p>按等级排序后经验为 100、120、110。核对第三级经验或等级顺序。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;monotonic&quot;
+field = &quot;amount&quot;
+order_by = &quot;level&quot;
+</code></pre>
+<h2 id="design-9b-可选奖励互斥--mutually_exclusive">可选奖励互斥 · <code>mutually_exclusive</code></h2>
+<p>道具数量与金币同时填写。最多保留一种，两者都空允许。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;mutually_exclusive&quot;
+fields = [&quot;amount&quot;, &quot;coins&quot;]
+</code></pre>
+<h2 id="design-9b-任务前置环--no_cycle">任务前置环 · <code>no_cycle</code></h2>
+<p>任务 1 依赖 2，2 又依赖 1。删除或改正一条前置关系。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;no_cycle&quot;
+relations = [&quot;item&quot;]
+</code></pre>
+<h2 id="design-9b-奖励档位空档--no_gap">奖励档位空档 · <code>no_gap</code></h2>
+<p>区间 [1,10) 和 [11,20) 漏掉 10。核对相邻端点。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;no_gap&quot;
+start = &quot;lo&quot;
+end = &quot;hi&quot;
+</code></pre>
+<h2 id="design-9b-孤立天赋--no_isolated">孤立天赋 · <code>no_isolated</code></h2>
+<p>天赋 8 没有前驱也没有后继。检查是否漏填连线。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;no_isolated&quot;
+relations = [&quot;item&quot;]
+</code></pre>
+<h2 id="design-9b-排期重叠--no_overlap">排期重叠 · <code>no_overlap</code></h2>
+<p>时段 [8,12) 与 [11,14) 冲突。将交接时间统一为 12。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;no_overlap&quot;
+start = &quot;lo&quot;
+end = &quot;hi&quot;
+</code></pre>
+<h2 id="design-9b-译文参数--placeholder">译文参数 · <code>placeholder</code></h2>
+<p>中文含 {count}，英文写成 {num}。统一变量名和出现次数。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;placeholder&quot;
+source = &quot;zh&quot;
+translations = [&quot;en&quot;]
+</code></pre>
+<h2 id="design-9b-暴击百分比--range">暴击百分比 · <code>range</code></h2>
+<p>数值 125 超出 0 至 100。确认是否误用千分比。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;range&quot;
+min = 0
+max = 100
+</code></pre>
+<h2 id="design-9b-关卡可达性--reachable">关卡可达性 · <code>reachable</code></h2>
+<p>从入口 1 无法沿后继关系到达关卡 8。补连接或核对入口定义。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;reachable&quot;
+relations = [&quot;item&quot;]
+roots = [1]
+</code></pre>
+<h2 id="design-9b-资源短名--regex">资源短名 · <code>regex</code></h2>
+<p>短名 Boss-A 含大写和连字符。按命名约定改为 boss_a。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;regex&quot;
+pattern = &quot;^[a-z0-9_]+$&quot;
+</code></pre>
+<h2 id="design-9b-启用后必填--required_when">启用后必填 · <code>required_when</code></h2>
+<p>奖励已启用但未填数量。补数量或确认该行是否应停用。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;required_when&quot;
+field = &quot;amount&quot;
+when = { field = &quot;enabled&quot;, equals = true }
+</code></pre>
+<h2 id="design-9b-称号长度--string_length">称号长度 · <code>string_length</code></h2>
+<p>称号超过 32 个字符。缩短显示文案。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;string_length&quot;
+max = 32
+</code></pre>
+<h2 id="design-9b-掉落权重--sum">掉落权重 · <code>sum</code></h2>
+<p>全表为一个池，三个权重 40、30、20 合计 90。核对漏项，补足到 100。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;sum&quot;
+field = &quot;weight&quot;
+equals = 100
+</code></pre>
+<h2 id="design-9b-重复技能--unique_within_list">重复技能 · <code>unique_within_list</code></h2>
+<p>技能列表 [7,8,7]。核对第 3 项是否应为其他技能。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;unique_within_list&quot;
+</code></pre>
+<h2 id="design-9b-出生点偏移--vector">出生点偏移 · <code>vector</code></h2>
+<p>偏移向量 (80,80,0) 各分量都小于 100，长度却超过 100。缩短偏移。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind = &quot;vector&quot;
+magnitude_max = 100
+</code></pre>
+<h2 id="design-9b-奖池加权总量--weighted_sum">奖池加权总量 · <code>weighted_sum</code></h2>
+<p>同池数量与权重分别为 (10,20)、(5,20)，加权和 300，目标 340。核对数量和权重，计算时不除以总权重。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;weighted_sum&quot;
+value = &quot;amount&quot;
+weight = &quot;weight&quot;
+equals = 340
+group_by = [&quot;pool_id&quot;]
+</code></pre>
+<h2 id="design-9b-奖励列表成员校验">奖励列表成员校验</h2>
+<p><a href="../../../tests/fixtures/reward_rules.toml">完整测试配置</a>定义了一个 <code>Reward[]</code> 字段 <code>rewards</code>。道具编号不能重复，最小数量 <code>low</code> 默认 1，不能大于上限 <code>high</code>。当奖励类型为 Item 且已填写上限时，必须填写道具编号。把第一条规则放在 <code>rewards</code> 字段下，后两条放在所属表上。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind=&quot;unique_within_list&quot;
+by=&quot;item&quot;
+report={hint=&quot;第 {index} 项重复，请检查 {field} 的值 {element}&quot;}
+[[tables.validators]]
+kind=&quot;compare&quot;
+left=&quot;rewards[].low&quot;
+op=&quot;&lt;=&quot;
+right=&quot;rewards[].high&quot;
+skip_if_either_empty=true
+report={hint=&quot;第 {index} 项请将 {field} 从 {left_value} 调低至 {right_value} 以内&quot;}
+[[tables.validators]]
+kind=&quot;required_when&quot;
+field=&quot;rewards[].item&quot;
+when={all=[{field=&quot;rewards[].kind&quot;,equals=&quot;Item&quot;},{field=&quot;rewards[].high&quot;,not_empty=true}]}
+report={hint=&quot;第 {index} 项请补填 {field}&quot;}
+</code></pre>
+<p>例如以下一行会得到三条修改建议。</p>
+<pre><code class="language-json">[{&quot;item&quot;:7},{&quot;item&quot;:7,&quot;low&quot;:9,&quot;high&quot;:3},{&quot;kind&quot;:&quot;Item&quot;,&quot;high&quot;:4}]
+</code></pre>
+<ul>
+<li>第 2 项重复，请检查 rewards[1].item 的值 7。关联位置为 <code>rewards[0].item</code>。</li>
+<li>第 2 项请将 rewards[1].low 从 9 调低至 3 以内。关联位置为 <code>rewards[1].high</code>。</li>
+<li>第 3 项请补填 rewards[2].item。</li>
+</ul>
+<p>将第二项改为 <code>{&quot;item&quot;:8,&quot;low&quot;:2,&quot;high&quot;:3}</code>，给第三项补上 <code>&quot;item&quot;:9</code> 即可通过。展开列也使用相同规则。若所有道具都要求编号，可将条件简化为 <code>when={field=&quot;rewards[].kind&quot;,equals=&quot;Item&quot;}</code>。</p>
+<h2 id="design-9b-掉落组合与权重">掉落组合与权重</h2>
+<p><a href="../../../tests/fixtures/drop_rules.toml">完整的测试配置</a>使用 <code>drops: Drop[]</code>。每条掉落记录中，同一道具可以有不同品质，同一道具和品质的组合只能出现一次。各项权重合计应为 100。将第一条规则紧接在 <code>drops</code> 字段后，第二条放在所属表上。</p>
+<pre><code class="language-toml">[[tables.fields.validators]]
+kind=&quot;unique_within_list&quot;
+by=[&quot;item&quot;,&quot;quality&quot;]
+report={hint=&quot;第 {index} 项重复，请检查 {element}&quot;}
+[[tables.validators]]
+kind=&quot;sum&quot;
+field=&quot;drops[].weight&quot;
+equals=100
+report={hint=&quot;{group} 权重合计为 {actual}，请调整至 100&quot;}
+</code></pre>
+<p>下面这组数据会同时触发两条提示。</p>
+<pre><code class="language-json">[{&quot;item&quot;:7,&quot;quality&quot;:&quot;A&quot;,&quot;weight&quot;:40},{&quot;item&quot;:7,&quot;quality&quot;:&quot;A&quot;,&quot;weight&quot;:50}]
+</code></pre>
+<ul>
+<li>第 2 项重复，请检查 item=7, quality=A。点击报告中的关联位置可核对两项的道具和品质。</li>
+<li>drops 权重合计为 90，请调整至 100。报告同时列出两个 weight 的位置。</li>
+</ul>
+<p>若第二项应为另一种品质，可改成 <code>{&quot;item&quot;:7,&quot;quality&quot;:&quot;B&quot;,&quot;weight&quot;:60}</code>。若项目使用万分比，同时将 <code>equals</code> 和提示中的目标改成 10000。组合去重会跳过缺少任一键的元素，需要强制填写时给对应成员设置 <code>required=true</code>。</p>
+<h3 id="design-9b-反查道具被哪些任务消耗">反查道具被哪些任务消耗</h3>
+<p>在<a href="../../../tests/fixtures/standard_project/meta/gameplay.toml">标准工程</a>中，<code>QuestCost.item_id</code> 用固定目标 <code>foreign_key</code> 指向 <code>items</code> 主索引。从仓库根目录执行以下命令。</p>
+<pre><code class="language-bash">cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table items --key 2001 --diagnostic-format json
+</code></pre>
+<p>结果包括任务 5001 和 5002 的 <code>costs[0].item_id</code>。两条记录都指向第一个元素，物理列分别是 <code>costs</code> 和 <code>costs[0].item_id</code>。同一个列表内重复引用会逐项保留。按类型分派时只返回实际指向所查表的分支。</p>
+<h3 id="design-9b-运行时从消耗项查道具">运行时从消耗项查道具</h3>
+<p>Rust 生成代码使用目标表的唯一索引。以下代码放在返回 <code>RuntimeDataResult&lt;()&gt;</code> 的函数内，<code>data</code> 是 <code>&amp;GameData</code>。</p>
+<pre><code class="language-rust">if let Some(quest) = data.quests.get_by_id(5001) {
+    for cost in quest.costs.as_deref().unwrap_or_default() {
+        if let Some(item) = cost.lookup_item_id(data)? {
+            println!(&quot;{} × {}&quot;, item.name_text(), cost.amount);
+        }
+    }
+}
+</code></pre>
+<p>固定单目标、单字段唯一键生成 <code>lookup_&lt;字段名&gt;</code>。成员缺失或索引未命中返回 <code>Ok(None)</code>，加载失败由 <code>?</code> 传播。按类型分派时同名方法返回可区分目标表的结果，见<a href="../../Guides/runtime-integration.md#按元素类型查询不同的目标表">条件分派示例</a>。同一元素组合多个键的查询见<a href="../../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引">复合外键示例</a>。C#、Java、C++、Unreal C++ 和 TypeScript 的等价调用见<a href="../../Guides/runtime-integration.md#从结构体列表查询关联记录">各语言查询示例</a>。</p>
+</article>
+<article id="design-9c"><p class="source"><a href="../09c-expected-groups.md">Markdown 源文档：09c-expected-groups.md</a></p><h1 id="design-9c-09c-跨表完整性与组合覆盖">09c. 跨表完整性与组合覆盖</h1>
+<p><code>group_count</code> 和 <code>continuous</code> 均已支持关联分组、<code>parent_when</code> 和三个关系报告变量。可运行的复合键示例见<a href="../../../tests/fixtures/pool_counts.toml">掉落池规则</a>和 <a href="../../../tests/cli_integration/validators.rs">CLI 测试</a>。</p>
+<h2 id="design-9c-1-选择规则">1. 选择规则</h2>
+<table>
+<thead>
+<tr>
+<th>策划问题</th>
+<th>建议</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>明细指向不存在的池，或不允许引用已关闭的池</td>
+<td>现有 <code>foreign_key</code> 及 <code>target_when</code></td>
+<td>从每条明细检查目标是否合法</td>
+</tr>
+<tr>
+<td>启用的池至少有一条有效明细，每个职业恰有一件默认武器</td>
+<td>扩展 <code>group_count</code></td>
+<td>保留条件计数、上下限及未知值处理，补足零行的组</td>
+</tr>
+<tr>
+<td>每个合法职业与流派组合必须覆盖 1 到各自的满级</td>
+<td>扩展 <code>continuous</code></td>
+<td>沿用有序整数、起止、步长与重复值判断，补主表给出的范围</td>
+</tr>
+<tr>
+<td>合法的地区、商品、货币组合恰好各一条</td>
+<td>组合主表 + 复合外键 + <code>group_count</code></td>
+<td>逐条声明合法组合，无需为枚举成员求笛卡尔积</td>
+</tr>
+<tr>
+<td>每个池的权重合计 100</td>
+<td>已有分组 <code>sum</code>，配合本页的最少条数</td>
+<td>空池由计数检查，已有组交给求和</td>
+</tr>
+</tbody></table>
+<p><code>group_count</code> 和 <code>continuous</code> 共用主表给出的预期组。主表定义合法组合，外键方向始终为明细 → 主表。</p>
+<h2 id="design-9c-2-共同约定">2. 共同约定</h2>
+<p>所有示例都是 Meta 片段，省略数据源和无关字段。规则放在<strong>明细表</strong>的 <code>[[tables.validators]]</code> 下，和 <code>cross_table_compare</code> 一样引用该表已命名的外键。明细表有两个外键指向同一张表时必须按关系名明确选择。</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>约束</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>relation</code></td>
+<td>明细表上的单值、固定目标外键名。支持字段简写展开后的命名外键、表级复合外键，目标可为主索引或其他唯一索引。按外键声明顺序对应，源列名可与目标不同</td>
+</tr>
+<tr>
+<td><code>group_by</code></td>
+<td>与 <code>relation</code> 互斥，两者都省略时保持现有全表行为</td>
+</tr>
+<tr>
+<td><code>parent_when</code></td>
+<td>只能与 <code>relation</code> 同用。在主表编译，决定哪些可见主记录必须检查，省略时全选</td>
+</tr>
+<tr>
+<td><code>when</code></td>
+<td>保留 <code>group_count</code> 的明细行筛选语义。<code>continuous</code> 不支持明细条件</td>
+</tr>
+<tr>
+<td>公共参数</td>
+<td>沿用 <code>export_when</code>、<code>severity</code>、<code>report</code> 及现有作用域规则</td>
+</tr>
+</tbody></table>
+<p>每条选中的主记录都形成一组，包括零明细。使用当前目标完成覆盖和过滤后的视图。规则自身不生效时跳过。明细表可见但关系、主表或依赖列不可见时，生效中的规则给出一次配置错误，提示用 <code>export_when</code> 限定目标。可见空表和不可见表必须区分。</p>
+<p><code>parent_when</code> 只影响完整性检查，不能禁止明细引用未选中主记录。要禁止引用请在外键上声明约束。外键的 <code>target_when</code>、<code>requires</code> 和 <code>excludes</code> 不充当计数过滤器。未绑定的可选空键不计入任何组，非法键由外键负责。关联分组不展开数组、Struct List、分派外键或多跳关系，避免一条记录对应多个计数单位。</p>
+<h2 id="design-9c-3-启用掉落池必须有有效明细">3. 启用掉落池必须有有效明细</h2>
+<p>主表 <code>pools</code> 有唯一键 <code>id</code> 和布尔字段 <code>enabled</code>。明细表 <code>entries</code> 有独立主键 <code>entry_id</code>，并声明以下字段和规则。</p>
+<pre><code class="language-toml"># entries 的字段
+[[tables.fields]]
+name = &quot;pool_id&quot;
+type = &quot;int&quot;
+required = true
+foreign_key = { name = &quot;pool&quot;, target_table = &quot;pools&quot; }
+
+[[tables.fields]]
+name = &quot;active&quot;
+type = &quot;bool&quot;
+required = true
+
+[[tables.validators]]
+kind = &quot;group_count&quot;
+relation = &quot;pool&quot;
+parent_when = { field = &quot;enabled&quot;, equals = true }
+when = { field = &quot;active&quot;, equals = true }
+min = 1
+max = 8
+report = { title = &quot;掉落池 {group} 的有效条目数量异常&quot;, explanation = &quot;{detail_table} 中有效条目为 {actual}，要求 {expected}。&quot;, hint = &quot;核对池编号和启用状态，再补充或移除有效条目。&quot; }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>min/max</th>
+<th>语义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>min = 1</code></td>
+<td>每个选中主记录至少有一条命中明细</td>
+</tr>
+<tr>
+<td><code>min = 1, max = 1</code></td>
+<td>恰好一条，例如每个职业一件默认武器</td>
+</tr>
+<tr>
+<td><code>max = 0</code></td>
+<td>禁止命中，例如已关闭商店不能存在上架商品</td>
+</tr>
+</tbody></table>
+<p>上下限均为非负整数，至少指定一端，包含端点。按明细行数计数，不按来源文件或不同字段值去重。</p>
+<table>
+<thead>
+<tr>
+<th>池</th>
+<th>启用</th>
+<th>明细</th>
+<th>结果与定位</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1001</td>
+<td>是</td>
+<td>2 条有效</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>1002</td>
+<td>是</td>
+<td>无</td>
+<td>主表 1002，实际 0</td>
+</tr>
+<tr>
+<td>1003</td>
+<td>否</td>
+<td>无</td>
+<td>跳过</td>
+</tr>
+<tr>
+<td>1004</td>
+<td>是</td>
+<td>2 条均关闭</td>
+<td>主表 1004，实际 0，附一条未命中明细</td>
+</tr>
+<tr>
+<td>1005</td>
+<td>是</td>
+<td>9 条有效</td>
+<td>第 9 条有效明细，关联主表 1005</td>
+</tr>
+</tbody></table>
+<p>示例报告（1002）：</p>
+<blockquote>
+<p><strong>掉落池 id=1002 的有效条目数量异常</strong>
+entries 中有效条目为 0，要求 1–8 条。
+核对池编号和启用状态，再补充或移除有效条目。</p>
+</blockquote>
+<h3 id="design-9c-用复合键示例验证零明细">用复合键示例验证零明细</h3>
+<p>在仓库根目录运行以下测试。它会把 <a href="../../../tests/fixtures/pool_counts.toml">pool_counts.toml</a> 放入临时工程，并生成两张 CSV。</p>
+<pre><code class="language-bash">cargo test --test cli_integration pool_counts_report_physical_parent_and_detail_rows_then_publish_after_fix
+</code></pre>
+<p>示例要求每个启用的地区掉落池恰有一条有效明细。主表主键是 <code>id</code>，关联使用唯一索引 <code>(region, pool)</code>，明细对应列为 <code>(area, pool_id)</code>。</p>
+<ol>
+<li>明细仅有表头时，报告指向主表第 4 行的 <code>region</code>。记录键是 <code>id=9</code>，标题中的组键为 <code>region=2,pool=7</code>。</li>
+<li>依次写入有效、停用、有效三条明细后，报告指向明细表第 5 行的 <code>area</code>，关联主表第 4 行。</li>
+<li>仅保留第一条有效明细后，校验通过并发布。</li>
+</ol>
+<p>若明细条件或键值解析失败，计数只报告能确定的不足或超限。复合键仍可识别的部分会缩小可能受影响的组。源数据错误仍需修复。</p>
+<h2 id="design-9c-4-职业--流派--等级覆盖">4. 职业 × 流派 × 等级覆盖</h2>
+<p>让 <code>class_styles</code> 定义游戏实际开放的组合。即使法师和狂暴流派分别存在，也不自动要求“法师 × 狂暴”。主表每行有必填整数 <code>class_id</code>、<code>style_id</code>、<code>max_level</code>。以下索引声明放在主表下。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_class_style&quot;
+fields = [&quot;class_id&quot;, &quot;style_id&quot;]
+unique = true
+</code></pre>
+<p>明细表 <code>growth</code> 的 <code>profession</code>、<code>style</code>、<code>level</code> 为必填整数。建议在明细表上另设三列唯一索引，便于运行时精确查询。完整性规则只依赖主表唯一索引。</p>
+<pre><code class="language-toml"># growth
+[[tables.foreign_keys]]
+name = &quot;progression&quot;
+fields = [&quot;profession&quot;, &quot;style&quot;]
+target_table = &quot;class_styles&quot;
+target_index = &quot;by_class_style&quot;
+
+[[tables.validators]]
+kind = &quot;continuous&quot;
+relation = &quot;progression&quot;
+field = &quot;level&quot;
+start = 1
+end_field = &quot;max_level&quot;
+step = 1
+report = { title = &quot;成长配置 {group} 不完整&quot;, explanation = &quot;应为 {expected}，实际为 {actual}。&quot;, hint = &quot;对照 {parent_table} 的等级上限，核对 {detail_table} 中该流派的等级和重复行。&quot; }
+</code></pre>
+<ul>
+<li><code>field</code> 在明细表取必填整数。每端恰选一个来源，起点用 <code>start</code> 或 <code>start_field</code>，终点用 <code>end</code> 或 <code>end_field</code>。带 <code>_field</code> 后缀的参数引用主表必填整数列。普通模式仍允许只给起点或不设边界。</li>
+<li>步长为正整数常量，默认 1。闭区间必须升序或单点，首尾差能整除步长。静态错误拒绝配置，动态错误指向出错的主表边界并跳过该组覆盖判断。</li>
+<li>明细无须按等级排序。要求每个预期值恰好一次，拒绝越界、步长错位和重复。整组缺失只发一条问题，无须再配同范围 <code>group_count(min=1)</code>。显式同时声明两条规则时独立执行。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>主表组合</th>
+<th align="right">上限</th>
+<th>实际等级</th>
+<th>期望结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>战士、狂暴</td>
+<td align="right">3</td>
+<td>3, 1, 2</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>战士、防御</td>
+<td align="right">3</td>
+<td>无</td>
+<td>缺整组 1–3，定位主表</td>
+</tr>
+<tr>
+<td>法师、火焰</td>
+<td align="right">4</td>
+<td>1, 3</td>
+<td>缺 2 和 4，分别定位相邻记录和末行</td>
+</tr>
+<tr>
+<td>法师、冰霜</td>
+<td align="right">3</td>
+<td>1, 2, 2, 4</td>
+<td>重复 2，越界 4，缺 3</td>
+</tr>
+<tr>
+<td>主表未定义的组合</td>
+<td align="right">—</td>
+<td>1</td>
+<td>由外键报错，不新增预期组</td>
+</tr>
+</tbody></table>
+<p>示例报告（防御流派，假设主表键为 1、2）：</p>
+<blockquote>
+<p><strong>成长配置 class_id=1,style_id=2 不完整</strong>
+应为 1–3（步长 1），实际为整组缺失。
+对照 class_styles 的等级上限，核对 growth 中该流派的等级和重复行。</p>
+</blockquote>
+<h3 id="design-9c-每个流派使用独立的起始等级和等级上限">每个流派使用独立的起始等级和等级上限</h3>
+<p>有些流派从 1 级开始，有些进阶流派从 3 级开始。为 <code>class_styles</code> 增加必填整数 <code>min_level</code> 和必填布尔值 <code>enabled</code>。用下方配置替换上一例的校验器，保留外键声明。</p>
+<pre><code class="language-toml">[[tables.validators]]
+kind = &quot;continuous&quot;
+relation = &quot;progression&quot;
+parent_when = { field = &quot;enabled&quot;, equals = true }
+field = &quot;level&quot;
+start_field = &quot;min_level&quot;
+end_field = &quot;max_level&quot;
+step = 1
+report = { title = &quot;{relation} {group}&quot;, explanation = &quot;{expected}，{actual}&quot;, hint = &quot;核对 {parent_table} 与 {detail_table} 的等级范围&quot; }
+</code></pre>
+<p><a href="../../../tests/fixtures/growth_coverage.toml">完整示例</a>使用主键 <code>id</code> 定位主记录，按 <code>(class_id, style_id)</code> 匹配成长表。用以下命令运行包含空表、过滤和修复流程的 CLI 测试。</p>
+<pre><code class="language-bash">cargo test --test cli_integration growth_coverage_reports_missing_styles_filtered_levels_and_dynamic_bounds
+</code></pre>
+<ul>
+<li>组合 (1,1) 要求 1 到 3 级。若 2 级被当前目标过滤，报告为“缺少 2”，定位 3 级并关联 1 级和主记录。</li>
+<li>组合 (1,2) 要求 3 到 4 级。全部明细不可见时，只报一次“整组缺失”，定位主表。未启用的 (1,3) 不参与检查。</li>
+<li>若改为每两级一个档位，设置 <code>step = 2</code>。起点 3、终点 7 时期望 3、5、7。填 4 会报步长错位，不能替代 5。终点填 6 时先修正主表范围。</li>
+<li>连续缺失值按步长合并。若明细等级或关联键解析失败，受影响组暂不推断缺失段，仍报告能确定的重复、越界和错位。修复源数据后再检查完整性。</li>
+</ul>
+<h2 id="design-9c-5-非连续维度的合法组合">5. 非连续维度的合法组合</h2>
+<p>例如商店按“地区、商品、结算货币”定价。用 <code>offers</code> 唯一索引 <code>by_offer</code> 声明允许售卖的三元组。下面的规则要求每个组合恰有一条当前生效的价格，允许保留历史记录。</p>
+<pre><code class="language-toml"># prices
+[[tables.foreign_keys]]
+name = &quot;offer&quot;
+fields = [&quot;region_id&quot;, &quot;goods_id&quot;, &quot;currency_id&quot;]
+target_table = &quot;offers&quot;
+target_index = &quot;by_offer&quot;
+
+[[tables.validators]]
+kind = &quot;group_count&quot;
+relation = &quot;offer&quot;
+when = { field = &quot;active&quot;, equals = true }
+min = 1
+max = 1
+report = { title = &quot;商品定价 {group} 异常&quot;, hint = &quot;检查该地区与货币下是否漏配价格，或有多条历史价格仍在生效。&quot; }
+</code></pre>
+<p>不要在允许保留历史的明细表上仅以三元组做唯一约束。若主表只列出了商品，没有给出允许的地区与货币，就没有足够信息推导哪些价格缺失。</p>
+<h2 id="design-9c-6-报告契约">6. 报告契约</h2>
+<p>复用<a href="#design-10-1013-可配置的校验说明与修改建议">公共模板</a>的三个字段及默认文案回退。配置错误、类型错误、外键错误仍用各自的报告。示例文案展示语义，具体数字格式由默认格式化器统一。</p>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>取值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>table</code>、<code>field</code>、<code>row</code>、<code>record_key</code>、<code>related_row</code></td>
+<td>沿用实际主定位和第一关联位置，主定位可能在任一表。记录键取该行主键</td>
+</tr>
+<tr>
+<td><code>group</code></td>
+<td>固定为主表被引用索引的有序列名与值，即使主定位是明细、外键指向备用索引也保持一致</td>
+</tr>
+<tr>
+<td><code>actual</code>、<code>expected</code></td>
+<td>计数与数量范围，或序列偏差与期望值段。缺整组时明确写“整组缺失”</td>
+</tr>
+<tr>
+<td><code>relation</code>、<code>parent_table</code>、<code>detail_table</code></td>
+<td>新增，在 <code>group_count</code> 和 <code>continuous</code> 的关系模式开放，分别为关系名、主表名和明细表名</td>
+</tr>
+<tr>
+<td><code>rule</code>、<code>target</code></td>
+<td>保持公共语义</td>
+</tr>
+</tbody></table>
+<p>空组默认提示补明细或核对关系键，过滤后为零提示检查启用条件，超限提示核对多余行。断档提示缺失区间，重复提示核对重复的两条记录，动态上限无效提示先修主表。没有可用关联行时不虚构源行。所有输出格式使用同一条问题及其关联位置。</p>
+<p>参见<a href="../../Implementation/15-expected-group-validation.md">实现与测试设计</a>。</p>
 </article>
 <article id="design-10"><p class="source"><a href="../10-designer-validation-report.md">Markdown 源文档：10-designer-validation-report.md</a></p><h1 id="design-10-10-designer-validation-report-设计">10. Designer Validation Report 设计</h1>
 <p>Related docs：<a href="#design-5"><code>05-data-validation.md</code></a>、<a href="#design-6"><code>06-export-cli.md</code></a>、<a href="#design-9"><code>09-builtin-validators.md</code></a>、<a href="../../Implementation/02-diagnostic-module-detail-design.md"><code>../Implementation/02-diagnostic-module-detail-design.md</code></a>、<a href="../../Implementation/06-validation-module-detail-design.md"><code>../Implementation/06-validation-module-detail-design.md</code></a>。</p>
@@ -6935,7 +7588,7 @@ Generated at: 2026-06-07T12:34:56Z
 <li>validation 和报告写入同时失败时保留两者，但不保证所有报告都写入成功；声明定位和 producer 的剩余边界见 <a href="../../Implementation/02-diagnostic-module-detail-design.md#29-当前实现缺口与演进约束">Diagnostic 契约</a>。</li>
 </ul>
 <h2 id="design-10-1013-可配置的校验说明与修改建议">10.13 可配置的校验说明与修改建议</h2>
-<p><strong>Implemented MVP</strong>。当前显式 Validator 的公共字段已有 <code>name</code>、<code>desc</code>、<code>message</code> 等，报告已有 <code>friendly_title</code>、<code>explanation</code>、<code>hint</code>。本节新增可选的 <code>report</code> 表，覆盖<a href="../09b-validator-recipes.md">现有全部内置规则</a>与<a href="../09a-validator-extensions.md">新增及扩展规则</a>。不改变旧 <code>message</code> 的字面量语义。隐式类型、索引等系统错误继续走错误码目录。</p>
+<p><strong>Implemented MVP</strong>。当前显式 Validator 的公共字段已有 <code>name</code>、<code>desc</code>、<code>message</code> 等，报告已有 <code>friendly_title</code>、<code>explanation</code>、<code>hint</code>。本节新增可选的 <code>report</code> 表，覆盖<a href="#design-9b">现有全部内置规则</a>与<a href="#design-9a">新增及扩展规则</a>。不改变旧 <code>message</code> 的字面量语义。隐式类型、索引等系统错误继续走错误码目录。</p>
 <h3 id="design-10-策划看到什么">策划看到什么</h3>
 <p>以付费商品表第 18 行、商品 10032 为例。没有配置文案时也应说明哪两项违反了什么约束。项目只需覆盖业务上有特殊含义的部分。</p>
 <pre><code class="language-toml">[[tables.validators]]
@@ -7012,7 +7665,7 @@ hint = &quot;对照两行的价格和生效范围，只在其中一行保留该�
 <tr>
 <td>group_count、continuous 配置 relation</td>
 <td>relation、parent_table、detail_table</td>
-<td><a href="../09c-expected-groups.md">关联规则</a>的 group 始终取被引用索引键。整组缺失定位主记录，断档关联相邻记录和主记录，动态范围非法定位主表边界</td>
+<td><a href="#design-9c">关联规则</a>的 group 始终取被引用索引键。整组缺失定位主记录，断档关联相邻记录和主记录，动态范围非法定位主表边界</td>
 </tr>
 <tr>
 <td>group_count、sum、weighted_sum、continuous、monotonic</td>
@@ -7042,11 +7695,11 @@ hint = &quot;对照两行的价格和生效范围，只在其中一行保留该�
 <tr>
 <td>其他现有规则</td>
 <td>通用变量</td>
-<td>按<a href="../09b-validator-recipes.md">对应场景</a>给建议</td>
+<td>按<a href="#design-9b">对应场景</a>给建议</td>
 </tr>
 </tbody></table>
 <p>结构体列表组合去重的 <code>{element}</code> 为按声明顺序展示的键值对，例如 <code>item=7, quality=A</code>。列表求和的 <code>{group}</code> 是具体列表路径，合计不符时 <code>{actual}</code> 是该组合计，关联位置列出成员。</p>
-<p>index 为从 1 开始的元素位置。结构体列表的按成员去重、同元素比较和条件必填均提供最内层 index，field 中的实际下标仍从 0 开始。见<a href="../09b-validator-recipes.md#奖励列表成员校验">奖励列表成员校验</a>。默认项、无主键表、缺失目标等场景可能没有对应值。报告中只展示当前目标允许披露的值，模板仅使用白名单变量，插入值移除控制字符并限制到 512 个字符。没有额外的敏感词识别。集合冲突使用 <code>{conflicts}</code>，关系端点可使用 <code>{source_key}</code>、<code>{target_key}</code> 和 <code>{group}</code>。</p>
+<p>index 为从 1 开始的元素位置。结构体列表的按成员去重、同元素比较和条件必填均提供最内层 index，field 中的实际下标仍从 0 开始。见<a href="#design-9b-奖励列表成员校验">奖励列表成员校验</a>。默认项、无主键表、缺失目标等场景可能没有对应值。报告中只展示当前目标允许披露的值，模板仅使用白名单变量，插入值移除控制字符并限制到 512 个字符。没有额外的敏感词识别。集合冲突使用 <code>{conflicts}</code>，关系端点可使用 <code>{source_key}</code>、<code>{target_key}</code> 和 <code>{group}</code>。</p>
 </article>
 <article id="design-11"><p class="source"><a href="../11-schema-doc-generator.md">Markdown 源文档：11-schema-doc-generator.md</a></p><h1 id="design-11-11-schema--table-文档生成器设计">11. Schema / Table 文档生成器设计</h1>
 <h2 id="design-11-文档导航">文档导航</h2>

@@ -84,7 +84,7 @@ required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是
 - table/field/index 可见性遵守同一 effective tags；collection 行由 row_export 过滤。
 - field validator 检查可见字段；record/table validator 可显式读取 hidden support fields，不使其导出。
 - fragment 只检查 active 且 target 可见的字段；typed fragment 复用标准 struct。LinkedTableMeta 保存字段实例路径，编译时按路径查找字段，执行时通过 resolved_path_value 区分未激活和空对象。compare 和 arithmetic 同样跳过缺失的父实例。fragment_presence 与 foreign_key 共用 Fragment 条件判断。
-- struct child validators 的完整推广、whole-struct default 和通用跨表 aggregate 尚不支持。
+- 结构体成员按出现位置校验，列表成员逐元素执行。整结构默认值不支持，跨表计数与序列覆盖见[预期组](15-expected-group-validation.md)。
 - FK 是 Meta 关系；ObjectTable 可作 source，target 必须是 CollectionTable unique/primary index。
 
 ObjectTable 不支持 index、primary_index、row_export 或 fragments；其 CSV/XLSX split merge、exact path override 和 singleton 校验见 [Meta 语义](../Design/04-meta-model.md)与 [Data 实现](05-data-module-detail-design.md)。
@@ -172,7 +172,7 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 [规则生成](../../src/config_schema/validators.rs) 读取内置目录，按 scope 分派到 fieldValidator 或 tableValidator。kind 用 const 和单值 enum，oneOf 约束不同规则分支。公共参数、示例、枚举及类型化默认值来自目录。范围至少一个边界、等值与范围互斥、递归条件及区间模式的参数类型由附加约束描述。动态字段关系继续由编译计划检查。
 
 [CLI 测试](../../tests/cli_integration/validators.rs) 比较生成内容与仓库文件，使用临时项目修改 CSV 验证业务失败。[Schema 检查脚本](../../tools/docs/check-schemas.mjs) 验证实际工程、示例及错误配置。更新流程见[文档维护](../Tech/documentation-maintenance.md)。
-## 6.13 P0、P1 规则与可配置报告（P0、P1 已实现）
+## 6.13 列表、关系规则与可配置报告
 
 以[规则契约](../Design/09a-validator-extensions.md)和[报告契约](../Design/10-designer-validation-report.md#1013-可配置的校验说明与修改建议)为准。保持 Meta → Validation 的数据流，Meta 不依赖校验注册表或报告渲染器。
 
@@ -199,9 +199,8 @@ warning 不阻断构建，error 阻断数据产物。失败时报告写入边界
 
 沿用 hint、explanation，通过已有 context 的 report.title、report.explanation 键在 ValidationIssue 和通用诊断间传递展示覆盖，保证从 ValidationReport 或 DiagnosticReport 构造 DesignerValidationIssue 结果一致。报告 model 在目录回退前取覆盖值。模板插值在公共层完成，格式转义留给各渲染器。保留 message、code、validator 和原定位。排序沿用原始消息，不使用自定义标题。新 kind 各分配独立稳定错误码，旧模式保持原码，新增失败原因用稳定 reason 标识。参数错误与数据失败分开，模板不得覆盖配置错误。
 
-### 交付与验收
+### 回归检查
 
-- 第一批先交付公共模板与四项 P0 场景。第二批交付集合、计数、位置，第三批交付两项边规则和分派外键。新旧规则共用同一报告契约。
 - 单元测试覆盖产品页每个正反例、空列表与缺失、枚举类型、重复键、极值、顺序变化、缓存隔离。按 target 改变可见行，验证组首尾与反向边重算。
-- 为现有 29 个 kind 和新增 5 个 kind 做目录、注册、Schema、作用域一致性测试。逐个产生失败，分别断言默认建议和只覆盖 hint 的结果。另测非法模板、花括号、缺值回退、恶意标记、重复规则、warning 与 error 同时触发。
+- 为所有内置规则 做目录、注册、Schema、作用域一致性测试。逐个产生失败，分别断言默认建议和只覆盖 hint 的结果。另测非法模板、花括号、缺值回退、恶意标记、重复规则、warning 与 error 同时触发。
 - CLI 集成夹具检查文件、工作表、行列、主键、双方关联位置和退出码。对照 JSON、HTML、Markdown、终端报告的事实与建议。无模板旧夹具保持兼容，分派外键不改变导出和运行时读取结果。

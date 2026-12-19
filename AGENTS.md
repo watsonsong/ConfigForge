@@ -4,7 +4,7 @@ ConfigForge is a schema-driven game configuration export tool that validates des
 
 ## Start here
 
-For non-trivial changes, start with the [documentation map](Documentation/README.md). Use the [product status matrix](Documentation/Design/README.md) and the relevant Design topic for behavior. For implementation, read the [module outline](Documentation/Implementation/01-module-outline.md) first, then follow its module links. Read [code style](Documentation/code-style.md) before editing Rust or committing. Check the [glossary](Documentation/glossary.md) when changing concepts.
+Use the closest row below. Consult the [map](Documentation/README.md) for other topics, the [status matrix](Documentation/Design/README.md) for support boundaries and the [module outline](Documentation/Implementation/01-module-outline.md) for cross-module changes. Read [code style](Documentation/code-style.md) before editing Rust or committing. Check the [glossary](Documentation/glossary.md) when changing concepts.
 
 Use source, tests and runnable fixtures to establish current behavior. When these disagree with Design, identify whether the implementation or the documented contract needs correction. DevLogs are historical evidence only.
 
@@ -33,8 +33,8 @@ Start with the row closest to the change. Follow related links when the change c
 2. Every meaningful product design conversation should update the consolidated documents under [`Documentation/Design/`](Documentation/Design/).
 3. Put program implementation design and module-level detailed design under `Documentation/Implementation/`.
 4. Put technical configuration, execution workflows, third-party library selection, dependency version constraints, and tooling decision rationale under [`Documentation/Tech/`](Documentation/Tech/).
-5. Use [`Documentation/DevLogs/`](Documentation/DevLogs/) for raw phase snapshots, temporary decisions, and source material that should not be continuously rewritten as canonical design.
-6. Keep canonical documentation focused on current state and planned future state; put historical reasoning, removed approaches, and temporary transition notes in [`Documentation/DevLogs/`](Documentation/DevLogs/).
+5. Keep current contracts and known limitations in the relevant topic. Link to code for declarations and to tests for examples.
+6. Keep uncommitted proposals, measurements and decision evidence in [DevLogs](Documentation/DevLogs/README.md). Remove redundant snapshots and completed checklists.
 7. Prefer small, typed Rust modules with unit tests near the logic and integration tests under `tests/`.
 8. Keep generated/exported outputs out of version control unless they are intentional fixtures.
 9. Run `cargo fmt` and `cargo test` before considering a code change complete. Ensure the relevant integration tests and runtime harness checks are covered, not only unit tests; when changing testable logic, evaluate whether unit-test coverage remains sufficient and add focused tests where coverage is weak. Run `cargo lint` for code changes when the local toolchain has Clippy available.

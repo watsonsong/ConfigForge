@@ -179,48 +179,9 @@ CollectionTable 表示多条记录，例如 items、quests、levels。
 - override source 以整条 record 为单位覆盖，必须通过 primary index 匹配。
 - 可选择 `preserve_source_order = true` 暴露源顺序数组访问。
 
-#### Source-order collection access（规划）
+#### Source-order collection access
 
-有些 CollectionTable 并不需要传统意义上的业务索引，而是需要把数据按 source / export 顺序作为一个稳定数组提供给业务逻辑。例如随机角色名可以拆成三张表：姓氏、男性名、女性名；每张表只有一个 `string` 字段（不是 `text`，因为它不参与翻译），业务在运行时用随机数选择数组下标。
-
-推荐 Meta 形态：
-
-```toml
-[[tables]]
-name = "character_surnames"
-kind = "collection"
-source = "character_surnames.csv"
-preserve_source_order = true
-desc = "随机角色姓氏池；按 CSV 顺序导出为数组，由业务随机访问。"
-
-[[tables.fields]]
-name = "value"
-type = "string"
-required = true
-
-[[tables]]
-name = "character_male_given_names"
-kind = "collection"
-source = "character_male_given_names.csv"
-preserve_source_order = true
-
-[[tables.fields]]
-name = "value"
-type = "string"
-required = true
-
-[[tables]]
-name = "character_female_given_names"
-kind = "collection"
-source = "character_female_given_names.csv"
-preserve_source_order = true
-
-[[tables.fields]]
-name = "value"
-type = "string"
-required = true
-```
-
+Rust、C++ 和 TypeScript 根据 `preserve_source_order` 生成顺序访问接口。其他后端不保证同样的开关行为。例如，随机姓氏表可以只声明一个字符串字段，启用顺序访问后由业务选择下标。
 `preserve_source_order` 的语义：
 
 - 只适用于 CollectionTable；ObjectTable 没有 collection row 顺序。
@@ -229,11 +190,7 @@ required = true
 - `preserve_source_order = true` 不创建 index，也不让 source-order 成为 foreign key target；FK target 仍必须引用显式 unique / primary index。
 - 随机策略不进入 generated code。生成代码只提供稳定数组访问；业务侧负责 RNG、权重、去重或地域/性别等组合逻辑。
 
-默认 codegen 策略规划：
-
-- 如果 CollectionTable 声明了一个或多个 index，默认只生成 index lookup API，不生成 public `rows()` / `Rows()` / `rows()` 顺序数组访问；需要遍历或随机访问时必须显式声明 `preserve_source_order = true`。
-- 如果 CollectionTable 没有 index 且需要被生成代码访问，推荐显式声明 `preserve_source_order = true`。后续实现可在 Meta validate / CodeModel 构造阶段对“无 index 且未 preserve source order，但被 codegen target 导出”的表给出 warning 或 error，避免生成一个业务侧无法查询的 repository。
-- runtime data payload 仍可以保持 `{ meta, rows }` 或 binary row stream；这里的规划只约束 generated code 是否暴露/保留 source-order collection API，不改变 exporter 的 wire shape。
+这三个后端默认不公开顺序访问接口。开启后仍可使用索引查询，运行时数据格式不变。
 
 ### Shared table schema / reusable field groups（目标态）
 
@@ -832,22 +789,9 @@ Layout 归属规则：
 
 ### Array FieldPath
 
-当前 list 字段以 JSON cell 解析。以下 `expanded_value` 固定槽 array path 是后续设计，尚未作为当前实现能力；如果未来复合值使用 `expanded_value`，固定槽 array 可用数组 slot：
+列表可以使用单格 JSON 或带显式下标的展开路径。标量写作 `items[0]`，结构体写作 `rewards[0].item_id` 和 `rewards[0].count`。下标从 0 开始且必须连续。见[结构体列表](#结构体列表)。
 
-```text
-rewards[0].item_id
-rewards[0].count
-rewards[1].item_id
-rewards[1].count
-```
-
-设计建议：
-
-- 数组 slot 使用 0-based index。
-- 对 Lua 等习惯 1-based 下标的目标语言，数组下标差异由代码生成器或 runtime adapter 处理；Meta 和 source mapping 的 canonical 表达仍使用 0-based。
-- 同一元素的字段应相邻排列，避免 `rewards[0].x, rewards[1].x, rewards[0].y` 这种交错布局。
-- 如果能通过连续相邻列推断元素分组，未来可考虑省略显式 `[0]`，但当前 canonical 写法仍保留 index。
-- expanded value 中的 array index 默认必须连续；不支持 sparse，除非未来显式设计。
+同一层级不要同时提供父级 JSON 和展开子列。已知限制是结构体列表元素内的嵌套结构混写时，展开值可能被忽略，不能依赖校验拦截。
 
 ## 4.11 Index 与 Primary Index
 

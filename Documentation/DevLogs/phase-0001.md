@@ -411,15 +411,6 @@ Source material:
 - Commit `fc3ca24 docs(workflow): document git commit message rules`
 - Commit `be4e210 docs(style): define comment rules and clarify complex paths`
 
-## Current Documentation Map
-
-- `Documentation/Design/` — current canonical product behavior.
-- `Documentation/Implementation/` — implementation plans and module designs.
-- `Documentation/Tech/` — engineering workflow and technical practice notes.
-- `Documentation/code-style.md` — Rust, testing, commit, and comment rules.
-- `Documentation/glossary.md` — terminology and naming.
-- `Documentation/DevLogs/` — raw historical phase logs, starting with this file.
-
 ## External Source References Recorded in This Phase
 
 The following URLs were recorded as relevant source material or technology

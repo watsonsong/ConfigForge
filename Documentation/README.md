@@ -18,99 +18,21 @@
 - 执行阶段查 02，CLI 与发布行为查 06，实际调度查 Implementation 10。
 - 资源、规则、报告和表文档分别查 08～11。校验器参数以当前版本的 [CLI 目录](Design/06-export-cli.md#662-查询内置校验器)为准。
 
-## Canonical Design Set
+## 产品专题
 
-For future technical overview design, detailed design, user manual writing, and QA test planning, use the consolidated documents under `Design/`:
+- [概览](Design/01-overview.md) · [流程](Design/02-execution-pipeline.md) · [配置](Design/03-configuration.md) · [Meta](Design/04-meta-model.md) · [校验](Design/05-data-validation.md) · [导出与CLI](Design/06-export-cli.md)
+- [用户手册](Design/07-user-manual-and-qa.md) · [资源](Design/08-asset-validation-and-manifest.md) · [校验器](Design/09-builtin-validators.md) · [规则扩展](Design/09a-validator-extensions.md) · [配方](Design/09b-validator-recipes.md) · [预期组](Design/09c-expected-groups.md)
+- [报告](Design/10-designer-validation-report.md) · [表文档](Design/11-schema-doc-generator.md) · [QA](Design/12-qa.md) · [引擎映射](Design/13-engine-mappings.md)
 
-- [`Design/README.md`](Design/README.md) — consolidated design index and current confirmed decisions.
-- [`Design/01-overview.md`](Design/01-overview.md) — tool purpose, users, solved problems, terms, and scope.
-- [`Design/02-execution-pipeline.md`](Design/02-execution-pipeline.md) — execution phases from CLI/config resolution to diagnostics and artifacts.
-- [`Design/03-configuration.md`](Design/03-configuration.md) — project, Meta, source, target, plugin, and field policy configuration.
-- [`Design/04-meta-model.md`](Design/04-meta-model.md) — canonical Meta model for tables, fields, types, indexes, foreign keys, multi-source, and fragments.
-- [`Design/05-data-validation.md`](Design/05-data-validation.md) — data views, filtering, validation semantics, aggregate data exporter inputs, and diagnostics.
-- [`Design/06-export-cli.md`](Design/06-export-cli.md) — export targets, export type configuration, artifact generator model, CLI commands and [project environment checks](Design/06-export-cli.md#68-项目环境检查).
-- [`Design/07-user-manual-and-qa.md`](Design/07-user-manual-and-qa.md) — minimal project, common operations and workbook setup.
-- [`Design/08-asset-validation-and-manifest.md`](Design/08-asset-validation-and-manifest.md) — asset reference validation, asset kind policy, target-aware checks, export-time completion, and Asset Manifest export design.
-- [`Design/09-builtin-validators.md`](Design/09-builtin-validators.md) — built-in rules, scope, business semantics and links to the CLI catalog.
-- [`Design/09a-validator-extensions.md`](Design/09a-validator-extensions.md) — P0/P1 validator extensions and detailed semantics.
-- [`Design/09b-validator-recipes.md`](Design/09b-validator-recipes.md) — runnable recipes for the base validators.
-- [`Design/09c-expected-groups.md`](Design/09c-expected-groups.md) — cross-table counts, continuous coverage and report templates.
-- [`Design/10-designer-validation-report.md`](Design/10-designer-validation-report.md) — Designer Validation Report design and current implementation boundaries for CLI/build report exports, HTML/Markdown/JSON/CSV output, issue enrichment, and owner/domain grouping.
-- [`Design/11-schema-doc-generator.md`](Design/11-schema-doc-generator.md) — Schema / Table documentation generator design for `schema_doc` export tasks, Markdown / HTML table docs, target-aware visibility, indexes, foreign keys, asset fields, and POT/text summaries.
-- [`Design/12-qa.md`](Design/12-qa.md) — acceptance scenarios, regression tests and diagnostic assertions.
-- [`Design/13-engine-mappings.md`](Design/13-engine-mappings.md) — engine type mappings and a runnable multi-target example.
+## 实现专题
 
-## Implementation Design Set
+- [依赖](Implementation/01-module-outline.md) · [诊断](Implementation/02-diagnostic-module-detail-design.md) · [工程](Implementation/03-project-module-detail-design.md) · [Meta](Implementation/04-meta-module-detail-design.md) · [数据](Implementation/05-data-module-detail-design.md) · [校验](Implementation/06-validation-module-detail-design.md) · [产物](Implementation/07-artifact-module-detail-design.md) · [数据工具](Implementation/08-exporter-module-detail-design.md)
+- [代码生成](Implementation/09-codegen-module-detail-design.md) · [读取契约](Implementation/09a-codegen-runtime-reader-contract.md) · [适配器](Implementation/09e-codegen-runtime-adapters.md) · [共享模型](Implementation/09f-codegen-core-model-and-options.md) · [索引与关系](Implementation/09g-codegen-index-and-relation-helpers.md) · [接口与测试](Implementation/09h-codegen-generator-api-and-tests.md)
+- [Rust](Implementation/09b-codegen-rust-backend.md) · [C++](Implementation/09c-codegen-cpp-backend.md) · [TypeScript](Implementation/09d-codegen-typescript-backend.md) · [Lua](Implementation/09i-lua-embedded-data-generator.md) · [Unreal](Implementation/09j-codegen-cpp-unreal-backend.md) · [C#](Implementation/09k-codegen-csharp-backend.md) · [Java](Implementation/09l-codegen-java-backend.md)
+- [构建](Implementation/10-build-module-detail-design.md) · [外键](Implementation/11-foreign-key-detail-design.md) · [展开路径](Implementation/12-struct-expanded-value-detail-design.md) · [二进制](Implementation/13-runtime-binary-format-detail-design.md) · [关系图](Implementation/14-schema-doc-html-relationship-diagrams.md) · [预期组](Implementation/15-expected-group-validation.md)
 
-Use the implementation documents after product behavior has been confirmed in `Design/`:
+## 工程实践
 
-- [`Implementation/01-module-outline.md`](Implementation/01-module-outline.md) — Rust module boundaries, one-way dependency rules, execution pipeline mapping, and implementation document index.
-- [`Implementation/02-diagnostic-module-detail-design.md`](Implementation/02-diagnostic-module-detail-design.md) — Shared diagnostic foundations and crate error bridge.
-- [`Implementation/03-project-module-detail-design.md`](Implementation/03-project-module-detail-design.md) — Project Config loading, imports, path normalization, target aggregation, and Meta extraction.
-- [`Implementation/04-meta-module-detail-design.md`](Implementation/04-meta-module-detail-design.md) — Meta module data structures, Load-then-Link strategy, main APIs and test boundaries.
-- [`Implementation/05-data-module-detail-design.md`](Implementation/05-data-module-detail-design.md) — Data load/model/resolver flow, CSV/XLSX readers, ObjectTable source layout, and DataSet design.
-- [`Implementation/06-validation-module-detail-design.md`](Implementation/06-validation-module-detail-design.md) — Validation flow, registered validator framework, diagnostics, ExportValidationView, and test plan.
-- [`Implementation/07-artifact-module-detail-design.md`](Implementation/07-artifact-module-detail-design.md) — Artifact model, writer, dry-run, direct/temp-commit strategy, and write result design.
-- [`Implementation/08-exporter-module-detail-design.md`](Implementation/08-exporter-module-detail-design.md) — Current data artifact toolkit boundaries, runtime table serialization, shared payload / binary helpers and concrete data generator boundaries, and ObjectTable payload shape. The filename keeps the historical `exporter` label for link stability; it is not a build-facing exporter registry design.
-- [`Implementation/09-codegen-module-detail-design.md`](Implementation/09-codegen-module-detail-design.md) — Current code artifact toolkit boundaries, concrete language generator layout, split-topic index, and current status summary. The filename keeps the historical `codegen` label for link stability; concrete language generators are build-facing `ArtifactGenerator`s under [src/generator](../src/generator/).
-  - [`Implementation/09a-codegen-runtime-reader-contract.md`](Implementation/09a-codegen-runtime-reader-contract.md) — Runtime loader/reader contract, eager/lazy loading, TypeScript sync API, logical table names, and schema revision coordination.
-  - [`Implementation/09b-codegen-rust-backend.md`](Implementation/09b-codegen-rust-backend.md) — Rust backend generated API and lazy loading.
-  - [`Implementation/09c-codegen-cpp-backend.md`](Implementation/09c-codegen-cpp-backend.md) — C++ backend generated API, ownership, namespace, and lazy loading.
-  - [`Implementation/09d-codegen-typescript-backend.md`](Implementation/09d-codegen-typescript-backend.md) — TypeScript backend generated API, async/sync loading, and lazy loading.
-  - [`Implementation/09e-codegen-runtime-adapters.md`](Implementation/09e-codegen-runtime-adapters.md) — Standard runtime adapters, C++ CMake, TS packages, Rust Cargo packages, and compliance fixtures.
-  - [`Implementation/09f-codegen-core-model-and-options.md`](Implementation/09f-codegen-core-model-and-options.md) — Core model, `CodeExportTarget` / `CodeExportInput`, CodeModel IR, naming, type mapping, and writer options.
-  - [`Implementation/09g-codegen-index-and-relation-helpers.md`](Implementation/09g-codegen-index-and-relation-helpers.md) — Index lookup and foreign-key relation helper design.
-  - [`Implementation/09h-codegen-generator-api-and-tests.md`](Implementation/09h-codegen-generator-api-and-tests.md) — Generator API, new-language onboarding, diagnostics, file organization, and tests.
-  - [`Implementation/09i-lua-embedded-data-generator.md`](Implementation/09i-lua-embedded-data-generator.md) — Implemented Lua data+code combined export, table file layout, row array/metatable memory strategy, indexes, and implementation notes.
-  - [`Implementation/09j-codegen-cpp-unreal-backend.md`](Implementation/09j-codegen-cpp-unreal-backend.md) — Implemented Unreal C++ backend, containers / Blueprint support, shim testing and integration limits.
-  - [`Implementation/09k-codegen-csharp-backend.md`](Implementation/09k-codegen-csharp-backend.md) — Implemented C# backend, generated API, runtime reader contract, index/relation/text/lazy design, and test strategy.
-  - [`Implementation/09l-codegen-java-backend.md`](Implementation/09l-codegen-java-backend.md) — Implemented Java backend, single-file nested public API, runtime reader contract, index/relation/text/lazy design, and test strategy.
-- [`Implementation/10-build-module-detail-design.md`](Implementation/10-build-module-detail-design.md) — Build orchestration, target normalization, generator requirements branch pipeline, and artifact write boundaries.
-- [`Implementation/11-foreign-key-detail-design.md`](Implementation/11-foreign-key-detail-design.md) — Foreign key raw/link model, referential-integrity validation, target semantics, generated relation helpers and test boundaries.
-- [`Implementation/12-struct-expanded-value-detail-design.md`](Implementation/12-struct-expanded-value-detail-design.md) — Struct source layout auto detection and expanded source field-path layout for CollectionTable/ObjectTable, validation/export contracts and tests.
-- [`Implementation/13-runtime-binary-format-detail-design.md`](Implementation/13-runtime-binary-format-detail-design.md) — Implemented `bin` runtime data packed binary format, schema revision, encoding rules, artifact generator / code artifact / reader integration, and compliance fixtures.
-- [`Implementation/14-schema-doc-html-relationship-diagrams.md`](Implementation/14-schema-doc-html-relationship-diagrams.md) — Schema Doc HTML reading experience, compact metadata bar, relationship diagrams, source map, fragment composition, and normalized graph model.
-- [`Implementation/15-expected-group-validation.md`](Implementation/15-expected-group-validation.md) — expected parent groups, continuous coverage, composite membership and report-template implementation.
+[文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
 
-## Technical Practice Set
-
-- [`Tech/documentation-maintenance.md`](Tech/documentation-maintenance.md) — documentation responsibilities, validation, and reproducible Design HTML generation.
-- [`Tech/development-environment.md`](Tech/development-environment.md) — Required Rust core toolchain, optional cross-language harness tools, runtime adapter dependencies, and local/full-CI environment guidance.
-- [`Tech/test-ci-matrix.md`](Tech/test-ci-matrix.md) — Local / quick / full / nightly test profiles, generated-code runtime harness matrix, runtime adapter compliance matrix, and skip / fail-fast policy.
-- [`Tech/build-benchmarks.md`](Tech/build-benchmarks.md) — Repeatable CSV build benchmarks and metric interpretation.
-- [`Tech/ci-troubleshooting.md`](Tech/ci-troubleshooting.md) — CI 排错顺序、已验证的跨版本 / 跨平台失败模式与开发注意事项。
-- [`Tech/unit-test-coverage.md`](Tech/unit-test-coverage.md) — Rust unit test coverage tooling, commands, evaluation criteria, and reproducible measurement requirements.
-- [`Tech/task-system-design.md`](Tech/task-system-design.md) — Current CPU pool and resource policy, provider compatibility boundaries, determinism, validation requirements, and extension triggers.
-- [`Tech/cpp-runtime-dependencies.md`](Tech/cpp-runtime-dependencies.md) — C++ runtime reader 三方依赖的 CMake 查找、自动下载、target 接入与新增 reader checklist。
-- [`Tech/platform-filesystem-semantics.md`](Tech/platform-filesystem-semantics.md) — macOS / Linux / Windows 文件系统大小写、symlink / junction 与 artifact path conflict key 策略。
-
-## Developer Logs
-
-- [`DevLogs/README.md`](DevLogs/README.md) — historical phase logs, review snapshots and temporary implementation plans.
-- [`DevLogs/phase-0010.md`](DevLogs/phase-0010.md) — documentation audit and archived intermediate plans; current behavior remains in the canonical topic documents.
-
-## Documentation Writing Standards
-
-Use these rules when creating or updating documents in this directory:
-
-1. **Choose one canonical home per topic.** Product behavior belongs in [`Design/`](Design/), implementation structure belongs in [`Implementation/`](Implementation/), engineering workflow belongs in [`Tech/`](Tech/), and historical reasoning belongs in [`DevLogs/`](DevLogs/). Do not duplicate the same canonical explanation in multiple places; cross-link instead.
-2. **Keep current state and target state explicit.** Use the status terms from [`Design/README.md`](Design/README.md): `Stable`, `Implemented MVP`, `Partial`, and `Planned / Not implemented`. Do not describe an implemented feature as future work, and do not present target-state behavior as current behavior.
-3. **Prefer Markdown links for navigation.** Entry pages and “Related docs” sections should use clickable links rather than only code-formatted paths. Use repo-relative links inside `Documentation/`.
-4. **Reference code precisely when reviewing implementation coverage.** When a document discusses concrete source behavior, link to source files and stable symbols so future readers can verify the claim; use line numbers only for a dated review snapshot.
-5. **Keep examples executable against the current CLI and config schema.** TOML examples must match the current flattened / nested option rules, path resolution rules, and supported fields. CLI examples must match the current binary interface.
-6. **Separate current contract from future extensions.** Use headings or tables such as “Current behavior”, “Current limitations”, and “Future extensions” when a topic includes both implemented behavior and planned design.
-7. **Control document size.** When a document grows beyond roughly 600 lines, add a table of contents and “Related docs”; when it grows beyond roughly 900 lines, prefer splitting it into focused topic files with an index document.
-8. **Avoid hidden canonical areas.** Do not add new long-lived canonical directories under `Documentation/` without listing them in this README. Temporary checklists and tactical plans belong in a dated `DevLogs/` entry; durable design must be promoted into `Design/`, `Implementation/`, or `Tech/`.
-9. **Update indexes together with topic changes.** When adding, renaming, splitting, or retiring a document, update this README and affected directory indexes. Update [AGENTS](../AGENTS.md) when task routing changes.
-10. **Treat DevLogs as evidence, not authority.** Phase logs may contain old paths, old names, or superseded decisions. Always resolve current behavior through `Design/`, `Implementation/`, `Tech/`, and source code.
-
-## Maintenance Rules
-
-- Keep this directory focused on decisions that future contributors need.
-- Put concise navigation and project summaries in [`../AGENTS.md`](../AGENTS.md).
-- Update the consolidated `Design/` documents whenever product behavior is introduced, redesigned, or meaningfully expanded.
-- Update `Implementation/01-module-outline.md` and the affected module document whenever source module boundaries, dependency direction, or public APIs change.
-- Update `Tech/` documents when commands, toolchain requirements, concurrency/resource policies, or test/coverage workflows change.
-- When introducing new domain concepts, update [`glossary.md`](glossary.md) before or together with feature specs.
-- Keep canonical `Design/`, `Implementation/`, and `Tech/` documents focused on current state and planned future state; put historical reasoning, removed approaches, and temporary transition notes in `DevLogs/`.
-- Use `DevLogs/` for phase snapshots and raw decision evidence; do not rewrite old logs as if they were canonical current design.
+维护时以源码、测试和可运行示例核实现状。更新对应专题和状态矩阵，术语变化同步[术语表](glossary.md)。文档检查与 HTML 刷新见[维护流程](Tech/documentation-maintenance.md)。

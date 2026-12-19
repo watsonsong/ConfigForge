@@ -20,78 +20,9 @@ Project 模块解决以下问题：
 - 不序列化 runtime data；数据格式导出属于 `src/data_artifact/`。
 - 不生成代码；代码生成属于 `src/code_artifact/`。
 
-## 3.2 模块结构
+## 3.2 加载入口
 
-当前 Project 模块集中在：
-
-```text
-src/project/
-  mod.rs              # ProjectConfig / TargetConfig / imports / path normalize / tests
-```
-
-后续如果配置能力继续增长，可拆分为：
-
-```text
-src/project/
-  mod.rs              # 对外 API 与 re-export
-  model.rs            # ProjectConfig / TargetConfig
-  loader.rs           # from_path / recursive imports
-  merge.rs            # config fragment merge
-  path.rs             # lexical path normalize
-  validate.rs         # target name / task-level project validation
-  tests.rs
-```
-
-## 3.3 核心类型
-
-```rust
-pub struct ProjectConfig {
-    pub imports: Vec<PathBuf>,
-    pub project: ProjectConfigMeta,
-    pub assets: AssetsConfig,
-    pub enums: Vec<EnumMeta>,
-    pub structs: Vec<StructMeta>,
-    pub tables: Vec<TableMeta>,
-    pub asset_kinds: Vec<AssetKindMeta>,
-    pub targets: Vec<TargetConfig>,
-}
-```
-
-`ProjectConfig` 是合并后的工程视图。Project Config 允许直接承载 Meta 片段，因此 `enums`、`structs`、`tables`、`asset_kinds` 的数据结构来自 `meta` 模块。`assets` 是工程环境相关配置，用于声明资源搜索路径和默认校验策略；Meta 中的 `asset_kinds` 只引用这些 search path name，不保存本机绝对路径。
-
-```rust
-pub struct AssetsConfig {
-    pub case_sensitive: Option<bool>,
-    pub require_existing: Option<bool>,
-    pub root: Option<PathBuf>,
-    pub search_paths: Vec<AssetSearchPathConfig>,
-}
-
-pub struct AssetSearchPathConfig {
-    pub name: String,
-    pub root: PathBuf,
-    pub kind: String,
-    pub mount: Option<String>,
-}
-```
-
-`AssetsConfig` 目前支持 local filesystem search paths。`assets.root` 是兼容简写，路径归一化时会补成名为 `default` 的 search path；推荐新配置使用 `[[assets.search_paths]]`。`AssetSearchPathConfig.kind` 当前只接受 `filesystem`，未来可扩展 Unreal Asset Registry、Unity Asset Database 或远程 catalog provider。
-
-```rust
-pub struct TargetConfig {
-    pub name: String,
-    pub tags: Vec<String>,
-    pub exports: Vec<TargetExportConfig>,
-}
-```
-
-`TargetConfig` 是 project-level 聚合结构，可以引用：
-
-- `TargetExportConfig`：统一 export task 配置，包含 `name`、`type`、`output` 与 flattened generator 专属选项。
-
-Project / ProjectConfigMeta 与所有封闭 Meta 配置使用 `deny_unknown_fields`，imports 中的错误保留声明文件位置。`TargetExportConfig.options` 是刻意保留的动态区域，由 generator 在产物规划阶段检查，不对 flatten map 添加 `deny_unknown_fields`。Project 模块只解析和归一化配置，不根据 `type` 判断 task 依赖，也不执行 artifact generator 或 code artifact renderer。`TargetExportConfig` 会在 Build 归一化阶段转换为 `NormalizedExportTask`。
-
-Target 本身只保存 Project Config 中声明的静态 `tags`。CLI 传入的额外 tags 不写回 `ProjectConfig`，而是在 Build 归一化阶段与 target tags 合并成 effective target tags。这样同一个 `ProjectConfig` 可以被不同 CLI 上下文复用，例如常规 shipping 构建与 `--tag s1` 赛季构建不会互相污染。
+[Project 实现](../../src/project/mod.rs)负责工程片段、目标和资产配置。字段和示例查[配置手册](../Design/03-configuration.md)。
 
 ## 3.4 Imports 与合并规则
 
@@ -110,7 +41,7 @@ ProjectConfig::from_path(root)
 
 合并规则：
 
-- `imports` 仅控制加载，不进入最终语义。
+- `imports` 仅控制加载。普通加载按规范路径去重，遇到环也会跳过已访问文件。`doctor` 额外报告循环，因此构建成功不能证明导入无环。
 - `project.name` / `desc` / `copyright` 后加载片段覆盖先加载片段的非空值。
 - `assets.case_sensitive` / `require_existing` / `root` 后加载片段覆盖先加载片段的非空值；`assets.search_paths` 按片段加载顺序 append。
 - `enums` / `structs` / `tables` / `asset_kinds` / `targets` 按片段加载顺序 append。

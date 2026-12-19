@@ -20,106 +20,9 @@ Artifact 模块需要解决：
 - 不负责 CLI 参数解析；CLI 只把 dry-run / write mode 传给 build options。
 - 当前不实现远端上传、增量缓存、分布式 artifact store。
 
-## 7.2 模块结构
+## 7.3 写入入口
 
-当前目录结构：
-
-```text
-src/artifact/
-  mod.rs          # 对外 API 与 re-export
-  model.rs        # Artifact / ArtifactPlan / write mode 与结果模型
-  path.rs         # 路径归一化、文件系统别名、root containment 与文件操作 helper
-  writer.rs       # ArtifactWriter / ArtifactSink / ArtifactWriteMode / dry-run / direct / temp-commit
-  tests.rs        # 路径冲突、dry-run、写入策略单元测试
-```
-
-`mod.rs` 是窄 facade；路径与文件操作在 `path.rs`，sink / stream 状态与生命周期在 `writer.rs`。平台路径语义以 [平台文件系统语义](../Tech/platform-filesystem-semantics.md) 为准。
-
-## 7.3 核心类型
-
-### 7.3.1 `Artifact`
-
-```rust
-pub struct Artifact {
-    pub path: PathBuf,
-    pub content: ArtifactContent,
-}
-```
-
-语义：
-
-- `path` 是最终输出路径，可以是绝对路径，也可以是 build 已按 project root / target output 解析后的路径。
-- `content` 统一表达 binary/text 内容；写入层只处理路径、bytes 和写入策略，不理解制品业务来源。
-
-### 7.3.2 `ArtifactContent`
-
-```rust
-pub enum ArtifactContent {
-    Text(String),
-    Binary(Vec<u8>),
-}
-
-impl ArtifactContent {
-    pub fn into_bytes(self) -> Vec<u8>;
-    pub fn len(&self) -> usize;
-}
-```
-
-Code-like generator 可以返回 `Text`，runtime data generator 可以返回 `Binary`。Artifact Writer 不关心文本编码转换之外的业务语义；文本统一以 UTF-8 写入。
-
-### 7.3.3 `ArtifactWriteMode`
-
-```rust
-pub enum ArtifactWriteMode {
-    DryRun,
-    Direct,
-    TempCommit,
-}
-```
-
-语义：
-
-- `DryRun`：检查路径冲突并返回写入计划，不创建目录、不写临时文件、不覆盖最终文件。
-- `Direct`：创建父目录并直接写最终路径。
-- `TempCommit` 为默认值。Build 使用下述工程级事务。独立调用 `ArtifactWriter` 没有 target 身份，沿用同目录暂存、逐文件替换的语义，不清理旧产物。
-
-### 7.3.4 `ArtifactWriteResult`
-
-```rust
-pub struct ArtifactWriteResult {
-    pub mode: ArtifactWriteMode,
-    pub entries: Vec<ArtifactWriteEntry>,
-    pub publication: Option<PublicationSummary>,
-}
-```
-
-`entries` 必须按规范化后的 path 稳定排序，便于 CLI 输出和测试断言。Artifact Writer 只返回写入计划和写入结果，不生成业务产物。
-
-### 7.3.5 `ArtifactSink`
-
-streaming 化的主入口是中心协调器 `ArtifactSink`，而不是让 generator / toolkit 自行持有文件句柄或绕过 artifact 模块写文件：
-
-```rust
-pub struct ArtifactSink { /* private */ }
-
-impl ArtifactSink {
-    pub(crate) fn reserve_paths(&self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()>;
-    pub fn create(&self, path: impl Into<PathBuf>) -> Result<ArtifactWriteStream>;
-    pub fn write_text(&self, path: impl Into<PathBuf>, content: impl AsRef<str>) -> Result<()>;
-    pub fn write_binary(&self, path: impl Into<PathBuf>, content: impl AsRef<[u8]>) -> Result<()>;
-    pub fn finish(self) -> Result<ArtifactWriteResult>;
-}
-
-pub struct ArtifactWriteStream { /* private */ }
-
-impl std::io::Write for ArtifactWriteStream { /* ... */ }
-
-impl ArtifactWriteStream {
-    pub fn finish(self) -> Result<ArtifactWriteEntry>;
-}
-```
-
-语义：
+[产物模型](../../src/artifact/model.rs)与[写入实现](../../src/artifact/writer.rs)分离。`ArtifactWriter::write` 兼容批量调用，构建中的各生成器共用同一个 sink。
 
 - Build 先通过 `protect_paths` 登记 Project 递归加载的文件、声明的源表和显式 trace，再调用 `reserve_task_paths(paths)` 预留整个 target 的产物。保护路径只参与冲突检查，不计入待完成的产物。成功预留后才允许覆盖已有 trace。TempCommit 以独占新建方式打开临时文件，避免截断同名文件。
 - `create(path)` 是唯一打开 artifact 写入流的入口。严格计划模式下只允许打开 `Reserved` 路径一次，并再次检查 filesystem conflict key；未声明路径或重复打开都会失败。独立调用 `open_sink()` 的低层调用方仍可使用动态路径模式。
@@ -128,24 +31,6 @@ impl ArtifactWriteStream {
 - `finish()` 关闭当前 stream，记录 bytes 与临时文件路径；`ArtifactSink::finish()` 检查所有预留路径均已生成且所有 stream 已完成，并在 `TempCommit` 模式执行统一 commit。
 - `ArtifactWriter::write(Vec<Artifact>)` 保留为兼容入口，但实现上应转调 `ArtifactSink`，避免长期维护两套写入路径。
 
-中心协调器内部维护的状态建议为：
-
-```rust
-struct ArtifactSinkState {
-    paths: BTreeMap<PathBuf, ArtifactPathState>,
-    entries: BTreeMap<PathBuf, ArtifactWriteEntry>,
-    temp_files: BTreeMap<PathBuf, PathBuf>,
-    first_error: Option<ConfigForgeError>,
-}
-
-enum ArtifactPathState {
-    Reserved,
-    Open,
-    Finished,
-    Failed,
-}
-```
-
 `paths` 的 key 必须使用 artifact 模块统一的 path normalization 结果；filesystem-aware conflict key 也只在 artifact 模块中实现，不能让 build / artifact generator 各自维护不同规则。
 
 ## 7.4 Artifact Writer 流程
@@ -153,7 +38,7 @@ enum ArtifactPathState {
 ```text
 Build creates ArtifactSink
   -> all generators plan paths after Meta link
-  -> sink.reserve_paths checks and reserves all target paths
+  -> sink.reserve_task_paths checks and reserves all target paths
   -> artifact generator asks sink.create(path)
   -> sink claims a Reserved path atomically
   -> task writes bytes through ArtifactWriteStream::write_all / serializer.write_to
@@ -188,73 +73,7 @@ runtime table exporter、aggregate exporter 和 codegen 可以并行生成 artif
 
 当前 artifact 模块已经以 `ArtifactSink` 作为唯一写入协调器；`ArtifactWriter::write(Vec<Artifact>)` 是兼容入口，负责遍历旧 artifact 列表，对每个 artifact 调用 `sink.write_text()` / `sink.write_binary()`，最后调用 `sink.finish()`。Build 主流程已创建共享 `ArtifactSink` 并传入 generator 分支。runtime table、aggregate、language code-like generator 均作为 direct `ArtifactGenerator` 写入 sink，JSON / MessagePack / binary 已覆盖 writer-style serializer；[`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator production path 均通过 `generate_to_sink()` 打开 sink stream 并使用 streaming code writer 写出。
 
-已实现 API：
-
-```rust
-impl ArtifactWriter {
-    pub fn open_sink(self) -> ArtifactSink;
-    pub fn write(self, artifacts: Vec<Artifact>) -> Result<ArtifactWriteResult>; // compatibility wrapper
-}
-
-impl ArtifactSink {
-    pub fn create(&self, path: impl Into<PathBuf>) -> Result<ArtifactWriteStream>;
-    pub fn write_producer<P: ArtifactProducer>(&self, producer: P) -> Result<ArtifactWriteEntry>;
-    pub fn finish(self) -> Result<ArtifactWriteResult>;
-}
-
-pub struct ArtifactPlan {
-    pub path: PathBuf,
-}
-
-pub trait ArtifactProducer {
-    fn plan(&self) -> &ArtifactPlan;
-    fn produce(self, stream: &mut ArtifactWriteStream) -> Result<()>;
-}
-
-```
-
-兼容入口流程：
-
-```text
-Build / generators
-  -> generate and collect Vec<Artifact> in declaration order
-  -> ArtifactWriter::new(mode).write(artifacts)
-     -> create ArtifactSink
-     -> sink.reserve_paths(all artifact paths)
-     -> for artifact in artifacts: sink.write_text/write_binary(...)
-     -> sink.finish()
-```
-
-Build 主流程：
-
-```text
-build_target()
-  -> ArtifactWriter::new(mode).open_sink()
-  -> Meta link, then plan all task artifacts and reserve_paths
-  -> run generator branches with shared sink
-  -> sink.finish()
-```
-
-streaming generator 流程：
-
-```text
-Build / generators
-  -> ArtifactWriter::new(mode).open_sink()
-  -> plan all artifact paths and sink.reserve_paths(paths)
-  -> tasks run in parallel
-     -> stream = sink.create(path)
-        -> normalize final path and claim its reservation atomically
-        -> create CountingWriter / final file / temp file stream
-     -> serializer.write_to(&mut stream) or stream.write_all(bytes)
-        -> stream writes directly to counting writer / final file / temp file
-     -> stream.finish()
-        -> record bytes, mark path Finished, store temp path if needed
-  -> sink.finish()
-     -> if any stream failed: return first stable error and cleanup temp files
-     -> TempCommit: stable commit/rename after all temp writes succeed
-     -> return stable ArtifactWriteResult sorted by normalized path
-```
-
+接口定义见[写入实现](../../src/artifact/writer.rs)。
 关键约束：
 
 - `ArtifactSink::create(path)` 是 path authority；它必须在返回 stream 前完成 normalized path 占用。重复 path 即使发生在另一个 stream 失败之后，也应报 duplicate path，避免失败任务留下的路径状态被第二个任务复用。
@@ -388,20 +207,6 @@ Artifact 模块单元测试应覆盖：
 3. data output 与 code output 指向同一路径时报统一 artifact conflict。
 4. CLI `--write-mode temp-commit` 产生与 direct 模式等价的最终 artifact。
 
-## 7.10 当前状态与未来规划
-
-当前状态：
-
-- `src/artifact/` 已提供 `Artifact`、`ArtifactContent`、`ArtifactWriter`、`ArtifactSink`、`ArtifactWriteStream`、`ArtifactWriteMode` 和 `ArtifactWriteResult`。
-- Artifact 模块内的写入 authority 已收敛到 `ArtifactSink`；`ArtifactWriter::write(Vec<Artifact>)` 是兼容 wrapper，并通过 sink 写入。
-- 旧 dedicated bounded queue 和 sink 级资源限流实现已移除；ArtifactSink 只负责标准写入流与生命周期。
-- runtime table generator、aggregate data-backed generator 与 generated code 在 Build 主流程中已通过 direct `ArtifactGenerator` 接入共享 `ArtifactSink`；runtime table generator 通过 stream API 写入 sink，JSON / MessagePack / binary 使用 writer-style serializer；aggregate data-backed generator 通过 required `export_to_sink()` 写入 sink；[`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator 通过 `generate_to_sink()` 与 streaming writer 写入 sink。
+## 7.10 发布与恢复
 - CLI 支持 `--dry-run`、`--write-mode direct|temp-commit`；artifact 写入资源控制不再暴露独立参数。
 - `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。发布时先按文件并行复核路径、归属和 SHA-256，按规范化路径顺序汇总差异。事务预检先串行验证日志结构、清单顺序和路径唯一性，再复用构建线程池并行检查各条目的输出路径、受保护输入和事务临时文件冲突，并复核已有文件摘要。按日志顺序报告首个文件系统错误，所有预检通过后才写入 pending 日志。同步 pending 日志后，在各正式文件旁并行创建独占副本，每份都执行 `sync_all` 和摘要复核。等待全部准备任务结束后，按日志顺序返回首个错误并回滚，或在全部成功时逐个串行备份与替换。所有受选 target 各自保留成功清单，变更的清单作为同一日志的最后一组操作。日志校验拒绝在清单之后出现普通产物。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。提交后有至少两份预期备份时，复用构建线程池并行核对和删除各自的备份。清理失败时按日志顺序报告首个错误，保留被修改的备份和 committed 日志，允许下次恢复跳过已清理项。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
-
-下一阶段规划：
-
-- 继续压缩兼容 API 的使用面：`ArtifactWriter::write(Vec<Artifact>)`、table exporter `serialize_table()` 和 aggregate exporter `export()` 只应作为测试 / 兼容 helper，不应回到 Build 主路径。
-- 短期使用同步 file writer 与标准 `std::io::Write` 接口；远端 source provider 落地时再评估是否引入 async runtime。
-- filesystem-aware path key 已用于全局规划与写入；后续可改进卷级大小写策略与 canonicalize 失败诊断。
-- summary manifest、远端上传、增量缓存或分布式 artifact store 应作为独立 writer / exporter 扩展，不改变当前 Artifact Writer 的基础语义。

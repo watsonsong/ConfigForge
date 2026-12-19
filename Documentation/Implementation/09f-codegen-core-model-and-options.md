@@ -14,18 +14,7 @@
 
 目标语言使用字符串标识，不使用中心化枚举。这样新增一种语言时不需要修改 `CodeExportLanguage` 一类的核心 enum，也不需要在 build 层增加新的 match 分支。
 
-设计边界：`CodeGenerator` 表达的是 code artifact 能力（语言标识、命名、格式化、文件头、关键字冲突、CodeWriter / CodeModel 渲染），而不是 “只依赖 Meta” 这一输入依赖分类。当前内置 Rust/C++/C#/Java/TypeScript 等 format-agnostic codegen 的 requirements 都是 MetaOnly；但这只是这些 generator 的调度属性。Lua table 这类 data-backed code-like artifact 证明输入依赖不应成为继承体系：它需要 Meta + Data，却仍应复用 code artifact options / writer helper。长期应把当前 `CodegenOptions` 中可复用的部分沉淀为 `CodeArtifactOptions` facet，供普通 language codegen 和 mixed generator 共同使用。
-
-```rust
-pub(crate) trait CodeGenerator: Send + Sync {
-    fn language(&self) -> &'static str;
-    fn default_module_name(&self) -> &'static str;
-    fn default_naming(&self) -> NamingConfig;
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<GeneratedFile>>;
-    fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()>;
-}
-```
+`CodeGenerator` 负责渲染，`ArtifactGenerator` 负责注册和输入需求。定义见[代码工具](../../src/code_artifact/mod.rs)。
 
 注册表职责：
 
@@ -37,17 +26,6 @@ pub(crate) trait CodeGenerator: Send + Sync {
 - 内置语言的集中注册点是 `GeneratorRegistry::with_builtin_generators()`。当前 `CodeGenerator` 是 crate 内部 code artifact renderer facet，不作为稳定外部 generator plugin API 暴露；外部用户通过 Project Config 选择内置语言，而不是实现该 trait。
 
 ### 9.4.2 `CodeExportTarget`
-
-```rust
-pub struct CodeExportTarget {
-    pub language: String,
-    pub out_dir: PathBuf,
-    pub file_name: Option<String>,
-    pub module_name: String,
-    pub namespace: Option<String>,
-    pub options: CodegenOptions,
-}
-```
 
 字段说明：
 
@@ -64,123 +42,9 @@ pub struct CodeExportTarget {
 
 ### 9.4.2.1 Data artifact generator 与 code artifact 关系
 
-解析规则：
-
-- Project Config 中 `[[targets.exports]] type = "json"` 选择 JSON data-backed generator。
-- Project Config 中 `[[targets.exports]] type = "messagepack"` 选择 MessagePack data-backed generator。
-- Project Config 中 `[[targets.exports]] type = "bin"` 选择私有紧密二进制 data-backed generator。
-- Project Config 中 `[[targets.exports]] type = "gettext_pot"` / `"asset_manifest"` 等聚合格式仍属于 MetaAndData export task，但不产生 generated runtime loader 直接消费的 table data。Asset Manifest 已实现为聚合 data-backed generator；CSV 输出通过 `type = "asset_manifest"` + `format = "csv"` 表达。
-- Project Config 中 `[[targets.exports]] type = "lua_table"` 属于 data-backed mixed generator：它会直接生成 Lua 数据+访问代码合一产物，必须依赖当前 target 的 resolved data；不要把它接入当前只服务 format-agnostic language backend 的 `CodeGenerator` trait。长期应让它通过 code artifact facet 复用文件头、命名、格式化等通用代码生成选项。
-- 可兼容解析 `"msgpack"` 为 MessagePack，但错误信息、文档、生成代码和 manifest 中统一使用规范名 `messagepack`。
-- Project Config 使用 `[[targets.exports]]` 数组表表达所有导出任务；format-agnostic codegen 只关心 Meta 和 target tags，不绑定任意 MetaAndData export task。更抽象的 artifact generator 模型会通过 requirements 声明是否需要 Data，而不是把 `CodeGenerator` 固定继承到 MetaOnly 分支。
-
-Project Config 层模型（`TargetConfig` 是 project-level 聚合结构；build 会按 generator requirements 把统一 export task 适配为具体 generator / code artifact toolkit 内部配置）：
-
-```rust
-pub struct TargetConfig {
-    pub name: String,
-    pub tags: Vec<String>,
-    pub exports: Vec<TargetExportConfig>,
-}
-
-pub struct TargetExportConfig {
-    pub name: Option<String>,
-    pub type_id: String,
-    pub output: PathBuf,
-    pub options: BTreeMap<String, toml::Value>,
-}
-```
-
-`TargetExportConfig.name` 在 raw config 中允许 `Option<String>`，仅用于支持“单 export task 可省略名称”的用户体验。parse 后应立即构造 normalized model；后续 validate / build / manifest / codegen 不再直接消费 raw target：
-
-```rust
-pub struct NormalizedTargetConfig {
-    pub name: String,
-    pub tags: Vec<String>,
-    pub exports: Vec<NormalizedExportTask>,
-}
-
-pub struct NormalizedExportTask {
-    pub name: String,
-    pub type_id: String,
-    pub requirements: GeneratorRequirements,
-    pub output: PathBuf,
-    pub options: BTreeMap<String, toml::Value>,
-}
-```
-
-归一化与校验规则：
-
-- target 内 export task 为 0 个时合法但不会生成产物。
-- target 内 export task 为 1 个时，`name` 可省略；省略时规范化名称固定为 `default`。
-- target 内 export task 多于 1 个时，省略 `name` 时默认使用 `type`，显式或默认名称必须在 target 内唯一。
-- export task name 大小写敏感；只允许 ASCII 字母、数字、`_`、`-`，且必须以字母或数字开头和结尾。
-- normalized model 中 `NormalizedExportTask.name` 使用非空 `String`；runtime export branch output 也以 export task name 作为稳定校验键。
-- 当前 format-agnostic codegen export task 的 `data` 必须为空；若配置 `data = "..."`，归一化阶段报错。生成代码格式无关，不绑定任意 MetaAndData export task。
-- 无论 target 有 0 个、1 个还是多个 MetaAndData export task，当前 format-agnostic codegen task 都只接收 Meta、target tags 和语言配置。长期如果出现 data-backed code-like generator，应作为普通 artifact generator 声明 `needs_data = true`，同时复用 code artifact facet，而不是复用当前 `CodeExportInput` 的 MetaOnly 假设。
-- `project.input` 与 `targets.exports.output` 相对路径在加载 Project Config 片段时按片段文件所在目录归一化；入口 `ConfigForge.toml` 的相对路径等价于 project root 相对路径。
-- DataLoader 的 `data_root` 使用 `project.input`，Meta `source` / `sources[].path` 再相对该 data root join。
-
-文件规划规则：
-
-| Format | 文件后缀 | generator 写出方式 | 生成代码读取方式 |
-| --- | --- | --- | --- |
-| `Json` | `.json` | `serde_json::to_writer_pretty` 通过 shared sink 写出 payload envelope。 | `RuntimeDataLoader` 根据 `DATA_FILE` / `DataFile` / `dataFile` 打开 JSON payload 为通用 reader；生成代码读取 rows 并构造 typed rows。 |
-| `MessagePack` | `.msgpack` | `rmp-serde` writer API 通过 shared sink 写出同一 payload envelope 的 MessagePack bytes。 | `RuntimeDataLoader` 根据 `DATA_FILE` / `DataFile` / `dataFile` 打开 MessagePack payload 为通用 reader；生成代码读取 rows 并构造 typed rows。 |
-| `Bin` | `.bin` | 写入 `magic = "CFGB"`、format version、header size、`u64 schema_revision` 后，按 target-aware schema 顺序紧密排列 record，不保存 tag/name。 | generated code 携带每张表的 expected revision，binary reader 校验 magic/version/header/revision 后按 positional layout 顺序读取。 |
-
-`RuntimeDataFile` 中保存的 `path` 必须是已带正确后缀的相对文件名，例如 `items.json`、`items.msgpack` 或 `items.bin`。该路径相对当前 data artifact root / runtime loader root，不相对 code output 或 project root。CodeModel 不使用这些真实 artifact path 生成加载常量；每张表统一使用逻辑表名。`bin` 的 schema revision 由 CodeModel 基于 Meta 和 target tags 计算，用于运行时 reader 暴露 revision 时进行可选校验。
-
-当一个 target 同时导出多套 runtime data export task 时，Build pipeline 只校验每个 task output 的 `export_name` 与声明顺序匹配，不再向 codegen 聚合 runtime metadata。MetaOnly codegen export task 在构造每个 `CodeExportInput` 时传入空 `runtime_data_files`。同一 table 同时出现 `items.json`、`items.msgpack` 和 `items.bin` 时也不会影响 CodeModel；格式选择由运行时 loader / reader 完成。未来 manifest 可以记录所有 runtime data export task 的真实 artifact path，但不进入 codegen 决策。
+代码任务不绑定某个数据任务，读取逻辑表名，具体格式与路径交给运行时 loader。Lua 内嵌表需要实际数据，见 [Lua](09i-lua-embedded-data-generator.md)。任务命名和归一化规则见 [Build](10-build-module-detail-design.md)。
 
 ### 9.4.2.2 `CodeArtifactOptions` / `CodegenOptions`
-
-```rust
-pub struct CodeArtifactOptions {
-    pub file_header: Option<String>,
-    pub keyword_conflict: KeywordConflictPolicy,
-    pub i18n: I18nOptions,
-    pub naming: NamingConfig,
-    pub formatting: CodeWriterConfig,
-    pub language_options: HashMap<String, toml::Value>,
-}
-
-pub type CodegenOptions = CodeArtifactOptions;
-
-pub struct CodeWriterConfig {
-    pub indent_style: IndentStyle,
-    pub indent_width: usize,
-    pub trailing_newline: bool,
-    pub trailing_blank_line: bool,
-}
-
-pub enum IndentStyle {
-    Spaces,
-    Tab,
-}
-
-pub enum KeywordConflictPolicy {
-    SuffixUnderscore,
-    RawIdentifier,
-    Error,
-}
-
-pub struct NamingConfig {
-    pub type_name: CaseStyle,
-    pub enum_value: CaseStyle,
-    pub field: CaseStyle,
-    pub function: CaseStyle,
-    pub constant: CaseStyle,
-}
-
-pub enum CaseStyle {
-    Preserve,
-    PascalCase,
-    CamelCase,
-    SnakeCase,
-    ScreamingSnakeCase,
-}
-```
 
 当前 `CodeArtifactOptions` 是 code-like artifact 复用的基础配置结构；`CodegenOptions` 作为 type alias 继续保持 language codegen API 兼容。它只表达代码文本生成能力，不表达 MetaOnly / MetaAndData 调度分类：
 
@@ -231,41 +95,7 @@ derive_serde = true
 
 ### 9.4.2.3 `CodeWriter` / `StreamingCodeWriter`
 
-代码生成器应逐步从直接 `String::push_str(&format!(...))` 迁移到共享 writer。`CodeWriter` 和 `StreamingCodeWriter` 位于 `src/code_artifact/writer.rs`，属于语言无关基础设施，只负责文本组织和格式策略，不感知 Meta、IR、目标语言 AST 或 artifact 写入。
-
-目标 API：
-
-```rust
-pub struct CodeWriter { /* ... */ }
-pub struct StreamingCodeWriter<W: std::io::Write> { /* ... */ }
-
-impl CodeWriter {
-    pub fn new(config: CodeWriterConfig) -> Self;
-    pub fn with_content(content: impl Into<String>, config: CodeWriterConfig) -> Self;
-    pub fn raw(&mut self, text: impl AsRef<str>);
-    pub fn write(&mut self, text: impl AsRef<str>);
-    pub fn line(&mut self, text: impl AsRef<str>);
-    pub fn blank_line(&mut self);
-    pub fn indent(&mut self);
-    pub fn dedent(&mut self);
-    pub fn indented<R>(&mut self, write_body: impl FnOnce(&mut Self) -> R) -> R;
-    pub fn finish(self) -> String;
-}
-
-impl<W: std::io::Write> StreamingCodeWriter<W> {
-    pub fn new(output: W, config: CodeWriterConfig) -> Self;
-    pub fn raw(&mut self, text: impl AsRef<str>) -> std::io::Result<()>;
-    pub fn raw_fmt(&mut self, args: std::fmt::Arguments<'_>) -> std::io::Result<()>;
-    pub fn write(&mut self, text: impl AsRef<str>) -> std::io::Result<()>;
-    pub fn line(&mut self, text: impl AsRef<str>) -> std::io::Result<()>;
-    pub fn line_fmt(&mut self, args: std::fmt::Arguments<'_>) -> std::io::Result<()>;
-    pub fn blank_line(&mut self) -> std::io::Result<()>;
-    pub fn indent(&mut self);
-    pub fn dedent(&mut self);
-    pub fn indented<R>(&mut self, write_body: impl FnOnce(&mut Self) -> R) -> R;
-    pub fn finish(self) -> std::io::Result<W>;
-}
-```
+[Writer](../../src/code_artifact/writer.rs) 让测试用字符串和生产流式写入共享格式化逻辑。
 
 职责边界：
 
@@ -291,115 +121,17 @@ impl<W: std::io::Write> StreamingCodeWriter<W> {
 
 ### 9.4.3 `CodeExportInput`
 
-```rust
-pub(crate) struct CodeExportInput<'meta> {
-    pub(crate) meta: &'meta LinkedMetaModel<'meta>,
-    pub(crate) target_tags: TargetTags,
-    pub(crate) project: CodeExportProject,
-    pub(crate) target: CodeExportTarget,
-    pub(crate) runtime_data_files: Vec<RuntimeDataFile>,
-    pub(crate) generated_at: String,
-}
-```
-
 `project` 来自 Project Config，用于渲染文件头模板；`target_tags` 来自 Build 归一化后的 effective target tags（Project target tags 与 CLI extra tags 的并集），用于构造目标相关的 CodeModel；`runtime_data_files` 当前由 build 传入空列表，保留为未来 manifest / 兼容扩展入口，不参与默认资源名决策。生成代码中的默认资源名始终是逻辑表名，例如 `ItemsTable::DATA_FILE = "items"`。`generated_at` 由 exporter 注入，用于渲染文件头中的 `{{datetime}}`。
 
 `CodeExportInput`、`CodeExportTarget`、`CodeExportProject`、`CodegenTaskConfig`、`CodeWriterLike` 和 streaming writer 实现均是 crate-internal generator execution 协议，不从 crate root re-export。稳定外部 API 只保留 `CodeArtifactOptions`、命名 / i18n / formatting 配置类型、语言 options，以及 build / project / diagnostic / artifact facade。
 
 ### 9.4.4 `GeneratedFile`（测试专用）
 
-```rust
-pub struct GeneratedFile {
-    pub path: PathBuf,
-    pub content: String,
-}
-```
-
 `GeneratedFile` 只在 `#[cfg(test)]` 下导出，用于 generator 单元测试中的 String-backed snapshot 和 `generate_to_sink()` 等价性校验。生产 codegen 不再返回该结构，也不通过 `Vec<GeneratedFile>` materialize 完整生成内容；所有实际 artifact 统一由 `generate_to_sink()` 写入 `ArtifactSink`。
 
 ## 9.5 语言无关 CodeModel IR
 
-为了避免 Rust/C++/TypeScript 三套生成器重复理解 Meta，建议先把 `LinkedMetaModel<'meta>` 转换为语言无关 IR：
-
-```rust
-pub struct CodeModel {
-    pub enums: Vec<CodeEnum>,
-    pub structs: Vec<CodeStruct>,
-    pub tables: Vec<CodeTable>,
-}
-
-pub struct CodeEnum {
-    pub name: String,
-    pub desc: Option<String>,
-    pub values: Vec<CodeEnumValue>,
-}
-
-pub struct CodeStruct {
-    pub name: String,
-    pub desc: Option<String>,
-    pub fields: Vec<CodeField>,
-}
-
-pub struct CodeTable {
-    pub name: String,
-    pub kind: CodeTableKind,
-    pub desc: Option<String>,
-    pub fields: Vec<CodeField>,
-    pub fragments: Vec<CodeFragment>,
-    pub indexes: Vec<CodeIndex>,
-    pub foreign_keys: Vec<CodeForeignKey>,
-    pub primary_index: Option<String>,
-    pub data_file: String,
-    pub data_format: String,
-    pub schema_revision: Option<u64>,
-}
-
-pub enum CodeTableKind {
-    Object,
-    Collection,
-}
-
-pub struct CodeFragment {
-    pub name: String,
-    pub desc: Option<String>,
-    pub fields: Vec<CodeField>,
-    pub payload: CodeFragmentPayload,
-}
-
-pub enum CodeFragmentPayload {
-    InlineFields,
-    Struct { name: String },
-}
-
-pub struct CodeIndex {
-    pub name: String,
-    pub unique: bool,
-    pub primary: bool,
-    pub ordered: bool,
-    pub fields: Vec<CodeField>,
-}
-
-pub struct CodeForeignKey {
-    pub name: String,
-    pub desc: Option<String>,
-    pub fields: Vec<CodeField>,
-    pub target_table: String,
-    pub target_index: String,
-    pub allow_empty: bool,
-    pub linked_field: Option<CodeLinkedField>,
-}
-
-pub struct CodeLinkedField {
-    pub name: String,
-    pub cardinality: CodeRelationCardinality,
-}
-
-pub enum CodeRelationCardinality {
-    One,
-    OptionalOne,
-    Many,
-}
-```
+[IR 构造](../../src/code_artifact/ir.rs)从链接后的 Meta 派生各后端共用的模型。
 
 IR 职责：
 
@@ -411,7 +143,7 @@ IR 职责：
 6. 对 polymorphic table 保留 fragment 类型、table-fragment 关联和当前 target 可见的 fragment fields。
 7. 对声明了 `linked_field` 的 foreign key 保留生成 relation helper 所需的语言无关信息，包括 helper 语义名、source fields、target table/index、empty 策略和单值/list cardinality。
 8. 保留 `CodeIndex.ordered`，让语言生成器区分 unordered exact lookup index 与 ordered range-capable index。
-9. 后续应保留 `preserve_source_order` / repository storage policy：区分只承诺 index lookup 的 indexed table，和显式要求 source-order 数组访问的 table。
+9. 传递 `preserve_source_order`，由[各后端](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)决定公开接口。
 
 IR 不负责：
 
@@ -425,31 +157,11 @@ IR 不负责：
 
 这些都属于语言生成器和 `CodegenOptions.naming` 的职责。这样新增语言时不需要修改 `ir.rs`。
 
-```rust
-pub enum CodeTypeRef {
-    Int,
-    Float,
-    Bool,
-    String,
-    Text,
-    Asset,
-    Color,
-    Vector { dimension: u8, scalar: CodeVectorScalar },
-    Enum { name: String },
-    Struct { name: String },
-}
-
-pub enum CodeVectorScalar {
-    Float,
-    Int,
-}
-```
-
 Color / Vector 是 CodeModel 中的一等 builtin value type，不应在 IR 层降级为 generated named struct，也不应透传 Unity / Unreal / System.Numerics 等 engine-specific 类型名：
 
 - `CodeTypeRef::Color` 表达 canonical RGBA 逻辑值；channel range、color space 和 alpha policy 来自字段 option，可通过 `CodeField.value_options` 或等价结构保留给 schema docs、runtime decode 和 constructor mapping。
 - `CodeTypeRef::Vector { dimension, scalar }` 表达 `vector2/3/4` 与 `vector*_int`；`dimension` 必须为 2、3、4，`scalar` 区分 float / int。字段级 component names 和 unit 是 field options，不改变类型身份。
-- list 元素第一阶段仍建议只支持现有 scalar/enum 范围；若后续允许 `vector3[]` 或 `color[]`，应显式扩展 list element type，而不是把 builtin value type 编码成 string。
+- 结构体列表保留元素类型，成员查询与序列化布局分离。
 
 目标语言生成器只负责：
 
@@ -458,7 +170,7 @@ Color / Vector 是 CodeModel 中的一等 builtin value type，不应在 IR 层�
 - 把 `CodeTypeRef` 映射为语言类型；Color / Vector 通过语言 profile 与 `type_mappings` 决定 public API 类型和 decode 构造表达式，不能由 Meta 名称直接决定；
 - 渲染语法；
 - 渲染 loader / repository / index API；
-- 依据 table access policy 决定是否渲染 public row sequence API；`preserve_source_order = true` 才生成 row count / row_at / rows，indexed table 默认只生成 lookup；
+- 根据后端支持范围决定是否公开顺序访问接口。
 - 依据 `CodeIndex.ordered` 选择索引 storage 与 API：unordered index 生成 exact lookup；ordered index 除 exact lookup 外还生成 lower_bound / upper_bound / range 查询，并优先使用一次构建后排序数组而不是在线树结构；
 - 基于带 `linked_field` 的 `CodeForeignKey` 渲染 foreign key relation helper、cache slot 和 `link` / `link_all` API；未声明 `linked_field` 的 FK 只保留关系元数据，不生成访问 helper；
 - 处理 import/include/use。
@@ -730,15 +442,7 @@ export type ItemRarity = "common" | "rare";
 
 ### 9.7.3 Struct 映射
 
-- Rust：`struct Reward { ... }`。
-- C++：`struct Reward { ... };`。
-- TypeScript：`export interface Reward { ... }`。
-
-当前 Data validation 对 struct value 仍是 reserved；Code Export 可以先生成类型声明，但运行时 JSON parse 支持应和 Data 阶段能力对齐。第一阶段建议：
-
-- 如果 Meta 中存在 struct 类型字段，生成 struct 类型声明；
-- table row 中的 struct 字段 parse / load 标记为 unsupported 或要求 runtime data 已经是对象结构；
-- 在导出前由 Validation 阶段继续阻断 struct 数据值，避免生成代码承诺已可运行。
+结构体和结构体列表在校验阶段解析。运行时按目标可见成员生成类型和读取逻辑，见[复合值](12-struct-expanded-value-detail-design.md)。
 
 ### CodeModel 派生的读取与索引计划
 

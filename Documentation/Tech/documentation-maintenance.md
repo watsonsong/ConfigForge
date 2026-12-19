@@ -27,7 +27,7 @@ npm run docs:build --prefix tools/docs
 npm run docs:check --prefix tools/docs
 ```
 
-维护工具要求 Node.js 20+，使用 lockfile 固定的 Marked；不会修改 Rust/runtime 依赖。首次安装需要 npm 网络访问，安装后生成与检查均可离线执行。生成器按固定文件顺序渲染，统一 LF，不写时间戳；内部 Design 链接转换为页面锚点，其余相对链接调整到 HTML 所在目录。重复或缺失内部锚点导致失败。
+维护工具要求 Node.js 20+，使用 lockfile 固定的 Marked；不会修改 Rust/runtime 依赖。首次安装需要 npm 网络访问，安装后生成与检查均可离线执行。生成器先渲染 README，再按文件名排序收录 Design 根目录全部 Markdown。专题名使用两位编号和可选小写字母（如 `09c-expected-groups.md`），章节锚点沿用编号，插入子专题不会改变后续章节编号。输出统一使用 LF，不写时间戳；内部 Design 链接转换为页面锚点，其余相对链接调整到 HTML 所在目录。重复或缺失内部锚点导致失败。
 
 HTML 提供响应式目录、代码块、表格与打印样式，不加载外部 JS/CSS/CDN；离线阅读不要求 Node。不要直接修改 HTML，刷新结果和 Markdown 一起提交。Design 的 fenced text 流程图按原文保留。
 

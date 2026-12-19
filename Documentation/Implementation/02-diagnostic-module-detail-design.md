@@ -17,13 +17,7 @@ Diagnostic 模块为 Meta、Data、Validation、Exporter、Build 等工作模块
 
 ## 2.2 模块结构
 
-```text
-src/diagnostic/
-  mod.rs              # DiagnosticSeverity / DiagnosticLocation / Diagnostic / DiagnosticEntry / DiagnosticReport
-  code.rs             # 内置 diagnostic code 常量与 metadata catalog
-  error.rs            # ConfigForgeError 与 crate Result<T>
-```
-
+[诊断类型与聚合](../../src/diagnostic/mod.rs) · [错误码](../../src/diagnostic/code.rs) · [错误桥接](../../src/diagnostic/error.rs)
 依赖规则：
 
 - `diagnostic::mod` 中的 foundation 类型只依赖标准库和 serde。
@@ -34,30 +28,9 @@ src/diagnostic/
 
 ### 2.3.1 `DiagnosticSeverity`
 
-```rust
-pub enum DiagnosticSeverity {
-    Error,
-    Warning,
-}
-```
-
 该类型是跨模块共享的严重级别。Meta 中原先的 `ValidationSeverity` 现在是 `DiagnosticSeverity` 的兼容别名，用于保持 TOML serde 兼容和历史 API 名称稳定。
 
 ### 2.3.2 `DiagnosticLocation`
-
-```rust
-pub struct DiagnosticLocation {
-    pub source_path: Option<PathBuf>,
-    pub source_sheet: Option<String>,
-    pub table: Option<String>,
-    pub field: Option<String>,
-    pub row_index: Option<usize>,
-    pub source_row_number: Option<usize>,
-    pub source_column_number: Option<usize>,
-    pub source_column_name: Option<String>,
-    pub column_index: Option<usize>,
-}
-```
 
 定位字段含义：
 
@@ -75,26 +48,6 @@ pub struct DiagnosticLocation {
 
 ### 2.3.3 `Diagnostic`
 
-```rust
-pub struct Diagnostic {
-    pub related_locations: Vec<DiagnosticLocation>,
-    pub record_key: Option<String>,
-    pub context: BTreeMap<String, String>,
-    pub code: String,
-    pub severity: DiagnosticSeverity,
-    pub message: String,
-    pub location: DiagnosticLocation,
-    pub source: Option<String>,
-    pub target: Option<String>,
-    pub hint: Option<String>,
-    pub current_value: Option<String>,
-    pub expected: Option<String>,
-    pub explanation: Option<String>,
-    pub domain: Option<String>,
-    pub owner: Option<String>,
-}
-```
-
 `Diagnostic` 是跨 Data / Validation / Artifact / Generator / Build 边界的结构化诊断载体。`Diagnostic::new()` 保持最小构造入口；补充上下文使用 builder-style API，例如 `with_source()`、`with_target()`、`with_hint()`、`with_current_value()`、`with_expected()`、`with_explanation()`、`with_domain()`、`with_owner()`。
 
 字段语义：
@@ -111,26 +64,6 @@ pub struct Diagnostic {
 
 ### 2.3.4 `DiagnosticEntry`
 
-```rust
-pub trait DiagnosticEntry {
-    fn related_locations(&self) -> &[DiagnosticLocation];
-    fn record_key(&self) -> Option<&str>;
-    fn context(&self) -> Option<&BTreeMap<String, String>>;
-    fn code(&self) -> String;
-    fn severity(&self) -> DiagnosticSeverity;
-    fn message(&self) -> &str;
-    fn location(&self) -> &DiagnosticLocation;
-    fn source(&self) -> Option<&str>;
-    fn target(&self) -> Option<&str>;
-    fn hint(&self) -> Option<&str>;
-    fn current_value(&self) -> Option<&str>;
-    fn expected(&self) -> Option<&str>;
-    fn explanation(&self) -> Option<&str>;
-    fn domain(&self) -> Option<&str>;
-    fn owner(&self) -> Option<&str>;
-}
-```
-
 所有 enrichment getter 都有 default implementation，旧的 `MetaDiagnostic` 等实现不需要一次性补齐字段即可保持编译。`Diagnostic::from_entry()` 会完整复制这些字段，用于 Meta / Validation 专属诊断向通用 report 或 CLI JSON 桥接。
 
 各模块可以保留专属诊断结构：
@@ -140,21 +73,6 @@ pub trait DiagnosticEntry {
 - Data / Artifact / Generator 的高价值边界错误优先直接构造通用 `Diagnostic`，并通过 `ConfigForgeError::from_diagnostic()` 返回。
 
 ### 2.3.5 `DiagnosticReport<T>`
-
-```rust
-pub struct DiagnosticReport<T> {
-    pub diagnostics: Vec<T>,
-}
-```
-
-报告聚合提供：
-
-- `new()` / `from_one()`：构造空报告或单条报告；
-- `push()` / `extend()`：追加诊断；
-- `is_empty()`：是否为空；
-- `has_error()`：是否存在 error；
-- `warning_messages()`：统一格式化 warning；
-- `error_messages()`：统一格式化 error。
 
 该结构可用于多线程任务的局部收集再合并。合并顺序由上层业务模块控制；需要稳定输出时，应在模块诊断结构上实现排序或在上层按 deterministic key 排序。
 

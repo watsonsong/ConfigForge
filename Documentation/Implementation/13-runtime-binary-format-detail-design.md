@@ -203,21 +203,6 @@ element_n
 
 元素编码使用其 element type 的标准编码。数组元素是否允许 null / optional 需要由未来 Meta array 语义明确；v1 建议 array element 不单独支持 null，若需要可用 element presence bitmap 的 array subtype 在后续版本设计。
 
-### 13.4.9 Map（未来）
-
-Map 不作为当前 bin v1 必需能力。若未来启用，建议：
-
-```text
-varuint entry_count
-key_0
-value_0
-key_1
-value_1
-...
-```
-
-key/value 类型必须来自 Meta，entry 顺序必须 deterministic；如果 source 是无序 map，exporter 应按 key 的 binary canonical order 排序后写入。
-
 ## 13.5 Record presence bitmap
 
 为了不写 field name，同时表达 optional field / optional fragment / optional struct occurrence，record 在字段值之前写 presence bitmap。
@@ -447,7 +432,7 @@ Codegen / runtime helper 测试：
 2. 构建同时导出 JSON、MessagePack、bin，并用同一份格式无关 codegen 产物配合不同 runtime loader。
 3. dry-run / temp-commit / direct artifact writer 都能处理 `.bin` artifacts。
 
-## 13.11 当前状态与未来规划
+## 13.11 当前状态
 
 当前状态：
 
@@ -458,19 +443,3 @@ Codegen / runtime helper 测试：
 - Rust runtime reader contract 支持默认 inline 与 opt-in external；external 通过 runtime/rust/reader_core 复用共享 RuntimeDataReader / RuntimeDataLoader。
 - Rust / TypeScript / C++ binary reader 均支持默认 decode limits 与业务覆盖；C# / Java binary template 覆盖 dependency-free baseline。
 - Rust、TypeScript、C++、C#、Java compliance runner 已覆盖 `.bin` logical success cases；standard_project harness 覆盖各语言代表性 `.bin` runtime helper 端到端加载。
-
-未来规划：
-
-- 改进 C++ adapter 与 generated namespace / include 的集成方式，提供更多 external interface 生产示例。
-- 将跨语言 binary compliance 的 operation/case schema 从各语言 runner 内联 builder 抽出，覆盖 trailing bytes、invalid UTF-8、oversized varuint、oversized row count / string length、schema revision mismatch、optional fragment presence 等场景。
-- 将 binary schema revision / layout signature 抽成更清晰的共享 contract 模块。
-- 完善 binary reader 错误上下文，包含 table、field path、row index、byte offset、expected / actual 等信息。
-- 增加 canonical varuint 校验策略。
-- 补全文档中的 runtime helper 使用示例，覆盖 JSON / MessagePack / bin 三种格式 reader 的组合方式。
-
-## 13.12 待讨论问题
-
-1. `schema_revision` 使用 `u64` 是否足够；若希望更低碰撞概率，可在 bin v2 改为 128-bit revision。
-2. `float` 是否需要在 Meta 中区分 `float32` / `float64`。
-3. 是否允许 `array<T?>` 或 nullable element；如果允许，需要 array element presence bitmap。
-4. 是否在 v1 支持 string table / interning。它能显著压缩重复字符串，但会引入额外段结构，不符合“严格顺序紧密排列”的最小方案，建议先不做。

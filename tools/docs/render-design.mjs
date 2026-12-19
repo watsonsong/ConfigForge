@@ -5,8 +5,14 @@ import { Marked } from 'marked';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const design = path.join(root, 'Documentation/Design');
-const files = ['README.md', ...readdirSync(design).filter(name => /^\d{2}-.+\.md$/.test(name)).sort()];
-const ids = new Map(files.map((name, index) => [name, `design-${index}`]));
+const files = ['README.md', ...readdirSync(design).filter(name => name.endsWith('.md') && name !== 'README.md').sort()];
+// Derive anchors from chapter numbers so adding 09a does not renumber 10 and later.
+const ids = new Map(files.map(name => {
+  if (name === 'README.md') return [name, 'design-0'];
+  const chapter = /^(\d{2})([a-z]?)-/.exec(name);
+  if (!chapter) throw new Error('Expected a numbered Design topic: ' + name);
+  return [name, 'design-' + Number(chapter[1]) + chapter[2]];
+}));
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const slug = value => value.toLowerCase().replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu, '').replace(/ /g, '-');

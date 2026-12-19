@@ -2,46 +2,9 @@
 
 本文档描述 ConfigForge 外键（Foreign Key / FK）能力的实现方案。产品语义以 `Documentation/Design/04-meta-model.md` 与 `Documentation/Design/05-data-validation.md` 为准；本文档聚焦 Rust 类型、模块边界、Link/Validation/Codegen 接入点、当前边界和测试策略。
 
-## 11.1 背景与目标
+## 11.1 入口
 
-当前项目已经具备：
-
-- table / field / enum / struct / index 的 raw meta 与 linked meta；
-- target-aware `ExportValidationView`；
-- required / default / type / enum / unique 基础校验；
-- 注册式 validator 框架与 `ValidationReport`；
-- runtime data export 与 Rust / TypeScript / C++ codegen。
-
-外键能力用于表达“当前表字段引用另一张表的唯一 key”。典型示例：
-
-```toml
-[[tables]]
-name = "monsters"
-source = "monsters.csv"
-
-[[tables.fields]]
-name = "id"
-type = "int"
-
-[[tables.fields]]
-name = "drop_item_id"
-type = "int"
-
-[[tables.foreign_keys]]
-name = "drop_item"
-fields = ["drop_item_id"]
-target_table = "items"
-target_index = "by_id"
-allow_empty = true
-```
-
-实现目标：
-
-1. 在 Meta 中把 foreign key 建模为一等关系数据，而不是普通 `ValidatorMeta`。
-2. 在 Link 阶段解析 source fields、target table、target index，并复用现有 field/index 类型信息。
-3. 在 Validation 阶段自动执行 referential integrity 校验。
-4. 与 target tags、`export_when`、`row_export` 和 ExportView 语义保持一致。
-5. CodeModel 与语言 backend 生成关联查询及 link helper。
+[声明与示例](../Design/04-meta-model.md) · [校验契约](../Design/05-data-validation.md#58-foreign-key-validation) · [关系回归](../../tests/cli_integration/relations.rs)
 
 ## 11.2 非目标与阶段边界
 
@@ -72,265 +35,9 @@ allow_empty = true
 - reverse relation / back reference；
 - cascade、override、join 等数据库式关系操作。
 
-## 11.3 配置模型
+## 11.5 从声明到关系
 
-### 11.3.1 字段级单键语法糖
-
-单字段外键是最常见场景，当前支持字段级语法糖，避免用户为了一个 `item_id -> items.by_id` 关系额外编写 table-level `[[tables.foreign_keys]]`。
-
-推荐写法：
-
-```toml
-[[tables.fields]]
-name = "item_id"
-type = "int"
-required = true
-foreign_key = { target_table = "items", target_index = "by_id" }
-```
-
-完整写法：
-
-```toml
-[[tables.fields]]
-name = "drop_item_id"
-type = "int"
-required = false
-foreign_key = {
-  name = "drop_item",
-  desc = "引用掉落物品。",
-  target_table = "items",
-  target_index = "by_id",
-  allow_empty = true,
-  export = true,
-  export_when = { any = ["client"] }
-}
-```
-
-字段级语法糖规则：
-
-- 只表达**单 source field** 外键，source field 固定为当前字段。
-- `target_index` 可省略；省略时引用 target table primary index。
-- 目标 index 必须是一字段 unique / primary index；如果目标 index 是复合 index，应报 Meta validation error，并提示改用 table-level `[[tables.foreign_keys]]`。
-- 如果当前字段是标量数组（例如 `int[]` / `list<int>`），该外键表示数组中每个元素独立引用目标一字段 key；同样只允许目标 index 为一字段 unique / primary index。
-- `name` 可省略；省略时使用当前字段名作为 FK name，例如字段 `item_id` 生成关系名 `item_id`。如果该名称与 table-level FK 或其他字段级 FK 冲突，应报重复 FK name。
-- `allow_empty` 可省略；省略时按当前字段 `required` 派生：`required = true` 等价 `allow_empty = false`，`required = false` 等价 `allow_empty = true`。
-- `desc`、`export`、`export_when` 与 table-level FK 语义一致。
-
-字段级语法糖与 table-level FK 最终进入同一套 linked/validation/codegen 逻辑。实现上推荐在 helper 方法或 link/validate 阶段把字段级声明展开为规范化 FK 视图，而不是在多个模块分别处理两套逻辑。
-
-### 11.3.2 Table-level 外键配置
-
-复合外键或需要显式列出多个 source fields 时，使用 table-level 配置：
-
-```toml
-[[tables.foreign_keys]]
-name = "item"
-desc = "引用物品表。"
-fields = ["item_id"]
-target_table = "items"
-target_index = "by_id"
-allow_empty = true
-export = true
-export_when = { any = ["client"] }
-```
-
-复合外键：
-
-```toml
-[[tables.foreign_keys]]
-name = "item_in_region"
-fields = ["item_id", "region"]
-target_table = "items"
-target_index = "by_id_region"
-```
-
-table-level 配置也可用于单字段 FK，但不推荐作为常规写法。推荐约定：
-
-- 单字段 FK：优先写在 `[[tables.fields]]` 下，配置更贴近字段定义。
-- 多字段 FK：使用 `[[tables.foreign_keys]]`，因为它天然属于整张表的关系约束。
-- 数组 FK：只允许 `fields = ["list_field"]` 引用单字段 target index；不允许与其他字段组成复合 FK。结构体列表通过 `[[structs.foreign_keys]]` 逐元素建立复合关系。
-
-如果 `target_index` 省略，则默认引用 target table 的 primary index：
-
-```toml
-[[tables.foreign_keys]]
-name = "item"
-fields = ["item_id"]
-target_table = "items"
-```
-
-## 11.4 Meta Raw Model
-
-在 `src/meta/model/raw.rs` 增加，并经 `src/meta/model.rs` re-export：
-
-```rust
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct FieldForeignKeyMeta {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub desc: Option<String>,
-    #[serde(default = "default_export")]
-    pub export: bool,
-    #[serde(default)]
-    pub export_when: ExportCondition,
-    pub target_table: String,
-    #[serde(default)]
-    pub target_index: Option<String>,
-    #[serde(default)]
-    pub allow_empty: Option<bool>,
-}
-```
-
-在 `FieldMeta` 中增加：
-
-```rust
-#[serde(default)]
-pub foreign_key: Option<FieldForeignKeyMeta>,
-```
-
-table-level 规范外键配置：
-
-```rust
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-pub struct ForeignKeyMeta {
-    pub name: String,
-    #[serde(default)]
-    pub desc: Option<String>,
-    #[serde(default = "default_export")]
-    pub export: bool,
-    #[serde(default)]
-    pub export_when: ExportCondition,
-    #[serde(default)]
-    pub fields: Vec<String>,
-    pub target_table: String,
-    #[serde(default)]
-    pub target_index: Option<String>,
-    #[serde(default)]
-    pub allow_empty: Option<bool>,
-}
-```
-
-在 `TableMeta` 中增加：
-
-```rust
-#[serde(default)]
-pub foreign_keys: Vec<ForeignKeyMeta>,
-```
-
-字段级声明不直接存入 `TableMeta.foreign_keys`，以便保留用户原始配置位置。需要遍历“表级 FK + 字段级 FK 展开结果”的模块应通过统一 iterator/helper 获取。
-
-建议新增内部规范化视图：
-
-```rust
-pub struct ResolvedForeignKeyMeta<'meta> {
-    pub name: &'meta str,
-    pub desc: Option<&'meta str>,
-    pub export: bool,
-    pub export_when: &'meta ExportCondition,
-    pub fields: Vec<&'meta str>,
-    pub target_table: &'meta str,
-    pub target_index: Option<&'meta str>,
-    pub allow_empty: bool,
-    pub declared_at: ForeignKeyDeclarationSite<'meta>,
-}
-
-pub enum ForeignKeyDeclarationSite<'meta> {
-    Table(&'meta ForeignKeyMeta),
-    Field(&'meta FieldMeta, &'meta FieldForeignKeyMeta),
-}
-```
-
-该视图可以只作为 link/validate 内部 helper，不一定进入 public API。核心目标是让后续逻辑处理统一的 `fields / target_table / target_index / allow_empty`，并在诊断中保留声明来源。
-
-`name` 必须借用 raw meta 中已有字符串：table-level FK 借用 `ForeignKeyMeta.name`，field-level 显式 `name` 借用 `FieldForeignKeyMeta.name`，field-level 默认 `name` 借用 `FieldMeta.name`。当前 不为默认 name 构造 owned string，以便 `foreign_key_index: HashMap<&'meta str, usize>` 与现有 table/index lookup 生命周期策略一致。
-
-字段语义：
-
-| 字段 | 说明 |
-| --- | --- |
-| `name` | table scope 内唯一的关系名，用于诊断、文档和未来 codegen helper 命名。 |
-| `desc` | 关系说明，未来可用于文档 / inspect / 代码注释。 |
-| `export` | 是否进入 runtime-facing relation model；默认 `true`。当前 validation 也按该字段过滤 target relation。 |
-| `export_when` | target tags 条件；不匹配时当前 target 不校验该 FK。 |
-| `fields` | source table 中参与 FK key 的 common field 名称列表。 |
-| `target_table` | 被引用 table 名称。 |
-| `target_index` | 被引用 index 名称；为空时使用 target table primary index。 |
-| `allow_empty` | source key 全空时是否跳过 referential integrity 校验。 |
-
-字段级 `FieldForeignKeyMeta.allow_empty` 是 `Option<bool>`：
-
-- `Some(value)`：使用显式配置；
-- `None`：按当前字段 `required` 派生，即 `!field.required`。
-
-table-level `ForeignKeyMeta.allow_empty` 也是 `Option<bool>`：
-
-- `Some(value)`：使用显式配置；
-- `None`：按 source fields 的 `required` 派生；所有 source fields 都是 `required = false` 时默认允许全空，否则默认不允许全空；
-- 复合 FK 部分为空始终报 partial key error，不受 `allow_empty` 影响。
-
-`ForeignKeyMeta` 增加方法：
-
-```rust
-impl ForeignKeyMeta {
-    pub fn is_exported_for(&self, target: &TargetTags) -> bool {
-        self.export && self.export_when.matches(target)
-    }
-}
-```
-
-## 11.5 Linked Model
-
-### 11.5.1 类型定义
-
-在 `src/meta/model/linked.rs` 增加，并经 `src/meta/model.rs` re-export：
-
-```rust
-pub struct LinkedForeignKeyMeta<'meta> {
-    pub name: &'meta str,
-    pub desc: Option<&'meta str>,
-    pub export: bool,
-    pub export_when: &'meta ExportCondition,
-    pub allow_empty: bool,
-    pub declared_at: ForeignKeyDeclarationSite<'meta>,
-    pub fields: Vec<LinkedFieldMeta<'meta>>,
-    pub target_table: &'meta LinkedTableMeta<'meta>,
-    pub target_index: &'meta LinkedIndexMeta<'meta>,
-}
-```
-
-但当前 `LinkedMetaModel<'meta>` 内部持有 `Vec<LinkedTableMeta<'meta>>`，直接让 `LinkedForeignKeyMeta` 引用 `LinkedTableMeta` 会形成 self-referential 结构风险。因此 当前采用 index-based linked 表达：
-
-```rust
-pub struct LinkedForeignKeyMeta<'meta> {
-    pub name: &'meta str,
-    pub desc: Option<&'meta str>,
-    pub export: bool,
-    pub export_when: &'meta ExportCondition,
-    pub allow_empty: bool,
-    pub declared_at: ForeignKeyDeclarationSite<'meta>,
-    pub fields: Vec<LinkedFieldMeta<'meta>>,
-    pub target_table_name: &'meta str,
-    pub target_index_name: &'meta str,
-}
-```
-
-执行时通过 `LinkedMetaModel::table(target_table_name)` 和 `LinkedTableMeta::index(target_index_name)` 查询目标。这样避免 linked model 自引用，同时与当前 table/index 查询方式一致。
-
-与规范化视图一致，`LinkedForeignKeyMeta.name` 使用 `&'meta str` 而不是 `Cow<'meta, str>`。字段级默认 name 必须直接借用 `FieldMeta.name`，不要生成临时 `String`，否则无法安全放入 `HashMap<&'meta str, usize>`。
-
-`LinkedTableMeta<'meta>` 增加：
-
-```rust
-pub foreign_keys: Vec<LinkedForeignKeyMeta<'meta>>,
-foreign_key_index: HashMap<&'meta str, usize>,
-```
-
-以及查询方法：
-
-```rust
-pub fn foreign_key(&self, name: &str) -> Option<&LinkedForeignKeyMeta<'meta>>;
-```
+[原始配置](../../src/meta/model/raw.rs)保留表级声明和字段简写。[链接](../../src/meta/link.rs)将表级关系统一为[已解析引用](../../src/meta/model/linked.rs)。结构体成员引用按实际出现位置校验，见下文。
 
 ### 11.5.2 Link 流程
 
@@ -386,23 +93,15 @@ pub fn foreign_key(&self, name: &str) -> Option<&LinkedForeignKeyMeta<'meta>>;
 | struct | 不支持作为 FK key。 |
 | fragment field | 单列校验见 11.9，不生成关系 helper。 |
 
-错误分类建议：
-
-- 缺字段 / 缺 target table / 缺 target index：`MissingFieldReference` 或新增更具体 code；
-- 非 unique target：`InvalidIndexDeclaration` 或新增 `InvalidForeignKeyDeclaration`；
-- 类型不兼容：新增 `InvalidForeignKeyDeclaration` 更清晰。
-
-建议新增 `MetaDiagnosticCode::InvalidForeignKeyDeclaration`，避免把所有外键错误混入 index / field 诊断。
+[链接错误](../../src/meta/link.rs)区分缺失的字段引用和非法外键声明。后者使用 `InvalidForeignKeyDeclaration`，对应 `CF_META_INVALID_FOREIGN_KEY_DECLARATION`。
 
 ## 11.7 Validation 执行设计
 
 [foreign_key.rs](../../src/validation/foreign_key.rs) 保留 full 与 target 两个入口。[visibility](../../src/validation/foreign_key/visibility.rs) 检查源和目标字段可见性，[cache](../../src/validation/foreign_key/cache.rs) 在一次校验内按目标表、索引和视图范围复用键集合。Target 缓存只包含可见行。[rows](../../src/validation/foreign_key/rows.rs) 调度单键和复合键检查。单键直接借用源行原始文本查询目标集合，仅判空时去除首尾空白。[list](../../src/validation/foreign_key/list.rs) 处理列表元素，[diagnostics](../../src/validation/foreign_key/diagnostics.rs) 构造错误。
 
-外键不是用户显式 validator，但 Validation 阶段可把 linked FK 当作 implicit dataset validator 执行。
-
 ### 11.7.1 接入位置
 
-FK 由 validation::foreign_key 的专门逻辑执行，不通过 Registry 编译为 CompiledValidator。Entry 在基础 table report 后调用 full/target FK 校验，并把返回错误桥接为结构化 ValidationIssue，合并到 ValidationReport；当前不要求先把 FK 迁移到 registry 才能输出报告。
+表级链接关系由 validation::foreign_key 的专门逻辑执行，不通过 Registry 编译为 CompiledValidator。Entry 在基础 table report 后调用 full/target FK 校验，并把返回错误桥接为结构化 ValidationIssue，合并到 ValidationReport；当前不要求先把 FK 迁移到 registry 才能输出报告。
 
 FK 内部仍可能在首个引用错误处返回；entry 会继续合并 asset / registered validator 报告，再统一执行 error gate。不要把基础规则的报告聚合能力与是否 registry 化混为一谈。
 
@@ -593,7 +292,7 @@ Meta raw/link/validate、validation::foreign_key、CodeModel 与 backend helpers
 
 - Full validation 检查完整 FK；target validation 使用 ExportView。可见 FK 引用不可见 table/index/field 时严格报错。
 - ObjectTable 只作 FK source；singleton target 需要另行设计索引/引用语义。
-- Fragment 字段引用已支持校验，嵌套关系的代码辅助函数仍待定义。
+- Fragment 字段引用支持校验。结构体列表成员查询独立于表级关系缓存。
 - FK 错误已走结构化 CF_DATA_* producer 和来源 enrichment；更完整的关联位置仍可逐步补齐。
 - 若未来修改 FK 匹配规则，应同时评估 override、唯一性、生成代码与既有项目的兼容性。
 

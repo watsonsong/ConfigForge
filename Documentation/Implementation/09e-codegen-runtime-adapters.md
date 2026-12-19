@@ -99,7 +99,3 @@ target_link_libraries(game_config_runtime PRIVATE
 JSON 提供可读 canonical payload；MessagePack/bin materialization 复用相同逻辑用例，格式独有 negative cases 单列。不能缺少某 backend 时静默用 JSON 或 bootstrap parser 代跑。Rust、TypeScript、C++、C#、Java runner 均覆盖 JSON/MessagePack/bin，必需工具、skip 与网络策略只在 [测试矩阵](../Tech/test-ci-matrix.md)维护。
 
 Release gate 包括 Rust core package verification 与 adapter package file-list、TypeScript npm pack dry-run、C++ install/find_package、metadata drift 和 compliance。Rust adapter 依赖尚未发布的 core 时，正式 registry verification 需按 core → adapters 发布顺序执行；仓库本地源码测试不等价于 registry 已发布。
-
-## 后续扩展
-
-当前尚待推进的是 library-bound C#/Java parser adapters、更多格式负例与 transport 集成、正式 registry 发布及按实际需要设计 adapter emit。它们不要求再建立一套 runtime model 或修改 generated code 对具体 parser 的零强依赖边界。

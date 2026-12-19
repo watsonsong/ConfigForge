@@ -1,6 +1,6 @@
-# 内置 Validator 游戏配置实例
+# 09b. 内置校验器应用示例
 
-以下为[现有规则](09-builtin-validators.md)的独立片段，参数取自内置目录。字段规则紧跟相应字段，其他规则放到目标表。使用前将示例路径换成实际字段。存在性示例使用可空字段。图示例中 `item` 代表已声明的自引用关系，方向从本行指向引用目标。每例给出失败数据与人工修改建议，文案仅作示范。[另五个内置规则及 compare、range、cross_table_compare、foreign_key 扩展案例见 P0、P1 章节](09a-validator-extensions.md)。
+以下为[现有规则](09-builtin-validators.md)的独立片段，参数取自内置目录。字段规则紧跟相应字段，其他规则放到目标表。使用前将示例路径换成实际字段。存在性示例使用可空字段。图示例中 `item` 代表已声明的自引用关系，方向从本行指向引用目标。每例给出失败数据与人工修改建议，文案仅作示范。[另五个内置规则及 compare、range、cross_table_compare、foreign_key 扩展案例见列表、分组与关系专题](09a-validator-extensions.md)。
 
 ## 强化总消耗 · `arithmetic`
 

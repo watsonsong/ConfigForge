@@ -1,21 +1,21 @@
-# 列表、分组和引用校验详细设计
+# 09a. 列表、分组和引用校验
 
-**P0、P1 已实现**。本页补充[内置规则说明](09-builtin-validators.md)，各示例可以作为项目配置片段。现有语法见[应用示例](09b-validator-recipes.md)，输出见[报告设计](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)。每段独立，省略宿主表和字段。P0、P1 表示交付顺序。
+本页补充[内置规则说明](09-builtin-validators.md)，各示例可以作为项目配置片段。现有语法见[应用示例](09b-validator-recipes.md)，输出见[报告设计](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)。每段独立，省略宿主表和字段。
 
 ## 选型
 
 | 需求 | 对外配置 | 作用域与理由 |
 |---|---|---|
-| P0 多列等长 | 新增 `same_length` | Record。比较多个动态长度，保留 Field 的 `list_length` 静态上下限 |
-| P0 包含或排除同行值 | 新增 `list_contains` | Record。两个不同形状的操作数，直接自引不等同于环 |
-| P0 展开后唯一 | 新增 `unique_across_lists` | Table。跨行索引需要全组数据，保留 `unique_within_list` 的字段作用域 |
-| P0 逐项比较 | 扩展 `compare` | Record。沿用操作数、算符和标量比较器 |
-| P1 子集、互斥 | 扩展 `compare` | Record。集合模式限定两种关系，不改变字段是否填写的 `mutually_exclusive` |
-| P1 每组条数 | 新增 `group_count` | Table。统计匹配行，`sum` 仍要求数值列 |
-| P1 首末行 | 扩展 `range` | Field。按表预计算位置，仅限制该字段规则的适用行 |
-| P1 双向关系 | 新增 `symmetric_relation` | Table。分组建图并查反向边 |
-| P1 端点比较 | 扩展 `cross_table_compare` | Record。按边复用标量比较，保留现有单目标路径，沿用原工厂声明位置 |
-| P1 按类型引用 | 扩展 `foreign_key` | Field。分派到现有单键目标检查，区别于 Fragment 的目标行条件 |
+| 多列等长 | `same_length` | Record。比较多个动态长度，保留 Field 的 `list_length` 静态上下限 |
+| 包含或排除同行值 | `list_contains` | Record。两个不同形状的操作数，直接自引不等同于环 |
+| 展开后唯一 | `unique_across_lists` | Table。跨行索引需要全组数据，保留 `unique_within_list` 的字段作用域 |
+| 逐项比较 | `compare` | Record。沿用操作数、算符和标量比较器 |
+| 子集、互斥 | `compare` | Record。集合模式限定两种关系，不改变字段是否填写的 `mutually_exclusive` |
+| 每组条数 | `group_count` | Table。统计匹配行，`sum` 仍要求数值列 |
+| 首末行 | `range` | Field。按表预计算位置，仅限制该字段规则的适用行 |
+| 双向关系 | `symmetric_relation` | Table。分组建图并查反向边 |
+| 端点比较 | `cross_table_compare` | Record。按边复用标量比较，保留现有单目标路径，沿用原工厂声明位置 |
+| 按类型引用 | `foreign_key` | Field。分派到现有单键目标检查，区别于 Fragment 的目标行条件 |
 
 ## 公共约定
 
@@ -23,7 +23,7 @@
 
 读取缺省值应用后的数据。显式空列表是有效值。操作数缺失、父对象未激活或解析失败时跳过相应比较，必填与解析错误由基础校验负责。启用规则引用不可见字段时报配置错误。下文位置从 1 开始，报告保留原始行列。冲突以首个来源为关联位置，按源顺序稳定输出。
 
-## P0 · 商品包与套装
+## 商品包与套装
 
 ```toml
 [[tables.validators]]
@@ -52,7 +52,7 @@ expected = false
 
 `field` 为列表，`value_field` 为同行标量，均必填。布尔 `expected` 默认 true。套装 42 含 [7,42] 时指出第 2 项，建议移除自身。反向用途为默认武器必须在可用武器中。空列表只通过禁止包含，重复命中只报首次。A 包含 B、B 包含 A 不触发本例。
 
-## P0 · 区服定价
+## 区服定价
 
 ```toml
 [[tables.validators]]
@@ -64,7 +64,7 @@ empty_as_default = true
 
 必填列表 `field`，可选布尔 `empty_as_default` 默认 false，空列表通常不贡献键。开启后空列表贡献独立的默认键，与任何实际区服可共存。物品 8 先配 [CN,JP] 再配 [JP,US]，定位第二行第 1 项及第一行第 2 项。另一物品可继续配 JP。同组第二条默认行失败。组键缺失或解析失败的行跳过。行内先去重，行内重复由 `unique_within_list` 负责。每个后续冲突行、每个冲突值各报一次。
 
-## P1 · 集合关系
+## 集合关系
 
 ```toml
 [[tables.validators]]
@@ -84,7 +84,7 @@ right = "deny"
 
 集合忽略顺序与重复。子集允许相等，报告左差集；互斥报告交集。每行一次，按左列首次出现顺序附元素位置。初始 [2,5]、可学 [2,3] 时提示核对技能 5。空左集两种均通过，空右集仅在左集非空时违反子集。新模式不接受标量专用的 `skip_if_either_empty`，拒绝模式与算符混用。
 
-## P1 · 每组数量与末级经验
+## 每组数量与末级经验
 
 ```toml
 [[tables.validators]]
@@ -111,7 +111,7 @@ position = { group_by = ["classId"], order_by = "level", select = "not_last" }
 
 `position` 可选。必填单一整数排序键与 `select`（first、last、not_first、not_last），可选分组。按键升序，先确定成员位置再检查值。单行同时为首尾，空组不报错。重复排序键报告双方并跳过该组位置判断，缺失或解析失败也跳过该组判断。普通范围仍执行。等级 1、2、3 的经验 [10,0,0] 仅第 2 级失败。起点与断档另用 `continuous`。首版不改变通用行条件的求值范围。
 
-## P1 · 同场次事件互斥
+## 同场次事件互斥
 
 ```toml
 [[tables.validators]]
@@ -133,7 +133,7 @@ right = "priority"
 
 比较规则必须二选一使用既有 `relation` 或新 `edges`。后者只比较同表中实际存在的有向边，左取源、右取目标。相同字段的 ==、!= 对互逆边只报一次，方向敏感比较分别执行。A 与 B 互斥且同优先级时建议调整一方，C 与 A 同优先级但无边则通过。缺少反向边不妨碍检查已知方向。此处组内列表无需构造虚假的全局唯一 FK。
 
-## P1 · 奖励类型决定引用目标
+## 奖励类型决定引用目标
 
 ```toml
 # 放在 rewardId 字段下，rewardType 为同行字符串

@@ -200,7 +200,6 @@ Unreal C++ 不作为 `[targets.exports.cpp]` 的一个开关，而是独立 `typ
 | --- | --- |
 | `yaml` | 可选文本格式。 |
 | `sqlite` | 可选数据库格式。 |
-| `protobuf` | 未来设计，不作为当前实现要求。 |
 
 不使用 `custom` 作为模糊格式。自定义格式必须声明明确 ID，例如 `studio_binary_v1`。
 
@@ -229,12 +228,6 @@ lazy_require = true
 ```
 
 详细实现设计见 [`../Implementation/09i-lua-embedded-data-generator.md`](../Implementation/09i-lua-embedded-data-generator.md)。
-
-Protobuf 未来规则：
-
-- 不使用 `stable_hash` 自动生成 field number 作为生产推荐策略。
-- 如需要 Protobuf，Meta field 应支持显式 `field_number`。
-- 删除/重命名字段需要 schema evolution 策略和 reserved number 设计。
 
 ### 6.2.1 生成代码的 Runtime Data 加载抽象
 
@@ -311,18 +304,9 @@ Foreign key relation helper 与 lazy load 的交互：
 
 命名上应避免让 lazy facade 的 async / fallible accessor 伪装成 eager field。现有 eager `data.items.getById(...)` 可继续保留；lazy TypeScript 不应生成 `data.items` 这种看似同步的属性，而应生成 `await data.items()` 或 `await data.getItems()`。
 
-#### 6.2.1.2 CollectionTable source-order API（规划）
+#### 6.2.1.2 CollectionTable source-order API
 
-CollectionTable 的 generated repository 需要区分“按 index 查询”和“按导出顺序访问”两类能力。默认规划为：只要表声明了 index，生成代码就只承诺 index lookup；不再默认暴露或语义上承诺 `rows()` / `Rows()` / `rows()` 顺序数组。需要遍历、随机访问或按策划表顺序驱动业务逻辑时，Meta 必须显式声明 `preserve_source_order = true`。
-
-典型 case 是随机角色名：`character_surnames`、`character_male_given_names`、`character_female_given_names` 三张 CollectionTable 每张只有一个 `string value` 字段、没有 index，并声明 `preserve_source_order = true`。生成代码应提供：
-
-- row count：`len()` / `Size()` / `length`；
-- 下标访问：`row_at(index)` / `RowAt(index)` / `rowAt(index)`；
-- 可选的只读切片/视图：`rows()` / `Rows()` / `rows()`，仅在 `preserve_source_order = true` 时生成；
-- 不内置 RNG。业务代码自行生成随机下标并读取 row value。
-
-对 indexed table，若没有 `preserve_source_order = true`，generated code 不应让业务依赖 source order。`preserve_source_order` 约束的是公开能力，而不是强制规定底层 owner storage：当表有多个 index 或 relation cache 需要稳定 handle 时，生成器可以保留 private row storage，并让各 index 存 row index / row handle，避免同一行在多个索引中复制；只有公开 `rows` / ordinal API 必须由 `preserve_source_order = true` 显式开启。
+Rust、C++ 和 TypeScript 根据 `preserve_source_order` 生成顺序访问接口。其他后端不保证同样的开关行为。启用后可按目标过滤后的行序取长度、按下标访问或遍历，详见 [CollectionTable](04-meta-model.md#source-order-collection-access)。
 
 #### 6.2.1.3 生成的 Foreign Key Relation Helper
 

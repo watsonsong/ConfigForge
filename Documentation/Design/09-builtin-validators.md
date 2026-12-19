@@ -4,7 +4,7 @@
 
 - [跨表主从完整性和多维组合覆盖（关联计数与动态连续性）](09c-expected-groups.md)
 
-[基础规则的 29 个应用示例](09b-validator-recipes.md) · [P0 与 P1 详细设计](09a-validator-extensions.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
+[基础规则的 29 个应用示例](09b-validator-recipes.md) · [列表、分组与关系](09a-validator-extensions.md) · [可配置报告](10-designer-validation-report.md#1013-可配置的校验说明与修改建议)
 
 - [9.1 当前状态](#91-当前状态)
 - [9.2 设计目标](#92-设计目标)
@@ -52,9 +52,9 @@
 
 - 不引入通用表达式语言。
 - 不支持任意 SQL/脚本式 group/aggregate/filter。
-- 不支持跨表聚合 validator；跨表规则仍优先通过 FK 或后续 dataset-level validator 设计解决。
+- 跨表计数和序列覆盖通过[命名外键与预期组](09c-expected-groups.md)实现，不能任意连接数据表。
 - Fragment 的存在由 source 声明决定，校验规则不改变激活状态。
-- 不把外键关系重新建模为普通 validator。
+- 表级外键定义关系。字段 `foreign_key` 校验器可按判别值选择目标，两者配置范围不同。
 
 ## 9.3 总体设计原则
 
@@ -676,7 +676,7 @@ range 当前支持边界和空值检查；后续扩展须保持以下规则：
 - 配置标识使用 `kind`；当前不提供 `type` 或 `weight_sum` alias。
 - `string_length` 默认采用 `unicode_scalar`，`monotonic.strict` 默认为 `true`。
 - record/table validator 可以显式引用 hidden support fields，但不改变导出可见性。
-- `compare` 当前比较 field-vs-field；literal operand、grapheme 长度和跨表聚合均为未来扩展，需独立定义配置和测试契约。
+- `compare` 比较字段与字段。跨表值比较使用 `cross_table_compare`，按主记录检查明细数量使用 `group_count`。
 
 ## 9.17 策划增强校验
 
@@ -974,18 +974,9 @@ max = 4294967295
 
 ## 9.21 列表校验与关系规则
 
-具体配置以 [P0 与 P1 详细设计](09a-validator-extensions.md) 为准。下表的 edge_compare 表示业务需求，由 cross_table_compare 扩展承接。P0 已实现，另可使用 `compare.mode = "pairwise"` 逐项比较。P1 已实现，集合使用 `compare.mode = "set"`，每组条数使用 `group_count`，首尾行筛选使用 `range.position`，类型分派使用 `foreign_key.cases`。所有比较限定在当前 target 的可见数据内。
+[列表、分组和关系示例](09a-validator-extensions.md)按业务场景列出配置。逐项与集合比较分别使用 `compare.mode = "pairwise"` 和 `compare.mode = "set"`，关系两端的比较使用 `cross_table_compare`。按主记录检查明细数量与序列见[预期组](09c-expected-groups.md)。
 
-| 优先级 | 候选规则 | 验收边界 |
-| --- | --- | --- |
-| P0 | `same_length` | 同行两列以上列表按元素数比较。商品、原价、现价长度为 2/2/1 时一次列出所有长度。全空通过，非空要求用 `list_length`。 |
-| P0 | `list_contains` | 以同行标量为查找值，支持要求包含或禁止包含。套装禁止直接包含自身，允许两个不同套装互引。需要禁止间接环时另用 `no_cycle`。 |
-| P0 | `unique_across_lists` | 以物品分组，展开区服列表检查每个区服只出现一次，报告双方行号和元素位置。允许不同物品复用区服。空列表可显式映射为组内唯一的默认项，与专属项共存。 |
-| P1 | `symmetric_relation` | 在同一场次内，A 排斥 B 且 B 有配置时要求 B 排斥 A。区分非法枚举与合法但未开放的节点。每对只报一次。 |
-| P1 | `edge_compare` | 仅沿指定关系比较端点字段。互斥事件优先级必须不同，无边的事件可同优先级。分组键参与定位目标。 |
-| P1 | 分组末行条件 | 按组内显式排序键定位末行，供范围规则使用。非满级经验大于零，满级允许零。单行即末行，空表跳过，排序键冲突先报错。等级连续性独立校验。 |
-
-列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能从报告定位双方。用独立小型夹具验证，覆盖不同 target 下关系可见性变化。涉及运行时裁决顺序、奖励来源传播等项目算法，保留项目检查器，优先评估如何将其诊断合入报告。
+列表解析失败时保留原始错误，跳过依赖该值的推断。跨行冲突应能定位双方，关系检查使用当前目标可见的数据。
 
 ### 结构体列表的复合外键
 
