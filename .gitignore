@@ -13,3 +13,6 @@ lcov.info
 .DS_Store
 
 .configforge/
+
+# Disposable agent jobs
+/.agent-work/
