@@ -290,7 +290,9 @@ impl<'a> Spec<'a> {
         }
         let name = required_string(meta, KIND, "discriminator")?;
         let name = if path.contains("[]") || meta.params.contains_key("fields") {
-            let parent = path.rsplit_once('.').expect("list child").0;
+            let (parent, _) = path
+                .rsplit_once('.')
+                .ok_or_else(|| invalid(KIND, "fields", "a struct member"))?;
             format!("{parent}.{name}")
         } else {
             name
@@ -426,13 +428,13 @@ impl<'a> Spec<'a> {
 
 // Reverse lookups use exactly the same typed targets and discriminator cases
 // as validation. A target predicate is a business check, not part of identity.
-pub(in crate::validation) struct ListReference<'a> {
+pub(in crate::validation) struct FieldReference<'a> {
     spec: Spec<'a>,
     relation: &'a str,
     keys: Vec<Option<Vec<String>>>,
 }
 
-impl<'a> ListReference<'a> {
+impl<'a> FieldReference<'a> {
     pub(in crate::validation) fn incoming(
         model: &'a LinkedMetaModel<'a>,
         source: &crate::validation::ExportTableView<'a, '_>,
@@ -443,14 +445,8 @@ impl<'a> ListReference<'a> {
         let table = source.meta;
         let mut out = Vec::new();
         let mut cache = HashMap::new();
-        let rules = table
-            .nested_validators
-            .iter()
-            .map(|(p, m)| (p, *m))
-            .chain(table.fragment_references.iter().map(|(p, m)| (p, m)));
-        for (path, meta) in rules {
-            if (!path.contains("[]") && !meta.params.contains_key("fields"))
-                || meta.kind != KIND
+        for (path, meta) in table.field_validators() {
+            if meta.kind != KIND
                 || !meta.export_when.matches(tags)
                 || !field_visible(source, path, Some(tags))
             {
@@ -517,6 +513,9 @@ impl<'a> ListReference<'a> {
         use super::super::common::{occurrences, resolved_data_value, sibling_path};
         use crate::{data::DataValue, validation::key_policy::canonical_scalar};
         for path in occurrences(source, i, self.spec.targets[0].1.path) {
+            if parent_missing(source, i, &path) {
+                continue;
+            }
             let branch = if let Some(name) = &self.spec.discriminator {
                 let Some(DataValue::Scalar(value)) =
                     resolved_data_value(source, i, &sibling_path(&path, name))

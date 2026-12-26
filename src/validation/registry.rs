@@ -164,17 +164,7 @@ impl<'meta> CompiledValidationPlan<'meta> {
                     templates: super::templates::Templates::compile(validator)?,
                 });
             }
-            let top_level = table.fields.iter().flat_map(|field| {
-                field
-                    .meta
-                    .validators
-                    .iter()
-                    .map(move |v| (&field.meta.name, v))
-            });
-            for (path, validator) in top_level
-                .chain(table.nested_validators.iter().map(|(p, v)| (p, *v)))
-                .chain(table.fragment_references.iter().map(|(p, v)| (p, v)))
-            {
+            for (path, validator) in table.field_validators() {
                 let factory = registry.require(&validator.kind)?;
                 let location = ValidatorLocation::Field {
                     table_name: &table.meta.name,

@@ -1587,6 +1587,33 @@ fn handles_foreign_key_empty_and_partial_keys() {
 }
 
 #[test]
+fn target_validation_requires_primary_index_only_for_visible_tables() {
+    let rows = vec![BTreeMap::from([("id".to_owned(), "1".to_owned())]); 2];
+    let data = DataSet::new(vec![DataTable::new("items", rows)]);
+    let client = TargetTags::new(["client"]);
+    for (table, index, hidden) in [
+        ("primary_index='by_id'", "", "export=false"),
+        ("", "primary=true", "export_when={any=['server']}"),
+    ] {
+        let config = format!(
+            "[[tables]]\nname='items'\nsource='items.csv'\n{table}\n\
+             [[tables.fields]]\nname='id'\ntype='int'\n\
+             [[tables.indexes]]\nname='by_id'\nfields=['id']\nunique=true\n{index}\n{hidden}"
+        );
+        let meta = MetaModel::from_toml_str(&config).unwrap();
+        let linked = meta.link().unwrap();
+        let message = validate_error(validate_data_set_for_target(&linked, &client, &data));
+        assert!(
+            message.contains("primary index `by_id` is hidden"),
+            "{message}"
+        );
+        let hidden_table = config.replace("name='items'", "name='items'\nexport=false");
+        let meta = MetaModel::from_toml_str(&hidden_table).unwrap();
+        validate_data_set_for_target(&meta.link().unwrap(), &client, &data).unwrap();
+    }
+}
+
+#[test]
 fn target_validation_rejects_non_visible_foreign_key_target_table() {
     let meta = MetaModel::from_toml_str(
         r#"

@@ -392,7 +392,7 @@ index.exported_for(target)
   AND every index field is exported_for(target)
 ```
 
-如果 primary index 在当前 target 下不可用，必须报错，不能静默删除。
+只要集合表在目标中可见，数据校验和代码生成都要求其主索引及全部键字段可见。无论通过 `primary_index` 还是 `primary = true` 指定，隐藏主索引都会报错。目标可以隐藏整张表或无需引用的次级索引。
 
 ## 4.6 Row Export Policy
 

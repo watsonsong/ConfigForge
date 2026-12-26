@@ -779,7 +779,9 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
 ```
 
-结构体列表支持成员 `foreign_key` 简写、同名校验器和 `[[structs.foreign_keys]]` 复合外键。查询复合主键时按目标索引字段顺序重复传入 `--key`。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见[职业等级反查](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。[条件复合外键](../Guides/runtime-integration.md#按条件选择目标复合索引)也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 `cases` 分支，按外键校验的文本键匹配，整数键 `003` 与 `3` 写法不同。隐藏成员和未导出的引用跳过。条件约束 `target_when` 等不改变引用身份。未给关系命名时使用 `costs[].item_id` 这样的声明路径。普通表级外键之后依次输出列表成员校验器和简写引用。
+反查包含字段上的 `foreign_key` 声明、`[[tables.foreign_keys]]` 和字段校验器 `kind = "foreign_key"`。校验器覆盖顶层字段、结构体成员、当前行已激活的 Fragment 和结构体列表成员，遵循目标可见性与条件分派。未命名的校验器用字段路径作为关系名。只在项目脚本或业务代码里查询的依赖不会出现在结果中。
+
+结构体列表支持成员 `foreign_key` 简写、同名校验器和 `[[structs.foreign_keys]]` 复合外键。查询复合主键时按目标索引字段顺序重复传入 `--key`。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见[职业等级反查](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。[条件复合外键](../Guides/runtime-integration.md#按条件选择目标复合索引)也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 `cases` 分支，按外键校验的文本键匹配，整数键 `003` 与 `3` 写法不同。隐藏成员和未导出的引用跳过。条件约束 `target_when` 等不改变引用身份。未给关系命名时使用 `costs[].item_id` 这样的声明路径。普通表级外键之后依次输出顶层字段校验器、嵌套校验器和嵌套简写引用。
 
 - 默认工程为当前目录的 `ConfigForge.toml`。必须指定目标、表和主键。复合主键按索引顺序重复传参，例如 `--key 7 --key 2`。键按源数据中的写法传入。支持 `--tag`、`--jobs` 和 `--serial`。
 - 按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。
