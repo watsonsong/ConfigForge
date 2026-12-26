@@ -28,7 +28,7 @@ for (const block of cli.filter(token => token.type === 'code')) {
     subcommands.add(match[1]);
   }
 }
-const expected = ['doctor', 'refs', 'schema', 'validators'];
+const expected = ['diff', 'doctor', 'impact', 'refs', 'schema', 'snapshot', 'validators'];
 assert.deepEqual([...subcommands].sort(), expected, 'Design 06: unexpected or missing subcommand example');
 for (const command of expected) run([command, '--help']);
 

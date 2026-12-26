@@ -52,7 +52,7 @@ npm run docs:cli --prefix tools/docs
 
 [CLI 检查](../../tools/docs/check-cli.mjs)默认读取仓库下的 `target/debug/config-forge`（Windows 加 `.exe`）。自定义构建目录可在命令后追加 `-- <可执行文件路径>`，相对路径从仓库根目录解析。CI 在 Rust 集成测试构建 CLI 后运行。
 
-- 比对 [Design 06](../Design/06-export-cli.md) 构建参数表和实际 `--help` 的长选项名称，检查 doctor、refs、schema、validators 的帮助入口。参数取值及退出码仍由集成测试覆盖。
+- 比对 [Design 06](../Design/06-export-cli.md) 构建参数表和实际 `--help` 的长选项名称。检查示例中的子命令集合与脚本的预期清单完全一致，并逐个运行 `config-forge <子命令> --help`。增删或重命名子命令时，同步更新示例和预期清单。参数取值及退出码仍由集成测试覆盖。
 - 对照 [生成器索引](../Implementation/10-build-module-detail-design.md#内置生成器索引)与当前 CLI 输出的 project Schema，检查配置标识和别名集合。用[引擎映射示例](../Design/13-engine-mappings.md)的 TOML 和 CSV 在临时目录预览所有目标。
 - 读取[用户手册](../Design/07-user-manual-and-qa.md)中三个文件名下方的 CSV 和 TOML 代码块，在独立临时目录准备占位资源并运行 doctor 和 dry-run，再对标准校验器示例执行 dry-run。命令采用固定参数，不执行 Markdown 中的任意脚本。修改示例文件名、目标或命令时同步更新检查。
 
