@@ -334,6 +334,24 @@ impl<'meta> LinkedTableMeta<'meta> {
         self.primary_index.and_then(|index| self.indexes.get(index))
     }
 
+    pub(crate) fn field_validators(&self) -> impl Iterator<Item = (&str, &super::ValidatorMeta)> {
+        self.fields
+            .iter()
+            .flat_map(|field| {
+                field
+                    .meta
+                    .validators
+                    .iter()
+                    .map(move |v| (field.meta.name.as_str(), v))
+            })
+            .chain(self.nested_validators.iter().map(|(p, v)| (p.as_str(), *v)))
+            .chain(
+                self.fragment_references
+                    .iter()
+                    .map(|(p, v)| (p.as_str(), v)),
+            )
+    }
+
     pub fn fragment(&self, name: &str) -> Option<&LinkedFragmentMeta<'meta>> {
         self.fragment_index
             .get(name)

@@ -225,6 +225,12 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                     &index.name,
                     row_handle_function_name(index, names)?,
                 ));
+            } else {
+                method_symbols.push(GeneratedSymbol::new(
+                    "index iterator",
+                    &index.name,
+                    names.index_iter_name(index)?,
+                ));
             }
         }
         if table.has_relations() {

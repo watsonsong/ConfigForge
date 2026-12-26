@@ -13,7 +13,7 @@ pub(crate) mod key_policy;
 mod registry;
 mod relation_graph;
 mod templates;
-pub(crate) use relation_graph::{Reference, references};
+pub(crate) use relation_graph::{Reference, RowLink, references, row_links};
 mod report;
 mod struct_value;
 mod table;

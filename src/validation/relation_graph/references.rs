@@ -111,9 +111,10 @@ pub(crate) fn references<'a>(
             }
             relations.push(fk);
         }
-        let members = crate::validation::builtins::constraints::reference::ListReference::incoming(
-            model, source, target, index, tags,
-        )?;
+        let members =
+            crate::validation::builtins::constraints::reference::FieldReference::incoming(
+                model, source, target, index, tags,
+            )?;
         if relations.is_empty() && members.is_empty() {
             continue;
         }

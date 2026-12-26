@@ -184,3 +184,9 @@ pub trait GameDataAccess {
 
   eager `GameData` 的实现只是返回已加载字段；lazy `LazyGameData<L>` 的实现会按需加载。relation getter 后续可从 `fn default_class(&self, data: &GameData)` 演进为 `fn default_class<'a>(&self, data: &'a impl GameDataAccess) -> RuntimeDataResult<&'a ClassesRow>`，从而让 target table 未加载时自动触发加载。
 - `GameData::load(loader)` 保持 eager，不持有 loader。若用户希望先 lazy 构造再全部加载并释放 loader，Rust 可以继续推荐直接调用 eager；也可后续提供 `LazyGameData::into_eager(self) -> RuntimeDataResult<GameData>`，该方法 preload 后移动出所有 table 并丢弃 loader。
+
+## 嵌入逐表 JSON 与借用索引
+
+`[targets.exports.rust]` 设置 `embedded_json_dir = "data"` 时，生成的 `GameData::EMBEDDED_JSON` 为只读的逻辑名和 JSON 文本对，按逻辑名升序排列。名称取自与 `DATA_FILE` 相同的目标视图，包括单例表，隐藏表不参与。目录相对生成的 Rust 文件，用正斜杠分隔，同目录填 `"."`。不允许绝对路径、空段或向上跳转。生成时不访问磁盘，项目须配套同目标逐表 JSON 导出。编译器通过 `include_str!` 读取各文件，缺少 JSON 时编译失败。应用仍实现 `RuntimeDataLoader`、选择 reader 并处理未找到与解析错误。
+
+Rust 非唯一索引生成 `iter_by_*` 和 `find_by_*` 两种查询。前者借用索引桶和行数组，返回可克隆、已知长度的迭代器，未命中返回空迭代器。后者收集为原有的 `Vec<&Row>`。行号由 `from_rows` 按源序写入，表构建后不提供修改行号或行序的接口。复合键仍按声明顺序传参。测试见 [Rust 后端用例](../../src/generator/rust/tests.rs)。

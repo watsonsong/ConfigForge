@@ -27,9 +27,9 @@
 | 索引类型 | Rust | C++ | TypeScript |
 | --- | --- | --- | --- |
 | unique single | `get_by_id(id) -> Option<&Row>` | `GetById(id) -> const Row*` | `getById(id): Row | undefined` |
-| non-unique single | `find_by_type(type) -> Vec<&Row>` | `FindByType(type) -> vector<const Row*>` | `findByType(type): readonly Row[]` |
+| non-unique single | `find_by_type(type) -> Vec<&Row>` 或 `iter_by_type(type)` | `FindByType(type) -> vector<const Row*>` | `findByType(type): readonly Row[]` |
 | unique compound | `get_by_a_b(a, b) -> Option<&Row>` | `GetByAB(a, b) -> const Row*` | `getByAB(a, b): Row | undefined` |
-| non-unique compound | `find_by_a_b(a, b) -> Vec<&Row>` | `FindByAB(a, b) -> vector<const Row*>` | `findByAB(a, b): readonly Row[]` |
+| non-unique compound | `find_by_a_b(a, b) -> Vec<&Row>` 或 `iter_by_a_b(a, b)` | `FindByAB(a, b) -> vector<const Row*>` | `findByAB(a, b): readonly Row[]` |
 
 `ordered = false` 是默认值，上表 API 只承诺 exact lookup。`ordered = true` 的 index 在 exact lookup 之外还必须生成边界和范围查询 API：
 

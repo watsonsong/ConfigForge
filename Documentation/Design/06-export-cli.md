@@ -124,6 +124,7 @@ CLI 可以通过 `--tag <tag>` 为本次构建追加 extra tags。实际参与 t
 
 | 子表 | 字段 | 说明 |
 | --- | --- | --- |
+| `[targets.exports.rust]` | `embedded_json_dir` | 可选。指定相对生成 Rust 文件的逐表 JSON 目录，例如 `"data"`。在 `GameData::EMBEDDED_JSON` 生成按逻辑名排序的嵌入清单，供应用的 loader 查找。默认不嵌入。 |
 | `[targets.exports.rust]` | `derive_serde` | 为生成类型派生 serde 序列化/反序列化 trait。 |
 | `[targets.exports.cpp]` | `namespace` | C++ namespace 覆盖；未设置时可使用通用 `namespace`。 |
 | `[targets.exports.cpp_unreal]` | `api_macro` / `support` / `blueprint_category` / `namespace` / `type_name_prefix` | Unreal C++ 生成器配置。`api_macro` 指定模块导出宏，且 `support = "blueprint"` 时必填；`support = "containers"` 生成 Unreal 容器和基础类型的 C++ API；`support = "blueprint"` 额外生成可反射的 `USTRUCT` / `UFUNCTION` facade；`blueprint_category` 控制 `UPROPERTY` / `UFUNCTION` 分类；containers 模式下 `namespace` 可覆盖通用 namespace；Blueprint 模式禁止 `namespace`，应使用 `type_name_prefix` 为全局反射类型加项目前缀。 |
@@ -779,12 +780,30 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
 ```
 
-结构体列表支持成员 `foreign_key` 简写、同名校验器和 `[[structs.foreign_keys]]` 复合外键。查询复合主键时按目标索引字段顺序重复传入 `--key`。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见[职业等级反查](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。[条件复合外键](../Guides/runtime-integration.md#按条件选择目标复合索引)也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 `cases` 分支，按外键校验的文本键匹配，整数键 `003` 与 `3` 写法不同。隐藏成员和未导出的引用跳过。条件约束 `target_when` 等不改变引用身份。未给关系命名时使用 `costs[].item_id` 这样的声明路径。普通表级外键之后依次输出列表成员校验器和简写引用。
+反查包含字段上的 `foreign_key` 声明、`[[tables.foreign_keys]]` 和字段校验器 `kind = "foreign_key"`。校验器覆盖顶层字段、结构体成员、当前行已激活的 Fragment 和结构体列表成员，遵循目标可见性与条件分派。未命名的校验器用字段路径作为关系名。只在项目脚本或业务代码里查询的依赖不会出现在结果中。
+
+结构体列表支持成员 `foreign_key` 简写、同名校验器和 `[[structs.foreign_keys]]` 复合外键。查询复合主键时按目标索引字段顺序重复传入 `--key`。只有同一元素的全部键均匹配才计一次引用，定位到首个成员。示例见[职业等级反查](../Guides/runtime-integration.md#用同一元素的多个成员查询复合索引)。[条件复合外键](../Guides/runtime-integration.md#按条件选择目标复合索引)也按目标主键传参，即使分支使用另一个唯一索引。按元素的判别值选择 `cases` 分支，按外键校验的文本键匹配，整数键 `003` 与 `3` 写法不同。隐藏成员和未导出的引用跳过。条件约束 `target_when` 等不改变引用身份。未给关系命名时使用 `costs[].item_id` 这样的声明路径。普通表级外键之后依次输出顶层字段校验器、嵌套校验器和嵌套简写引用。
 
 - 默认工程为当前目录的 `ConfigForge.toml`。必须指定目标、表和主键。复合主键按索引顺序重复传参，例如 `--key 7 --key 2`。键按源数据中的写法传入。支持 `--tag`、`--jobs` 和 `--serial`。
 - 按目标过滤表、行和 FK。通过主键定位记录，再检查引用其主索引或其他唯一索引的可见 FK。只列出直接引用，同一列表中的重复引用保留每个下标。结果按表声明、可见行、FK 声明、元素顺序返回。
 - JSON 成功结果写入 stdout，包含 `schema_version`、`status`、`target`、`table`、`key` 和 `references`。每条结果含引用方的 `record_key`、`relation` 和 `location`。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。
 - 查询只读取源数据，不写报告、生成文件或发布清单。无需配置图规则。该命令不运行完整业务校验，空结果仅表示所选目标中没有已声明的直接 FK 引用。
+
+### 6.9.1 比较目标快照与多跳反查
+
+先对同一个目标运行正常构建或 `--dry-run`。在两次保存之间分别运行前两行，文件名自行区分。命令输出为 UTF-8 JSON，可用 shell 重定向保存。Windows PowerShell 5.1 请改用支持 UTF-8 重定向的终端。
+
+```bash
+config-forge snapshot --project ConfigForge.toml --target client > before.json
+config-forge snapshot --project ConfigForge.toml --target client > after.json
+config-forge diff --baseline before.json --current after.json --depth 4
+config-forge impact --current after.json --table items --key 17 --depth 4
+```
+
+- `snapshot` 读取有效目标视图，支持 `--tag`、`--jobs` 和 `--serial`。只对有可见主键的集合表和单例表生成快照。版本 1 包含目标、标签、表、主键字段、行值、来源与引用。每个键分量按导出文本保留，单例键为 `[]`。快照含整份目标数据，按对应目标的权限保存，不要打进客户端。
+- `diff` 按表名和完整主键匹配，报告新增、移除、字段改值和仅引用改变的记录。共同记录的顺序变化单列，工作簿行号移动不会产生改值。字段路径包含列表下标，整行保留前后值及来源。两边各自从变更记录出发反查，删除仍能看到旧引用。不同目标、标签、主键定义、无效版本、重复记录或悬空边会报错。代码、二进制和未反映在记录中的 Meta 变化另做产物比较。
+- `impact` 查询某份快照，复合键按主键顺序传多个 `--key`，单例省略该参数。反查按最短层级展开，每个记录最多展开一次，重复字段、回边和多个引用方均保留。深度默认 8，可选 1 到 64，到达上限仍有边时标记 `truncated`。
+- 默认发现差异仍返回 0。加 `diff --fail-on-change` 在有差异时输出完整报告并返回 1。参数错误返回 2，读取与校验失败返回 1，错误输出支持 `--diagnostic-format json`。检查范围仅限快照中登记的关系。命令不会写入工程或替代完整业务校验。
 
 ## 6.10 CLI 分发与 Agent 使用指南
 

@@ -702,3 +702,136 @@ fn duplicate_top_level_fixture() -> MetaModel {
     )
     .expect("meta should load")
 }
+
+#[test]
+fn rust_embedding_is_opt_in_and_rejects_paths_outside_the_output() {
+    let meta = indexed_source_order_fixture();
+    let mut input = input_for(&meta, LANGUAGE);
+    let source = RustCodeGenerator.generate(&input).unwrap();
+    assert!(!source[0].content.contains("EMBEDDED_JSON"));
+    assert!(!source[0].content.contains("include_str!"));
+    for path in [
+        "",
+        "..",
+        "../private",
+        "nested/../data",
+        "/tmp",
+        "C:/data",
+        "a\\b",
+        "a//b",
+        "a\nb",
+    ] {
+        input.target.options.language_options.insert(
+            LANGUAGE.to_owned(),
+            toml::Value::try_from(RustCodegenOptions {
+                embedded_json_dir: Some(path.to_owned()),
+                ..Default::default()
+            })
+            .unwrap(),
+        );
+        assert!(RustCodeGenerator.generate(&input).is_err(), "{path:?}");
+    }
+}
+
+#[test]
+fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
+    use std::process::Command;
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="rewards"
+        source="rewards.csv"
+        primary_index="by_id"
+        [[tables.fields]]
+        name="id"
+        type="int"
+        required=true
+        [[tables.fields]]
+        name="pool"
+        type="int"
+        required=true
+        [[tables.fields]]
+        name="label"
+        type="string"
+        required=true
+        [[tables.indexes]]
+        name="by_id"
+        fields=["id"]
+        unique=true
+        [[tables.indexes]]
+        name="by_pool"
+        fields=["pool"]
+        unique=false
+        [[tables.indexes]]
+        name="by_pair"
+        fields=["pool","label"]
+        unique=false
+        [[tables]]
+        name="excluded"
+        source="excluded.csv"
+        export=false
+        [[tables.fields]]
+        name="id"
+        type="int"
+        [[tables]]
+        name="base"
+        kind="object"
+        source="base.csv"
+        [[tables.fields]]
+        name="level"
+        type="int"
+        required=true
+    "#,
+    )
+    .unwrap();
+    let mut input = input_for(&meta, LANGUAGE);
+    input.target.options.language_options.insert(
+        LANGUAGE.to_owned(),
+        toml::Value::try_from(RustCodegenOptions {
+            embedded_json_dir: Some("server/data".into()),
+            ..Default::default()
+        })
+        .unwrap(),
+    );
+    let source = RustCodeGenerator.generate(&input).unwrap();
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("server/data")).unwrap();
+    fs::write(root.join("server/data/base.json"), "{}").unwrap();
+    fs::write(root.join("server/data/rewards.json"), "[]").unwrap();
+    fs::write(root.join("tables.rs"), &source[0].content).unwrap();
+    fs::write(
+        root.join("main.rs"),
+        r#"
+        #![allow(dead_code, unused)]
+        include!("tables.rs");
+        fn main() {
+            assert_eq!(GameData::EMBEDDED_JSON, &[("base", "{}"), ("rewards", "[]")]);
+            let row = |id, pool| RewardsRow { id, pool, label:"rare".into() };
+            let table = RewardsTable::from_rows(vec![row(3,1),row(1,2),row(2,1)]).unwrap();
+            let hits = table.iter_by_pool(1);
+            assert_eq!(hits.len(), 2);
+            assert_eq!(hits.clone().map(|r| r.id).collect::<Vec<_>>(), [3,2]);
+            assert!(std::ptr::eq(hits.clone().next().unwrap(),table.get_by_id(3).unwrap()));
+            assert_eq!(hits.collect::<Vec<_>>(),table.find_by_pool(1));
+            assert_eq!(table.iter_by_pool(7).len(),0);
+            assert_eq!(table.find_by_pair(1,"rare".into()), table.find_by_pool(1));
+            assert_eq!(table.iter_by_pair(1,"common".into()).count(),0);
+        }
+    "#,
+    )
+    .unwrap();
+    let bin = root.join(format!("catalog{}", std::env::consts::EXE_SUFFIX));
+    let output = Command::new("rustc")
+        .current_dir(root)
+        .args(["--edition=2021", "main.rs", "-o"])
+        .arg(&bin)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(Command::new(bin).status().unwrap().success());
+}

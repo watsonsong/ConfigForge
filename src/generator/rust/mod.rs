@@ -53,6 +53,9 @@ pub struct RustCodegenOptions {
     pub runtime_interface_emit: RuntimeInterfaceEmit,
     #[serde(default)]
     pub runtime_core_path: Option<String>,
+    /// Directory of per-table JSON files relative to the generated Rust file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded_json_dir: Option<String>,
 }
 
 pub(crate) struct RustCodeGenerator;
@@ -438,6 +441,9 @@ fn render_rust_code(
     }
     content.raw("}\n\n");
     content.raw("impl GameData {\n");
+    if let Some(dir) = &rust_options.embedded_json_dir {
+        render_embedded_json(content, &model.tables, dir)?;
+    }
     content.raw("    pub fn load(loader: &impl RuntimeDataLoader) -> RuntimeDataResult<Self> {\n");
     content.raw("        Ok(Self {\n");
     for table in loading.tables() {
@@ -543,7 +549,54 @@ fn render_rust_code(
     Ok(())
 }
 
+fn validate_embed_component(component: &str) -> Result<()> {
+    if component.is_empty()
+        || matches!(component, "." | "..")
+        || component.contains(['/', '\\', ':'])
+        || component.chars().any(char::is_control)
+        || component.trim() != component
+        || component.ends_with('.')
+    {
+        return Err(crate::code_artifact::generator_option_error(
+            CF_GENERATOR_INVALID_OPTION,
+            "generator.rust.options",
+            format!("invalid embedded JSON path component {component:?}"),
+            component,
+            "a relative path within the generated Rust directory",
+            "Set embedded_json_dir to a relative directory with forward slashes, or . for the same directory.",
+        ));
+    }
+    Ok(())
+}
+
+fn render_embedded_json(
+    content: &mut impl CodeWriterLike,
+    tables: &[super::CodeTable],
+    dir: &str,
+) -> Result<()> {
+    let mut keys: Vec<_> = tables
+        .iter()
+        .map(|table| table.data_file.as_str())
+        .collect();
+    keys.sort_unstable();
+    content.raw("    pub const EMBEDDED_JSON: &'static [(&'static str, &'static str)] = &[\n");
+    for key in keys {
+        validate_embed_component(key)?;
+        let path = format!("{dir}/{key}.json");
+        content.raw_fmt(format_args!("        ({key:?}, include_str!({path:?})),\n"));
+    }
+    content.raw("    ];\n\n");
+    Ok(())
+}
+
 fn validate_runtime_interface_options(options: &RustCodegenOptions) -> Result<()> {
+    if let Some(dir) = &options.embedded_json_dir
+        && dir != "."
+    {
+        for part in dir.split('/') {
+            validate_embed_component(part)?;
+        }
+    }
     if matches!(options.runtime_interface, RuntimeInterfaceMode::External) {
         validate_optional_runtime_path("runtime_core_path", &options.runtime_core_path)?;
     }

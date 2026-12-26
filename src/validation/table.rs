@@ -124,13 +124,34 @@ pub(super) fn validate_normalized_table_view_with_report(
 
     let primary_index_name = meta.primary_index().map(|index| index.meta.name.as_str());
     for index in &meta.indexes {
+        let is_primary_index =
+            index.meta.primary || primary_index_name == Some(index.meta.name.as_str());
         if let Some(target_tags) = target_tags
             && !index.meta.is_exported_for(target_tags)
         {
+            if is_primary_index {
+                let location = DiagnosticLocation {
+                    table: Some(meta.meta.name.clone()),
+                    ..Default::default()
+                };
+                collect_table_check(
+                    &mut report,
+                    "index.visibility",
+                    "unique",
+                    Err(table_schema_error(
+                        format!(
+                            "table `{}` primary index `{}` is hidden for current target",
+                            meta.meta.name, index.meta.name
+                        ),
+                        location.clone(),
+                        &index.meta.name,
+                        "primary index exported for current target",
+                    )),
+                    location,
+                );
+            }
             continue;
         }
-        let is_primary_index =
-            index.meta.primary || primary_index_name == Some(index.meta.name.as_str());
         if let Some(field_name) = index
             .fields
             .iter()

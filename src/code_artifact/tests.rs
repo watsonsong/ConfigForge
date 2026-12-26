@@ -875,6 +875,15 @@ fn code_model_rejects_visible_foreign_key_to_hidden_target_index() {
             fields = ["id"]
             unique = true
             primary = true
+
+            [[tables.fields]]
+            name = "code"
+            type = "int"
+
+            [[tables.indexes]]
+            name = "by_code"
+            fields = ["code"]
+            unique = true
             export_when = { any = ["server"] }
 
             [[tables]]
@@ -884,7 +893,7 @@ fn code_model_rejects_visible_foreign_key_to_hidden_target_index() {
             [[tables.fields]]
             name = "drop_item_id"
             type = "int"
-            foreign_key = { name = "drop_item", target_table = "items" }
+            foreign_key = { name = "drop_item", target_table = "items", target_index = "by_code" }
         "#,
     )
     .expect("meta should load");
@@ -900,10 +909,10 @@ fn code_model_rejects_visible_foreign_key_to_hidden_target_index() {
     assert!(
         diagnostic
             .message
-            .contains("target index `items.by_id` which is not exported")
+            .contains("target index `items.by_code` which is not exported")
     );
     assert_eq!(diagnostic.location.table.as_deref(), Some("monsters"));
-    assert_eq!(diagnostic.current_value.as_deref(), Some("items.by_id"));
+    assert_eq!(diagnostic.current_value.as_deref(), Some("items.by_code"));
     assert_eq!(diagnostic.expected.as_deref(), Some("target-visible index"));
 }
 
@@ -1001,6 +1010,49 @@ fn code_model_rejects_visible_foreign_key_to_hidden_source_field() {
         diagnostic.expected.as_deref(),
         Some("target-visible source field")
     );
+}
+
+#[test]
+fn code_model_rejects_hidden_primary_but_omits_hidden_secondary_indexes() {
+    let config = r#"
+        [[tables]]
+        name="items"
+        source="items.csv"
+        primary_index="by_id"
+        [[tables.fields]]
+        name="id"
+        type="int"
+        [[tables.indexes]]
+        name="by_id"
+        fields=["id"]
+        unique=true
+        export_when={any=["server"]}
+        [[tables.indexes]]
+        name="secondary"
+        fields=["id"]
+        export=false
+    "#;
+    for config in [
+        config.to_owned(),
+        config
+            .replace("primary_index=\"by_id\"", "")
+            .replace("unique=true", "unique=true\nprimary=true"),
+    ] {
+        let meta = MetaModel::from_toml_str(&config).unwrap();
+        let linked = meta.link().unwrap();
+        let error = build_code_model(&linked, &TargetTags::new(["client"]), &[]).unwrap_err();
+        let diagnostic = expect_single_diagnostic(error);
+        assert_eq!(diagnostic.code, CF_GENERATOR_UNSUPPORTED_DATA_INPUT);
+        assert_eq!(diagnostic.location.table.as_deref(), Some("items"));
+        assert!(
+            diagnostic
+                .message
+                .contains("primary index `by_id` is hidden")
+        );
+        let model = build_code_model(&linked, &TargetTags::new(["server"]), &[]).unwrap();
+        assert_eq!(model.tables[0].indexes.len(), 1);
+        assert_eq!(model.tables[0].primary_index.as_deref(), Some("by_id"));
+    }
 }
 
 #[test]

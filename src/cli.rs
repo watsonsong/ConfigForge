@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod review;
 mod validators;
 
 use std::{fs, io::Write, path::PathBuf, process::ExitCode};
@@ -242,6 +243,9 @@ impl Schema {
 }
 
 enum Request {
+    Snapshot(review::Snapshot),
+    Diff(review::Diff),
+    Impact(review::Impact),
     Schema(Schema),
     Validators(validators::Validators),
     Refs(Refs),
@@ -250,7 +254,13 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "schema") {
+        if args.get(1).is_some_and(|s| s == "snapshot") {
+            review::Snapshot::try_parse_from(&args[1..]).map(Self::Snapshot)
+        } else if args.get(1).is_some_and(|s| s == "diff") {
+            review::Diff::try_parse_from(&args[1..]).map(Self::Diff)
+        } else if args.get(1).is_some_and(|s| s == "impact") {
+            review::Impact::try_parse_from(&args[1..]).map(Self::Impact)
+        } else if args.get(1).is_some_and(|s| s == "schema") {
             Schema::try_parse_from(&args[1..]).map(Self::Schema)
         } else if args.get(1).is_some_and(|s| s == "validators") {
             validators::Validators::try_parse_from(&args[1..]).map(Self::Validators)
@@ -265,6 +275,9 @@ impl Request {
     fn execute(self) -> anyhow::Result<bool> {
         match self {
             Self::Schema(cli) => cli.execute(),
+            Self::Snapshot(cli) => cli.execute(),
+            Self::Diff(cli) => cli.execute(),
+            Self::Impact(cli) => cli.execute(),
             Self::Build(cli) => run_with_args(cli).map(|_| true),
             Self::Validators(cli) => cli.execute(),
             Self::Refs(cli) => cli.execute(),
@@ -384,6 +397,9 @@ pub fn run_main() -> ExitCode {
         }
     };
     let diagnostic_format = match &cli {
+        Request::Snapshot(c) => c.diagnostic_format,
+        Request::Diff(c) => c.diagnostic_format,
+        Request::Impact(c) => c.diagnostic_format,
         Request::Schema(_) => CliDiagnosticFormat::Human,
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),

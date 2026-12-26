@@ -360,11 +360,24 @@ pub(crate) fn build_code_model(
             if kind == CodeTableKind::Collection {
                 let primary_index_name = table_meta.primary_index().map(|index| index.meta.name.as_str());
                 for index_meta in &table_meta.indexes {
-                    if !index_meta.meta.is_exported_for(target_tags) {
-                        continue;
-                    }
                     let is_primary_index =
                         index_meta.meta.primary || primary_index_name == Some(index_meta.meta.name.as_str());
+                    if !index_meta.meta.is_exported_for(target_tags) {
+                        if is_primary_index {
+                            return Err(code_model_error(
+                                format!(
+                                    "table `{}` primary index `{}` is hidden for current target",
+                                    table_meta.meta.name, index_meta.meta.name
+                                ),
+                                &table_meta.meta.name,
+                                None::<String>,
+                                &index_meta.meta.name,
+                                "exported primary index for current target",
+                                "Export the primary index for every target that exports this table.",
+                            ));
+                        }
+                        continue;
+                    }
                     let mut index_fields = Vec::new();
                     let mut missing_exported_field = None;
                     for field in &index_meta.fields {
