@@ -94,6 +94,11 @@ impl<'a> RustNames<'a> {
         self.identifier(&format!("{prefix}_{suffix}"), self.options.naming.function)
     }
 
+    pub(super) fn index_iter_name(&self, index: &CodeIndex) -> Result<String> {
+        let suffix = index.name.trim_start_matches("by_");
+        self.identifier(&format!("iter_by_{suffix}"), self.options.naming.function)
+    }
+
     pub(super) fn index_of_function_name(&self, index: &CodeIndex) -> Result<String> {
         let suffix = index.name.trim_start_matches("by_");
         self.identifier(

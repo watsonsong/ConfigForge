@@ -3115,6 +3115,11 @@ namespace = &quot;game::config&quot;
 </thead>
 <tbody><tr>
 <td><code>[targets.exports.rust]</code></td>
+<td><code>embedded_json_dir</code></td>
+<td>可选。指定相对生成 Rust 文件的逐表 JSON 目录，例如 <code>&quot;data&quot;</code>。在 <code>GameData::EMBEDDED_JSON</code> 生成按逻辑名排序的嵌入清单，供应用的 loader 查找。默认不嵌入。</td>
+</tr>
+<tr>
+<td><code>[targets.exports.rust]</code></td>
 <td><code>derive_serde</code></td>
 <td>为生成类型派生 serde 序列化/反序列化 trait。</td>
 </tr>

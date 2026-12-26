@@ -590,20 +590,29 @@ fn render_index_function(
         ));
         content.raw("    }\n\n");
     } else {
+        let iter = names.index_iter_name(index)?;
+        let row = names.row_type_name(&table.name)?;
+        let args = index
+            .fields
+            .iter()
+            .map(|field| names.field_name(&field.name))
+            .collect::<Result<Vec<_>>>()?
+            .join(", ");
         content.raw_fmt(format_args!(
-            "    pub fn {}(&self, {}) -> Vec<&{}> {{\n",
-            names.index_function_name(index)?,
-            params,
-            names.row_type_name(&table.name)?
+            "    pub fn {}(&self, {params}) -> Vec<&{row}> {{\n        self.{iter}({args}).collect()\n    }}\n\n",
+            names.index_function_name(index)?
         ));
         content.raw_fmt(format_args!(
             concat!(
-                "        self.{}\n",
-                "            .get(&{})\n",
-                "            .map(|indexes| indexes.iter().filter_map(|index| self.rows.get(*index)).collect())\n",
-                "            .unwrap_or_default()\n",
+                "    pub fn {}(&self, {}) -> impl ExactSizeIterator<Item = &{}> + Clone {{\n",
+                "        self.{}.get(&{}).map(Vec::as_slice).unwrap_or_default()\n",
+                "            .iter().map(move |&index| &self.rows[index])\n",
             ),
-            names.index_storage_name(index)?, key
+            iter,
+            params,
+            row,
+            names.index_storage_name(index)?,
+            key
         ));
         content.raw("    }\n\n");
     }
