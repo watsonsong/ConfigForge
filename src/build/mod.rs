@@ -105,6 +105,26 @@ pub(crate) fn query_references(
     table: &str,
     key: &[String],
 ) -> Result<Vec<crate::validation::Reference>> {
+    inspect_target(
+        project_path,
+        target_name,
+        extra_tags,
+        jobs,
+        |linked, view, tags| crate::validation::references(linked, view, tags, table, key),
+    )
+}
+
+fn inspect_target<T>(
+    project_path: &Path,
+    target_name: &str,
+    extra_tags: &[String],
+    jobs: usize,
+    inspect: impl for<'a> FnOnce(
+        &'a crate::meta::LinkedMetaModel<'a>,
+        &crate::validation::ExportValidationView<'a, '_>,
+        &TargetTags,
+    ) -> Result<T>,
+) -> Result<T> {
     let project = ProjectConfig::from_path(project_path)?;
     let tags = project
         .target(target_name)?
@@ -124,7 +144,36 @@ pub(crate) fn query_references(
     let view = crate::validation::ExportValidationView::for_target_with_pool(
         &linked, &data, &tags, &pool,
     )?;
-    crate::validation::references(&linked, &view, &tags, table, key)
+    inspect(&linked, &view, &tags)
+}
+
+pub(crate) fn snapshot(
+    project: &Path,
+    target: &str,
+    tags: &[String],
+    jobs: usize,
+) -> Result<crate::generator::Snapshot> {
+    let root = project.parent().unwrap_or(Path::new("."));
+    inspect_target(project, target, tags, jobs, |model, view, tags| {
+        crate::generator::snapshot(root, target, model, view, tags)
+    })
+}
+
+pub(crate) fn read_snapshot(path: &Path) -> Result<crate::generator::Snapshot> {
+    let bytes = fs::read(path).map_err(|source| ConfigForgeError::ReadFile {
+        path: path.to_owned(),
+        source,
+    })?;
+    serde_json::from_slice(&bytes).map_err(|error| {
+        build_diagnostic_error(
+            CF_BUILD_INVALID_CONFIG,
+            "build.review",
+            format!("invalid snapshot {}: {error}", path.display()),
+            path.display().to_string(),
+            "a ConfigForge snapshot",
+            "Regenerate the snapshot as UTF-8 JSON.",
+        )
+    })
 }
 
 fn build_target_inner(

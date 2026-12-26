@@ -788,6 +788,22 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 - JSON 成功结果写入 stdout，包含 `schema_version`、`status`、`target`、`table`、`key` 和 `references`。每条结果含引用方的 `record_key`、`relation` 和 `location`。无引用返回空数组，退出码 0。找不到记录、键有歧义或无法读取所需数据时退出码 1，错误写入 stderr。参数解析错误退出码 2。
 - 查询只读取源数据，不写报告、生成文件或发布清单。无需配置图规则。该命令不运行完整业务校验，空结果仅表示所选目标中没有已声明的直接 FK 引用。
 
+### 6.9.1 比较目标快照与多跳反查
+
+先对同一个目标运行正常构建或 `--dry-run`。在两次保存之间分别运行前两行，文件名自行区分。命令输出为 UTF-8 JSON，可用 shell 重定向保存。Windows PowerShell 5.1 请改用支持 UTF-8 重定向的终端。
+
+```bash
+config-forge snapshot --project ConfigForge.toml --target client > before.json
+config-forge snapshot --project ConfigForge.toml --target client > after.json
+config-forge diff --baseline before.json --current after.json --depth 4
+config-forge impact --current after.json --table items --key 17 --depth 4
+```
+
+- `snapshot` 读取有效目标视图，支持 `--tag`、`--jobs` 和 `--serial`。只对有可见主键的集合表和单例表生成快照。版本 1 包含目标、标签、表、主键字段、行值、来源与引用。每个键分量按导出文本保留，单例键为 `[]`。快照含整份目标数据，按对应目标的权限保存，不要打进客户端。
+- `diff` 按表名和完整主键匹配，报告新增、移除、字段改值和仅引用改变的记录。共同记录的顺序变化单列，工作簿行号移动不会产生改值。字段路径包含列表下标，整行保留前后值及来源。两边各自从变更记录出发反查，删除仍能看到旧引用。不同目标、标签、主键定义、无效版本、重复记录或悬空边会报错。代码、二进制和未反映在记录中的 Meta 变化另做产物比较。
+- `impact` 查询某份快照，复合键按主键顺序传多个 `--key`，单例省略该参数。反查按最短层级展开，每个记录最多展开一次，重复字段、回边和多个引用方均保留。深度默认 8，可选 1 到 64，到达上限仍有边时标记 `truncated`。
+- 默认发现差异仍返回 0。加 `diff --fail-on-change` 在有差异时输出完整报告并返回 1。参数错误返回 2，读取与校验失败返回 1，错误输出支持 `--diagnostic-format json`。检查范围仅限快照中登记的关系。命令不会写入工程或替代完整业务校验。
+
 ## 6.10 CLI 分发与 Agent 使用指南
 
 main 推送的试用包按平台和提交标识区分，保留 14 天，正式版本继续从 GitHub Releases 获取。两者使用相同的目录结构，包含可执行文件、许可证、中英文 README 和可选用的 `skills/config-forge/SKILL.md`。解压时不自动安装 Skill。

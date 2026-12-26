@@ -308,3 +308,9 @@ Meta raw/link/validate、validation::foreign_key、CodeModel 与 backend helpers
 - `collect_nested_validators` 为每个使用位置生成一条以第一个成员为入口的 `foreign_key` 规则。`Target` 保存按声明顺序展开的路径。遍历具体元素时用同一个父路径替换各个成员的前缀。以完整字符串向量查询目标索引，判空时才去除首尾空白。
 - `ListReference` 以目标索引名缓存唯一性结果，比较选定目标行的全部键分量。只有完整匹配才返回一个引用位置。目标键有歧义时拒绝反查。源字段或引用不导出时整条关系跳过。
 - `MemberLookup.fields` 按源声明顺序保存可见键列，代码生成逐项判空后调用已有多参数索引接口。显式 `linked_field` 优先于关系名，均使用各语言的 lookup 命名规则。复合键也可按条件分派。结构体声明经 `StructForeignKeyMeta::validator` 归一到首成员的校验器。每个分支保留完整的源键字段列表。校验和反查共用分支选择和元素路径解析。反查先从目标记录读取分支指定的索引列，再匹配源元组，因此目标主键和分支索引可以不同。
+
+## 快照中的依赖
+
+[CLI 约定](../Design/06-export-cli.md#691-比较目标快照与多跳反查)由 `build::inspect_target` 复用直接反查的目标加载流程。[批量关系采集](../../src/validation/relation_graph/links.rs)对普通外键沿用原始单元格查找，字段规则与直接反查共用可见声明、成员路径和分派选择，按目标索引建立查找表。生成器把目标行号转换成主键数组，保留字段、关系名及命中索引。结果不参与运行时生成。
+
+[快照比较](../../src/generator/review/compare.rs)分别建立两侧逆向邻接表，按表名、主键和边排序。多源广度优先遍历保留命中边，以距任一变更记录的最短层级展开，每一侧独立去重。单条记录的完整影响可通过 impact 查询。回归见[关系集成测试](../../tests/cli_integration/relations.rs)。

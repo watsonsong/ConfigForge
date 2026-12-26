@@ -16,6 +16,7 @@ mod messagepack;
 mod options;
 mod registry;
 mod requirements;
+mod review;
 mod rust;
 mod schema_doc;
 mod typescript;
@@ -46,6 +47,7 @@ pub use java::JavaCodegenOptions;
 pub(crate) use options::GeneratorOptionParser;
 pub(crate) use registry::GeneratorRegistry;
 pub(crate) use requirements::{GeneratorDescriptor, GeneratorRequirements};
+pub(crate) use review::{Snapshot, snapshot};
 #[cfg(test)]
 pub(crate) use rust::RustCodeGenerator;
 pub use rust::RustCodegenOptions;

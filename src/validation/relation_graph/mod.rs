@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod algorithms;
+mod links;
 mod references;
+pub(crate) use links::{RowLink, row_links};
 pub(crate) use references::{Reference, references};
 
 use super::{

@@ -442,24 +442,9 @@ impl<'a> FieldReference<'a> {
         wanted: usize,
         tags: &crate::meta::TargetTags,
     ) -> Result<Vec<Self>> {
-        let table = source.meta;
         let mut out = Vec::new();
         let mut cache = HashMap::new();
-        for (path, meta) in table.field_validators() {
-            if meta.kind != KIND
-                || !meta.export_when.matches(tags)
-                || !field_visible(source, path, Some(tags))
-            {
-                continue;
-            }
-            let spec = Spec::compile(meta, table, path, model)?;
-            if spec
-                .discriminator
-                .as_ref()
-                .is_some_and(|name| !field_visible(source, name, Some(tags)))
-            {
-                continue;
-            }
+        for (path, relation, spec) in visible_specs(model, source, tags)? {
             let mut keys = Vec::new();
             for (_, branch) in &spec.targets {
                 if !branch.export || branch.target != target.table.name {
@@ -496,7 +481,7 @@ impl<'a> FieldReference<'a> {
             if keys.iter().any(Option::is_some) {
                 out.push(Self {
                     spec,
-                    relation: meta.name.as_deref().unwrap_or(path),
+                    relation,
                     keys,
                 });
             }
@@ -510,36 +495,144 @@ impl<'a> FieldReference<'a> {
         i: usize,
         mut emit: impl FnMut(&str, &str),
     ) {
+        self.spec.visit(source, i, |branch, path, key| {
+            if self.keys[branch].as_ref() == Some(&key) {
+                emit(self.relation, path);
+            }
+        });
+    }
+}
+
+type VisibleSpec<'a> = (&'a str, &'a str, Spec<'a>);
+
+fn visible_specs<'a>(
+    model: &'a LinkedMetaModel<'a>,
+    source: &crate::validation::ExportTableView<'a, '_>,
+    tags: &crate::meta::TargetTags,
+) -> Result<Vec<VisibleSpec<'a>>> {
+    let table = source.meta;
+    let mut out = Vec::new();
+    for (path, meta) in table.field_validators() {
+        if meta.kind != KIND
+            || !meta.export_when.matches(tags)
+            || !field_visible(source, path, Some(tags))
+        {
+            continue;
+        }
+        let spec = Spec::compile(meta, table, path, model)?;
+        if spec
+            .discriminator
+            .as_ref()
+            .is_some_and(|name| !field_visible(source, name, Some(tags)))
+        {
+            continue;
+        }
+        out.push((path, meta.name.as_deref().unwrap_or(path), spec));
+    }
+    Ok(out)
+}
+
+impl Spec<'_> {
+    fn visit(
+        &self,
+        source: &crate::validation::ExportTableView<'_, '_>,
+        i: usize,
+        mut emit: impl FnMut(usize, &str, Vec<String>),
+    ) {
         use super::super::common::{occurrences, resolved_data_value, sibling_path};
         use crate::{data::DataValue, validation::key_policy::canonical_scalar};
-        for path in occurrences(source, i, self.spec.targets[0].1.path) {
+        for path in occurrences(source, i, self.targets[0].1.path) {
             if parent_missing(source, i, &path) {
                 continue;
             }
-            let branch = if let Some(name) = &self.spec.discriminator {
+            let branch = if let Some(name) = &self.discriminator {
                 let Some(DataValue::Scalar(value)) =
                     resolved_data_value(source, i, &sibling_path(&path, name))
                 else {
                     continue;
                 };
-                let Some(&branch) = self.spec.cases.get(&canonical_scalar(value)) else {
+                let Some(&branch) = self.cases.get(&canonical_scalar(value)) else {
                     continue;
                 };
                 branch
             } else {
                 0
             };
-            if let Some(key) = &self.keys[branch]
-                && self.spec.targets[branch]
-                    .1
-                    .source_paths(&path)
+            let values = self.targets[branch]
+                .1
+                .source_paths(&path)
+                .iter()
+                .map(|p| field_value(source, i, p))
+                .collect();
+            emit(branch, &path, values);
+        }
+    }
+}
+
+pub(in crate::validation) fn collect_links<'a>(
+    model: &'a LinkedMetaModel<'a>,
+    view: &crate::validation::ExportValidationView<'a, '_>,
+    source: &crate::validation::ExportTableView<'a, '_>,
+    tags: &crate::meta::TargetTags,
+    links: &mut [Vec<crate::validation::RowLink>],
+) -> Result<()> {
+    let mut indexes = HashMap::new();
+    for (path, relation, spec) in visible_specs(model, source, tags)? {
+        for (_, branch) in &spec.targets {
+            if !branch.export || !branch.visible(source, Some(tags)) {
+                continue;
+            }
+            let target = view
+                .table(&branch.target)
+                .ok_or_else(|| invalid(KIND, path, "a visible target table"))?;
+            if !branch.index.meta.is_exported_for(tags)
+                || branch
+                    .index
+                    .fields
                     .iter()
-                    .map(|p| field_value(source, i, p))
-                    .zip(key)
-                    .all(|(actual, expected)| actual == *expected)
+                    .any(|f| !target.is_field_visible(&f.meta.name))
             {
-                emit(self.relation, &path);
+                return Err(invalid(KIND, path, "a visible target index"));
+            }
+            let id = (branch.target.clone(), branch.index.meta.name.clone());
+            if let std::collections::hash_map::Entry::Vacant(entry) = indexes.entry(id) {
+                let mut lookup = HashMap::new();
+                for j in 0..target.visible_rows.len() {
+                    let key = branch.target_key(target, j);
+                    if key.iter().all(|v| !v.trim().is_empty()) && lookup.insert(key, j).is_some() {
+                        return Err(invalid(KIND, path, "an unambiguous target key"));
+                    }
+                }
+                entry.insert(lookup);
+            }
+        }
+        for (i, row) in links.iter_mut().enumerate() {
+            let mut missing = false;
+            spec.visit(source, i, |n, field, key| {
+                let branch = &spec.targets[n].1;
+                if !branch.export
+                    || !branch.visible(source, Some(tags))
+                    || (branch.allow_empty && key.iter().all(|v| v.trim().is_empty()))
+                {
+                    return;
+                }
+                let id = (branch.target.clone(), branch.index.meta.name.clone());
+                if let Some(&target_row) = indexes[&id].get(&key) {
+                    row.push(crate::validation::RowLink {
+                        field: field.into(),
+                        relation: relation.into(),
+                        table: id.0,
+                        index: id.1,
+                        target_row,
+                    });
+                } else {
+                    missing = true;
+                }
+            });
+            if missing {
+                return Err(invalid(KIND, path, "an existing reference target"));
             }
         }
     }
+    Ok(())
 }
