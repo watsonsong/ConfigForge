@@ -153,6 +153,15 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 }
 @media(prefers-reduced-motion:reduce){.bridge i{animation:none}}
 @media print{nav,header,.source,#lab{display:none}.layout{display:block}main{padding:0}article{break-before:page}table{display:table;font-size:10px}pre{white-space:pre-wrap}a{color:inherit;text-decoration:none}}
+
+.trace{padding:16px 20px;margin:20px 0;background:#f3f8f9;border:1px solid var(--rule);border-radius:14px;overflow-wrap:anywhere}
+.trace h2{font-size:18px;margin:0 0 10px}
+.trace details{font-size:14px}
+.trace summary{cursor:pointer;color:var(--teal)}
+.trail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.trail>div{display:grid;align-content:start;gap:4px;padding:12px;background:white;border-radius:8px;font-size:15px}
+.trail strong{color:var(--teal)}
+@media(max-width:740px){.trail{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -179,47 +188,52 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
     <a href="#lab-generate"><b>05</b> 生成代码</a>
     <a href="#lab-forgecheck"><b>06</b> 配套发布</a>
   </div>
-  <div id="lab-bare" class="lesson" hidden><h1>一个药剂数值，从代码移到表格</h1><p>假设萤光药剂每天最多发 2 瓶，节日想调到 3 瓶。能不能让策划只改一次，领取预览和实际发放都跟着变？先看一行数据怎样取代两处写死在程序里的数字。</p>
+  <div id="lab-bare" class="lesson" hidden><h1>节日多发一瓶药剂，为什么预览仍显示两瓶？</h1><p>假设萤光药剂每天最多发 2 瓶，节日想调到 3 瓶。能不能让策划只改一次，服务端生成的领取预览和实际发放都跟着变？先看一行数据怎样取代两处写死在程序里的数字。</p>
 <ol>
 <li><strong>手写常量</strong> 只有一个发放入口时，直接在代码里写上限 2 就够了。后来又多了领取预览，也用到了这个数字。</li>
 <li><strong>修改遗漏</strong> 发放逻辑改成 3，预览仍显示 2。两个位置各写一个数字，就需要记住每次都要一起改。</li>
 <li><strong>共享数据</strong> 在表格里写一行，第一列是药剂编号 101，第二列是上限。预览和发放都按编号查同一行。</li>
 </ol>
 </div>
-<div id="lab-types" class="lesson" hidden><h1>同一格里填了文字，读表时才发现错误</h1><p>节日当天，策划在药剂 101 的上限格里填了汉字“三”。人能看懂，按整数读取的程序却会失败。若等到第一次发药才读表，玩家点下领取才会遇到错误。能不能在改表的人交付之前就指出哪一格填错了？</p>
+<div id="lab-types" class="lesson" hidden><h1>药剂上限写成“三”，怎样在发放前找出填错的格子？</h1><p>节日当天，策划在药剂 101 的上限格里填了汉字“三”。人能看懂，按整数读取的程序却会失败。若等到第一次发药才读表，玩家点下领取才会遇到错误。能不能在改表的人交付之前就指出哪一格填错了？先给导表工具一份说明，告诉它每列该填什么。这份表结构说明叫 Meta。</p>
 <ol>
-<li><strong>约定列名</strong> 给上限列取名 grant_limit，称它为一个字段。知道名字就能找到这列，但程序仍不知道留空是表示不限量，还是漏填了。</li>
-<li><strong>声明规则</strong> 若预览和发放各自猜测，两个功能又会得出不同结果。把共同的结构说明写在 Meta 里，声明上限必填、类型为整数（int），再用范围规则（range）限定最小值为 1。</li>
-<li><strong>提前检查</strong> 导表时按声明检查。留空会违反必填要求，“三”无法转成整数，0 能读成整数却小于 1。改成数字 3，三项检查才都通过。</li>
+<li><p><strong>约定列名</strong> 给上限列取名 grant_limit，称它为一个字段。知道名字就能找到这列，但程序仍不知道留空是表示不限量，还是漏填了。</p>
+</li>
+<li><p><strong>声明规则</strong> 若预览和发放各自猜测，两个功能又会得出不同结果。把共同的结构说明写在 Meta 里，声明上限必填、类型为整数（int），再用范围规则（range）限定最小值为 1。</p>
+</li>
+<li><p><strong>提前检查</strong> 导表时按声明检查。留空会违反必填要求，“三”无法转成整数，0 能读成整数却小于 1。改成数字 3，三项检查才都通过。</p>
+</li>
+<li><p><strong>对照真实报告</strong> 换看仓库的工作簿测试，出错的是物品编号。为客户端导表时，报告出现 CF_DATA_INVALID_TYPE，表示值的类型不符。打开 sources.xlsx 的 invalid 工作表，在第 5 行的 id 列（B5）找到 wrong。把副本中这格改为数字 101，按同一目标重新导出，错误数由 1 降到 0。</p>
+</li>
 </ol>
 </div>
-<div id="lab-forge" class="lesson" hidden><h1>一张源表开始服务两个目标</h1><p>节日还要给药剂换上“青晶瓶”图标。药剂表新增一列 skin_id，填入外观编号 17。客户端要用它显示图标，服务端要用它识别外观。若把整张表打进客户端，原本只供服务端判断的发放上限也会跟着交出去。</p>
+<div id="lab-forge" class="lesson" hidden><h1>客户端要显示图标，怎样只把发放上限交给服务端？</h1><p>节日还要给药剂换上“青晶瓶”图标。药剂表新增一列 skin_id，填入外观编号 17。客户端要用它显示图标，服务端要用它识别外观。预览由服务端算好后发给客户端，显示结果无需拿到规则。若把整张表打进客户端，原本只供服务端判断的发放上限也会跟着交出去。</p>
 <ol>
 <li><strong>声明目标</strong> 分开维护两张表，换一次图标就得改两遍。保留一张源表，在工程里声明两个导出目标，也就是接收数据的客户端 client 和服务端 server，分别设置同名标签。</li>
 <li><strong>限定字段</strong> 在 Meta 里让上限仅对带 server 标签的目标可见。药剂编号和外观编号则允许两端读取。</li>
 <li><strong>得到视图</strong> 每个目标筛选后能看到的那份数据，叫作目标视图。按视图导出 JSON 文件，客户端的药剂记录里就没有上限了。</li>
 </ol>
 </div>
-<div id="lab-visibility" class="lesson" hidden><h1>先看目标视图，再校验外键</h1><p>外观表里明明有青晶瓶，客户端却可能查不到。假设外观 17 这一行被误设为仅服务端可见。药剂表 items 的 skin_id 仍是 17，客户端自己的外观表 skins 里却没有 id 为 17 的行。要求一个字段能在另一张表里找到对应记录，这种约束叫外键。</p>
+<div id="lab-visibility" class="lesson" hidden><h1>外观表里有编号 17，为什么只有客户端报错？</h1><p>外观表里明明有青晶瓶，客户端却可能查不到。假设外观 17 这一行被误设为仅服务端可见。药剂表 items 的 skin_id 仍是 17，客户端自己的外观表 skins 里却没有 id 为 17 的行。要求一个字段能在另一张表里找到对应记录，这种约束叫外键。</p>
 <ol>
-<li><strong>共享读取</strong> 一次导出两个目标时，先统一读取所需来源，保留原始单元格的位置。</li>
+<li><strong>查源表</strong> 对照两张表，药剂 101 的 skin_id 与青晶瓶的 id 都是 17。如果只在这里检查，导表就会放行，玩家打开背包时才发现图标缺失。</li>
 <li><strong>生成视图</strong> 按目标过滤表、行和字段。外观 17 在服务端视图里出现，在客户端视图里消失。</li>
 <li><strong>校验关联</strong> 在每个目标自己的视图里查找 17。服务端能查到，客户端却会校验失败。只查原表会让缺少外观的配置通过。</li>
 <li><strong>定位原因</strong> 只有客户端找不到 17，就检查这行对哪个目标可见。试着把引用写成不存在的 99，两端都会失败。这时再放宽可见条件也没用，要改正编号。</li>
 </ol>
 </div>
-<div id="lab-generate" class="lesson" hidden><h1>表结构变了，读取代码也要跟着变</h1><p>外观关联通过了校验。为了让策划一眼看出上限按天计算，团队又把 grant_limit 改名为 daily_limit。表头和 Meta 都更新了，导出也成功了，可服务端仍按旧名字查找。负责把文件转换成程序数据的这段代码叫读取器，它现在读不到上限了。</p>
+<div id="lab-generate" class="lesson" hidden><h1>列名已经改了，为什么旧程序还能编译？</h1><p>外观关联通过了校验。为了让策划一眼看出上限按天计算，团队又把 grant_limit 改名为 daily_limit。表头和 Meta 都更新了，导出也成功了，可服务端仍按旧名字查找。负责把文件转换成程序数据的这段代码叫读取器，它现在读不到上限了。</p>
 <ol>
 <li><strong>手写读取</strong> 若在代码中写死查找 grant_limit，编译器只看到一段合法的文本。文件里的名字变了，旧程序仍能编译。</li>
 <li><strong>共用声明</strong> 让 ConfigForge 按同一份 Meta 和目标规则生成数据、类型和读取代码。服务端数据里有 daily_limit，重新生成的类型里也有这个字段。</li>
 <li><strong>接入业务</strong> 以服务端使用的 Rust 语言为例，i64 表示 64 位有符号整数。业务代码若仍访问旧字段，重新编译时就能发现。</li>
 </ol>
 </div>
-<div id="lab-forgecheck" class="lesson" hidden><h1>生成到一半失败，保留上一版</h1><p>节日更新要一起交付新图标和发放规则。假设客户端文件已经生成，服务端却校验失败。测试同事此时从两个目录取文件，会拿到配套的一版吗？本例在导表命令中指定 --target client --target server，先处理客户端。若用 --all-targets，则按工程声明顺序执行。</p>
+<div id="lab-forgecheck" class="lesson" hidden><h1>客户端文件已写完，服务端导出失败，怎样保住上一版？</h1><p>节日更新要一起交付新图标和发放规则。假设客户端文件已经生成，服务端却校验失败。测试同事此时从两个目录取文件，会拿到配套的一版吗？本例先处理客户端，再处理服务端。命令中的 --target client --target server 指定这两个目标和顺序。</p>
 <ol>
-<li><strong>直接写入</strong> direct 模式直接改正式文件。客户端 JSON 已经写完时，后续错误可能让服务端仍停在旧版。</li>
+<li><strong>直接写入</strong> 假设原来两端都是旧版 v1，准备发布新版 v2。direct 模式直接改正式文件。客户端的 v2 已经写完时，后续错误可能让服务端仍停在旧版。</li>
 <li><strong>分开生成</strong> 先规划目标路径，检查输出之间是否冲突。两个目标共享来源读取，但各自生成并校验视图。</li>
-<li><strong>暂存产物</strong> 默认模式 temp-commit 先把结果放在临时目录。所选目标全部生成成功并通过冲突检查后，才替换正式文件。</li>
+<li><strong>暂存产物</strong> 默认模式 temp-commit 先把两端的 v2 放在临时目录，测试同事仍能取到两份 v1。所选目标全部生成成功并通过冲突检查后，才替换正式文件。</li>
 <li><strong>处理失败</strong> 在默认模式下，生成失败就保留旧文件。若在替换时出错，工具依据日志尝试恢复。进程中断后，下次实际构建会先处理恢复。</li>
 </ol>
 </div>
@@ -310,8 +324,31 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
       <div class="explanation"><span id="explain"></span><button type="button" id="repair" hidden>修复关联</button></div>
     </div>
   </div>
-  <div class="foot"><small>本页保留各节操作，刷新可重置。只使用虚拟数据，不执行导表命令或写入文件。</small>
-    <div><a id="back" hidden>← 上一步</a><a id="next"></a></div>
+  <section id="reportReplay" class="trace" data-lessons="types" hidden>
+    <h2>换看一次真实导表 · 从报告找到原表</h2>
+    <p>同样是把文字填进整数列，这次出错的是测试表里的物品编号。这里回放两次命令的结果，不改动上方药剂实验。</p>
+    <label><input type="checkbox" id="correctId"> 对照修正后的副本，B5 改为数字 101</label>
+    <div class="trail" aria-live="polite">
+      <div><strong>① 客户端报告</strong><samp id="errors"></samp><small id="errorCode"></small></div>
+      <div><strong>② 来源 · sources.xlsx</strong><small>invalid 工作表 · B3 是列名 id</small><samp id="physical"></samp></div>
+      <div><strong>③ 导出结果</strong><span id="artifact"></span></div>
+    </div>
+    <details><summary>怎样复现这份报告？</summary>
+      <p>复制<a href="../../../tests/fixtures/xlsx/sources.xlsx">测试工作簿</a>到独立目录。从<a href="../../../tests/cli_integration/xlsx.rs">工作簿测试</a>的 xlsx_cli_type_errors_include_sheet_and_physical_cell_in_all_reports 函数取出工程配置，保存为同目录的 ConfigForge.toml。用已安装的工具在该目录运行下面的命令。</p>
+      <pre>config-forge --project ConfigForge.toml --target client --report json --report-output report.json</pre>
+      <p>打开 report.json。先看 metadata.target，再看 issues 中的工作表、行和字段。表头在第 3 行，数据从第 5 行开始。修正副本后重复同一命令，检查 summary.error_count 和 out/items.json 中的编号。这里的 101 只用来验证整数能否通过。</p>
+    </details>
+  </section>
+  <section class="trace" data-lessons="visibility" hidden>
+    <h2>两端同时核对 · 当前输入的模拟结果</h2>
+    <div class="trail" aria-live="polite">
+      <div><strong>源表引用</strong><samp id="sourceKey"></samp></div>
+      <div><strong>客户端</strong><span id="clientCheck"></span></div>
+      <div><strong>服务端</strong><span id="serverCheck"></span></div>
+    </div>
+  </section>
+  <div class="foot"><small>本页保留各节操作，刷新可重置。模拟与报告回放均离线运行，不执行导表命令或写入文件。</small>
+    <div><a id="back" hidden>← 上一节</a><a id="next"></a></div>
   </div>
   <div class="insight" data-for="lab-bare" hidden><blockquote>
 <p>把表格转换成游戏能读取的数据和代码，通常叫“导表”。ConfigForge 在游戏运行前做这件事。表中只有一份上限了，但填错一个格子也会同时影响两个功能。</p>
@@ -319,9 +356,9 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p><a href="#design-1-11-设计目的">设计目的</a> · <a href="#design-7-71-最小用户工作流">最小工程</a> · <a href="#design-3">工程和来源</a></p>
 </div>
 <div class="insight" data-for="lab-types" hidden><blockquote>
-<p>表格记录具体数值，Meta 记录该值必须满足的条件。最小值 1 是本例的业务要求，其他字段可以使用不同的规则。</p>
+<p>先查目标和原表位置，再核对字段声明。编号 101 只用于复现实验，实际修改前要确认正确编号。回到药剂，上限已经能读了，客户端也需要看到这个数值吗？</p>
 </blockquote>
-<p><a href="#design-4-44-field">字段声明</a> · <a href="#design-9">内置校验器</a> · <a href="../../../src/validation/entry.rs">校验入口</a></p>
+<p><a href="../../../tests/cli_integration/xlsx.rs">工作簿回归</a> · <a href="#design-10">报告说明</a> · <a href="#design-4-44-field">字段声明</a> · <a href="#design-9">内置校验器</a> · <a href="../../../src/validation/entry.rs">校验入口</a></p>
 </div>
 <div class="insight" data-for="lab-forge" hidden><blockquote>
 <p>JSON 是一种用字段名和值记录数据的文本格式。对照两端的药剂记录，客户端只保留编号和外观引用，发放仍由服务端裁决。不过，拿到了外观编号 17，客户端就一定能找到对应的图标吗？</p>
@@ -329,17 +366,17 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p><a href="#design-4-45-target-tags-与-exportview-过滤">目标与过滤</a> · <a href="#design-2">执行流程</a> · <a href="../../../tests/cli_integration/multi_target.rs">多目标用例</a></p>
 </div>
 <div class="insight" data-for="lab-visibility" hidden><blockquote>
-<p>同一份输入在服务端可用，客户端仍可能缺少引用。要交付两个目标，就分别检查两份视图。</p>
+<p>同一份输入在服务端可用，客户端仍可能缺少引用。改完编号和可见范围后，两端都要重新校验。即使关联正确，程序还可能按旧列名读取数据。</p>
 </blockquote>
 <p><a href="#design-5-58-foreign-key-validation">外键设计</a> · <a href="#design-5">数据视图</a> · <a href="../../../tests/cli_integration/target_filtering.rs">目标过滤用例</a> · <a href="../../../tests/cli_integration/relations.rs">关联用例</a></p>
 </div>
 <div class="insight" data-for="lab-generate" hidden><blockquote>
-<p>生成代码可以减少重复维护，但调用方仍要更新并重新编译。能生成类型也不能证明每行数据都通过了校验。</p>
+<p>生成类型能让编译器发现业务代码还在访问旧字段。每行数值仍需单独校验。现在两端准备交付，如果一端生成成功，另一端中途失败，测试同事会拿到哪一版？</p>
 </blockquote>
 <p><a href="#design-6-612-code-generation-export-task">代码生成任务</a> · <a href="../../Implementation/09b-codegen-rust-backend.md">Rust 访问代码</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
 </div>
 <div class="insight" data-for="lab-forgecheck" hidden><blockquote>
-<p>暂存需要额外空间。逐个替换时仍可能读到混合版本。这里的发布只涉及本次导表写入的文件，游戏项目还需要核对接收目录、编译和部署。</p>
+<p>暂存要占用额外空间，逐个替换时仍可能读到混合版本。等整次命令成功，再一起取走两端产物。节日上限能否真正生效，还要跟进游戏项目如何接收、编译和部署这些文件。</p>
 </blockquote>
 <p><a href="#design-6-651-按-target-暂存与差异提交">差异提交与恢复</a> · <a href="#design-6">CLI 写入模式</a> · <a href="../../../tests/cli_integration/multi_target.rs">目标失败回归</a> · <a href="../../../src/artifact/writer.rs">产物写入实现</a></p>
 </div>
@@ -9450,6 +9487,7 @@ function resetLesson() {
       setLimit();
       break;
     case 'lab-types':
+      byId('correctId').checked = false;
       byId('value').value = '三';
       break;
     case 'lab-forge':
@@ -9515,7 +9553,16 @@ function limits() {
   });
 }
 
+function replayReport() {
+  const fixed = byId('correctId').checked;
+  byId('errors').textContent = fixed ? '0 个错误 · 允许导出' : '1 个错误 · 阻止导出';
+  byId('errorCode').textContent = fixed ? 'issues 为空' : 'CF_DATA_INVALID_TYPE';
+  byId('physical').textContent = fixed ? 'B5 → 101' : 'B5 → wrong';
+  byId('artifact').textContent = fixed ? 'out/items.json 中的 id 为 "101"。' : '编号要求整数，未生成本次数据。';
+}
+byId('correctId').addEventListener('change', replayReport);
 function validateCell() {
+  replayReport();
   const raw = byId('value').value;
   const failed = cellFailure();
   const rules = [['必填', 'required'], ['整数', 'int'], ['至少为 1', 'range']];
@@ -9570,6 +9617,11 @@ function projection(limit) {
   const rowHidden = checking && byId('restricted').checked && client;
   const showGrant = !client || !byId('private').checked;
   const mapped = ref === '17' && !rowHidden;
+  byId('sourceKey').textContent = 'items.skin_id = ' + ref;
+  const result = ref === '17' ? '通过 · 找到 17' : '失败 · 源表没有 99';
+  byId('clientCheck').textContent = ref === '17' && byId('restricted').checked ?
+    '失败 · 17 被过滤' : result;
+  byId('serverCheck').textContent = result;
   const fields = { id: '101', skin_id: ref };
   if (showGrant) fields.grant_limit = limit;
   byId('scope').textContent = '目标视图  /  ' + target.value;
@@ -9641,6 +9693,7 @@ byId('controls').addEventListener('input', event => {
 byId('resetLesson').addEventListener('click', resetLesson);
 byId('resetAll').addEventListener('click', () => {
   byId('controls').reset();
+  byId('correctId').checked = false;
   visited.clear();
   location.hash = 'lab-bare';
   if (active === 'lab-bare') route();
@@ -9728,7 +9781,7 @@ function route() {
   current(steps[index]);
   const next = steps[index + 1];
   byId('next').href = next?.hash || '#design-0';
-  byId('next').textContent = next ? '下一步 →' : '阅读设计手册 →';
+  byId('next').textContent = next ? '下一节 · ' + next.lastChild.textContent.trim() + ' →' : '阅读设计手册 →';
   byId('back').hidden = !index;
   byId('back').href = steps[index - 1]?.hash || '#lab-bare';
   byId('learn').href = steps[index].hash;

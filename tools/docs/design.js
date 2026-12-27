@@ -29,6 +29,7 @@ function resetLesson() {
       setLimit();
       break;
     case 'lab-types':
+      byId('correctId').checked = false;
       byId('value').value = '三';
       break;
     case 'lab-forge':
@@ -94,7 +95,16 @@ function limits() {
   });
 }
 
+function replayReport() {
+  const fixed = byId('correctId').checked;
+  byId('errors').textContent = fixed ? '0 个错误 · 允许导出' : '1 个错误 · 阻止导出';
+  byId('errorCode').textContent = fixed ? 'issues 为空' : 'CF_DATA_INVALID_TYPE';
+  byId('physical').textContent = fixed ? 'B5 → 101' : 'B5 → wrong';
+  byId('artifact').textContent = fixed ? 'out/items.json 中的 id 为 "101"。' : '编号要求整数，未生成本次数据。';
+}
+byId('correctId').addEventListener('change', replayReport);
 function validateCell() {
+  replayReport();
   const raw = byId('value').value;
   const failed = cellFailure();
   const rules = [['必填', 'required'], ['整数', 'int'], ['至少为 1', 'range']];
@@ -149,6 +159,11 @@ function projection(limit) {
   const rowHidden = checking && byId('restricted').checked && client;
   const showGrant = !client || !byId('private').checked;
   const mapped = ref === '17' && !rowHidden;
+  byId('sourceKey').textContent = 'items.skin_id = ' + ref;
+  const result = ref === '17' ? '通过 · 找到 17' : '失败 · 源表没有 99';
+  byId('clientCheck').textContent = ref === '17' && byId('restricted').checked ?
+    '失败 · 17 被过滤' : result;
+  byId('serverCheck').textContent = result;
   const fields = { id: '101', skin_id: ref };
   if (showGrant) fields.grant_limit = limit;
   byId('scope').textContent = '目标视图  /  ' + target.value;
@@ -220,6 +235,7 @@ byId('controls').addEventListener('input', event => {
 byId('resetLesson').addEventListener('click', resetLesson);
 byId('resetAll').addEventListener('click', () => {
   byId('controls').reset();
+  byId('correctId').checked = false;
   visited.clear();
   location.hash = 'lab-bare';
   if (active === 'lab-bare') route();
@@ -307,7 +323,7 @@ function route() {
   current(steps[index]);
   const next = steps[index + 1];
   byId('next').href = next?.hash || '#design-0';
-  byId('next').textContent = next ? '下一步 →' : '阅读设计手册 →';
+  byId('next').textContent = next ? '下一节 · ' + next.lastChild.textContent.trim() + ' →' : '阅读设计手册 →';
   byId('back').hidden = !index;
   byId('back').href = steps[index - 1]?.hash || '#lab-bare';
   byId('learn').href = steps[index].hash;
