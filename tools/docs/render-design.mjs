@@ -52,19 +52,63 @@ for (const name of files) {
   sections.push(`<article id="${id}"><p class="source"><a href="../${name}">Markdown 源文档：${name}</a></p>${markdown.parse(source)}</article>`);
 }
 
+const asset = file => readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+// Keep the teaching sequence and explanations in the guide. Only the simulation is HTML.
+const guide = path.join(root, 'Documentation/Guides/tutorial');
+const tour = new Marked({ gfm: true });
+tour.use({ renderer: {
+  link({ href, tokens }) {
+    const [file, fragment] = href.split('#');
+    const resolved = path.resolve(guide, file);
+    const designId = ids.get(path.basename(resolved));
+    let target = path.relative(path.join(design, 'html'), resolved).split(path.sep).join('/');
+    if (path.dirname(resolved) === design && designId && !fragment) target = '#' + designId;
+    if (target === 'index.html' && fragment) target = '';
+    return `<a href="${escape(target + (fragment ? '#' + fragment : ''))}">${this.parser.parseInline(tokens)}</a>`;
+  }
+} });
+const lessons = [];
+const principles = [];
+const guideText = readFileSync(path.join(guide, 'README.md'), 'utf8');
+for (const block of guideText.split(/^## /m).slice(1)) {
+  const [title, tag, lead, list, note, links, extra] = tour.lexer('## ' + block).filter(t => t.type !== 'space');
+  const lesson = tag?.raw.trim().match(/^<!-- lesson ([a-z][a-z0-9-]*) -->$/)?.[1];
+  if (!lesson || lead?.type !== 'paragraph' || list?.type !== 'list' || note?.type !== 'blockquote'
+      || links?.type !== 'paragraph' || extra) throw new Error('Unexpected lesson structure: ' + title.text);
+  if (!list.ordered || ![3, 4].includes(list.items.length) || list.items.some(i => i.task))
+    throw new Error('Each lab needs three or four ordered steps: ' + title.text);
+  lessons.push(`<div id="lab-${lesson}" class="lesson" hidden><h1>${escape(title.text)}</h1>${tour.parser([lead, list])}</div>`);
+  principles.push(`<div class="insight" data-for="lab-${lesson}" hidden>${tour.parser([note, links])}</div>`);
+}
+const template = asset('tutorial.html');
+const tutorial = template.replace('<!-- lessons -->', () => lessons.join('\n'))
+  .replace('<!-- principles -->', () => principles.join('\n'));
+for (const [, name] of tutorial.matchAll(/id="(lab-[a-z0-9-]+)"/g)) {
+  if (!template.includes(`href="#${name}"`)) throw new Error('Lesson missing from navigation: ' + name);
+}
+
 const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ConfigForge 设计文档阅读版</title>
+<title>ConfigForge · 互动教程与设计手册</title>
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:#243044;background:#fff;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}a{color:#4338ca}header{padding:24px 32px;border-bottom:1px solid #d8dee8}header p{margin:6px 0}.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1480px;margin:auto}nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 16px}nav a{display:block;padding:7px 10px;font-size:14px}main{min-width:0;padding:0 32px 48px}article{padding:30px 0;border-bottom:1px solid #d8dee8;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.4;scroll-margin-top:16px}h1{font-size:28px}h2{margin-top:36px;font-size:23px}h3{margin-top:28px;font-size:19px}code,pre{font-family:ui-monospace,Consolas,monospace}code{background:#f1f3f7;padding:2px 4px;border-radius:4px;font-size:.9em}pre{overflow:auto;padding:16px;background:#f5f6f8;border:1px solid #d8dee8;border-radius:10px;line-height:1.5}pre code{padding:0;background:none}table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}td,th{padding:9px 12px;border:1px solid #d8dee8;text-align:left;vertical-align:top;min-width:90px}th{background:#f5f6f8}blockquote{margin-left:0;padding:8px 16px;border-left:3px solid #a5b4fc;background:#f8f9fc}.source{font-size:13px;color:#667085}.task-list-item{list-style:none}@media(max-width:800px){.layout{display:block}nav{position:static;max-height:none;border-bottom:1px solid #d8dee8}main{padding:0 18px 32px}header{padding:20px 18px}h1{font-size:24px}}@media print{nav,header,.source{display:none}.layout{display:block}main{padding:0}article{break-before:page}table{display:table;font-size:10px}pre{white-space:pre-wrap}a{color:inherit;text-decoration:none}}
-</style>
+${asset('design.css')}</style>
 </head>
 <body>
-<header><h1>ConfigForge 设计文档阅读版</h1><p>由 Design Markdown 自动生成。涵盖当前契约、实现状态和明确标注的未来扩展。</p><p>修改源文档后运行 <code>npm run docs:build --prefix tools/docs</code>；工程维护方式见 <a href="../../Tech/documentation-maintenance.md">文档维护流程</a>。</p></header>
-<div class="layout"><nav aria-label="设计文档目录">${navigation.join('\n')}</nav><main>${sections.join('\n')}</main></div>
+${tutorial}
+<div class="layout">
+<nav aria-label="设计文档目录">
+  <input type="search" id="filterTitles" aria-label="检索章节目录" placeholder="搜索章、小节标题" hidden>
+  <div id="contents">${navigation.join('\n')}</div>
+  <p id="empty" hidden>未找到匹配章节</p>
+</nav>
+<main>${sections.join('\n')}</main>
+</div>
+<script>
+${asset('design.js')}</script>
 </body>
 </html>
 `;

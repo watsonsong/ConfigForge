@@ -1,0 +1,336 @@
+'use strict';
+const byId = id => document.getElementById(id);
+const steps = [...document.querySelectorAll('.steps a')];
+const target = byId('controls').elements.target;
+const current = element => element.setAttribute('aria-current', 'page');
+const visited = new Set();
+let active;
+
+// A fragment opened in a new tab starts with valid inputs for all earlier lessons.
+// Within this tab the form is the scratchpad, including the mistakes being explored.
+const amount = () => byId('amount').value;
+const grantField = () => byId('rename').checked ? 'daily_limit' : 'grant_limit';
+function setLimit() {
+  const option = byId('fromTable');
+  option.value = amount();
+  option.textContent = amount() + '（第 1 节）';
+  option.hidden = amount() === '3';
+  byId('value').value = amount();
+}
+function cellFailure() {
+  const raw = byId('value').value;
+  return !raw ? 0 : !Number.isInteger(Number(raw)) ? 1 : Number(raw) < 1 ? 2 : 3;
+}
+function resetLesson() {
+  switch (active) {
+    case 'lab-bare':
+      byId('amount').value = '3';
+      byId('shared').checked = false;
+      setLimit();
+      break;
+    case 'lab-types':
+      byId('value').value = '三';
+      break;
+    case 'lab-forge':
+      target.value = 'client';
+      byId('private').checked = true;
+      break;
+    case 'lab-visibility':
+      target.value = 'client';
+      byId('fk').value = '17';
+      byId('restricted').checked = true;
+      break;
+    case 'lab-generate':
+      byId('rename').checked = true;
+      break;
+    case 'lab-forgecheck':
+      byId('failure').checked = true;
+      byId('stage').value = '3';
+      break;
+  }
+  preview();
+}
+
+// This is one controlled example, not a validator for arbitrary project data.
+function showComparison({ caption, status, warning, rows, label, output, explanation }) {
+  byId('scope').textContent = caption;
+  byId('status').textContent = status;
+  byId('preview').classList.toggle('broken', warning);
+  byId('outTitle').textContent = label;
+  byId('json').textContent = output;
+  byId('explain').textContent = explanation;
+  const panel = byId('comparison');
+  panel.replaceChildren();
+  for (const row of rows) {
+    const line = document.createElement('div');
+    for (const value of row) {
+      const field = document.createElement('span');
+      if (typeof value === 'number') {
+        field.className = 'bottles';
+        for (let n = 0; n < value; n++) field.append(document.querySelector('.icon svg').cloneNode(true));
+      } else {
+        field.textContent = value;
+        if (value === 'v2') field.className = 'updated';
+      }
+      line.append(field);
+    }
+    panel.append(line);
+  }
+}
+
+function limits() {
+  const shared = byId('shared').checked;
+  const actual = Number(byId('amount').value);
+  const shown = shared ? actual : 2;
+  showComparison({
+    caption: '萤光药剂  /  每日上限',
+    status: actual === shown ? '两边一致' : '显示与发放不符',
+    warning: actual !== shown,
+    rows: [['领取预览', shown, shown + ' 瓶'], ['实际发放', actual, actual + ' 瓶']],
+    label: shared ? '共享表的一行' : '两处常量',
+    output: shared ? '药剂 101   /   上限 ' + actual : '预览 = 2    发放 = ' + actual,
+    explanation: shared ? '两个功能从同一行读取，调一次数值就能同时变化。' :
+      '两个位置各存一份数字。即使当前相等，下次改动仍需同步。'
+  });
+}
+
+function validateCell() {
+  const raw = byId('value').value;
+  const failed = cellFailure();
+  const rules = [['必填', 'required'], ['整数', 'int'], ['至少为 1', 'range']];
+  showComparison({
+    caption: '字段规则  /  Meta', status: failed === 3 ? '通过' : '停止导出',
+    warning: failed !== 3,
+    rows: rules.map(([name, rule], i) => [name, rule, i < failed ? '通过' : i === failed ? '失败' : '未执行']),
+    label: '示例输入', output: 'grant_limit = ' + (raw || '空值'),
+    explanation: ['必填字段不能留空。', '“三”无法按整数读取，换成数字 3。', '0 是整数，但低于本例约定的最小值。', raw + ' 符合全部条件，下一节将用这个数值生成视图。'][failed]
+  });
+}
+
+function codegen(limit) {
+  const renamed = byId('rename').checked;
+  const name = grantField();
+  const read = '读到 ' + limit;
+  showComparison({
+    caption: '读取上限  /  Rust', status: renamed ? '旧读取器失配' : '字段一致',
+    warning: renamed,
+    rows: [['数据字段', name, limit], ['手写查找', 'grant_limit', renamed ? '找不到' : read], ['重新生成', name, read]],
+    label: '生成字段示意', output: 'pub ' + name + ': i64',
+    explanation: renamed ? '按旧字符串读取会漏掉新列。重新生成的类型只暴露新字段，业务代码仍需同步改名。'
+      : '两种读取方式都能访问旧列，差异会在结构变化时出现。'
+  });
+}
+
+function publish(limit) {
+  const step = Number(byId('stage').value);
+  const failed = byId('failure').checked;
+  const staged = step === 3 && !failed ? 'v2' : 'v1';
+  const problem = failed && step >= 2;
+  const note = byId('private').checked ? '仅服务端' : '两端均有';
+  showComparison({
+    caption: ['构建前', '客户端生成完成', '服务端校验与生成', '正式目录结果'][step],
+    status: problem ? '服务端校验失败' : step === 3 ? '发布完成' : '过程演示',
+    warning: problem,
+    rows: [['写入模式', '客户端', '服务端'],
+           ['direct', step > 0 ? 'v2' : 'v1', step >= 2 && !failed ? 'v2' : 'v1'],
+           ['temp-commit', staged, staged]],
+    label: 'v2 计划内容',
+    output: note + '  ' + grantField() + ' = ' + limit + '　·　默认模式' +
+      ['保留旧版', '暂存客户端文件', failed ? '停止构建' : '已暂存两端文件', failed ? '未发布新版' : '替换正式文件并更新清单'][step],
+    explanation: problem ? '在这个例子里，直接写入已经覆盖了客户端文件。暂存模式下，旧版两份 JSON 都保留下来。'
+      : ['从两个已存在的旧文件开始。','直接写入立即改动正式文件，默认模式先写临时目录。','直接写入已完成，默认模式还要确认本次全部产物可以一起交付。','两种模式都留下 v2。这里展示完成后的结果，提交中途仍可能看到新旧文件。'][step]
+  });
+}
+
+function projection(limit) {
+  const client = target.value === 'client';
+  const checking = active === 'lab-visibility';
+  const ref = checking ? byId('fk').value : '17';
+  const rowHidden = checking && byId('restricted').checked && client;
+  const showGrant = !client || !byId('private').checked;
+  const mapped = ref === '17' && !rowHidden;
+  const fields = { id: '101', skin_id: ref };
+  if (showGrant) fields.grant_limit = limit;
+  byId('scope').textContent = '目标视图  /  ' + target.value;
+  byId('preview').classList.toggle('broken', !mapped);
+  byId('relationName').textContent = checking ? '外键' : '关联';
+  byId('status').textContent = checking ? (mapped ? '✓ 关联有效' : '× 外键无效') :
+    (byId('private').checked ? '上限仅发给服务端' : '客户端也会收到上限');
+  byId('visible').textContent = rowHidden ? '行被过滤' : '可见';
+  byId('skin').classList.toggle('unavailable', rowHidden);
+  byId('grant').textContent = showGrant ? limit : '已过滤';
+  byId('ref').textContent = ref;
+  byId('repair').hidden = mapped;
+  byId('outTitle').textContent = mapped ? '道具行预览' : '停止生成';
+  byId('json').textContent = mapped ? JSON.stringify(fields) : 'items.skin_id → skins.id';
+  let feedback;
+  if (ref !== '17') feedback = '外观表只有 17，找不到 99。改回 17 后还要确认目标可见。';
+  else if (rowHidden) feedback = '客户端看不到外观 17。切换服务端作对照，再让这行对两端都可见。';
+  else if (checking && byId('restricted').checked) feedback = '服务端能找到 17，客户端仍缺这行。切换到客户端对照，再修复关联。';
+  else if (checking) feedback = '两端的药剂都能找到外观 17，可以继续生成读取代码。';
+  else if (!client) feedback = '服务端可读取发放上限 ' + limit + '。切到客户端检查哪些字段留在服务端。';
+  else if (!showGrant) feedback = '客户端保留了外观引用，发放上限被过滤。源数据没有改变。';
+  else feedback = '现在客户端也得到了发放上限 ' + limit + '。若它是私有字段，应限定为服务端可见。';
+  byId('explain').textContent = feedback;
+}
+
+function preview() {
+  const raw = byId('value').value;
+  const views = active === 'lab-forge' || active === 'lab-visibility';
+  const later = active === 'lab-generate' || active === 'lab-forgecheck';
+  const badCell = (views || later) && cellFailure() !== 3;
+  const badLink = later && visited.has('lab-visibility') &&
+    (byId('fk').value !== '17' || byId('restricted').checked);
+  const paused = badCell || badLink;
+  byId('status').classList.toggle('exposed', active === 'lab-forge' && !byId('private').checked && !paused);
+  const summary = ['萤光药剂 101', '每日上限 ' + (active === 'lab-bare' ? amount() : raw || '未填')];
+  if (views || later) summary.push(byId('private').checked ? '上限仅服务端可见' : '上限两端可见');
+  if (active === 'lab-visibility' || later) summary.push('外观 ' + byId('fk').value);
+  byId('carry').textContent = summary.join('　·　');
+  document.querySelectorAll('[data-lessons]').forEach(el => {
+    el.hidden = paused || !el.dataset.lessons.split(' ').includes(active.slice(4));
+  });
+  byId('comparison').hidden = views && !paused;
+  byId('hold').hidden = !paused;
+  byId('resetLesson').hidden = paused;
+  byId('repair').hidden = !paused;
+  byId('repair').textContent = badCell ? '填回 ' + amount() : '修复关联';
+  if (paused) {
+    const missing = byId('fk').value !== '17';
+    byId('revisit').href = badCell ? '#lab-types' : '#lab-visibility';
+    byId('revisit').textContent = badCell ? '返回第 2 节检查数值' : '返回第 4 节对照两端';
+    return showComparison({
+      caption: '继续使用前面的输入', status: '本节演示暂停', warning: true,
+      rows: badCell ? [['上限', raw || '空值', '未通过'], ['需要', '至少为 1', '整数']] :
+        [['客户端', '外观 ' + byId('fk').value, '找不到'], ['服务端', '外观 ' + byId('fk').value, missing ? '找不到' : '找到']],
+      label: '修复预览', output: badCell ? 'grant_limit = ' + amount() : 'skin_id = 17 · 外观 17 对两端可见',
+      explanation: '为贯穿同一份样例，后续演练需要有效的双端数据。单独生成类型只需相应的结构声明。'
+    });
+  }
+  if (active === 'lab-bare') return limits();
+  if (active === 'lab-types') return validateCell();
+  if (active === 'lab-generate') return codegen(raw);
+  if (active === 'lab-forgecheck') return publish(raw);
+  projection(raw);
+}
+byId('controls').addEventListener('input', event => {
+  if (event.target.id === 'amount') setLimit();
+  preview();
+});
+byId('resetLesson').addEventListener('click', resetLesson);
+byId('resetAll').addEventListener('click', () => {
+  byId('controls').reset();
+  visited.clear();
+  location.hash = 'lab-bare';
+  if (active === 'lab-bare') route();
+});
+byId('repair').addEventListener('click', () => {
+  if (cellFailure() !== 3) setLimit();
+  else {
+    byId('fk').value = '17';
+    byId('restricted').checked = false;
+  }
+  preview();
+  if (byId('repair').hidden) {
+    const id = {'lab-forge': 'private', 'lab-visibility': 'fk', 'lab-generate': 'rename', 'lab-forgecheck': 'stage'};
+    byId(id[active]).focus({ preventScroll: true });
+  }
+});
+// Derive the searchable outline from rendered headings, preserving all section IDs.
+const chapters = [...document.querySelectorAll('#contents a')].map(link => {
+  const article = byId(link.hash.slice(1));
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  link.replaceWith(details);
+  summary.append(link);
+  details.append(summary);
+  const entries = [...article.querySelectorAll('h2, h3')].map(heading => {
+    const entry = document.createElement('a');
+    entry.href = '#' + heading.id;
+    entry.textContent = heading.textContent;
+    entry.className = heading.localName;
+    details.append(entry);
+    return entry;
+  });
+  return { article, details, link, entries };
+});
+const search = byId('filterTitles');
+search.hidden = false;
+search.addEventListener('input', () => {
+  const q = search.value.trim().toLowerCase();
+  const matches = link => link.textContent.toLowerCase().includes(q);
+  let count = 0;
+  for (const { details, link, entries } of chapters) {
+    const full = matches(link);
+    entries.forEach(entry => { entry.hidden = !full && !matches(entry); });
+    details.hidden = !full && entries.every(entry => entry.hidden);
+    details.open = q ? !details.hidden : details.hasAttribute('data-current');
+    if (!details.hidden) count++;
+  }
+  byId('empty').hidden = count > 0;
+});
+search.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    const match = chapters.find(c => !c.details.hidden);
+    if (!match) return;
+    const titleMatches = match.link.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+    const result = titleMatches ? match.link : match.entries.find(a => !a.hidden);
+    result?.click();
+  }
+});
+
+function route() {
+  let id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
+  const index = steps.findIndex(step => step.hash === '#' + (id || 'lab-bare'));
+  document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
+  byId('learn').hidden = false;
+  byId('lab').hidden = index < 0;
+  document.body.classList.toggle('learning', index >= 0);
+  if (index < 0) {
+    current(byId('read'));
+    const section = byId(id);
+    for (const { article, details, link, entries } of chapters) {
+      const selected = article.contains(section);
+      details.toggleAttribute('data-current', selected);
+      if (selected) {
+        current(entries.find(a => a.hash === location.hash) || link);
+        if (!search.value) details.open = true;
+      } else if (!search.value) details.open = false;
+    }
+    if (id === 'design-0') window.scrollTo(0, 0);
+    else if (section) section.scrollIntoView();
+    return;
+  }
+
+  current(byId('learn'));
+  current(steps[index]);
+  const next = steps[index + 1];
+  byId('next').href = next?.hash || '#design-0';
+  byId('next').textContent = next ? '下一步 →' : '阅读设计手册 →';
+  byId('back').hidden = !index;
+  byId('back').href = steps[index - 1]?.hash || '#lab-bare';
+  byId('learn').href = steps[index].hash;
+  active = steps[index].hash.slice(1);
+  if (!visited.size) {
+    setLimit();
+    if (active === 'lab-types') byId('value').value = '三';
+  }
+  visited.add(active);
+  document.querySelectorAll('.lesson').forEach(el => { el.hidden = el.id !== active; });
+  document.querySelectorAll('.insight').forEach(el => { el.hidden = el.dataset.for !== active; });
+  preview();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('keydown', event => {
+  if (byId('lab').hidden || event.defaultPrevented || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || event.target.closest('input, select, textarea')) return;
+  const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  const step = steps.findIndex(link => link.hash === (location.hash || '#lab-bare'));
+  if (offset && steps[step + offset]) {
+    event.preventDefault();
+    steps[step + offset].click();
+  }
+});
+window.addEventListener('hashchange', route);
+route();

@@ -17,7 +17,7 @@
 
 ## Design HTML 生成
 
-[`Design/html/index.html`](../Design/html/index.html) 是 Design README 和[渲染脚本](../../tools/docs/render-design.mjs)列出的全部 Design 专题的完整静态阅读版，不是另一份手工摘要，也不是 `schema_doc` generator 的输出。Markdown 是唯一编辑源。
+[`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README 与各专题，沿用原有章节锚点。教程用一件虚拟道具解释规则从常量移入表格后如何演进到配套发布。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
 
 在仓库根目录执行：
 
@@ -29,7 +29,24 @@ npm run docs:check --prefix tools/docs
 
 维护工具要求 Node.js 20+，使用 lockfile 固定的 Marked；不会修改 Rust/runtime 依赖。首次安装需要 npm 网络访问，安装后生成与检查均可离线执行。生成器先渲染 README，再按文件名排序收录 Design 根目录全部 Markdown。专题名使用两位编号和可选小写字母（如 `09c-expected-groups.md`），章节锚点沿用编号，插入子专题不会改变后续章节编号。输出统一使用 LF，不写时间戳；内部 Design 链接转换为页面锚点，其余相对链接调整到 HTML 所在目录。重复或缺失内部锚点导致失败。
 
-HTML 提供响应式目录、代码块、表格与打印样式，不加载外部 JS/CSS/CDN；离线阅读不要求 Node。不要直接修改 HTML，刷新结果和 Markdown 一起提交。Design 的 fenced text 流程图按原文保留。
+HTML 页面离线可读，教程可用左右方向键翻页，手册检索框按章、二级与三级标题筛选。禁用脚本或打印时直接显示设计手册。Design 的 fenced text 流程图按原文保留。不要直接修改 HTML，刷新结果和源文件一起提交。
+
+### 维护互动教程
+
+[渲染脚本](../../tools/docs/render-design.mjs)读取[课程 Markdown](../Guides/tutorial/README.md)。每课保持二级标题、稳定的 `<!-- lesson id -->` 注释、一段引入、三至四项有序步骤、引用块小结和一行资料链接。先介绍简单方案及它遇到的具体困难，再引入解决该问题的机制。每步用加粗的短标题开头。调整标题时保留已有 ID。
+
+[实验界面](../../tools/docs/tutorial.html)、[交互逻辑](../../tools/docs/design.js)和[样式](../../tools/docs/design.css)随构建内联。新增实验时在模板登记 `#lab-课号` 导航，补充预览状态与重置行为。检查真实规则时对照[目标过滤测试](../../tests/cli_integration/target_filtering.rs)和[外键测试](../../tests/cli_integration/relations.rs)。不从其他仓库读取数据或加载脚本。
+
+实验共用本页表单。翻页及往返设计手册时保留改动，刷新或“全部重来”恢复示例。“重置本节”只还原本节负责的输入，后续结果随之更新。新标签页打开单节时，跳过的前置步骤按有效样例处理。前面已试过的错误会暂停后续演练，支持返回修改或在当前页直接修复。暂停是为让初学者沿用同一份数据，不能据此推断单独生成类型也需要通过整份数据校验。
+
+若其他课程复用本讲义，修改后提醒汇编方刷新相应 HTML，检查实验入口是否仍指向同一课。固定的工具提交只标明执行导表的程序版本，配套数据需要另行核对。
+
+复验时按章节核对结果。
+
+1. 上限调到 5，切换共享数据，确认两个功能的读数同步。第 2 节应带入 5。分别用文字、整数、零和空值检查字段约束。保留一个错误进入下一节，试着修复并恢复 5。
+2. 切换客户端和服务端视图，确认私有字段只进入服务端。取消私有设置，带着客户端视图进入第 4 节，仍应看到上限 5。默认过滤客户端的外观行，改成两端可见后应通过。把引用改为 99，两端都应失败。
+3. 进入第 5 节就地修复关联。改名后，手写读取器仍查旧名，生成字段采用新名。末节查看拟写入的字段和数值，再拖动发布进度，服务端校验失败时默认模式保留两份旧数据。关闭故障后两份文件都变成新版。该场景以[多目标失败回归](../../tests/cli_integration/multi_target.rs)的发布边界为依据。
+4. 依次核对重置本节、全部重来、单节直达、原文章节跳转、标题检索和打印内容。
 
 ## 文档变更验证
 

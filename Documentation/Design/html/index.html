@@ -3,14 +3,352 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ConfigForge 设计文档阅读版</title>
+<title>ConfigForge · 互动教程与设计手册</title>
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:#243044;background:#fff;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}a{color:#4338ca}header{padding:24px 32px;border-bottom:1px solid #d8dee8}header p{margin:6px 0}.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1480px;margin:auto}nav{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 16px}nav a{display:block;padding:7px 10px;font-size:14px}main{min-width:0;padding:0 32px 48px}article{padding:30px 0;border-bottom:1px solid #d8dee8;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.4;scroll-margin-top:16px}h1{font-size:28px}h2{margin-top:36px;font-size:23px}h3{margin-top:28px;font-size:19px}code,pre{font-family:ui-monospace,Consolas,monospace}code{background:#f1f3f7;padding:2px 4px;border-radius:4px;font-size:.9em}pre{overflow:auto;padding:16px;background:#f5f6f8;border:1px solid #d8dee8;border-radius:10px;line-height:1.5}pre code{padding:0;background:none}table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}td,th{padding:9px 12px;border:1px solid #d8dee8;text-align:left;vertical-align:top;min-width:90px}th{background:#f5f6f8}blockquote{margin-left:0;padding:8px 16px;border-left:3px solid #a5b4fc;background:#f8f9fc}.source{font-size:13px;color:#667085}.task-list-item{list-style:none}@media(max-width:800px){.layout{display:block}nav{position:static;max-height:none;border-bottom:1px solid #d8dee8}main{padding:0 18px 32px}header{padding:20px 18px}h1{font-size:24px}}@media print{nav,header,.source{display:none}.layout{display:block}main{padding:0}article{break-before:page}table{display:table;font-size:10px}pre{white-space:pre-wrap}a{color:inherit;text-decoration:none}}
+*{box-sizing:border-box}
+:root{--ink:#102d45;--teal:#087470;--muted:#526779;--rule:#d8e2e8;--mint:#e3f6f1;--mono:ui-monospace,Consolas,monospace}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#fff;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-underline-offset:3px}
+a:hover{text-decoration:underline}
+button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--teal)}
+button{background:none;border:none;padding:0}
+button:hover{color:var(--teal)}
+:focus-visible{outline:3px solid #d68827;outline-offset:3px}
+header,.wordmark,.modes,.steps,.foot,.foot div,.small,.choices,.map,.explanation{display:flex;align-items:center}
+header{position:sticky;top:0;z-index:5;padding:0 clamp(14px,4vw,70px);height:68px;gap:5vw;background:white;border-bottom:1px solid var(--rule)}
+header a,.steps a,.foot a,nav a{text-decoration:none}
+.wordmark{font-weight:780;font-size:20px;letter-spacing:-.5px;gap:10px;color:var(--ink)}
+.modes{gap:clamp(14px,3vw,40px);font-weight:600;font-size:15px;height:100%}
+.modes a{color:var(--muted);height:100%;display:grid;align-items:center;border-bottom:3px solid transparent}
+.modes a[aria-current]{color:var(--teal);border-color:var(--teal)}
+.meta{margin-left:auto;font-size:14px}
+h1,h2,h3,h4,h5,h6{line-height:1.4}
+article,[id^=design-]{scroll-margin-top:84px}
+h1{font-size:28px}
+h2{margin-top:36px;font-size:23px}
+h3{margin-top:28px;font-size:19px}
+code,pre,samp{font-family:var(--mono)}
+code,pre{background:#f1f5f7;padding:2px 4px;border-radius:4px;font-size:.9em}
+pre{overflow:auto;padding:16px;border:1px solid var(--rule);border-radius:10px}
+table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}
+td,th{padding:9px 12px;border:1px solid var(--rule);text-align:left;vertical-align:top;min-width:90px}
+th{background:#f5f8fa}
+blockquote{margin-left:0;padding:8px 16px;border-left:3px solid #4caaa4;background:#f3f9f9}
+.source{font-size:13px;color:var(--muted)}
+.task-list-item{list-style:none}
+.layout{display:grid;grid-template-columns:clamp(270px,24vw,350px) minmax(0,1fr);max-width:1480px;margin:auto}
+nav{position:sticky;top:68px;align-self:start;max-height:calc(100vh - 68px);overflow:auto;padding:0 16px 24px;border-right:1px solid var(--rule)}
+nav input{display:block;position:sticky;top:0;width:100%;border:1px solid var(--rule);border-radius:8px;margin:18px 0 12px;box-shadow:0 0 0 7px white;background:white;padding:8px 12px;font-size:14px;cursor:text}
+nav a{font-size:14px;color:var(--ink)}
+nav a[aria-current]{color:var(--teal);font-weight:700;text-decoration:underline}
+nav summary{padding:6px;cursor:pointer}
+nav details[open]{background:#f3f8f9;border-radius:8px}
+nav details>a{display:block;padding:4px 12px 4px 26px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+nav .h3{padding-left:44px}
+main{min-width:0;padding:0 32px 48px}
+article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+@media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
+#lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
+.steps{gap:24px}
+.steps a{font-size:14px;display:flex;align-items:center;gap:8px;color:var(--muted)}
+.steps b{display:inline-grid;place-items:center;font:600 13px var(--mono);height:28px;width:28px;border-radius:50%;background:#edf2f4}
+.steps [aria-current]{color:var(--teal);font-weight:700}
+.steps [aria-current] b{background:var(--teal);color:white}
+.lesson h1{margin:22px 0 8px;font-size:clamp(24px,3vw,35px);letter-spacing:-.5px}
+.lesson>p{margin:0 0 20px;color:var(--muted)}
+.sample{display:flex;align-items:center;gap:12px;padding:9px 18px;background:var(--ink);color:white;border-radius:14px 14px 0 0;font-size:14px;line-height:1.5}
+.sample strong{color:#8be8d8;white-space:nowrap}
+#carry{flex:1;overflow-wrap:anywhere}
+#resetAll{color:white;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#resetAll:hover{color:#ffcb7f}
+#experiment{display:grid;grid-template-columns:30% minmax(0,1fr);border:1px solid var(--rule);border-top:none;border-radius:0 0 14px 14px;overflow:hidden}
+#controls,#preview{padding:22px;min-width:0}
+#controls{background:#f4f8fa;font-size:15px}
+.small,.foot{justify-content:space-between;gap:12px}
+.small{font-size:14px;font-weight:700;line-height:24px}
+#resetLesson{font-weight:500;color:var(--teal)}
+fieldset{margin:20px 0;border:none;padding:0;min-width:0}
+legend{margin:0 0 7px;padding:0}
+.choices{background:white;padding:3px;border:1px solid var(--rule);border-radius:9px}
+.choices label{flex:1;position:relative;cursor:pointer;padding:6px 0;text-align:center;font-size:14px}
+.choices label:has(:checked){background:var(--teal);color:white;border-radius:6px;font-weight:600}
+.choices input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
+.choices label:focus-within{outline:2px solid #d68827}
+#controls p{color:var(--muted);font-size:14px}
+#controls select{display:block;width:100%;margin:5px 0 14px;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:white}
+.toggle{display:flex;align-items:center;gap:7px;cursor:pointer}
+.toggle input{width:17px;height:17px;flex:none;margin:0}
+#preview{background:radial-gradient(#dfe9ed 1px,transparent 1px) 0 0/17px 17px}
+#scope{font-family:var(--mono);color:var(--muted)}
+#status{padding:2px 10px;color:#09685e;background:var(--mint);border-radius:5px}
+.broken #status,#status.exposed{background:#fff0d9;color:#983a0b}
+.map{max-width:570px;margin:14px auto;justify-content:center}
+.entity{position:relative;width:39%;min-width:0;padding:12px 15px 10px;background:white;border:1px solid #b5cbd5;border-radius:12px;box-shadow:0 4px 0 #edf4f6}
+.entity strong,.entity small{display:block}
+.entity small{font:13px/1.6 var(--mono);color:var(--muted)}
+.icon{float:right;width:50px;background:#eff8f7;display:flex;border-radius:8px}
+.icon svg{width:100%;padding:3px}
+dl{display:grid;grid-template-columns:auto auto;margin:10px 0 0;padding-top:9px;border-top:1px solid var(--rule);font:14px/1.8 var(--mono)}
+dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
+.unavailable strong,.unavailable .icon{filter:grayscale(1);opacity:.6}
+.bridge{flex:1;position:relative;color:var(--teal);height:2px;background:currentColor}
+.bridge span{position:absolute;bottom:5px;width:100%;text-align:center;font-size:13px}
+.bridge:after{content:'';position:absolute;right:2px;top:-4px;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.bridge i{position:absolute;top:-4px;left:0;background:#fbae48;width:10px;height:10px;border-radius:50%;animation:travel 2s ease-in-out infinite}
+@keyframes travel{0%,100%{left:0;opacity:0}15%,80%{opacity:1}94%{left:88%;opacity:0}}
+.broken .bridge{background:none;border-top:2px dashed;color:#b94a14}
+.broken i,.broken .bridge:after{display:none}
+.broken #ref,.broken .unavailable #visible{color:#a93f0e}
+.payload{background:var(--ink);color:white;padding:11px 15px;border-radius:9px;overflow-wrap:anywhere;font-size:14px}
+.payload span{font-size:13px;color:#85e4d8;margin-right:16px}
+.broken .payload span{color:#ffc98c}
+.explanation{margin-top:12px;font-size:14px;gap:10px}
+#repair{padding:5px 11px;background:#ffcb7f;color:var(--ink);border-radius:6px;flex:none;font-weight:600}
+.foot{padding:18px 0;border-bottom:1px solid var(--rule);color:var(--muted)}
+.foot div{gap:22px;font-size:15px;flex:none}
+#next{padding:9px 20px;background:var(--teal);color:white;border-radius:8px;font-weight:600}
+.insight{margin-top:15px;overflow-wrap:anywhere;font-size:14px}
+.insight summary{cursor:pointer;font-weight:600}
+.lesson ol{padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:18px;list-style:none;counter-reset:phase;margin:0 0 18px}
+.lesson li{font-size:14px;color:var(--muted);line-height:1.6;border-top:1px solid var(--rule);padding-top:9px;counter-increment:phase}
+.lesson strong{display:block;margin-bottom:4px;color:var(--ink)}
+.lesson strong:before{content:counter(phase) "  /  ";color:var(--teal);font:600 13px var(--mono)}
+#controls>div[data-lessons]{margin-top:14px}
+#controls input[type=range]{width:100%;margin:13px 0 20px}
+#comparison{display:grid;gap:10px;margin:15px auto}
+#comparison>div{display:grid;grid-template-columns:1fr 1.8fr 1fr;align-items:center;gap:7px;min-height:43px;padding:8px 14px;background:white;border:1px solid var(--rule);border-radius:8px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+#comparison span:first-child{font-weight:600;color:var(--ink)}
+#comparison span:not(:first-child){text-align:center}
+#comparison .updated{background:var(--mint);border-radius:4px;color:var(--teal);font-weight:700}
+.bottles{display:flex;justify-content:center;min-width:0}
+.bottles svg{width:38px;min-width:0;min-height:38px}
+.insight blockquote{margin:10px 0}
+.insight blockquote p{margin:0}
+@media(max-width:850px){
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .lesson ol{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:10px}
+  .layout{display:block}nav{position:static;max-height:35vh;border-bottom:1px solid var(--rule)}main{padding:0 18px 32px}
+  h1{font-size:24px}header{gap:16px;justify-content:space-between}.meta{display:none}
+  #lab{width:calc(100% - 32px);padding-top:18px}
+  #experiment{display:block}#controls,#preview{padding:16px}fieldset{margin:10px 0}#controls p{margin:8px 0 0}
+  #relation select{display:inline-block;width:80px;margin:4px 10px 8px}.map{max-width:540px}
+}
+@media(max-width:540px){
+  .sample{flex-wrap:wrap;gap:5px;padding:10px 14px;font-size:13px}
+  #resetAll{margin-left:auto}#carry{order:3;flex-basis:100%}
+  header{height:58px;gap:8px}.wordmark{font-size:16px;gap:6px}.wordmark svg{width:24px}.modes{font-size:13px;gap:10px}
+  .steps{justify-content:space-between;gap:6px}.steps a{font-size:13px;gap:4px}.steps b{font-size:11px;width:21px;height:21px}
+  .lesson h1{font-size:23px;margin-top:16px}.lesson>p{font-size:15px;margin-bottom:14px}
+  .entity{width:43%;padding:9px 7px;text-align:center}.entity small{font-size:11px}.icon{float:none;margin:auto;width:36px}
+  dl{font-size:12px;line-height:1.5;grid-template-columns:1fr}dd{text-align:center}
+  .bridge span{font-size:11px}.payload samp{display:block;font-size:13px}
+  .foot{flex-direction:column-reverse;align-items:start;gap:13px}.foot div{width:100%;justify-content:space-between}
+  #comparison>div{font-size:12px;grid-template-columns:1fr 1.4fr 1fr;padding:7px;gap:4px}
+  .steps{grid-template-columns:repeat(3,1fr)}
+  .lesson ol{grid-template-columns:1fr;gap:8px}
+  .lesson li{border:none;padding:0}
+  .lesson strong{display:inline;margin-right:5px}
+  .lesson strong:before{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bridge i{animation:none}}
+@media print{nav,header,.source,#lab{display:none}.layout{display:block}main{padding:0}article{break-before:page}table{display:table;font-size:10px}pre{white-space:pre-wrap}a{color:inherit;text-decoration:none}}
 </style>
 </head>
 <body>
-<header><h1>ConfigForge 设计文档阅读版</h1><p>由 Design Markdown 自动生成。涵盖当前契约、实现状态和明确标注的未来扩展。</p><p>修改源文档后运行 <code>npm run docs:build --prefix tools/docs</code>；工程维护方式见 <a href="../../Tech/documentation-maintenance.md">文档维护流程</a>。</p></header>
-<div class="layout"><nav aria-label="设计文档目录"><a href="#design-0">ConfigForge 产品设计</a>
+<header>
+  <a class="wordmark" href="#lab-bare">
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <path d="m2 22 16 9 16-9v5l-16 9-16-9Z" fill="#0e7280"/>
+      <path d="m2 14 16 9 16-9v5l-16 9-16-9Z" fill="#20acaa"/>
+      <path d="m2 10 16-9 16 9-16 9Z" fill="#102d45"/>
+    </svg>ConfigForge
+  </a>
+  <div class="modes">
+    <a id="learn" href="#lab-bare" hidden>互动教程</a>
+    <a id="read" href="#design-0">设计手册</a>
+  </div>
+  <a class="meta" href="../../Tech/documentation-maintenance.md">维护指南 ↗</a>
+</header>
+<section id="lab" aria-label="导表实验" hidden>
+  <div class="steps" aria-label="课程目录">
+    <a href="#lab-bare"><b>01</b> 共享数据</a>
+    <a href="#lab-types"><b>02</b> 字段规则</a>
+    <a href="#lab-forge"><b>03</b> 目标过滤</a>
+    <a href="#lab-visibility"><b>04</b> 外键排错</a>
+    <a href="#lab-generate"><b>05</b> 生成代码</a>
+    <a href="#lab-forgecheck"><b>06</b> 配套发布</a>
+  </div>
+  <div id="lab-bare" class="lesson" hidden><h1>一个药剂数值，从代码移到表格</h1><p>假设萤光药剂每天最多发 2 瓶，节日想调到 3 瓶。能不能让策划只改一次，领取预览和实际发放都跟着变？先看一行数据怎样取代两处写死在程序里的数字。</p>
+<ol>
+<li><strong>手写常量</strong> 只有一个发放入口时，直接在代码里写上限 2 就够了。后来又多了领取预览，也用到了这个数字。</li>
+<li><strong>修改遗漏</strong> 发放逻辑改成 3，预览仍显示 2。两个位置各写一个数字，就需要记住每次都要一起改。</li>
+<li><strong>共享数据</strong> 在表格里写一行，第一列是药剂编号 101，第二列是上限。预览和发放都按编号查同一行。</li>
+</ol>
+</div>
+<div id="lab-types" class="lesson" hidden><h1>同一格里填了文字，读表时才发现错误</h1><p>节日当天，策划在药剂 101 的上限格里填了汉字“三”。人能看懂，按整数读取的程序却会失败。若等到第一次发药才读表，玩家点下领取才会遇到错误。能不能在改表的人交付之前就指出哪一格填错了？</p>
+<ol>
+<li><strong>约定列名</strong> 给上限列取名 grant_limit，称它为一个字段。知道名字就能找到这列，但程序仍不知道留空是表示不限量，还是漏填了。</li>
+<li><strong>声明规则</strong> 若预览和发放各自猜测，两个功能又会得出不同结果。把共同的结构说明写在 Meta 里，声明上限必填、类型为整数（int），再用范围规则（range）限定最小值为 1。</li>
+<li><strong>提前检查</strong> 导表时按声明检查。留空会违反必填要求，“三”无法转成整数，0 能读成整数却小于 1。改成数字 3，三项检查才都通过。</li>
+</ol>
+</div>
+<div id="lab-forge" class="lesson" hidden><h1>一张源表开始服务两个目标</h1><p>节日还要给药剂换上“青晶瓶”图标。药剂表新增一列 skin_id，填入外观编号 17。客户端要用它显示图标，服务端要用它识别外观。若把整张表打进客户端，原本只供服务端判断的发放上限也会跟着交出去。</p>
+<ol>
+<li><strong>声明目标</strong> 分开维护两张表，换一次图标就得改两遍。保留一张源表，在工程里声明两个导出目标，也就是接收数据的客户端 client 和服务端 server，分别设置同名标签。</li>
+<li><strong>限定字段</strong> 在 Meta 里让上限仅对带 server 标签的目标可见。药剂编号和外观编号则允许两端读取。</li>
+<li><strong>得到视图</strong> 每个目标筛选后能看到的那份数据，叫作目标视图。按视图导出 JSON 文件，客户端的药剂记录里就没有上限了。</li>
+</ol>
+</div>
+<div id="lab-visibility" class="lesson" hidden><h1>先看目标视图，再校验外键</h1><p>外观表里明明有青晶瓶，客户端却可能查不到。假设外观 17 这一行被误设为仅服务端可见。药剂表 items 的 skin_id 仍是 17，客户端自己的外观表 skins 里却没有 id 为 17 的行。要求一个字段能在另一张表里找到对应记录，这种约束叫外键。</p>
+<ol>
+<li><strong>共享读取</strong> 一次导出两个目标时，先统一读取所需来源，保留原始单元格的位置。</li>
+<li><strong>生成视图</strong> 按目标过滤表、行和字段。外观 17 在服务端视图里出现，在客户端视图里消失。</li>
+<li><strong>校验关联</strong> 在每个目标自己的视图里查找 17。服务端能查到，客户端却会校验失败。只查原表会让缺少外观的配置通过。</li>
+<li><strong>定位原因</strong> 只有客户端找不到 17，就检查这行对哪个目标可见。试着把引用写成不存在的 99，两端都会失败。这时再放宽可见条件也没用，要改正编号。</li>
+</ol>
+</div>
+<div id="lab-generate" class="lesson" hidden><h1>表结构变了，读取代码也要跟着变</h1><p>外观关联通过了校验。为了让策划一眼看出上限按天计算，团队又把 grant_limit 改名为 daily_limit。表头和 Meta 都更新了，导出也成功了，可服务端仍按旧名字查找。负责把文件转换成程序数据的这段代码叫读取器，它现在读不到上限了。</p>
+<ol>
+<li><strong>手写读取</strong> 若在代码中写死查找 grant_limit，编译器只看到一段合法的文本。文件里的名字变了，旧程序仍能编译。</li>
+<li><strong>共用声明</strong> 让 ConfigForge 按同一份 Meta 和目标规则生成数据、类型和读取代码。服务端数据里有 daily_limit，重新生成的类型里也有这个字段。</li>
+<li><strong>接入业务</strong> 以服务端使用的 Rust 语言为例，i64 表示 64 位有符号整数。业务代码若仍访问旧字段，重新编译时就能发现。</li>
+</ol>
+</div>
+<div id="lab-forgecheck" class="lesson" hidden><h1>生成到一半失败，保留上一版</h1><p>节日更新要一起交付新图标和发放规则。假设客户端文件已经生成，服务端却校验失败。测试同事此时从两个目录取文件，会拿到配套的一版吗？本例在导表命令中指定 --target client --target server，先处理客户端。若用 --all-targets，则按工程声明顺序执行。</p>
+<ol>
+<li><strong>直接写入</strong> direct 模式直接改正式文件。客户端 JSON 已经写完时，后续错误可能让服务端仍停在旧版。</li>
+<li><strong>分开生成</strong> 先规划目标路径，检查输出之间是否冲突。两个目标共享来源读取，但各自生成并校验视图。</li>
+<li><strong>暂存产物</strong> 默认模式 temp-commit 先把结果放在临时目录。所选目标全部生成成功并通过冲突检查后，才替换正式文件。</li>
+<li><strong>处理失败</strong> 在默认模式下，生成失败就保留旧文件。若在替换时出错，工具依据日志尝试恢复。进程中断后，下次实际构建会先处理恢复。</li>
+</ol>
+</div>
+  <div class="sample">
+    <strong>教学模拟</strong><span id="carry" aria-live="polite"></span>
+    <button type="button" id="resetAll">全部重来</button>
+  </div>
+  <div id="experiment">
+    <form id="controls" autocomplete="off">
+      <div class="small">动手试试 <button type="button" id="resetLesson">重置本节</button></div>
+      <div id="hold" hidden>
+        <p>沿用前一节的输入。可以回去改，也可以就地修复，再继续本节。</p>
+        <a id="revisit"></a>
+      </div>
+      <div data-lessons="bare">
+        <label for="amount">发放上限</label>
+        <input type="range" id="amount" min="1" max="6" value="3">
+        <label class="toggle"><input type="checkbox" id="shared">改用同一张表</label>
+        <p>滑块用 1～6 瓶演示。先拖动，再勾选共享表，观察两边的瓶数。下一节用你选的上限填表。</p>
+      </div>
+      <div data-lessons="types">
+        <label for="value">上限单元格</label>
+        <select id="value"><option>三</option><option>3</option><option id="fromTable" hidden></option><option>0</option><option value="">留空</option></select>
+        <p>试试汉字“三”、数字 0 和空值。观察哪一步出错，再换回有效数字。</p>
+      </div>
+      <div data-lessons="generate">
+        <label class="toggle"><input type="checkbox" id="rename" checked>列名改为 daily_limit</label>
+        <p>本例同步修改表头和 Meta。对照服务端的手写读取器和新生成的代码，观察谁还能读到瓶数。</p>
+      </div>
+      <div data-lessons="forgecheck">
+        <label for="stage">本例先客户端，再服务端</label>
+        <input id="stage" type="range" min="0" max="3" value="3">
+        <label class="toggle"><input id="failure" type="checkbox" checked>服务端校验失败</label>
+        <p>拖动进度，比较两份正式 JSON。v1 是旧文件，v2 是正在生成的文件。取消模拟故障再试一次。</p>
+      </div>
+      <fieldset data-lessons="forge visibility">
+        <legend>预览目标</legend>
+        <div class="choices">
+          <label><input type="radio" name="target" value="client" checked>客户端</label>
+          <label><input type="radio" name="target" value="server">服务端</label>
+        </div>
+      </fieldset>
+      <div id="filter" data-lessons="forge">
+        <label class="toggle"><input type="checkbox" id="private" checked>发放上限仅服务端可见</label>
+        <p>切换预览目标，观察 <code>grant_limit</code>。取消勾选后，再对照两端的字段。</p>
+      </div>
+      <div id="relation" data-lessons="visibility" hidden>
+        <label for="fk">道具引用的外观编号</label>
+        <select id="fk"><option>17</option><option>99</option></select>
+        <label class="toggle"><input type="checkbox" id="restricted" checked>外观 17 仅服务端可见</label>
+        <p>先让客户端能找到 17，再试试引用源表中不存在的 99。</p>
+      </div>
+    </form>
+    <div id="preview" aria-live="polite">
+      <div class="small"><span id="scope"></span><span id="status"></span></div>
+      <div id="comparison"></div>
+      <div class="map" data-lessons="forge visibility">
+        <div class="entity">
+          <div class="icon">
+            <svg viewBox="0 0 90 80" aria-hidden="true">
+              <path fill="#102d45" d="M34 5h22v21l19 33q6 13-8 14H23q-14-1-8-14l19-33Z"/>
+              <path fill="#d8f4ec" d="M38 9h14v18L71 61q4 8-6 8H25q-10 0-6-8l19-34Z"/>
+              <path fill="#fbae48" d="M30 42q10-6 19 0 7 4 12 2l9 17q3 7-7 7H27q-10 0-7-7Z"/>
+              <path stroke="#102d45" fill="#e29142" stroke-width="3.5" d="M31 5h28v9H31z"/>
+              <path d="m45 44 3 9 9 3-9 3-3 8-3-8-9-3 9-3Z" fill="white"/>
+              <path d="M41 28 28 49" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <strong>萤光药剂</strong><small>items · 101</small>
+          <dl><dt>skin_id</dt><dd id="ref"></dd><dt>grant_limit</dt><dd id="grant"></dd></dl>
+        </div>
+        <div class="bridge"><span id="relationName">关联</span><i></i></div>
+        <div class="entity" id="skin">
+          <div class="icon">
+            <svg viewBox="0 0 90 80" aria-hidden="true">
+              <path fill="#0d696b" stroke="#102d45" stroke-width="3" stroke-linejoin="round" d="M26 16h38l18 20-37 37L8 36Z"/>
+              <path fill="#20b9b0" d="m11 36 16-18 6 18 12 33Z"/>
+              <path fill="#a5eee5" d="M28 18h34l-6 18H34Z"/>
+              <path fill="#49ccc3" d="m45 70 12-34H33Z"/>
+              <path fill="#fff" d="m64 0 4 12 12 4-12 4-4 12-4-12-12-4 12-4Z" stroke="#102d45" stroke-linejoin="round" stroke-width="2"/>
+            </svg>
+          </div>
+          <strong>青晶瓶</strong><small>skins · 17</small>
+          <dl><dt>id</dt><dd>17</dd><dt>当前目标</dt><dd id="visible"></dd></dl>
+        </div>
+      </div>
+      <div class="payload"><span id="outTitle"></span><samp id="json"></samp></div>
+      <div class="explanation"><span id="explain"></span><button type="button" id="repair" hidden>修复关联</button></div>
+    </div>
+  </div>
+  <div class="foot"><small>本页保留各节操作，刷新可重置。只使用虚拟数据，不执行导表命令或写入文件。</small>
+    <div><a id="back" hidden>← 上一步</a><a id="next"></a></div>
+  </div>
+  <div class="insight" data-for="lab-bare" hidden><blockquote>
+<p>把表格转换成游戏能读取的数据和代码，通常叫“导表”。ConfigForge 在游戏运行前做这件事。表中只有一份上限了，但填错一个格子也会同时影响两个功能。</p>
+</blockquote>
+<p><a href="#design-1-11-设计目的">设计目的</a> · <a href="#design-7-71-最小用户工作流">最小工程</a> · <a href="#design-3">工程和来源</a></p>
+</div>
+<div class="insight" data-for="lab-types" hidden><blockquote>
+<p>表格记录具体数值，Meta 记录该值必须满足的条件。最小值 1 是本例的业务要求，其他字段可以使用不同的规则。</p>
+</blockquote>
+<p><a href="#design-4-44-field">字段声明</a> · <a href="#design-9">内置校验器</a> · <a href="../../../src/validation/entry.rs">校验入口</a></p>
+</div>
+<div class="insight" data-for="lab-forge" hidden><blockquote>
+<p>JSON 是一种用字段名和值记录数据的文本格式。对照两端的药剂记录，客户端只保留编号和外观引用，发放仍由服务端裁决。不过，拿到了外观编号 17，客户端就一定能找到对应的图标吗？</p>
+</blockquote>
+<p><a href="#design-4-45-target-tags-与-exportview-过滤">目标与过滤</a> · <a href="#design-2">执行流程</a> · <a href="../../../tests/cli_integration/multi_target.rs">多目标用例</a></p>
+</div>
+<div class="insight" data-for="lab-visibility" hidden><blockquote>
+<p>同一份输入在服务端可用，客户端仍可能缺少引用。要交付两个目标，就分别检查两份视图。</p>
+</blockquote>
+<p><a href="#design-5-58-foreign-key-validation">外键设计</a> · <a href="#design-5">数据视图</a> · <a href="../../../tests/cli_integration/target_filtering.rs">目标过滤用例</a> · <a href="../../../tests/cli_integration/relations.rs">关联用例</a></p>
+</div>
+<div class="insight" data-for="lab-generate" hidden><blockquote>
+<p>生成代码可以减少重复维护，但调用方仍要更新并重新编译。能生成类型也不能证明每行数据都通过了校验。</p>
+</blockquote>
+<p><a href="#design-6-612-code-generation-export-task">代码生成任务</a> · <a href="../../Implementation/09b-codegen-rust-backend.md">Rust 访问代码</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
+</div>
+<div class="insight" data-for="lab-forgecheck" hidden><blockquote>
+<p>暂存需要额外空间。逐个替换时仍可能读到混合版本。这里的发布只涉及本次导表写入的文件，游戏项目还需要核对接收目录、编译和部署。</p>
+</blockquote>
+<p><a href="#design-6-651-按-target-暂存与差异提交">差异提交与恢复</a> · <a href="#design-6">CLI 写入模式</a> · <a href="../../../tests/cli_integration/multi_target.rs">目标失败回归</a> · <a href="../../../src/artifact/writer.rs">产物写入实现</a></p>
+</div>
+</section>
+
+<div class="layout">
+<nav aria-label="设计文档目录">
+  <input type="search" id="filterTitles" aria-label="检索章节目录" placeholder="搜索章、小节标题" hidden>
+  <div id="contents"><a href="#design-0">ConfigForge 产品设计</a>
 <a href="#design-1">01. 工具概述</a>
 <a href="#design-2">02. 执行阶段设计</a>
 <a href="#design-3">03. 配置文件设计</a>
@@ -26,7 +364,10 @@
 <a href="#design-10">10. Designer Validation Report 设计</a>
 <a href="#design-11">11. Schema / Table 文档生成器设计</a>
 <a href="#design-12">12. QA 验收与诊断断言</a>
-<a href="#design-13">13. 内置值类型与引擎映射</a></nav><main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-产品设计">ConfigForge 产品设计</h1>
+<a href="#design-13">13. 内置值类型与引擎映射</a></div>
+  <p id="empty" hidden>未找到匹配章节</p>
+</nav>
+<main><article id="design-0"><p class="source"><a href="../README.md">Markdown 源文档：README.md</a></p><h1 id="design-0-configforge-产品设计">ConfigForge 产品设计</h1>
 <p>按能力查当前边界。配置和示例见<a href="../../README.md#产品专题">专题索引</a>，离线阅读用 <a href="index.html">HTML</a>。</p>
 <h2 id="design-0-当前实现状态矩阵">当前实现状态矩阵</h2>
 <p>状态按当前实现范围划分。</p>
@@ -9075,6 +9416,345 @@ toast_offset.y,2
 <pre><code class="language-bash">config-forge --project ConfigForge.toml --all-targets --dry-run
 </code></pre>
 <p>预览应覆盖五套代码与数据以及一套表文档。此步骤验证配置、数据与生成过程。实际引擎编译还需对应 SDK 和示例中引用的自定义类型。</p>
-</article></main></div>
+</article></main>
+</div>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const steps = [...document.querySelectorAll('.steps a')];
+const target = byId('controls').elements.target;
+const current = element => element.setAttribute('aria-current', 'page');
+const visited = new Set();
+let active;
+
+// A fragment opened in a new tab starts with valid inputs for all earlier lessons.
+// Within this tab the form is the scratchpad, including the mistakes being explored.
+const amount = () => byId('amount').value;
+const grantField = () => byId('rename').checked ? 'daily_limit' : 'grant_limit';
+function setLimit() {
+  const option = byId('fromTable');
+  option.value = amount();
+  option.textContent = amount() + '（第 1 节）';
+  option.hidden = amount() === '3';
+  byId('value').value = amount();
+}
+function cellFailure() {
+  const raw = byId('value').value;
+  return !raw ? 0 : !Number.isInteger(Number(raw)) ? 1 : Number(raw) < 1 ? 2 : 3;
+}
+function resetLesson() {
+  switch (active) {
+    case 'lab-bare':
+      byId('amount').value = '3';
+      byId('shared').checked = false;
+      setLimit();
+      break;
+    case 'lab-types':
+      byId('value').value = '三';
+      break;
+    case 'lab-forge':
+      target.value = 'client';
+      byId('private').checked = true;
+      break;
+    case 'lab-visibility':
+      target.value = 'client';
+      byId('fk').value = '17';
+      byId('restricted').checked = true;
+      break;
+    case 'lab-generate':
+      byId('rename').checked = true;
+      break;
+    case 'lab-forgecheck':
+      byId('failure').checked = true;
+      byId('stage').value = '3';
+      break;
+  }
+  preview();
+}
+
+// This is one controlled example, not a validator for arbitrary project data.
+function showComparison({ caption, status, warning, rows, label, output, explanation }) {
+  byId('scope').textContent = caption;
+  byId('status').textContent = status;
+  byId('preview').classList.toggle('broken', warning);
+  byId('outTitle').textContent = label;
+  byId('json').textContent = output;
+  byId('explain').textContent = explanation;
+  const panel = byId('comparison');
+  panel.replaceChildren();
+  for (const row of rows) {
+    const line = document.createElement('div');
+    for (const value of row) {
+      const field = document.createElement('span');
+      if (typeof value === 'number') {
+        field.className = 'bottles';
+        for (let n = 0; n < value; n++) field.append(document.querySelector('.icon svg').cloneNode(true));
+      } else {
+        field.textContent = value;
+        if (value === 'v2') field.className = 'updated';
+      }
+      line.append(field);
+    }
+    panel.append(line);
+  }
+}
+
+function limits() {
+  const shared = byId('shared').checked;
+  const actual = Number(byId('amount').value);
+  const shown = shared ? actual : 2;
+  showComparison({
+    caption: '萤光药剂  /  每日上限',
+    status: actual === shown ? '两边一致' : '显示与发放不符',
+    warning: actual !== shown,
+    rows: [['领取预览', shown, shown + ' 瓶'], ['实际发放', actual, actual + ' 瓶']],
+    label: shared ? '共享表的一行' : '两处常量',
+    output: shared ? '药剂 101   /   上限 ' + actual : '预览 = 2    发放 = ' + actual,
+    explanation: shared ? '两个功能从同一行读取，调一次数值就能同时变化。' :
+      '两个位置各存一份数字。即使当前相等，下次改动仍需同步。'
+  });
+}
+
+function validateCell() {
+  const raw = byId('value').value;
+  const failed = cellFailure();
+  const rules = [['必填', 'required'], ['整数', 'int'], ['至少为 1', 'range']];
+  showComparison({
+    caption: '字段规则  /  Meta', status: failed === 3 ? '通过' : '停止导出',
+    warning: failed !== 3,
+    rows: rules.map(([name, rule], i) => [name, rule, i < failed ? '通过' : i === failed ? '失败' : '未执行']),
+    label: '示例输入', output: 'grant_limit = ' + (raw || '空值'),
+    explanation: ['必填字段不能留空。', '“三”无法按整数读取，换成数字 3。', '0 是整数，但低于本例约定的最小值。', raw + ' 符合全部条件，下一节将用这个数值生成视图。'][failed]
+  });
+}
+
+function codegen(limit) {
+  const renamed = byId('rename').checked;
+  const name = grantField();
+  const read = '读到 ' + limit;
+  showComparison({
+    caption: '读取上限  /  Rust', status: renamed ? '旧读取器失配' : '字段一致',
+    warning: renamed,
+    rows: [['数据字段', name, limit], ['手写查找', 'grant_limit', renamed ? '找不到' : read], ['重新生成', name, read]],
+    label: '生成字段示意', output: 'pub ' + name + ': i64',
+    explanation: renamed ? '按旧字符串读取会漏掉新列。重新生成的类型只暴露新字段，业务代码仍需同步改名。'
+      : '两种读取方式都能访问旧列，差异会在结构变化时出现。'
+  });
+}
+
+function publish(limit) {
+  const step = Number(byId('stage').value);
+  const failed = byId('failure').checked;
+  const staged = step === 3 && !failed ? 'v2' : 'v1';
+  const problem = failed && step >= 2;
+  const note = byId('private').checked ? '仅服务端' : '两端均有';
+  showComparison({
+    caption: ['构建前', '客户端生成完成', '服务端校验与生成', '正式目录结果'][step],
+    status: problem ? '服务端校验失败' : step === 3 ? '发布完成' : '过程演示',
+    warning: problem,
+    rows: [['写入模式', '客户端', '服务端'],
+           ['direct', step > 0 ? 'v2' : 'v1', step >= 2 && !failed ? 'v2' : 'v1'],
+           ['temp-commit', staged, staged]],
+    label: 'v2 计划内容',
+    output: note + '  ' + grantField() + ' = ' + limit + '　·　默认模式' +
+      ['保留旧版', '暂存客户端文件', failed ? '停止构建' : '已暂存两端文件', failed ? '未发布新版' : '替换正式文件并更新清单'][step],
+    explanation: problem ? '在这个例子里，直接写入已经覆盖了客户端文件。暂存模式下，旧版两份 JSON 都保留下来。'
+      : ['从两个已存在的旧文件开始。','直接写入立即改动正式文件，默认模式先写临时目录。','直接写入已完成，默认模式还要确认本次全部产物可以一起交付。','两种模式都留下 v2。这里展示完成后的结果，提交中途仍可能看到新旧文件。'][step]
+  });
+}
+
+function projection(limit) {
+  const client = target.value === 'client';
+  const checking = active === 'lab-visibility';
+  const ref = checking ? byId('fk').value : '17';
+  const rowHidden = checking && byId('restricted').checked && client;
+  const showGrant = !client || !byId('private').checked;
+  const mapped = ref === '17' && !rowHidden;
+  const fields = { id: '101', skin_id: ref };
+  if (showGrant) fields.grant_limit = limit;
+  byId('scope').textContent = '目标视图  /  ' + target.value;
+  byId('preview').classList.toggle('broken', !mapped);
+  byId('relationName').textContent = checking ? '外键' : '关联';
+  byId('status').textContent = checking ? (mapped ? '✓ 关联有效' : '× 外键无效') :
+    (byId('private').checked ? '上限仅发给服务端' : '客户端也会收到上限');
+  byId('visible').textContent = rowHidden ? '行被过滤' : '可见';
+  byId('skin').classList.toggle('unavailable', rowHidden);
+  byId('grant').textContent = showGrant ? limit : '已过滤';
+  byId('ref').textContent = ref;
+  byId('repair').hidden = mapped;
+  byId('outTitle').textContent = mapped ? '道具行预览' : '停止生成';
+  byId('json').textContent = mapped ? JSON.stringify(fields) : 'items.skin_id → skins.id';
+  let feedback;
+  if (ref !== '17') feedback = '外观表只有 17，找不到 99。改回 17 后还要确认目标可见。';
+  else if (rowHidden) feedback = '客户端看不到外观 17。切换服务端作对照，再让这行对两端都可见。';
+  else if (checking && byId('restricted').checked) feedback = '服务端能找到 17，客户端仍缺这行。切换到客户端对照，再修复关联。';
+  else if (checking) feedback = '两端的药剂都能找到外观 17，可以继续生成读取代码。';
+  else if (!client) feedback = '服务端可读取发放上限 ' + limit + '。切到客户端检查哪些字段留在服务端。';
+  else if (!showGrant) feedback = '客户端保留了外观引用，发放上限被过滤。源数据没有改变。';
+  else feedback = '现在客户端也得到了发放上限 ' + limit + '。若它是私有字段，应限定为服务端可见。';
+  byId('explain').textContent = feedback;
+}
+
+function preview() {
+  const raw = byId('value').value;
+  const views = active === 'lab-forge' || active === 'lab-visibility';
+  const later = active === 'lab-generate' || active === 'lab-forgecheck';
+  const badCell = (views || later) && cellFailure() !== 3;
+  const badLink = later && visited.has('lab-visibility') &&
+    (byId('fk').value !== '17' || byId('restricted').checked);
+  const paused = badCell || badLink;
+  byId('status').classList.toggle('exposed', active === 'lab-forge' && !byId('private').checked && !paused);
+  const summary = ['萤光药剂 101', '每日上限 ' + (active === 'lab-bare' ? amount() : raw || '未填')];
+  if (views || later) summary.push(byId('private').checked ? '上限仅服务端可见' : '上限两端可见');
+  if (active === 'lab-visibility' || later) summary.push('外观 ' + byId('fk').value);
+  byId('carry').textContent = summary.join('　·　');
+  document.querySelectorAll('[data-lessons]').forEach(el => {
+    el.hidden = paused || !el.dataset.lessons.split(' ').includes(active.slice(4));
+  });
+  byId('comparison').hidden = views && !paused;
+  byId('hold').hidden = !paused;
+  byId('resetLesson').hidden = paused;
+  byId('repair').hidden = !paused;
+  byId('repair').textContent = badCell ? '填回 ' + amount() : '修复关联';
+  if (paused) {
+    const missing = byId('fk').value !== '17';
+    byId('revisit').href = badCell ? '#lab-types' : '#lab-visibility';
+    byId('revisit').textContent = badCell ? '返回第 2 节检查数值' : '返回第 4 节对照两端';
+    return showComparison({
+      caption: '继续使用前面的输入', status: '本节演示暂停', warning: true,
+      rows: badCell ? [['上限', raw || '空值', '未通过'], ['需要', '至少为 1', '整数']] :
+        [['客户端', '外观 ' + byId('fk').value, '找不到'], ['服务端', '外观 ' + byId('fk').value, missing ? '找不到' : '找到']],
+      label: '修复预览', output: badCell ? 'grant_limit = ' + amount() : 'skin_id = 17 · 外观 17 对两端可见',
+      explanation: '为贯穿同一份样例，后续演练需要有效的双端数据。单独生成类型只需相应的结构声明。'
+    });
+  }
+  if (active === 'lab-bare') return limits();
+  if (active === 'lab-types') return validateCell();
+  if (active === 'lab-generate') return codegen(raw);
+  if (active === 'lab-forgecheck') return publish(raw);
+  projection(raw);
+}
+byId('controls').addEventListener('input', event => {
+  if (event.target.id === 'amount') setLimit();
+  preview();
+});
+byId('resetLesson').addEventListener('click', resetLesson);
+byId('resetAll').addEventListener('click', () => {
+  byId('controls').reset();
+  visited.clear();
+  location.hash = 'lab-bare';
+  if (active === 'lab-bare') route();
+});
+byId('repair').addEventListener('click', () => {
+  if (cellFailure() !== 3) setLimit();
+  else {
+    byId('fk').value = '17';
+    byId('restricted').checked = false;
+  }
+  preview();
+  if (byId('repair').hidden) {
+    const id = {'lab-forge': 'private', 'lab-visibility': 'fk', 'lab-generate': 'rename', 'lab-forgecheck': 'stage'};
+    byId(id[active]).focus({ preventScroll: true });
+  }
+});
+// Derive the searchable outline from rendered headings, preserving all section IDs.
+const chapters = [...document.querySelectorAll('#contents a')].map(link => {
+  const article = byId(link.hash.slice(1));
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  link.replaceWith(details);
+  summary.append(link);
+  details.append(summary);
+  const entries = [...article.querySelectorAll('h2, h3')].map(heading => {
+    const entry = document.createElement('a');
+    entry.href = '#' + heading.id;
+    entry.textContent = heading.textContent;
+    entry.className = heading.localName;
+    details.append(entry);
+    return entry;
+  });
+  return { article, details, link, entries };
+});
+const search = byId('filterTitles');
+search.hidden = false;
+search.addEventListener('input', () => {
+  const q = search.value.trim().toLowerCase();
+  const matches = link => link.textContent.toLowerCase().includes(q);
+  let count = 0;
+  for (const { details, link, entries } of chapters) {
+    const full = matches(link);
+    entries.forEach(entry => { entry.hidden = !full && !matches(entry); });
+    details.hidden = !full && entries.every(entry => entry.hidden);
+    details.open = q ? !details.hidden : details.hasAttribute('data-current');
+    if (!details.hidden) count++;
+  }
+  byId('empty').hidden = count > 0;
+});
+search.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    const match = chapters.find(c => !c.details.hidden);
+    if (!match) return;
+    const titleMatches = match.link.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+    const result = titleMatches ? match.link : match.entries.find(a => !a.hidden);
+    result?.click();
+  }
+});
+
+function route() {
+  let id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
+  const index = steps.findIndex(step => step.hash === '#' + (id || 'lab-bare'));
+  document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
+  byId('learn').hidden = false;
+  byId('lab').hidden = index < 0;
+  document.body.classList.toggle('learning', index >= 0);
+  if (index < 0) {
+    current(byId('read'));
+    const section = byId(id);
+    for (const { article, details, link, entries } of chapters) {
+      const selected = article.contains(section);
+      details.toggleAttribute('data-current', selected);
+      if (selected) {
+        current(entries.find(a => a.hash === location.hash) || link);
+        if (!search.value) details.open = true;
+      } else if (!search.value) details.open = false;
+    }
+    if (id === 'design-0') window.scrollTo(0, 0);
+    else if (section) section.scrollIntoView();
+    return;
+  }
+
+  current(byId('learn'));
+  current(steps[index]);
+  const next = steps[index + 1];
+  byId('next').href = next?.hash || '#design-0';
+  byId('next').textContent = next ? '下一步 →' : '阅读设计手册 →';
+  byId('back').hidden = !index;
+  byId('back').href = steps[index - 1]?.hash || '#lab-bare';
+  byId('learn').href = steps[index].hash;
+  active = steps[index].hash.slice(1);
+  if (!visited.size) {
+    setLimit();
+    if (active === 'lab-types') byId('value').value = '三';
+  }
+  visited.add(active);
+  document.querySelectorAll('.lesson').forEach(el => { el.hidden = el.id !== active; });
+  document.querySelectorAll('.insight').forEach(el => { el.hidden = el.dataset.for !== active; });
+  preview();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('keydown', event => {
+  if (byId('lab').hidden || event.defaultPrevented || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || event.target.closest('input, select, textarea')) return;
+  const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  const step = steps.findIndex(link => link.hash === (location.hash || '#lab-bare'));
+  if (offset && steps[step + offset]) {
+    event.preventDefault();
+    steps[step + offset].click();
+  }
+});
+window.addEventListener('hashchange', route);
+route();
+</script>
 </body>
 </html>
