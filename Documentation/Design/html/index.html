@@ -162,6 +162,13 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 .trail>div{display:grid;align-content:start;gap:4px;padding:12px;background:white;border-radius:8px;font-size:15px}
 .trail strong{color:var(--teal)}
 @media(max-width:740px){.trail{grid-template-columns:1fr}}
+
+#quotaSources{margin:14px 0;text-align:center}
+#quotaSources>div{display:flex;gap:12px}
+#quotaSources span{position:relative;flex:1;padding:8px 2px;background:white;border:1px solid var(--rule);border-radius:8px;font-weight:600}
+#quotaSources span:after{content:"";position:absolute;height:13px;left:50%;bottom:-14px;border-left:2px solid var(--teal)}
+#quotaSources strong{display:block;background:#14354c;color:white;padding:9px;border-radius:8px;margin-top:12px}
+#quotaSources small{display:block;margin-top:6px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -181,21 +188,22 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 </header>
 <section id="lab" aria-label="导表实验" hidden>
   <div class="steps" aria-label="课程目录">
-    <a href="#lab-bare"><b>01</b> 共享数据</a>
+    <a href="#lab-bare"><b>01</b> 共享额度</a>
     <a href="#lab-types"><b>02</b> 字段规则</a>
     <a href="#lab-forge"><b>03</b> 目标过滤</a>
     <a href="#lab-visibility"><b>04</b> 外键排错</a>
     <a href="#lab-generate"><b>05</b> 生成代码</a>
     <a href="#lab-forgecheck"><b>06</b> 配套发布</a>
   </div>
-  <div id="lab-bare" class="lesson" hidden><h1>节日多发一瓶药剂，为什么预览仍显示两瓶？</h1><p>假设萤光药剂每天最多发 2 瓶，节日想调到 3 瓶。能不能让策划只改一次，服务端生成的领取预览和实际发放都跟着变？先看一行数据怎样取代两处写死在程序里的数字。</p>
+  <div id="lab-bare" class="lesson" hidden><h1>签到和副本都送药剂，为什么每天限领三瓶却能拿到四瓶？</h1><p>节日活动有两个奖励入口。签到送 2 瓶萤光药剂，通关副本再送 2 瓶。策划要求同一账号每天合计最多领 3 瓶，额度不足时只发剩余数量。两个入口都读到了上限 3，测试账号却拿到了 4 瓶。把两处数字搬进同一张表，为什么还会出错？</p>
 <ol>
-<li><strong>手写常量</strong> 只有一个发放入口时，直接在代码里写上限 2 就够了。后来又多了领取预览，也用到了这个数字。</li>
-<li><strong>修改遗漏</strong> 发放逻辑改成 3，预览仍显示 2。两个位置各写一个数字，就需要记住每次都要一起改。</li>
-<li><strong>共享数据</strong> 在表格里写一行，第一列是药剂编号 101，第二列是上限。预览和发放都按编号查同一行。</li>
+<li><strong>先按入口计数</strong> 假设今天还没领过。签到看到自己发过 0 瓶，发 2 瓶。副本也看到自己发过 0 瓶，又发 2 瓶。两个入口各自没有超限，合起来却多发了 1 瓶。</li>
+<li><strong>找对共同规则</strong> 把“这次想送多少”和“今天最多领多少”分开。两个奖励入口各自声明赠送数量，都引用药剂编号 101。药剂表只在 101 这一行声明每日上限 grant_limit 和对应外观。以后改签到数量不必改副本，改总上限也只改一行。</li>
+<li><strong>共用领取记录</strong> 服务器按账号、日期和药剂编号查同一份已领数量。签到先领 2 瓶后，副本只能再发 1 瓶。反过来先通关，减少的是签到奖励。配置相同，先后顺序仍会影响每个入口发多少。</li>
+<li><strong>分清工具职责</strong> ConfigForge 在游戏运行前把表转换为数据和读取代码，这叫导表。它能检查 101 这行是否存在、上限能否读取。今天谁已经领了多少、两个请求同时到达时怎样避免超发，都要由游戏服务器处理。</li>
 </ol>
 </div>
-<div id="lab-types" class="lesson" hidden><h1>药剂上限写成“三”，怎样在发放前找出填错的格子？</h1><p>节日当天，策划在药剂 101 的上限格里填了汉字“三”。人能看懂，按整数读取的程序却会失败。若等到第一次发药才读表，玩家点下领取才会遇到错误。能不能在改表的人交付之前就指出哪一格填错了？先给导表工具一份说明，告诉它每列该填什么。这份表结构说明叫 Meta。</p>
+<div id="lab-types" class="lesson" hidden><h1>药剂上限写成“三”，怎样在发放前找出填错的格子？</h1><p>两个奖励入口都依赖药剂 101。试着在这一行的上限格里填入汉字“三”。人能看懂，按整数读取的程序却会失败。若等到第一次发药才读表，玩家点下领取才会遇到错误。能不能在改表的人交付之前就指出哪一格填错了？先给导表工具一份说明，告诉它每列该填什么。这份表结构说明叫 Meta。</p>
 <ol>
 <li><p><strong>约定列名</strong> 给上限列取名 grant_limit，称它为一个字段。知道名字就能找到这列，但程序仍不知道留空是表示不限量，还是漏填了。</p>
 </li>
@@ -207,7 +215,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 </li>
 </ol>
 </div>
-<div id="lab-forge" class="lesson" hidden><h1>客户端要显示图标，怎样只把发放上限交给服务端？</h1><p>节日还要给药剂换上“青晶瓶”图标。药剂表新增一列 skin_id，填入外观编号 17。客户端要用它显示图标，服务端要用它识别外观。预览由服务端算好后发给客户端，显示结果无需拿到规则。若把整张表打进客户端，原本只供服务端判断的发放上限也会跟着交出去。</p>
+<div id="lab-forge" class="lesson" hidden><h1>客户端要显示图标，怎样只把发放上限交给服务端？</h1><p>上限已经可以只改一处了。现在处理第二项需求，给药剂换上“青晶瓶”图标。药剂表新增一列 skin_id，填入外观编号 17。客户端要用它显示图标，服务端要用它识别外观。预览由服务端算好后发给客户端，显示结果无需拿到规则。若把整张表打进客户端，原本只供服务端判断的发放上限也会跟着交出去。</p>
 <ol>
 <li><strong>声明目标</strong> 分开维护两张表，换一次图标就得改两遍。保留一张源表，在工程里声明两个导出目标，也就是接收数据的客户端 client 和服务端 server，分别设置同名标签。</li>
 <li><strong>限定字段</strong> 在 Meta 里让上限仅对带 server 标签的目标可见。药剂编号和外观编号则允许两端读取。</li>
@@ -249,10 +257,16 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
         <a id="revisit"></a>
       </div>
       <div data-lessons="bare">
-        <label for="amount">发放上限</label>
+        <label for="amount">药剂 101 · 每日上限 <output id="capCount"></output></label>
         <input type="range" id="amount" min="1" max="6" value="3">
-        <label class="toggle"><input type="checkbox" id="shared">改用同一张表</label>
-        <p>滑块用 1～6 瓶演示。先拖动，再勾选共享表，观察两边的瓶数。下一节用你选的上限填表。</p>
+        <label for="gift">签到赠送 <output id="giftCount"></output></label>
+        <input type="range" id="gift" min="1" max="4" value="2">
+        <label for="raid">副本赠送 <output id="raidCount"></output></label>
+        <input type="range" id="raid" min="1" max="4" value="2">
+        <label for="order">当天首次领取顺序</label>
+        <select id="order"><option value="gift">先签到，再通关</option><option value="raid">先通关，再签到</option></select>
+        <label class="toggle"><input type="checkbox" id="shared">按药剂共用已领记录</label>
+        <p>两种模式都读同一个上限。只改变记录的归属，再交换顺序，观察哪一笔会被扣减。下一节只带入药剂表的上限。</p>
       </div>
       <div data-lessons="types">
         <label for="value">上限单元格</label>
@@ -289,6 +303,11 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
     </form>
     <div id="preview" aria-live="polite">
       <div class="small"><span id="scope"></span><span id="status"></span></div>
+      <div id="quotaSources" data-lessons="bare" hidden>
+        <div><span id="giftRule"></span><span id="raidRule"></span></div>
+        <strong id="quotaRule"></strong>
+        <small id="quotaLedger"></small>
+      </div>
       <div id="comparison"></div>
       <div class="map" data-lessons="forge visibility">
         <div class="entity">
@@ -351,7 +370,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
     <div><a id="back" hidden>← 上一节</a><a id="next"></a></div>
   </div>
   <div class="insight" data-for="lab-bare" hidden><blockquote>
-<p>把表格转换成游戏能读取的数据和代码，通常叫“导表”。ConfigForge 在游戏运行前做这件事。表中只有一份上限了，但填错一个格子也会同时影响两个功能。</p>
+<p>这里假设两个请求依次成功处理，演示的是规则与领取记录如何配合。后面沿着药剂 101 这一行检查上限和外观，再把它交给客户端与服务端。先看上限填错会怎样。</p>
 </blockquote>
 <p><a href="#design-1-11-设计目的">设计目的</a> · <a href="#design-7-71-最小用户工作流">最小工程</a> · <a href="#design-3">工程和来源</a></p>
 </div>
@@ -376,7 +395,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p><a href="#design-6-612-code-generation-export-task">代码生成任务</a> · <a href="../../Implementation/09b-codegen-rust-backend.md">Rust 访问代码</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
 </div>
 <div class="insight" data-for="lab-forgecheck" hidden><blockquote>
-<p>暂存要占用额外空间，逐个替换时仍可能读到混合版本。等整次命令成功，再一起取走两端产物。节日上限能否真正生效，还要跟进游戏项目如何接收、编译和部署这些文件。</p>
+<p>暂存要占用额外空间，逐个替换时仍可能读到混合版本。等整次命令成功，再一起取走两端产物。验收这次节日更新时，用配套的文件检查三件事。两个入口都引用药剂 101，先后各申请 2 瓶时总共只发 3 瓶，客户端显示青晶瓶。这里按最初的上限 3 验收，改过上限时要按新值核对。工具能检查数据和引用，最终画面和发放行为还要在游戏中验证。</p>
 </blockquote>
 <p><a href="#design-6-651-按-target-暂存与差异提交">差异提交与恢复</a> · <a href="#design-6">CLI 写入模式</a> · <a href="../../../tests/cli_integration/multi_target.rs">目标失败回归</a> · <a href="../../../src/artifact/writer.rs">产物写入实现</a></p>
 </div>
@@ -9484,6 +9503,8 @@ function resetLesson() {
     case 'lab-bare':
       byId('amount').value = '3';
       byId('shared').checked = false;
+      byId('gift').value = byId('raid').value = '2';
+      byId('order').value = 'gift';
       setLimit();
       break;
     case 'lab-types':
@@ -9539,17 +9560,31 @@ function showComparison({ caption, status, warning, rows, label, output, explana
 
 function limits() {
   const shared = byId('shared').checked;
-  const actual = Number(byId('amount').value);
-  const shown = shared ? actual : 2;
+  const cap = Number(amount());
+  const names = {gift:'签到', raid:'副本'};
+  const order = byId('order').value === 'gift' ? ['gift','raid'] : ['raid','gift'];
+  let total = 0;
+  byId('capCount').textContent = cap + ' 瓶';
+  byId('quotaRule').textContent = '药剂表 · 101　每日上限 ' + cap;
+  byId('quotaLedger').textContent = shared ? '服务器按账号、日期、药剂共用一份记录' : '服务器按入口分开记账 · 两份已领记录';
+  const rows = order.map((id,i) => {
+    const wanted = Number(byId(id).value);
+    byId(id+'Rule').textContent = names[id]+' → 101 × '+wanted;
+    byId(id+'Count').textContent = wanted + ' 瓶';
+    const left = cap - (shared ? total : 0);
+    const sent = Math.min(left, wanted);
+    total += sent;
+    return [(i+1)+' · '+names[id], sent || '无剩余额度', '可领 '+left+'，发 '+sent];
+  });
+  const extra = Math.max(total-cap,0);
   showComparison({
-    caption: '萤光药剂  /  每日上限',
-    status: actual === shown ? '两边一致' : '显示与发放不符',
-    warning: actual !== shown,
-    rows: [['领取预览', shown, shown + ' 瓶'], ['实际发放', actual, actual + ' 瓶']],
-    label: shared ? '共享表的一行' : '两处常量',
-    output: shared ? '药剂 101   /   上限 ' + actual : '预览 = 2    发放 = ' + actual,
-    explanation: shared ? '两个功能从同一行读取，调一次数值就能同时变化。' :
-      '两个位置各存一份数字。即使当前相等，下次改动仍需同步。'
+    caption: '同一账号 · 同一天 · 药剂 101',
+    status: extra ? '超发 '+extra+' 瓶' : '合计 '+total+' / '+cap+' 瓶',
+    warning: extra>0, rows,
+    label: '两次领取后 · 服务器记录',
+    output: shared ? '101 · 已领 '+total+' 瓶，剩余 '+(cap-total)+' 瓶' : order.map(id=>names[id]+'已领 '+Math.min(cap,Number(byId(id).value))).join('　+　')+'　=　'+total+' 瓶',
+    explanation: shared ? '第一笔发完，第二笔只能用余下的 '+(cap-Math.min(cap,Number(byId(order[0]).value)))+' 瓶额度。交换顺序再看每笔的实际发放。' :
+      (extra ? '两个入口都以为自己有完整额度。勾选共用记录，保持表中上限不变。' : '本次没有超发，但两个入口仍各算各的。试把两份赠送之和调到上限以上。')
   });
 }
 

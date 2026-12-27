@@ -26,6 +26,8 @@ function resetLesson() {
     case 'lab-bare':
       byId('amount').value = '3';
       byId('shared').checked = false;
+      byId('gift').value = byId('raid').value = '2';
+      byId('order').value = 'gift';
       setLimit();
       break;
     case 'lab-types':
@@ -81,17 +83,31 @@ function showComparison({ caption, status, warning, rows, label, output, explana
 
 function limits() {
   const shared = byId('shared').checked;
-  const actual = Number(byId('amount').value);
-  const shown = shared ? actual : 2;
+  const cap = Number(amount());
+  const names = {gift:'签到', raid:'副本'};
+  const order = byId('order').value === 'gift' ? ['gift','raid'] : ['raid','gift'];
+  let total = 0;
+  byId('capCount').textContent = cap + ' 瓶';
+  byId('quotaRule').textContent = '药剂表 · 101　每日上限 ' + cap;
+  byId('quotaLedger').textContent = shared ? '服务器按账号、日期、药剂共用一份记录' : '服务器按入口分开记账 · 两份已领记录';
+  const rows = order.map((id,i) => {
+    const wanted = Number(byId(id).value);
+    byId(id+'Rule').textContent = names[id]+' → 101 × '+wanted;
+    byId(id+'Count').textContent = wanted + ' 瓶';
+    const left = cap - (shared ? total : 0);
+    const sent = Math.min(left, wanted);
+    total += sent;
+    return [(i+1)+' · '+names[id], sent || '无剩余额度', '可领 '+left+'，发 '+sent];
+  });
+  const extra = Math.max(total-cap,0);
   showComparison({
-    caption: '萤光药剂  /  每日上限',
-    status: actual === shown ? '两边一致' : '显示与发放不符',
-    warning: actual !== shown,
-    rows: [['领取预览', shown, shown + ' 瓶'], ['实际发放', actual, actual + ' 瓶']],
-    label: shared ? '共享表的一行' : '两处常量',
-    output: shared ? '药剂 101   /   上限 ' + actual : '预览 = 2    发放 = ' + actual,
-    explanation: shared ? '两个功能从同一行读取，调一次数值就能同时变化。' :
-      '两个位置各存一份数字。即使当前相等，下次改动仍需同步。'
+    caption: '同一账号 · 同一天 · 药剂 101',
+    status: extra ? '超发 '+extra+' 瓶' : '合计 '+total+' / '+cap+' 瓶',
+    warning: extra>0, rows,
+    label: '两次领取后 · 服务器记录',
+    output: shared ? '101 · 已领 '+total+' 瓶，剩余 '+(cap-total)+' 瓶' : order.map(id=>names[id]+'已领 '+Math.min(cap,Number(byId(id).value))).join('　+　')+'　=　'+total+' 瓶',
+    explanation: shared ? '第一笔发完，第二笔只能用余下的 '+(cap-Math.min(cap,Number(byId(order[0]).value)))+' 瓶额度。交换顺序再看每笔的实际发放。' :
+      (extra ? '两个入口都以为自己有完整额度。勾选共用记录，保持表中上限不变。' : '本次没有超发，但两个入口仍各算各的。试把两份赠送之和调到上限以上。')
   });
 }
 
