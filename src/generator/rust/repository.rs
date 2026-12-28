@@ -637,7 +637,7 @@ fn render_index_function(
     }}
 
     pub fn {choose}(&self, {params}, {draw}: impl FnOnce(i64) -> i64) -> Option<&{row}> {{
-        let mut rows = self.{iter}({args});
+        let rows = self.{iter}({args});
         let total = Self::{sum}(rows.clone())?;
         let mut ticket = {draw}(total);
         if !(0..total).contains(&ticket) {{ return None; }}
