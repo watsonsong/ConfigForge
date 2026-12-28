@@ -202,6 +202,14 @@ pub(super) fn optional_number(meta: &ValidatorMeta, kind: &str, key: &str) -> Re
     match optional_numeric(meta, kind, key)? {
         None => Ok(None),
         Some(Number::Float(v)) => Ok(Some(v)),
+        Some(Number::UInt(n)) if Number::Float(n as f64) == Number::UInt(n) => Ok(Some(n as f64)),
+        Some(Number::UInt(n)) => Err(validator_config_error(
+            kind,
+            "unsigned integer loses precision as float".to_owned(),
+            n.to_string(),
+            "exactly representable number",
+            "Use an exactly representable value.",
+        )),
         Some(Number::Int(value)) => Number::exact_float(value).map(Some).ok_or_else(|| {
             validator_config_error(
                 kind,
@@ -385,7 +393,14 @@ pub(super) fn parent_missing(view: &ExportTableView<'_, '_>, index: usize, path:
 
 pub(super) fn scalar_field_kind(field: &LinkedFieldMeta<'_>) -> Option<ScalarFieldKind> {
     match &field.linked_field {
-        LinkedField::Primitive(PrimitiveFieldType::Int) => Some(ScalarFieldKind::Int),
+        LinkedField::Primitive(
+            PrimitiveFieldType::Int32
+            | PrimitiveFieldType::UInt32
+            | PrimitiveFieldType::Int64
+            | PrimitiveFieldType::UInt64
+            | PrimitiveFieldType::UInt
+            | PrimitiveFieldType::Int,
+        ) => Some(ScalarFieldKind::Int),
         LinkedField::Primitive(PrimitiveFieldType::Float) => Some(ScalarFieldKind::Float),
         LinkedField::Primitive(PrimitiveFieldType::Bool) => Some(ScalarFieldKind::Bool),
         LinkedField::Primitive(PrimitiveFieldType::String) => Some(ScalarFieldKind::String),

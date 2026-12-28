@@ -18,6 +18,11 @@ pub enum TableKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrimitiveFieldType {
     Int,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    UInt,
     Float,
     Bool,
     String,
@@ -35,6 +40,11 @@ pub enum PrimitiveFieldType {
 impl PrimitiveFieldType {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
+            "int32" => Some(Self::Int32),
+            "uint32" => Some(Self::UInt32),
+            "int64" => Some(Self::Int64),
+            "uint64" => Some(Self::UInt64),
+            "uint" => Some(Self::UInt),
             "int" | "i64" => Some(Self::Int),
             "float" | "f64" => Some(Self::Float),
             "bool" => Some(Self::Bool),
@@ -54,6 +64,11 @@ impl PrimitiveFieldType {
 
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::Int32 => "int32",
+            Self::UInt32 => "uint32",
+            Self::Int64 => "int64",
+            Self::UInt64 => "uint64",
+            Self::UInt => "uint",
             Self::Int => "int",
             Self::Float => "float",
             Self::Bool => "bool",

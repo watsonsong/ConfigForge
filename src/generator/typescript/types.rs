@@ -130,6 +130,11 @@ impl<'a> TypeScriptNames<'a> {
 
     pub(super) fn ts_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "number".to_owned(),
+            CodeTypeRef::UInt32 => "number".to_owned(),
+            CodeTypeRef::Int64 => "Long".to_owned(),
+            CodeTypeRef::UInt64 => "Long".to_owned(),
+            CodeTypeRef::UInt => "number".to_owned(),
             CodeTypeRef::Int | CodeTypeRef::Float => "number".to_owned(),
             CodeTypeRef::Bool => "boolean".to_owned(),
             CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => "string".to_owned(),
@@ -185,6 +190,11 @@ impl<'a> TypeScriptNames<'a> {
             "Optional"
         };
         Ok(match read.operation() {
+            ReadOperation::Integer(ty) => {
+                let expr = self.ts_read_current_expr(ty)?;
+                let mode = mode.to_lowercase();
+                format!("{mode}Field(reader, {source_name}, (value) => {expr})")
+            }
             ReadOperation::Int => format!("read{mode}Int64(reader, {source_name})"),
             ReadOperation::Float => format!("read{mode}Float64(reader, {source_name})"),
             ReadOperation::Bool => format!("read{mode}Bool(reader, {source_name})"),
@@ -230,6 +240,15 @@ impl<'a> TypeScriptNames<'a> {
 
     fn ts_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Integer(ty) => match ty {
+                CodeTypeRef::Int32 | CodeTypeRef::UInt32 => "value.asInt64()".to_owned(),
+                CodeTypeRef::UInt => concat!(
+                    "(() => { const n = Number(value.asString()); ",
+                    "if (!Number.isSafeInteger(n) || n < 0) throw RuntimeDataError.decode('unsafe uint'); ",
+                    "return n; })()"
+                ).to_owned(),
+                _ => "BigInt(value.asString())".to_owned(),
+            },
             ReadOperation::Int => "value.asInt64()".to_owned(),
             ReadOperation::Float => "value.asFloat64()".to_owned(),
             ReadOperation::Bool => "value.asBool()".to_owned(),
@@ -270,7 +289,7 @@ impl<'a> TypeScriptNames<'a> {
             Ok(format!("row.{}", self.field_name(&index.fields[0].name)?))
         } else {
             Ok(format!(
-                "JSON.stringify([{}])",
+                "JSON.stringify([{}], (_, v) => typeof v === \"bigint\" ? v.toString() : v)",
                 index
                     .fields
                     .iter()
@@ -286,7 +305,7 @@ impl<'a> TypeScriptNames<'a> {
             self.field_name(&index.fields[0].name)
         } else {
             Ok(format!(
-                "JSON.stringify([{}])",
+                "JSON.stringify([{}], (_, v) => typeof v === \"bigint\" ? v.toString() : v)",
                 index
                     .fields
                     .iter()
@@ -305,7 +324,10 @@ impl<'a> TypeScriptNames<'a> {
         if target_index.fields.len() == 1 {
             Ok(values.first().cloned().unwrap_or_default())
         } else {
-            Ok(format!("JSON.stringify([{}])", values.join(", ")))
+            Ok(format!(
+                "JSON.stringify([{}], (_, v) => typeof v === \"bigint\" ? v.toString() : v)",
+                values.join(", ")
+            ))
         }
     }
 

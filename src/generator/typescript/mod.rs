@@ -173,6 +173,9 @@ fn render_typescript_code(
     content.raw_fmt(format_args!(
         "export const REQUIRED_CONFIG_FORGE_READER_CONTRACT = {REQUIRED_RUNTIME_READER_CONTRACT:?} as const;\n\n"
     ));
+    if symbols::uses_long(&model) {
+        content.raw("export type Long = bigint;\n\n");
+    }
     render_runtime_reader_interfaces(&mut content);
     render_runtime_reader_helpers(&mut content);
     render_ts_i18n_prelude(&mut content, &input.target.options.i18n);

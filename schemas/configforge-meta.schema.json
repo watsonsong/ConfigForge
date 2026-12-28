@@ -1386,6 +1386,11 @@
             {
               "enum": [
                 "int",
+                "int32",
+                "uint32",
+                "int64",
+                "uint64",
+                "uint",
                 "float",
                 "bool",
                 "string",

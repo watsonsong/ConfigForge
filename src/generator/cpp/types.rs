@@ -185,6 +185,11 @@ impl<'a> CppNames<'a> {
 
     pub(super) fn cpp_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "std::int32_t".to_owned(),
+            CodeTypeRef::UInt32 => "std::uint32_t".to_owned(),
+            CodeTypeRef::Int64 => "std::int64_t".to_owned(),
+            CodeTypeRef::UInt64 => "std::uint64_t".to_owned(),
+            CodeTypeRef::UInt => "std::uint64_t".to_owned(),
             CodeTypeRef::Int => "std::int64_t".to_owned(),
             CodeTypeRef::Float => "double".to_owned(),
             CodeTypeRef::Bool => "bool".to_owned(),
@@ -222,6 +227,12 @@ impl<'a> CppNames<'a> {
             "Optional"
         };
         Ok(match read.operation() {
+            ReadOperation::Integer(ty) => {
+                let expr = self.cpp_read_current_expr(ty)?;
+                format!(
+                    "{mode}Field(reader, {source_name}, [](IRuntimeDataReader& value) {{ return {expr}; }})"
+                )
+            }
             ReadOperation::Int => format!("Read{mode}Int64(reader, {source_name})"),
             ReadOperation::Float => format!("Read{mode}Double(reader, {source_name})"),
             ReadOperation::Bool => format!("Read{mode}Bool(reader, {source_name})"),
@@ -267,6 +278,15 @@ impl<'a> CppNames<'a> {
 
     fn cpp_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Integer(ty) => {
+                let name = self.cpp_type(ty)?;
+                let expr = match ty {
+                    CodeTypeRef::Int32 | CodeTypeRef::UInt32 => "value.AsInt64()",
+                    CodeTypeRef::Int64 => "std::stoll(value.AsString())",
+                    _ => "std::stoull(value.AsString())",
+                };
+                format!("static_cast<{name}>({expr})")
+            }
             ReadOperation::Int => "value.AsInt64()".to_owned(),
             ReadOperation::Float => "value.AsDouble()".to_owned(),
             ReadOperation::Bool => "value.AsBool()".to_owned(),

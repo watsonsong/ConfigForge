@@ -124,6 +124,11 @@ fn write_type_signature(out: &mut Vec<u8>, field: &LinkedField<'_>, target_tags:
         LinkedField::Primitive(primitive) => {
             out.push(0x01);
             out.push(match primitive {
+                PrimitiveFieldType::Int32 => 13,
+                PrimitiveFieldType::UInt32 => 14,
+                PrimitiveFieldType::Int64 => 15,
+                PrimitiveFieldType::UInt64 => 16,
+                PrimitiveFieldType::UInt => 17,
                 PrimitiveFieldType::Int => 0,
                 PrimitiveFieldType::Float => 1,
                 PrimitiveFieldType::Bool => 2,

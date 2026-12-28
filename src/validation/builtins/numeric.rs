@@ -15,6 +15,7 @@ use std::{cmp::Ordering, fmt};
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Number {
     Int(i64),
+    UInt(u64),
     Float(f64),
 }
 
@@ -22,6 +23,7 @@ impl fmt::Display for Number {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Int(i) => i.fmt(f),
+            Self::UInt(i) => i.fmt(f),
             Self::Float(v) => v.fmt(f),
         }
     }
@@ -36,6 +38,14 @@ impl PartialEq for Number {
 impl PartialOrd for Number {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         match (*self, *other) {
+            (Self::UInt(a), Self::UInt(b)) => Some(a.cmp(&b)),
+            (Self::UInt(a), Self::Int(b)) => Some(i128::from(a).cmp(&i128::from(b))),
+            (Self::UInt(i), Self::Float(f)) => Some(
+                i128::from(i)
+                    .cmp(&(f as i128))
+                    .then(0.0_f64.partial_cmp(&f.fract())?),
+            ),
+            (_, Self::UInt(_)) => other.partial_cmp(self).map(Ordering::reverse),
             (Self::Int(a), Self::Int(b)) => Some(a.cmp(&b)),
             (Self::Float(a), Self::Float(b)) => a.partial_cmp(&b),
             // The cast saturates outside i128, still strictly beyond every i64.
@@ -52,6 +62,10 @@ impl PartialOrd for Number {
 impl Number {
     pub(super) fn checked_add(self, other: Self) -> Option<Self> {
         match (self, other) {
+            (Self::UInt(a), Self::UInt(b)) => a.checked_add(b).map(Self::UInt),
+            (Self::UInt(a), Self::Int(b)) | (Self::Int(b), Self::UInt(a)) => {
+                a.checked_add_signed(b).map(Self::UInt)
+            }
             (Self::Int(a), Self::Int(b)) => a.checked_add(b).map(Self::Int),
             (Self::Float(a), Self::Float(b)) if (a + b).is_finite() => Some(Self::Float(a + b)),
             _ => None,
@@ -63,10 +77,14 @@ impl Number {
             return self == target;
         }
         match (self, target) {
+            (Self::UInt(i), Self::Float(f)) | (Self::Float(f), Self::UInt(i)) => {
+                mixed_within(i.into(), f, epsilon)
+            }
+            (Self::UInt(_), _) | (_, Self::UInt(_)) => self == target,
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => Self::Float((a - b).abs()) <= epsilon,
             (Self::Float(f), Self::Int(i)) | (Self::Int(i), Self::Float(f)) => {
-                mixed_within(i, f, epsilon)
+                mixed_within(i.into(), f, epsilon)
             }
         }
     }
@@ -79,14 +97,15 @@ impl Number {
 
 /// Orient the distance as i - f >= 0. Compare i <= f + epsilon
 /// without rounding either the integer or the sum at a tolerance boundary.
-fn mixed_within(i: i64, f: f64, epsilon: Number) -> bool {
-    let (i, f) = if Number::Int(i) < Number::Float(f) {
-        (-i128::from(i), -f)
+fn mixed_within(i: i128, f: f64, epsilon: Number) -> bool {
+    let (i, f) = if i < f as i128 || (i == f as i128 && f.fract() > 0.0) {
+        (-i, -f)
     } else {
-        (i128::from(i), f)
+        (i, f)
     };
     let (whole, frac) = match epsilon {
         Number::Int(n) => (i128::from(n), 0.0),
+        Number::UInt(n) => (i128::from(n), 0.0),
         Number::Float(e) => {
             // At this scale even one ULP exceeds the full range of i64.
             if e >= i128::MAX as f64 || -f >= i128::MAX as f64 {
@@ -111,6 +130,7 @@ pub(super) fn numeric_field(
     path: &str,
 ) -> Result<Option<Number>, ()> {
     match resolved_data_value(view, index, path) {
+        Some(DataValue::Scalar(ScalarValue::UInt(i))) => Ok(Some(Number::UInt(*i))),
         Some(DataValue::Scalar(ScalarValue::Int(i))) => Ok(Some(Number::Int(*i))),
         Some(DataValue::Scalar(ScalarValue::Float(f))) if f.is_finite() => {
             Ok(Some(Number::Float(*f)))
@@ -145,6 +165,13 @@ pub(super) fn optional_numeric(
     let Some(value) = meta.params.get(key) else {
         return Ok(None);
     };
+    if let Some(n) = value
+        .as_str()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|n| *n > i64::MAX as u64)
+    {
+        return Ok(Some(Number::UInt(n)));
+    }
     if let Some(value) = value.as_integer() {
         return Ok(Some(Number::Int(value)));
     }

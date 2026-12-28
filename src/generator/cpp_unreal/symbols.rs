@@ -219,6 +219,11 @@ impl<'a> CppUnrealNames<'a> {
 
     pub(super) fn cpp_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "int32".to_owned(),
+            CodeTypeRef::UInt32 => "uint32".to_owned(),
+            CodeTypeRef::Int64 => "int64".to_owned(),
+            CodeTypeRef::UInt64 => "uint64".to_owned(),
+            CodeTypeRef::UInt => "uint64".to_owned(),
             CodeTypeRef::Int => "int64".to_owned(),
             CodeTypeRef::Float => "double".to_owned(),
             CodeTypeRef::Bool => "bool".to_owned(),

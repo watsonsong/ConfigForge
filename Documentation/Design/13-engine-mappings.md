@@ -284,3 +284,19 @@ config-forge --project ConfigForge.toml --all-targets --dry-run
 ```
 
 预览应覆盖五套代码与数据以及一套表文档。此步骤验证配置、数据与生成过程。实际引擎编译还需对应 SDK 和示例中引用的自定义类型。
+
+
+## 整数类型映射
+
+| Meta | Rust | C++ / Unreal | C# | Java | TypeScript |
+|---|---|---|---|---|---|
+| int | i64 | int64_t / int64 | long | long | number |
+| uint | u64 | uint64_t / uint64 | ulong | BigInteger | number |
+| int32 | i32 | int32_t / int32 | int | int | number |
+| uint32 | u32 | uint32_t / uint32 | uint | long | number |
+| int64 | i64 | int64_t / int64 | long | long | Long |
+| uint64 | u64 | uint64_t / uint64 | ulong | BigInteger | Long |
+
+没有对应位宽时采用能完整表示值域的更宽类型。TypeScript 的 `Long` 是原生 `bigint` 的类型别名，要求 ES2020 或更新环境。不会先经过 `number`。自然整数只接受安全整数，超出 ±(2⁵³−1) 会报错，不能用来传递完整 64 位值。复合索引将 bigint 分量按十进制序列化。
+
+Lua 表沿用自然有符号整数的数字输出，32 位整数输出数字，`uint`、`int64`、`uint64` 输出十进制字符串以避免浮点截断。读取无损 64 位值时应使用支持相应范围的整数库。

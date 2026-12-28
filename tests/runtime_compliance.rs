@@ -1454,3 +1454,68 @@ fn rust_binary_adapter_passes_schema_derived_success_cases() {
 fn rust_binary_adapter_passes_malformed_corpus() {
     run_binary_malformed_cases();
 }
+
+#[test]
+fn integer_widths_roundtrip_and_reject_out_of_range_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let fixture = Path::new("tests/fixtures/integer_widths");
+    fs::copy(
+        fixture.join("ConfigForge.toml"),
+        root.join("ConfigForge.toml"),
+    )
+    .unwrap();
+    let data = fs::read_to_string(fixture.join("widths.csv")).unwrap();
+    let run = |csv: &str| {
+        fs::write(root.join("widths.csv"), csv).unwrap();
+        std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+            .current_dir(root)
+            .args(["--project", "ConfigForge.toml", "--all-targets"])
+            .output()
+            .unwrap()
+    };
+    let result = run(&data);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let json: Value =
+        serde_json::from_slice(&fs::read(root.join("out/json/widths.json")).unwrap()).unwrap();
+    assert_eq!(json["rows"][0]["large"], u64::MAX.to_string());
+    assert_eq!(json["rows"][0]["numbers"][0], u64::MAX.to_string());
+    let r = binary_runtime_reader::BinaryRuntimeDataReader::from_bytes(
+        fs::read(root.join("out/bin/widths.bin")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r.read_row_count().unwrap(), 1);
+    r.begin_record(1).unwrap();
+    assert_eq!(r.as_i64().unwrap(), i64::from(u32::MAX));
+    assert_eq!(r.as_i64().unwrap(), -5);
+    assert_eq!(r.as_string().unwrap(), "9007199254740991");
+    assert_eq!(r.as_i64().unwrap(), i64::from(i32::MIN));
+    assert_eq!(r.as_string().unwrap(), i64::MIN.to_string());
+    assert_eq!(r.as_string().unwrap(), u64::MAX.to_string());
+    assert_eq!(r.read_list_len().unwrap(), 1);
+    assert_eq!(r.as_string().unwrap(), u64::MAX.to_string());
+    assert!(r.read_optional_present().unwrap());
+    assert_eq!(r.as_string().unwrap(), "0");
+    r.end_record().unwrap();
+    for (valid, invalid) in [
+        ("4294967295", "4294967296"),
+        ("4294967295", "-1"),
+        ("-2147483648", "-2147483649"),
+        ("-2147483648", "2147483648"),
+        ("9007199254740991", "-1"),
+        ("-9223372036854775808", "9223372036854775808"),
+        ("18446744073709551615", "18446744073709551616"),
+        ("18446744073709551615", "-1"),
+    ] {
+        let result = run(&data.replacen(valid, invalid, 1));
+        assert!(!result.status.success(), "{invalid}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("CF_DATA_INVALID_TYPE"),
+            "{result:?}"
+        );
+    }
+}

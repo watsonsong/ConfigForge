@@ -127,6 +127,11 @@ impl<'a> RustNames<'a> {
 
     pub(super) fn rust_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "i32".to_owned(),
+            CodeTypeRef::UInt32 => "u32".to_owned(),
+            CodeTypeRef::Int64 => "i64".to_owned(),
+            CodeTypeRef::UInt64 => "u64".to_owned(),
+            CodeTypeRef::UInt => "u64".to_owned(),
             CodeTypeRef::Int => "i64".to_owned(),
             CodeTypeRef::Float => "f64".to_owned(),
             CodeTypeRef::Bool => "bool".to_owned(),
@@ -157,6 +162,10 @@ impl<'a> RustNames<'a> {
             "optional"
         };
         Ok(match read.operation() {
+            ReadOperation::Integer(ty) => {
+                let expr = self.rust_read_current_expr(ty)?;
+                format!("with_{mode}_field(reader, {source_name}, |value| {expr})?")
+            }
             ReadOperation::Int => format!("read_{mode}_i64(reader, {source_name})?"),
             ReadOperation::Float => format!("read_{mode}_f64(reader, {source_name})?"),
             ReadOperation::Bool => format!("read_{mode}_bool(reader, {source_name})?"),
@@ -183,6 +192,18 @@ impl<'a> RustNames<'a> {
 
     fn rust_read_current_expr(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match ReadOperation::from(code_type) {
+            ReadOperation::Integer(ty) => {
+                let name = self.rust_type(ty)?;
+                if matches!(ty, CodeTypeRef::Int32 | CodeTypeRef::UInt32) {
+                    format!(
+                        "{name}::try_from(value.as_i64()?).map_err(|e| RuntimeDataError::decode(e.to_string()))"
+                    )
+                } else {
+                    format!(
+                        "value.as_string()?.parse::<{name}>().map_err(|e| RuntimeDataError::decode(e.to_string()))"
+                    )
+                }
+            }
             ReadOperation::Int => "value.as_i64()".to_owned(),
             ReadOperation::Float => "value.as_f64()".to_owned(),
             ReadOperation::Bool => "value.as_bool()".to_owned(),

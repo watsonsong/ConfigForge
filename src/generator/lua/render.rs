@@ -767,13 +767,18 @@ fn render_lua_object(values: &BTreeMap<String, ExportedValue>) -> Result<String>
 
 pub(super) fn render_scalar(value: &str, primitive: PrimitiveFieldType) -> Result<String> {
     match primitive {
-        PrimitiveFieldType::Int => value.parse::<i64>().map(|_| value.to_owned()).map_err(|_| {
-            lua_scalar_error(
-                format!("lua_table invalid integer `{value}`"),
-                value,
-                "integer scalar",
-            )
-        }),
+        PrimitiveFieldType::UInt | PrimitiveFieldType::UInt64 | PrimitiveFieldType::Int64 => {
+            Ok(lua_string(value))
+        }
+        PrimitiveFieldType::Int | PrimitiveFieldType::Int32 | PrimitiveFieldType::UInt32 => {
+            value.parse::<i64>().map(|_| value.to_owned()).map_err(|_| {
+                lua_scalar_error(
+                    format!("lua_table invalid integer `{value}`"),
+                    value,
+                    "integer scalar",
+                )
+            })
+        }
         PrimitiveFieldType::Float => {
             let parsed = value.parse::<f64>().map_err(|_| {
                 lua_scalar_error(

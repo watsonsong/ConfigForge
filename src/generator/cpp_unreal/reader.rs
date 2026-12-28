@@ -110,6 +110,24 @@ fn render_value_read(
     indent: &str,
 ) -> Result<()> {
     match code_type {
+        CodeTypeRef::Int32 | CodeTypeRef::UInt32 => content.raw_fmt(format_args!(
+            "{indent}{target} = static_cast<{}>(Reader.AsInt64());\n",
+            if matches!(code_type, CodeTypeRef::Int32) {
+                "int32"
+            } else {
+                "uint32"
+            }
+        )),
+        CodeTypeRef::Int64 | CodeTypeRef::UInt64 | CodeTypeRef::UInt => {
+            let parse = if matches!(code_type, CodeTypeRef::Int64) {
+                "Strtoi64"
+            } else {
+                "Strtoui64"
+            };
+            content.raw_fmt(format_args!(
+                "{indent}{target} = FCString::{parse}(*Reader.AsString(), nullptr, 10);\n"
+            ));
+        }
         CodeTypeRef::Int => content.raw_fmt(format_args!("{indent}{target} = Reader.AsInt64();\n")),
         CodeTypeRef::Float => {
             content.raw_fmt(format_args!("{indent}{target} = Reader.AsDouble();\n"))

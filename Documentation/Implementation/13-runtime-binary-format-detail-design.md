@@ -443,3 +443,10 @@ Codegen / runtime helper 测试：
 - Rust runtime reader contract 支持默认 inline 与 opt-in external；external 通过 runtime/rust/reader_core 复用共享 RuntimeDataReader / RuntimeDataLoader。
 - Rust / TypeScript / C++ binary reader 均支持默认 decode limits 与业务覆盖；C# / Java binary template 覆盖 dependency-free baseline。
 - Rust、TypeScript、C++、C#、Java compliance runner 已覆盖 `.bin` logical success cases；standard_project harness 覆盖各语言代表性 `.bin` runtime helper 端到端加载。
+
+
+## 整数编码扩展
+
+原 `int` 的签名与编码保持不变。`int32`、`uint32` 在解析时检查位宽，二进制复用现有安全整数 ZigZag varuint 编码。`int64`、`uint64` 和 `uint` 复用长度前缀的 UTF-8 字符串通道，内容为规范十进制整数，避免通用 reader 的安全整数限制。生成代码按声明转换，字段的逻辑类型仍为整数。新增类型签名编号依次为 int32=13、uint32=14、int64=15、uint64=16、uint=17。旧字段不自动切换签名。变更类型时需同步发布数据与生成代码。
+
+边界样例见 [integer_widths](../../tests/fixtures/integer_widths/ConfigForge.toml)，往返与越界拒绝测试见 [runtime_compliance](../../tests/runtime_compliance.rs)。

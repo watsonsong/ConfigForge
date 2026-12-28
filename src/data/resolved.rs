@@ -147,6 +147,7 @@ pub enum VectorValue {
 pub enum ScalarValue {
     String(String),
     Int(i64),
+    UInt(u64),
     Float(f64),
     Bool(bool),
     Enum(String),
@@ -258,6 +259,7 @@ impl ScalarValue {
         match self {
             Self::String(value) | Self::Enum(value) => value.clone(),
             Self::Int(value) => value.to_string(),
+            Self::UInt(value) => value.to_string(),
             Self::Float(value) => value.to_string(),
             Self::Bool(value) => value.to_string(),
         }

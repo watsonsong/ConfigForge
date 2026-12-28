@@ -327,7 +327,12 @@ impl<'a> Spec<'a> {
                 })
                 .ok_or_else(|| invalid(KIND, "cases", "branch parameters"))?;
             let key = match (&field.linked_field, params.get("value")) {
-                (LinkedField::Primitive(P::Int), Some(toml::Value::Integer(n))) => n.to_string(),
+                (
+                    LinkedField::Primitive(
+                        P::Int32 | P::UInt32 | P::Int64 | P::UInt64 | P::UInt | P::Int,
+                    ),
+                    Some(toml::Value::Integer(n)),
+                ) => n.to_string(),
                 (LinkedField::Primitive(P::String), Some(toml::Value::String(s))) => s.clone(),
                 (LinkedField::Enum(e), Some(toml::Value::String(s)))
                     if e.values.iter().any(|v| v.name == *s) =>

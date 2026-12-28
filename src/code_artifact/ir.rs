@@ -209,6 +209,11 @@ pub(crate) fn relation_key_plan(foreign_key: &CodeForeignKey) -> RelationKeyPlan
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CodeTypeRef {
     Int,
+    Int32,
+    UInt32,
+    Int64,
+    UInt64,
+    UInt,
     Float,
     Bool,
     String,
@@ -856,7 +861,12 @@ fn validate_index_key_type(table_name: &str, index_name: &str, field: &CodeField
             "int, bool, string, text, asset, or enum index key type",
             "Use a stable scalar key type for generated index helpers.",
         )),
-        CodeTypeRef::Int
+        CodeTypeRef::Int32
+        | CodeTypeRef::UInt32
+        | CodeTypeRef::Int64
+        | CodeTypeRef::UInt64
+        | CodeTypeRef::UInt
+        | CodeTypeRef::Int
         | CodeTypeRef::Bool
         | CodeTypeRef::String
         | CodeTypeRef::Text
@@ -916,6 +926,11 @@ fn code_type_from_field(field: &crate::meta::LinkedFieldMeta<'_>) -> Result<Code
 
 fn code_type_from_linked(field: &LinkedField<'_>) -> Result<CodeTypeRef> {
     Ok(match field {
+        LinkedField::Primitive(PrimitiveFieldType::Int32) => CodeTypeRef::Int32,
+        LinkedField::Primitive(PrimitiveFieldType::UInt32) => CodeTypeRef::UInt32,
+        LinkedField::Primitive(PrimitiveFieldType::Int64) => CodeTypeRef::Int64,
+        LinkedField::Primitive(PrimitiveFieldType::UInt64) => CodeTypeRef::UInt64,
+        LinkedField::Primitive(PrimitiveFieldType::UInt) => CodeTypeRef::UInt,
         LinkedField::Primitive(PrimitiveFieldType::Int) => CodeTypeRef::Int,
         LinkedField::Primitive(PrimitiveFieldType::Float) => CodeTypeRef::Float,
         LinkedField::Primitive(PrimitiveFieldType::Bool) => CodeTypeRef::Bool,

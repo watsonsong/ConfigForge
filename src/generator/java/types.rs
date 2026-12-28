@@ -237,8 +237,13 @@ impl JavaNames {
 
     pub(super) fn java_type_ref(&self, code_type: &CodeTypeRef, required: bool) -> Result<String> {
         Ok(match code_type {
-            CodeTypeRef::Int if required => "long".to_owned(),
-            CodeTypeRef::Int => "Long".to_owned(),
+            CodeTypeRef::Int32 if required => "int".to_owned(),
+            CodeTypeRef::UInt32 | CodeTypeRef::Int64 | CodeTypeRef::Int if required => {
+                "long".to_owned()
+            }
+            CodeTypeRef::Int32 => "Integer".to_owned(),
+            CodeTypeRef::UInt | CodeTypeRef::UInt64 => "java.math.BigInteger".to_owned(),
+            CodeTypeRef::UInt32 | CodeTypeRef::Int64 | CodeTypeRef::Int => "Long".to_owned(),
             CodeTypeRef::Float if required => "double".to_owned(),
             CodeTypeRef::Float => "Double".to_owned(),
             CodeTypeRef::Bool if required => "boolean".to_owned(),
@@ -255,7 +260,9 @@ impl JavaNames {
 
     pub(super) fn java_key_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
-            CodeTypeRef::Int => "Long".to_owned(),
+            CodeTypeRef::Int32 => "Integer".to_owned(),
+            CodeTypeRef::UInt | CodeTypeRef::UInt64 => "java.math.BigInteger".to_owned(),
+            CodeTypeRef::UInt32 | CodeTypeRef::Int64 | CodeTypeRef::Int => "Long".to_owned(),
             CodeTypeRef::Float => "Double".to_owned(),
             CodeTypeRef::Bool => "Boolean".to_owned(),
             CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => "String".to_owned(),
@@ -383,6 +390,12 @@ impl JavaNames {
 
     pub(super) fn read_value_expression(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "v -> Math.toIntExact(v.readInt())".to_owned(),
+            CodeTypeRef::UInt32 => "ConfigForgeRuntimeReader::readIntValue".to_owned(),
+            CodeTypeRef::Int64 => "v -> Long.parseLong(v.readString())".to_owned(),
+            CodeTypeRef::UInt | CodeTypeRef::UInt64 => {
+                "v -> new java.math.BigInteger(v.readString())".to_owned()
+            }
             CodeTypeRef::Int => "ConfigForgeRuntimeReader::readIntValue".to_owned(),
             CodeTypeRef::Float => "ConfigForgeRuntimeReader::readFloatValue".to_owned(),
             CodeTypeRef::Bool => "ConfigForgeRuntimeReader::readBoolValue".to_owned(),
@@ -418,6 +431,15 @@ impl JavaNames {
 
     fn read_list_expression(&self, element: &CodeTypeRef, reader: &str) -> Result<String> {
         Ok(match element {
+            CodeTypeRef::Int32
+            | CodeTypeRef::UInt32
+            | CodeTypeRef::Int64
+            | CodeTypeRef::UInt64
+            | CodeTypeRef::UInt => {
+                let ty = self.java_array_element_type(element)?;
+                let read = self.read_value_expression(element)?;
+                format!("ConfigForgeRuntimeReader.readObjectList({reader}, {ty}[]::new, {read})")
+            }
             CodeTypeRef::Int => format!("ConfigForgeRuntimeReader.readIntList({reader})"),
             CodeTypeRef::Float => format!("ConfigForgeRuntimeReader.readFloatList({reader})"),
             CodeTypeRef::Bool => format!("ConfigForgeRuntimeReader.readBoolList({reader})"),
@@ -458,6 +480,11 @@ impl JavaNames {
 
     fn java_array_element_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32
+            | CodeTypeRef::UInt32
+            | CodeTypeRef::Int64
+            | CodeTypeRef::UInt64
+            | CodeTypeRef::UInt => self.java_type_ref(code_type, false)?,
             CodeTypeRef::Int => "long".to_owned(),
             CodeTypeRef::Float => "double".to_owned(),
             CodeTypeRef::Bool => "boolean".to_owned(),

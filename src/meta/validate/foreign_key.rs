@@ -164,7 +164,10 @@ pub(super) fn validate_struct_keys(
                 let mut values = BTreeSet::new();
                 for case in cases {
                     let value = match (tag.map(|f| f.field_type.as_str()), case.get("value")) {
-                        (Some("int"), Some(toml::Value::Integer(n))) => n.to_string(),
+                        (
+                            Some("int" | "uint" | "int32" | "uint32" | "int64" | "uint64" | "i64"),
+                            Some(toml::Value::Integer(n)),
+                        ) => n.to_string(),
                         (Some("string"), Some(toml::Value::String(s))) => s.clone(),
                         (Some(ty), Some(toml::Value::String(s)))
                             if model

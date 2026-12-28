@@ -61,6 +61,7 @@ impl<'a> ReaderShapePlan<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadOperation<'a> {
     Int,
+    Integer(&'a CodeTypeRef),
     Float,
     Bool,
     String,
@@ -87,6 +88,11 @@ impl<'a> FieldReadPlan<'a> {
 impl<'a> From<&'a CodeTypeRef> for ReadOperation<'a> {
     fn from(ty: &'a CodeTypeRef) -> Self {
         match ty {
+            CodeTypeRef::Int32
+            | CodeTypeRef::UInt32
+            | CodeTypeRef::Int64
+            | CodeTypeRef::UInt64
+            | CodeTypeRef::UInt => ReadOperation::Integer(ty),
             CodeTypeRef::Int => ReadOperation::Int,
             CodeTypeRef::Float => ReadOperation::Float,
             CodeTypeRef::Bool => ReadOperation::Bool,

@@ -390,7 +390,17 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         field_name: &str,
     ) -> Result<()> {
         match (primitive, scalar) {
-            (PrimitiveFieldType::Int, ScalarValue::Int(value)) => {
+            (
+                PrimitiveFieldType::UInt | PrimitiveFieldType::Int64 | PrimitiveFieldType::UInt64,
+                ScalarValue::Int(_) | ScalarValue::UInt(_),
+            ) => {
+                write_bytes(self.out, scalar.to_export_string().as_bytes())?;
+                Ok(())
+            }
+            (
+                PrimitiveFieldType::Int | PrimitiveFieldType::Int32 | PrimitiveFieldType::UInt32,
+                ScalarValue::Int(value),
+            ) => {
                 ensure_javascript_safe_int(field_name, *value)?;
                 write_varuint(self.out, zigzag(*value))?;
                 Ok(())
@@ -581,7 +591,7 @@ fn data_value_shape(value: &DataValue) -> &'static str {
 
 fn scalar_shape(value: &ScalarValue) -> &'static str {
     match value {
-        ScalarValue::Int(_) => "int scalar",
+        ScalarValue::Int(_) | ScalarValue::UInt(_) => "int scalar",
         ScalarValue::Float(_) => "float scalar",
         ScalarValue::Bool(_) => "bool scalar",
         ScalarValue::String(_) => "string scalar",

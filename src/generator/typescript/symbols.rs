@@ -11,6 +11,30 @@ use crate::{
 
 use super::types::TypeScriptNames;
 
+pub(super) fn uses_long(model: &CodeModel) -> bool {
+    use crate::code_artifact::CodeTypeRef;
+    fn wide(ty: &CodeTypeRef) -> bool {
+        match ty {
+            CodeTypeRef::Int64 | CodeTypeRef::UInt64 => true,
+            CodeTypeRef::List(element) => wide(element),
+            _ => false,
+        }
+    }
+    model
+        .structs
+        .iter()
+        .flat_map(|s| &s.fields)
+        .chain(model.tables.iter().flat_map(|t| &t.fields))
+        .chain(
+            model
+                .tables
+                .iter()
+                .flat_map(|t| &t.fragments)
+                .flat_map(|f| &f.fields),
+        )
+        .any(|field| wide(&field.code_type))
+}
+
 pub(super) fn validate_generated_symbols(
     model: &CodeModel,
     names: &TypeScriptNames<'_>,
@@ -40,6 +64,10 @@ pub(super) fn validate_generated_symbols(
         GeneratedSymbol::new("class", "GameData", "GameData"),
         GeneratedSymbol::new("class", "LazyGameData", "LazyGameData"),
     ];
+    if uses_long(model) {
+        type_symbols.push(GeneratedSymbol::new("type", "Long", "Long"));
+    }
+
     for code_enum in &model.enums {
         type_symbols.push(GeneratedSymbol::new(
             "enum type",

@@ -40,7 +40,19 @@ pub(crate) fn parse_scalar_for_type(
     value: &str,
 ) -> Result<ScalarValue> {
     match linked_field {
-        LinkedField::Primitive(PrimitiveFieldType::Int) => value
+        LinkedField::Primitive(PrimitiveFieldType::Int32) => value
+            .parse::<i32>()
+            .map(|n| ScalarValue::Int(n.into()))
+            .map_err(|_| scalar_value_parse_error(table_name, row_number, field_path, value)),
+        LinkedField::Primitive(PrimitiveFieldType::UInt32) => value
+            .parse::<u32>()
+            .map(|n| ScalarValue::Int(n.into()))
+            .map_err(|_| scalar_value_parse_error(table_name, row_number, field_path, value)),
+        LinkedField::Primitive(PrimitiveFieldType::UInt | PrimitiveFieldType::UInt64) => value
+            .parse::<u64>()
+            .map(|n| i64::try_from(n).map_or(ScalarValue::UInt(n), ScalarValue::Int))
+            .map_err(|_| scalar_value_parse_error(table_name, row_number, field_path, value)),
+        LinkedField::Primitive(PrimitiveFieldType::Int | PrimitiveFieldType::Int64) => value
             .parse::<i64>()
             .map(ScalarValue::Int)
             .map_err(|_| scalar_value_parse_error(table_name, row_number, field_path, value)),

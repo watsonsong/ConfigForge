@@ -105,7 +105,17 @@ impl Spec {
             if !matches!(
                 elem,
                 LinkedField::Primitive(
-                    P::Int | P::Float | P::Bool | P::String | P::Text | P::Asset
+                    P::Int32
+                        | P::UInt32
+                        | P::Int64
+                        | P::UInt64
+                        | P::UInt
+                        | P::Int
+                        | P::Float
+                        | P::Bool
+                        | P::String
+                        | P::Text
+                        | P::Asset
                 ) | LinkedField::Enum(_)
             ) {
                 return Err(invalid(k, path, "scalar values"));
@@ -338,6 +348,13 @@ impl Spec {
                     continue;
                 };
                 let ord = match (a, b) {
+                    (ScalarValue::UInt(x), ScalarValue::UInt(y)) => x.cmp(y),
+                    (ScalarValue::Int(x), ScalarValue::UInt(y)) => {
+                        i128::from(*x).cmp(&i128::from(*y))
+                    }
+                    (ScalarValue::UInt(x), ScalarValue::Int(y)) => {
+                        i128::from(*x).cmp(&i128::from(*y))
+                    }
                     (ScalarValue::Int(x), ScalarValue::Int(y)) => x.cmp(y),
                     (ScalarValue::Float(x), ScalarValue::Float(y)) => {
                         let Some(ord) = x.partial_cmp(y) else {

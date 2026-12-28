@@ -274,6 +274,11 @@ impl CSharpNames {
 
     pub(super) fn csharp_type(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "int".to_owned(),
+            CodeTypeRef::UInt32 => "uint".to_owned(),
+            CodeTypeRef::Int64 => "long".to_owned(),
+            CodeTypeRef::UInt64 => "ulong".to_owned(),
+            CodeTypeRef::UInt => "ulong".to_owned(),
             CodeTypeRef::Int => "long".to_owned(),
             CodeTypeRef::Float => "double".to_owned(),
             CodeTypeRef::Bool => "bool".to_owned(),
@@ -301,7 +306,12 @@ impl CSharpNames {
     pub(super) fn is_value_type(&self, code_type: &CodeTypeRef) -> bool {
         matches!(
             code_type,
-            CodeTypeRef::Int
+            CodeTypeRef::Int32
+                | CodeTypeRef::UInt32
+                | CodeTypeRef::Int64
+                | CodeTypeRef::UInt64
+                | CodeTypeRef::UInt
+                | CodeTypeRef::Int
                 | CodeTypeRef::Float
                 | CodeTypeRef::Bool
                 | CodeTypeRef::Color
@@ -312,6 +322,14 @@ impl CSharpNames {
 
     pub(super) fn read_value_function(&self, code_type: &CodeTypeRef) -> Result<String> {
         Ok(match code_type {
+            CodeTypeRef::Int32 => "v => checked((int)v.ReadInt())".to_owned(),
+            CodeTypeRef::UInt32 => "v => checked((uint)v.ReadInt())".to_owned(),
+            CodeTypeRef::Int64 | CodeTypeRef::UInt | CodeTypeRef::UInt64 => {
+                let ty = self.csharp_type(code_type)?;
+                format!(
+                    "v => {ty}.Parse(v.ReadString(), System.Globalization.CultureInfo.InvariantCulture)"
+                )
+            }
             CodeTypeRef::Int => "ConfigForgeRuntimeReader.ReadIntValue".to_owned(),
             CodeTypeRef::Float => "ConfigForgeRuntimeReader.ReadFloatValue".to_owned(),
             CodeTypeRef::Bool => "ConfigForgeRuntimeReader.ReadBoolValue".to_owned(),

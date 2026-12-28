@@ -182,6 +182,11 @@ fn field() -> Value {
     // Suggest common primitive spellings, while accepting project-defined types.
     let primitives = choices(&[
         "int",
+        "int32",
+        "uint32",
+        "int64",
+        "uint64",
+        "uint",
         "float",
         "bool",
         "string",

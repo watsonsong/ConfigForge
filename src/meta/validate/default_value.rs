@@ -26,7 +26,19 @@ pub(super) fn validate_default_value(
         })
     } else {
         match PrimitiveFieldType::parse(&field.field_type) {
-            Some(PrimitiveFieldType::Int) => default.as_integer().is_some(),
+            Some(PrimitiveFieldType::Int | PrimitiveFieldType::Int64) => {
+                default.as_integer().is_some()
+            }
+            Some(PrimitiveFieldType::Int32) => default
+                .as_integer()
+                .is_some_and(|v| i32::try_from(v).is_ok()),
+            Some(PrimitiveFieldType::UInt32) => default
+                .as_integer()
+                .is_some_and(|v| u32::try_from(v).is_ok()),
+            Some(PrimitiveFieldType::UInt | PrimitiveFieldType::UInt64) => {
+                default.as_integer().is_some_and(|v| v >= 0)
+                    || default.as_str().is_some_and(|v| v.parse::<u64>().is_ok())
+            }
             Some(PrimitiveFieldType::Float) => {
                 default.as_integer().is_some() || default.as_float().is_some_and(f64::is_finite)
             }
@@ -68,7 +80,17 @@ pub(super) fn validate_default_value(
 
 fn default_value_matches_type(model: &MetaModel, field_type: &str, default: &toml::Value) -> bool {
     match PrimitiveFieldType::parse(field_type) {
-        Some(PrimitiveFieldType::Int) => default.as_integer().is_some(),
+        Some(PrimitiveFieldType::Int | PrimitiveFieldType::Int64) => default.as_integer().is_some(),
+        Some(PrimitiveFieldType::Int32) => default
+            .as_integer()
+            .is_some_and(|v| i32::try_from(v).is_ok()),
+        Some(PrimitiveFieldType::UInt32) => default
+            .as_integer()
+            .is_some_and(|v| u32::try_from(v).is_ok()),
+        Some(PrimitiveFieldType::UInt | PrimitiveFieldType::UInt64) => {
+            default.as_integer().is_some_and(|v| v >= 0)
+                || default.as_str().is_some_and(|v| v.parse::<u64>().is_ok())
+        }
         Some(PrimitiveFieldType::Float) => {
             default.as_integer().is_some() || default.as_float().is_some_and(f64::is_finite)
         }
