@@ -2797,3 +2797,42 @@ fn structural_diagnostics_are_sorted_across_rules_and_tables() {
     model.tables.reverse();
     assert_eq!(validate_meta_model(&model), diagnostics);
 }
+
+#[test]
+fn rejects_invalid_weighted_indexes() {
+    for declaration in [
+        r#"kind="weighted""#,
+        r#"weight="id""#,
+        r#"kind="weighted"
+weight="missing""#,
+        r#"kind="weighted"
+weight="label""#,
+        r#"kind="weighted"
+weight="id"
+unique=true"#,
+    ] {
+        let errors = diagnostics(&format!(
+            r#"
+            [[tables]]
+            name="items"
+            source="items.csv"
+            [[tables.fields]]
+            name="id"
+            type="int"
+            required=true
+            [[tables.fields]]
+            name="label"
+            type="string"
+            required=true
+            [[tables.indexes]]
+            name="by_id"
+            fields=["id"]
+            {declaration}
+        "#
+        ));
+        assert!(
+            errors.iter().any(|e| e.message.contains("weight")),
+            "{declaration}"
+        );
+    }
+}

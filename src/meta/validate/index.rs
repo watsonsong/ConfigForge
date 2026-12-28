@@ -19,6 +19,33 @@ pub(super) fn validate_indexes<'a>(
             &index.export_when,
             diagnostics,
         );
+        let error = match (index.kind.as_deref(), index.weight.as_deref()) {
+            (None, None) => None,
+            (None, Some(_)) => Some("weight requires kind = `weighted`"),
+            (Some("weighted"), _) if index.unique || index.primary => {
+                Some("weighted indexes must be non-unique secondary indexes")
+            }
+            (Some("weighted"), None) => Some("weighted index requires a weight field"),
+            (Some("weighted"), Some(name)) => match table.field(name) {
+                Some(field)
+                    if field.required
+                        && matches!(
+                            field.field_type.as_str(),
+                            "int" | "int32" | "int64" | "i64" | "uint" | "uint32" | "uint64"
+                        ) =>
+                {
+                    None
+                }
+                _ => Some("weight must reference a required integer field"),
+            },
+            _ => Some("unsupported index kind"),
+        };
+        if let Some(reason) = error {
+            diagnostics.push(MetaDiagnostic::new(
+                MetaDiagnosticCode::UnsupportedFeature,
+                format!("table `{}` index `{}`: {reason}", table.name, index.name),
+            ));
+        }
         if !index_names.insert(index.name.as_str()) {
             diagnostics.push(MetaDiagnostic::new(
                 MetaDiagnosticCode::DuplicateIndexName,

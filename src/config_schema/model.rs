@@ -114,7 +114,9 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
             "fields": strings(),
             "unique": boolean(),
             "primary": boolean(),
-            "ordered": boolean()
+            "ordered": boolean(),
+            "kind": choices(&["weighted"]),
+            "weight": string()
         }),
         &["name", "fields"],
     );

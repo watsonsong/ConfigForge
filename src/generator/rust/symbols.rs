@@ -226,6 +226,15 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                     row_handle_function_name(index, names)?,
                 ));
             } else {
+                if index.weight.is_some() {
+                    for method in names.weighted_names(index)? {
+                        method_symbols.push(GeneratedSymbol::new(
+                            "weighted index",
+                            &index.name,
+                            method,
+                        ));
+                    }
+                }
                 method_symbols.push(GeneratedSymbol::new(
                     "index iterator",
                     &index.name,

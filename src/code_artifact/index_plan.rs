@@ -43,6 +43,7 @@ mod tests {
         let indexes = [(true, false), (false, true), (true, true), (false, false)].map(
             |(ordered, unique)| CodeIndex {
                 name: String::new(),
+                weight: None,
                 ordered,
                 unique,
                 primary: false,

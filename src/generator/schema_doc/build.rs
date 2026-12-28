@@ -355,9 +355,14 @@ fn index_docs(
         .iter()
         .filter_map(|index| {
             let fields_documented = index
-                .fields
-                .iter()
-                .all(|field| visible_fields.contains(field.meta.name.as_str()));
+                .meta
+                .weight
+                .as_deref()
+                .is_none_or(|name| visible_fields.contains(name))
+                && index
+                    .fields
+                    .iter()
+                    .all(|field| visible_fields.contains(field.meta.name.as_str()));
             let index_export_matches = index.meta.export_when.matches(&options.target_tags);
             let index_visible =
                 index.meta.is_exported_for(&options.target_tags) && fields_documented;

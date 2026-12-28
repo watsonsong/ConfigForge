@@ -147,6 +147,7 @@ pub(crate) struct CodeVectorOptions {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CodeIndex {
+    pub weight: Option<String>,
     pub name: String,
     pub unique: bool,
     pub primary: bool,
@@ -415,7 +416,12 @@ pub(crate) fn build_code_model(
                         // Secondary indexes can disappear with target-hidden fields without breaking table access.
                         continue;
                     }
+                    let weight = index_meta.meta.weight.clone();
+                    if weight.as_ref().is_some_and(|name| !field_index.contains_key(name.as_str())) {
+                        continue;
+                    }
                     indexes.push(CodeIndex {
+                        weight,
                         name: index_meta.meta.name.clone(),
                         unique: index_meta.meta.unique,
                         primary: is_primary_index,
@@ -434,6 +440,7 @@ pub(crate) fn build_code_model(
                         validate_index_key_type(&table_meta.meta.name, &synthetic_index_name, field)?;
                         indexes.push(CodeIndex {
                             name: synthetic_index_name,
+                            weight: None,
                             unique: true,
                             primary: false,
                             ordered: false,

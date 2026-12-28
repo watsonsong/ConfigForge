@@ -94,6 +94,21 @@ impl<'a> RustNames<'a> {
         self.identifier(&format!("{prefix}_{suffix}"), self.options.naming.function)
     }
 
+    pub(super) fn weighted_names(&self, index: &CodeIndex) -> Result<[String; 3]> {
+        let suffix = index.name.trim_start_matches("by_");
+        let method = |prefix: &str| {
+            self.identifier(
+                &format!("{prefix}_by_{suffix}"),
+                self.options.naming.function,
+            )
+        };
+        Ok([
+            method("total_weight")?,
+            method("choose")?,
+            method("sum_weights")?,
+        ])
+    }
+
     pub(super) fn index_iter_name(&self, index: &CodeIndex) -> Result<String> {
         let suffix = index.name.trim_start_matches("by_");
         self.identifier(&format!("iter_by_{suffix}"), self.options.naming.function)

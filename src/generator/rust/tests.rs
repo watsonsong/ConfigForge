@@ -760,6 +760,9 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         unique=true
         [[tables.indexes]]
         name="by_pool"
+        kind="weighted"
+        weight="id"
+        export_when={any=["server"]}
         fields=["pool"]
         unique=false
         [[tables.indexes]]
@@ -785,6 +788,10 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
     )
     .unwrap();
     let mut input = input_for(&meta, LANGUAGE);
+    input.target_tags = TargetTags::new(["client"]);
+    let client = RustCodeGenerator.generate(&input).unwrap();
+    assert!(!client[0].content.contains("by_pool"));
+    input.target_tags = TargetTags::new(["server"]);
     input.target.options.language_options.insert(
         LANGUAGE.to_owned(),
         toml::Value::try_from(RustCodegenOptions {
@@ -809,6 +816,19 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
             assert_eq!(GameData::EMBEDDED_JSON, &[("base", "{}"), ("rewards", "[]")]);
             let row = |id, pool| RewardsRow { id, pool, label:"rare".into() };
             let table = RewardsTable::from_rows(vec![row(3,1),row(1,2),row(2,1)]).unwrap();
+            assert_eq!(table.total_weight_by_pool(1), Some(5));
+            for (ticket, expected) in [3,3,3,2,2].into_iter().enumerate() {
+                assert_eq!(table.choose_by_pool(1, |n| {assert_eq!(n,5); ticket as i64}).unwrap().id,expected);
+            }
+            assert!(table.choose_by_pool(7, |_| panic!()).is_none());
+            assert!(table.choose_by_pool(1, |n| n).is_none());
+            assert!(table.choose_by_pool(1, |_| -1).is_none());
+            for bad in [0,-1,i64::MAX] {
+                let invalid = RewardsTable::from_rows(vec![row(1,1),row(bad,1)]).unwrap();
+                assert!(invalid.choose_by_pool(1, |_| panic!()).is_none());
+            }
+            let singleton = RewardsTable::from_rows(vec![row(i64::MAX,1)]).unwrap();
+            assert!(singleton.choose_by_pool(1, |n| n-1).is_some());
             let hits = table.iter_by_pool(1);
             assert_eq!(hits.len(), 2);
             assert_eq!(hits.clone().map(|r| r.id).collect::<Vec<_>>(), [3,2]);
@@ -834,4 +854,37 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(Command::new(bin).status().unwrap().success());
+}
+
+#[test]
+fn hidden_weight_omits_the_secondary_index() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name="rewards"
+        source="rewards.csv"
+        [[tables.fields]]
+        name="pool"
+        type="int"
+        required=true
+        [[tables.fields]]
+        name="chance"
+        type="uint32"
+        required=true
+        export_when={any=["server"]}
+        [[tables.indexes]]
+        name="by_pool"
+        fields=["pool"]
+        kind="weighted"
+        weight="chance"
+    "#,
+    )
+    .unwrap();
+    let mut input = input_for(&meta, LANGUAGE);
+    input.target_tags = TargetTags::new(["client"]);
+    let code = RustCodeGenerator.generate(&input).unwrap();
+    assert!(!code[0].content.contains("by_pool"));
+    input.target_tags = TargetTags::new(["server"]);
+    let code = RustCodeGenerator.generate(&input).unwrap();
+    assert!(code[0].content.contains("choose_by_pool"));
 }

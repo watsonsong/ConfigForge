@@ -2020,6 +2020,12 @@
           },
           "type": "array"
         },
+        "kind": {
+          "enum": [
+            "weighted"
+          ],
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -2031,6 +2037,9 @@
         },
         "unique": {
           "type": "boolean"
+        },
+        "weight": {
+          "type": "string"
         }
       },
       "required": [

@@ -798,7 +798,20 @@ Layout 归属规则：
 
 ## 4.11 Index 与 Primary Index
 
-CollectionTable 可定义多个 index。
+CollectionTable 可定义多个 index。普通索引和加权索引均可用 `export_when` 按目标 Tag 过滤。主索引必须对导出该表的所有目标可见。
+
+```toml
+[[tables.indexes]]
+name = "by_pool"
+fields = ["pool_id"]
+kind = "weighted"
+weight = "weight"
+export_when = { any = ["server"] }
+```
+
+加权索引是非唯一二级索引，支持复合分组键。`weight` 引用本表必填整数字段。目标隐藏分组键或权重字段时，代码生成跳过整个索引。省略 `kind` 和 `weight` 保持普通索引行为。
+
+Rust 保留 `find_by_pool` 和 `iter_by_pool`，增加 `total_weight_by_pool(pool_id) -> Option<i64>` 和 `choose_by_pool(pool_id, draw)`。其他语言仅提供原有分组查询。调用方提供 `FnOnce(i64) -> i64`，按传入上界从半开区间 `[0, total)` 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 `None`，不调用 draw。合法组即使只有一行也调用一次，越界返回 `None`。
 
 ```toml
 [[tables.indexes]]

@@ -615,6 +615,42 @@ fn render_index_function(
             key
         ));
         content.raw("    }\n\n");
+        if let Some(weight) = &index.weight {
+            let weight = names.field_name(weight)?;
+            let [total, choose, sum] = names.weighted_names(index)?;
+            let mut draw = String::from("draw");
+            while args.split(", ").any(|arg| arg == draw) {
+                draw.push('_');
+            }
+            content.raw_fmt(format_args!(
+                r#"    fn {sum}<'a>(mut rows: impl Iterator<Item = &'a {row}>) -> Option<i64> {{
+        let total = rows.try_fold(0_i64, |sum, row| {{
+            let weight = i64::try_from(row.{weight}).ok()?;
+            if weight <= 0 {{ return None; }}
+            sum.checked_add(weight)
+        }})?;
+        (total > 0).then_some(total)
+    }}
+
+    pub fn {total}(&self, {params}) -> Option<i64> {{
+        Self::{sum}(self.{iter}({args}))
+    }}
+
+    pub fn {choose}(&self, {params}, {draw}: impl FnOnce(i64) -> i64) -> Option<&{row}> {{
+        let mut rows = self.{iter}({args});
+        let total = Self::{sum}(rows.clone())?;
+        let mut ticket = {draw}(total);
+        if !(0..total).contains(&ticket) {{ return None; }}
+        for row in rows {{
+            ticket -= i64::try_from(row.{weight}).ok()?;
+            if ticket < 0 {{ return Some(row); }}
+        }}
+        None
+    }}
+
+"#
+            ));
+        }
     }
     Ok(())
 }
