@@ -26,7 +26,21 @@ pub(super) fn path(uri: &Uri) -> Option<PathBuf> {
         return None;
     }
     let p = url.to_file_path().ok()?;
-    Some(p.canonicalize().unwrap_or(p))
+    Some(resolve_file(p))
+}
+
+// Unsaved buffers have no file to canonicalize. Resolve their directory so
+// the path uses the same Windows verbatim prefix as roots and saved imports.
+fn resolve_file(p: PathBuf) -> PathBuf {
+    if let Ok(existing) = p.canonicalize() {
+        return existing;
+    }
+    if let (Some(parent), Some(name)) = (p.parent(), p.file_name())
+        && let Ok(dir) = parent.canonicalize()
+    {
+        return dir.join(name);
+    }
+    p
 }
 
 fn file_uri(p: &Path) -> Option<Uri> {
@@ -136,7 +150,7 @@ impl Workspace {
         let uri_for = |p: &Path| open.get(p).cloned().or_else(|| file_uri(p));
         let mut queue = Vec::new();
         for p in &self.entries {
-            let resolved = p.canonicalize().unwrap_or_else(|_| p.clone());
+            let resolved = resolve_file(p.clone());
             if self.root(&resolved) == self.root(p)
                 && let Some(uri) = uri_for(&resolved)
             {
@@ -179,7 +193,7 @@ impl Workspace {
                         return None;
                     }
                     let candidate = parent.join(import);
-                    let dest = candidate.canonicalize().unwrap_or(candidate);
+                    let dest = resolve_file(candidate);
                     if !self.roots.is_empty()
                         && (self.root(&p).is_none() || self.root(&dest) != self.root(&p))
                     {
@@ -388,6 +402,18 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsaved_file_keeps_its_workspace_path_when_saved() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let file = root.join("New project.cfs");
+        let uri = file_uri(&file).unwrap();
+        let unsaved = path(&uri).unwrap();
+        assert_eq!(unsaved.parent(), Some(root.as_path()));
+        fs::write(&file, "").unwrap();
+        assert_eq!(path(&uri).unwrap(), unsaved);
+    }
 
     #[test]
     fn watched_files_refresh_only_affected_bindings_and_match_fresh_index() {
