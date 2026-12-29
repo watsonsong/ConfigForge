@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2022",
+    "module": "Node16",
+    "types": ["node"],
+    "lib": ["ES2022"]
+  },
+  "files": ["data-plan.cjs", "history-model.cjs", "history-store.cjs", "workspace-history.cjs"]
+}

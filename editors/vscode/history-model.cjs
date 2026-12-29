@@ -1,13 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
+// @ts-check
+/**
+ * @typedef {{file: string, before: Buffer, after?: Buffer}} Source
+ * @typedef {Source & {after: Buffer}} Change
+ * @typedef {{file: string, before: number, after: number}} TableSize
+ * @typedef {{from: string, to: string, native?: boolean, directory?: boolean, hash?: string}} Move
+ * @typedef {{id: string, moves: Move[], tables: TableSize[], size: number, hash: string, before: string, after: string}} Capture
+ * @typedef {Capture & {created: number}} Step
+ * @typedef {{cursor: number, steps: Step[]}} History
+ * @typedef {{source: History, step: Step, undo: boolean, moves: Move[], cursor: number}} Replay
+ * @typedef {{steps: number, age: number, bytes: number}} Policy
+ * @typedef {{value: string, assetGroup?: {key: string[]}}} Cell
+ * @typedef {{files: Map<string, Cell[]>, incomplete?: boolean}} Index
+ */
 const { createHash, randomUUID } = require('node:crypto');
 const assets = require('./asset-rename.cjs');
 
+/** @returns {History} */
 const empty = () => ({ cursor: 0, steps: [] });
+/** @param {Buffer} bytes */
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+/** @param {Change[]} files */
 const byteLength = files => files.reduce((sum, f) => sum + f.before.length + f.after.length, 0);
 
 // Only retain exact file bytes, identities and a digest of the verified
 // bindings. A navigation index holds document objects and must not be cached here.
+/** @param {Index} index */
 function bindings(index) {
   const rows = [];
   for (const cells of index.files.values()) for (const c of cells) {
@@ -20,6 +38,12 @@ function bindings(index) {
 
 // Keep only a contiguous range reachable from the current cursor. Removing
 // an undo step cuts off all earlier undos, and vice versa for redo.
+/**
+ * @param {History} history
+ * @param {Policy} policy
+ * @param {Set<string>} [invalid]
+ * @returns {History}
+ */
 function trim(history, policy, now = Date.now(), invalid = new Set()) {
   const { cursor, steps } = history;
   if (!Array.isArray(steps) || !Number.isInteger(cursor) || cursor < 0 || cursor > steps.length ||
@@ -39,6 +63,11 @@ function trim(history, policy, now = Date.now(), invalid = new Set()) {
   return { cursor: cursor - first, steps: steps.slice(first, end) };
 }
 
+/**
+ * @param {History} history
+ * @param {Capture} step
+ * @param {Policy} policy
+ */
 function append(history, step, policy) {
   const steps = history.steps.slice(0, history.cursor);
   steps.push({ created: Date.now(), ...step });
@@ -47,6 +76,11 @@ function append(history, step, policy) {
 
 // A selection is a proposed transition. It never mutates the recorded moves
 // or cursor, even when inspection adds temporary fields to the move objects.
+/**
+ * @param {History|undefined} history
+ * @param {(step:Step,undo:boolean,moves:Move[])=>boolean} matches
+ * @returns {Replay|undefined}
+ */
 function select(history, matches) {
   if (!history) return;
   for (const undo of [true, false]) {
@@ -59,6 +93,12 @@ function select(history, matches) {
   }
 }
 
+/**
+ * @param {History|undefined} history
+ * @param {Replay} replay
+ * @param {Index} verified
+ * @returns {History}
+ */
 function advance(history, replay, verified) {
   const { step, undo, cursor } = replay;
   if (!history || history !== replay.source || history.steps[history.cursor - Number(undo)] !== step ||
@@ -71,6 +111,13 @@ function advance(history, replay, verified) {
 
 // Keep the v2 layout for both media. The session retains data in memory
 // while the workspace adapter seals it separately from the manifest.
+/**
+ * @param {Index} index
+ * @param {Index} verified
+ * @param {Move[]} moves
+ * @param {Change[]} files
+ * @returns {{step:Capture,data:Buffer}}
+ */
 function capture(index, verified, moves, files) {
   const tables = files.map(f => ({ file: f.file, before: f.before.length, after: f.after.length }));
   const data = Buffer.concat(files.flatMap(f => [f.before, f.after]));
@@ -81,6 +128,10 @@ function capture(index, verified, moves, files) {
 
 class Damage extends Error {}
 
+/**
+ * @param {Capture} step
+ * @param {Buffer} [data]
+ */
 function checkPayload(step, data) {
   if (!Array.isArray(step.tables) || !Array.isArray(step.moves) ||
       step.moves.some(m => !m || typeof m.from !== 'string' || typeof m.to !== 'string')) {
@@ -101,6 +152,11 @@ function checkPayload(step, data) {
 }
 
 // Resolve all current files and compare all bytes before changing any plan.
+/**
+ * @param {Replay} replay
+ * @param {Source[]} files
+ * @param {Buffer} data
+ */
 function restore({ step, undo }, files, data) {
   checkPayload(step, data);
   const current = new Map(files.map(file => [file.file, file]));

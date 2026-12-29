@@ -37,6 +37,7 @@ async function checkVolumes() {
 
 async function check() {
   await checkVolumes();
+  await checkRenamePlan();
   assert(language.extensions.includes('.cfs'));
   assert.equal(grammar.language, language.id);
   assert.equal(templates.language, language.id);
@@ -208,8 +209,8 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   for (const column of [3, 4]) assert.throws(() => replaceSheet(xml, [{ ...change, column }], []), /unsupported/);
 }
 
-{
-  const { project } = require('./data-plan.cjs');
+async function checkRenamePlan() {
+  const { project, planDataRename } = require('./data-plan.cjs');
   const index = { files: new Map() };
   function view(name, table) {
     const def = { value: '2', scalar: 'uint32', location: { uri: 'shared', range: { start: { line: 1 } } } };
@@ -233,6 +234,10 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
     { value: '03', location: { uri: 'shared', range: { start: { line: 3 } } } }
   ]);
   assert.deepEqual(project(index, [a]).params.cells.slice(4), [{ site: 0, roles: [] }]);
+  const response = { entry: 0, cells: [0, 1], groups: [0] };
+  for (const change of [{ entry: 1 }, { cells: [4] }, { cells: [] }, { groups: [-1] }, { groups: ['0'] }]) {
+    await assert.rejects(planDataRename(index, [a], async () => ({ ...response, ...change })), /Invalid data rename plan/);
+  }
 }
 
 {
@@ -384,6 +389,9 @@ async function checkWorkspaceHistory() {
     assert(!fs.readFileSync(blob).includes(bytes));
     const sealed = fs.readFileSync(file);
     assert(!sealed.includes('table'));
+    await assert.rejects(vault.save({ ...state, secret: undefined }, '{}'), /locked/);
+    assert.deepEqual(fs.readFileSync(file + '.recovery'), sealed);
+    assert.deepEqual(fs.readFileSync(file), sealed);
     assert.throws(() => vault.open(state, 'snapshot', fs.readFileSync(blob)));
     assert.throws(() => vault.open({ ...state, file: 'other.json' }, 'snapshot', sealed));
     await vault.save(state, json);

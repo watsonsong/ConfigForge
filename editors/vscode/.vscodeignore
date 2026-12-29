@@ -36,3 +36,5 @@ history-model.cjs
 data-plan.cjs
 test-provider.cjs
 benchmark.cjs
+tsconfig.json
+compatibility.cjs

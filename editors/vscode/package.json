@@ -15,8 +15,9 @@
     "Snippets"
   ],
   "scripts": {
-    "test": "node test.cjs && node regression.cjs",
-    "prepackage": "node -e \"require('node:fs').copyFileSync('../../LICENSE','LICENSE')\" && npm run build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run typecheck && node compatibility.cjs && node test.cjs && node regression.cjs",
+    "prepackage": "npm test && node -e \"require('node:fs').copyFileSync('../../LICENSE','LICENSE')\" && npm run build",
     "package": "vsce package --no-dependencies --out configforge-cfs.vsix",
     "build": "node build.cjs"
   },
@@ -270,13 +271,15 @@
     ]
   },
   "devDependencies": {
+    "@types/node": "18.19.130",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
+    "sax": "2.0.1",
+    "typescript": "5.9.3",
     "vscode-jsonrpc": "8.2.0",
     "vscode-languageclient": "9.0.1",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1",
-    "sax": "2.0.1",
     "yauzl": "3.4.0",
     "yazl": "2.5.1"
   },

@@ -21,6 +21,7 @@ else
   cp -R tests/fixtures/editor_project "$CFS_TEST_PROJECT"
 fi
 unzip -q "$2" -d "$AGENT_WORK/vsix"
+extension="$AGENT_WORK/vsix/extension"
 set --
 if [[ -z "${CODE_BIN:-}" ]]; then
   curl --fail --location --retry 3 --max-time 180 \
@@ -35,8 +36,24 @@ if [[ -z "${CODE_BIN:-}" ]]; then
   # Keep Chrome and Electron socket paths short on hosted Linux runners.
   export TMPDIR="${RUNNER_TEMP:-/tmp}"
 fi
-"$CODE_BIN" "$@" --disable-extensions --disable-gpu --disable-updates --disable-workspace-trust \
-  --user-data-dir="$AGENT_WORK/p" --extensions-dir="$AGENT_WORK/extensions" \
-  --extensionDevelopmentPath="$AGENT_WORK/vsix/extension" \
-  --extensionTestsPath="$PWD/editors/vscode/smoke.cjs" "$CFS_TEST_PROJECT"
-grep -Fx 'CFS extension host test passed' "$CFS_TEST_RECEIPT"
+profiles="$AGENT_WORK"
+run_host() {
+  local profile="$1"
+  shift
+  "$CODE_BIN" "$@" --disable-extensions --disable-gpu --disable-updates --disable-workspace-trust \
+    --user-data-dir="$profiles/$profile" --extensions-dir="$AGENT_WORK/extensions" \
+    --extensionDevelopmentPath="$extension" \
+    --extensionTestsPath="$PWD/editors/vscode/smoke.cjs" "$CFS_TEST_PROJECT"
+  grep -Fx 'CFS extension host test passed' "$CFS_TEST_RECEIPT"
+}
+run_host p "$@"
+if [[ -z "${CFS_TEST_EXTERNAL:-}" ]]; then
+  export AGENT_WORK="$AGENT_WORK/rename"
+  export CFS_TEST_PROJECT="$AGENT_WORK/editor"
+  export CFS_TEST_RECEIPT="$AGENT_WORK/passed"
+  export CFS_TEST_RENAME=1
+  mkdir -p "$CFS_TEST_PROJECT/.vscode"
+  cp -R tests/fixtures/editor_navigation/. "$CFS_TEST_PROJECT"
+  echo '{"configforge.validation.onSave":true}' > "$CFS_TEST_PROJECT/.vscode/settings.json"
+  run_host r "$@"
+fi

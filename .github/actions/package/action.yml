@@ -16,13 +16,17 @@ runs:
     - uses: actions/setup-node@v6
       with:
         node-version: '24'
-    - name: Test CFS editor support
+    - name: Install CFS editor dependencies
       shell: bash
       working-directory: editors/vscode
       run: |
         npm ci --ignore-scripts
-        npm test
-    - name: Package CFS editor support
+    - name: Test CFS editor support
+      if: inputs.platform != 'linux-x64-gnu'
+      shell: bash
+      working-directory: editors/vscode
+      run: npm test
+    - name: Test and package CFS editor support
       if: inputs.platform == 'linux-x64-gnu'
       shell: bash
       working-directory: editors/vscode

@@ -19,6 +19,17 @@ async function check() {
   await vscode.window.showTextDocument(doc);
   const extension = vscode.extensions.getExtension('configforge.configforge-cfs');
   await extension.activate();
+  const manifest = require('./compatibility.cjs').check(extension.extensionPath);
+  const source = require('./package.json');
+  for (const field of ['version', 'main', 'engines', 'activationEvents', 'contributes', 'capabilities']) {
+    assert.deepEqual(manifest[field], source[field], 'Packaged extension drift: ' + field);
+  }
+  const registered = new Set(await vscode.commands.getCommands(true));
+  for (const { command } of manifest.contributes.commands) assert(registered.has(command), command);
+  for (const [id, setting] of Object.entries(manifest.contributes.configuration.properties)) {
+    const info = vscode.workspace.getConfiguration().inspect(id);
+    assert.deepEqual(info?.defaultValue, setting.default, id);
+  }
   if (process.env.CFS_TEST_STATIC) {
     assert(extension.packageJSON.contributes.snippets.length);
     assert.equal(doc.languageId, 'configforge-cfs');

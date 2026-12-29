@@ -301,4 +301,21 @@ python3 tools/agent_work.py run -- bash tools/distribution/editor-smoke.sh "$PWD
 
 [桌面测试](../../tools/distribution/editor-profile.py)在独立用户目录安装 VSIX 和测试驱动，使用普通窗口的 SecretStorage，不注入密钥。三次启动依次建立关联、以两个扩展宿主执行移动与回放、完全退出后重新打开并恢复历史。双窗口覆盖未保存 CSV、配套文件、Excel 锁文件，以及两个窗口争用最后一次重做时仅一次成功。重启后再次撤销和重做目录移动，检查配套文件和两个工程中 CSV、Excel 的字节内容。此验证针对临时配置下的密钥持久性，不读取日常用户配置。
 
-[跨卷测试](../../tools/distribution/editor-smoke.sh)先检查设备号不同，再验证跨卷同步、歧义拒绝及校验失败回滚。以上两组测试在 macOS arm64 本地通过。图形桌面和挂载卷测试按需执行，不计入各平台的无界面基准。R6 尚未实施。
+[跨卷测试](../../tools/distribution/editor-smoke.sh)先检查设备号不同，再验证跨卷同步、歧义拒绝及校验失败回滚。以上两组测试在 macOS arm64 本地通过。图形桌面和挂载卷测试按需执行，不计入各平台的无界面基准。
+
+### R6 类型检查和发布验证
+
+扩展继续使用 CommonJS 和 esbuild。开发依赖锁定 TypeScript 5.9.3 与 Node 18 的类型声明，运行 `npm run typecheck --prefix editors/vscode` 做严格检查，不生成 JavaScript。新增受检模块时，在文件开头加 `// @ts-check` 并加入 [tsconfig.json](../../editors/vscode/tsconfig.json) 的 files。现有范围如下。
+
+| 模块 | 检查边界 |
+| --- | --- |
+| [历史模型](../../editors/vscode/history-model.cjs) | 区分读取的源文件、准备好的写入、表格字节长度、捕获记录、带时间的步骤及回放游标 |
+| [历史存储](../../editors/vscode/history-store.cjs) | 明确可选密钥、锁检查和恢复副本。写入先准备序列化内容，密钥不可用时保留主副本 |
+| [共享历史](../../editors/vscode/workspace-history.cjs) | 区分新操作和回放。快速维护只检查文件属性，迁移和恢复读取完整内容 |
+| [数据重命名](../../editors/vscode/data-plan.cjs) | 区分规划与候选校验的请求和返回值。在映射写入位置前检查入口、单元格及组编号，拒绝指向仅用于冲突检测的行 |
+
+严格检查发现共享历史读取函数的返回值可能为空。拆分文件检查和完整读取后，回放可以直接取得有效载荷。跨进程消息和磁盘内容仍需运行时校验，类型声明不能验证外部数据。回归测试覆盖密钥缺失时保留恢复副本、无效重命名编号、旧历史迁移及损坏恢复。
+
+**迁移评估**　现阶段保留 JavaScript。JSDoc 已能检查上述模块的空值、分支和参数约束，沿用原有打包和宿主加载流程。全量迁移会同时改变模块解析、开发构建和测试装载，当前没有足够收益。若协议结构频繁变化，或多处动态对象需要重复断言，再按模块评估迁移。其余 JavaScript 模块尚未纳入严格检查。
+
+**发布验收**　[兼容性测试](../../editors/vscode/compatibility.cjs)保留 0.1.0 的 14 个公开命令及信任限制、11 个设置的类型、默认值、范围和可选值。新增命令标题和设置全名须出现在扩展 README。打包后比较解包清单与源码清单，在真实宿主核对命令列表和各设置默认值。命令列表检查不代表逐条执行所有交互命令。运行步骤见[测试矩阵](../Tech/test-ci-matrix.md)。R6 已在 macOS arm64 验证，其他平台结果以 CI 为准。
