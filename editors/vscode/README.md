@@ -42,10 +42,12 @@ Asset fields require `asset_kind`. Quick Fix can insert a visible kind or remove
 
 Save your project and run `ConfigForge: Validate Project Data and Assets` in a trusted local workspace. The matching CLI checks CSV and Excel rows per target, including types, ranges, foreign keys and asset references. Asset defaults and data use the configured file existence, case and sidecar rules. No exports are written. Set `"configforge.validation.onSave": true` to recheck after saving a schema or CSV file. This is off by default. Rerun the command after changing assets on disk.
 
-Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset reference with a unique verified spelling or correct an unambiguous CSV enum typo. Excel diagnostics appear on the project entry with the available workbook, sheet and cell coordinates. The extension never edits workbooks, renames files or creates sidecars.
+Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset reference with a unique verified spelling or correct an unambiguous CSV enum typo. Excel diagnostics point to the cell in the read-only preview, falling back to the project entry when the index or coordinates are unavailable. The extension never edits workbooks, renames files or creates sidecars.
 
 **Data navigation and completion** works in trusted local workspaces with the matching CLI. Open the `editor-navigation` example folder. Indexing starts on demand and does not require validation on save.
 
+- Hover over a CSV or Excel value for field descriptions, source coordinates, enum members, target rows or asset paths and sidecar rules. Semantic colors depend on your theme.
+- Validate saved data and press Ctrl+. on an error to choose an enum, foreign key or asset. CSV fixes preserve quotes. Excel actions copy a candidate labeled with the destination sheet, row and column. Review the value, paste into the original workbook, save and recheck.
 - Press F12 on `42` in `uses.csv` to open the target row in `links.xlsx`. Use Shift+F12 on the target key to find uses. Ctrl+Space in a CSV cell preserves quotes and filters compound key candidates by the other filled columns.
 - Run `ConfigForge: Open Excel Data Sheet` for a read-only view with physical row and column numbers. Press F12 on the value of `item_id=2` to return to CSV. Ctrl+Space or `ConfigForge: Copy Cell Completion` copies the selected suggestion for pasting into Excel.
 - Follow `Busy` to its YAML enum member or find references from that member. Follow `Star.svg` to the file or right-click the file in Explorer and choose `ConfigForge: Find Asset References`. The example excludes `Sun.svg` from completion because its sidecar is missing.

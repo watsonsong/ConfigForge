@@ -78,3 +78,17 @@ const sparse = [
 const preview = sheetText(sparse);
 assert.equal(preview, '3\t1 first=42\n7\t5 second=🌙\\n\\t\n');
 assert.equal(preview.slice(sparse[0].start, sparse[0].end), '🌙\\n\\t');
+
+const { suggestions } = require('./bindings.cjs');
+const invalid = makeRow('use', { locale: 'zh', id: '9' });
+bind({ declarations: [] }, {
+  rows: [invalid, target, other, second],
+  relations: [{ table: 'use', fields: ['locale', 'id'], target: 'text', keys: ['lang', 'key'] }]
+});
+assert.deepEqual(suggestions(invalid.cells[1], 'CF_DATA_INVALID_FOREIGN_KEY'), ['1', '3']);
+assert.deepEqual(suggestions(invalid.cells[1], 'CF_VALIDATION_FOREIGN_KEY'), ['1', '3']);
+assert.deepEqual(suggestions(invalid.cells[1], 'CF_DATA_INVALID_TYPE'), []);
+assert.deepEqual(suggestions({ type: 'State', value: 'Bsy', enumValues: ['Ready', 'Busy'] },
+  'CF_DATA_INVALID_TYPE', 'Busy'), ['Busy', 'Ready']);
+assert.deepEqual(suggestions({ kind: 'Icon', choices: [() => ['=cmd', 'foo\nx', 'Icon.svg']] },
+  'CF_DATA_INVALID_ASSET_REF'), ['Icon.svg']);

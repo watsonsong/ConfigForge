@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each binding belongs to one project and target. A cell can participate in
 // several independent relationships (for example an enum in a compound key).
-function bind({ declarations }, { rows, assets, relations }, assetLocation) {
+function bind({ declarations, descriptions, policies, entry }, { rows, assets, relations, name }, assetLocation) {
   const groups = new Map(), tables = new Map(), enums = new Map();
   function attach(cell, key, declaration = false) {
     const id = JSON.stringify(key);
@@ -9,6 +9,7 @@ function bind({ declarations }, { rows, assets, relations }, assetLocation) {
     const group = groups.get(id);
     (declaration ? group.definitions : group.uses).add(cell);
     (cell.groups ??= new Set()).add(group);
+    return group;
   }
   for (const d of declarations) {
     attach(d, ['enum', d.type, d.value], true);
@@ -20,18 +21,24 @@ function bind({ declarations }, { rows, assets, relations }, assetLocation) {
     const fields = new Map(row.cells.map(c => [c.field, c]));
     tables.get(row.table).push(fields);
     for (const c of row.cells) {
+      c.table = row.table;
+      c.target = name;
+      c.entry = entry;
+      c.description = descriptions?.[row.table]?.[c.field];
       c.choices = [];
       if (c.type) {
-        attach(c, ['enum', c.type, c.value]);
+        c.enumGroup = attach(c, ['enum', c.type, c.value]);
+        c.enumValues = enums.get(c.type) || [];
         c.choices.push(() => enums.get(c.type) || []);
       }
       if (c.kind && Object.hasOwn(assets, c.kind)) {
+        c.policy = policies?.[c.kind];
         const catalog = assets[c.kind];
         c.choices.push(() => Object.keys(catalog));
         if (!Object.hasOwn(catalog, c.value)) continue;
         const file = catalog[c.value];
         const key = ['asset', file];
-        attach(c, key);
+        c.assetGroup = attach(c, key);
         const location = assetLocation(file);
         if (location) attach(location, key, true);
       }
@@ -41,21 +48,24 @@ function bind({ declarations }, { rows, assets, relations }, assetLocation) {
     const targets = tables.get(target) || [];
     const connect = (row, names, definition) => {
       const tuple = names.map(name => row.get(name)?.value);
-      if (tuple.every(Boolean)) {
-        names.forEach((name, i) => attach(row.get(name), ['key', target, keys, tuple, i], definition));
-      }
-      if (definition) return;
       names.forEach((name, i) => {
         const c = row.get(name);
         if (!c) return;
-        c.choices.push(function* () {
+        const group = tuple.every(Boolean) ? attach(c, ['key', target, keys, tuple, i], definition) : undefined;
+        if (definition) {
+          c.isKey = true;
+          return;
+        }
+        function* candidates() {
           for (const other of targets) {
             if (keys.every((key, j) => other.get(key)?.value &&
                 (i === j || !tuple[j] || tuple[j] === other.get(key).value))) {
               yield other.get(keys[i]).value;
             }
           }
-        });
+        }
+        (c.foreign ??= []).push({ target, keys, tuple, column: i, group, candidates });
+        c.choices.push(candidates);
       });
     };
     for (const row of targets) connect(row, keys, true);
@@ -87,4 +97,23 @@ function sheetText(cells) {
   }
   return text;
 }
-module.exports = { bind, sheetText };
+// Offer a small explicit choice, never an inferred replacement for a numeric ID.
+function suggestions(cell, code, preferred) {
+  const values = new Set();
+  const add = value => {
+    if (value && value !== cell?.value && !/^[\s=+\-@]|[\r\n\t]/.test(value)) values.add(value);
+  };
+  add(preferred);
+  if (!cell) return [...values];
+  let candidates;
+  if (code === 'CF_DATA_INVALID_FOREIGN_KEY' || code === 'CF_VALIDATION_FOREIGN_KEY') {
+    if (cell.foreign?.length === 1) candidates = cell.foreign[0].candidates();
+  } else if (code === 'CF_DATA_INVALID_TYPE' && cell.type) candidates = cell.enumValues;
+  else if (code === 'CF_DATA_INVALID_ASSET_REF' && cell.kind && !preferred) candidates = cell.choices[0]?.();
+  for (const value of candidates || []) {
+    add(value);
+    if (values.size >= 6) break;
+  }
+  return [...values];
+}
+module.exports = { bind, sheetText, suggestions };

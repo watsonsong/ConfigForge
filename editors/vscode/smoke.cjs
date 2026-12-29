@@ -110,6 +110,65 @@ tables:
   console.log('CFS extension data test passed');
 }
 
+async function checkCellHelp(doc, checks) {
+  const legend = await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokensLegend', doc.uri);
+  const result = await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens', doc.uri);
+  const tokens = [];
+  let line = 0, col = 0;
+  for (let i = 0; i < result.data.length; i += 5) {
+    const [delta, start, length, kind] = result.data.slice(i, i + 4);
+    line += delta;
+    col = delta ? start : col + start;
+    tokens.push([doc.getText(new vscode.Range(line, col, line, col + length)), legend.tokenTypes[kind]]);
+  }
+  for (const [value, type, expected] of checks) {
+    assert(tokens.some(([v, k]) => v === value && k === type), JSON.stringify(tokens));
+    const pos = doc.positionAt(doc.getText().indexOf(value) + 1);
+    const hovered = await vscode.commands.executeCommand('vscode.executeHoverProvider', doc.uri, pos);
+    assert(hovered.some(h => h.contents.some(c => c.value?.replaceAll('&nbsp;', ' ').includes(expected))), String(hovered[0]?.contents[0]?.value) + JSON.stringify(hovered));
+  }
+}
+
+async function checkDataErrors() {
+  const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
+  const open = name => vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, name));
+  const uses = await open('uses.csv'), items = await open('items.csv');
+  await vscode.commands.executeCommand('configforge.openSheet');
+  const sheet = vscode.window.activeTextEditor.document;
+  assert.equal(sheet.uri.scheme, 'configforge-sheet');
+  const errors = doc => vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === 'ConfigForge Data');
+  await vscode.commands.executeCommand('configforge.validateProject');
+  await eventually(() => errors(sheet).length === 3, 'Missing Excel cell diagnostics');
+  const changes = new vscode.WorkspaceEdit();
+  for (const [doc, value, title] of [
+    [sheet, 'Bsy', 'Copy Busy for Links R3C3'],
+    [sheet, '9', 'Copy 2 for Links R3C2'],
+    [sheet, 'Str.svg', 'Copy Star.svg for Links R3C4'],
+    [items, 'Bsy', 'Replace Bsy with Busy'],
+    [uses, '"49"', 'Replace 49 with 42'],
+    [uses, 'Str.svg', 'Replace Str.svg with Star.svg']
+  ]) {
+    const issue = errors(doc).find(d => doc.getText(d.range) === value);
+    assert(issue, 'Missing diagnostic ' + value);
+    const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri, issue.range);
+    const fix = actions.find(a => a.title === title);
+    assert(fix, title + ' / ' + actions.map(a => a.title).join(', '));
+    if (doc === sheet) {
+      assert(!fix.edit && fix.command.command === 'configforge.copySheetFix');
+    } else {
+      for (const change of fix.edit.get(doc.uri)) changes.replace(doc.uri, change.range, change.newText);
+    }
+  }
+  assert(await vscode.workspace.applyEdit(changes));
+  assert(uses.getText().includes('1,"42",Star.svg'));
+  assert(items.getText().includes('2,Busy'));
+  assert(await items.save() && await uses.save());
+  await vscode.commands.executeCommand('configforge.validateProject');
+  assert(!errors(uses).length && !errors(items).length);
+  assert.equal(errors(sheet).length, 3);
+  console.log('CFS extension cell repair test passed');
+}
+
 async function checkNavigation() {
   const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
   const open = name => vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, name));
@@ -128,6 +187,10 @@ async function checkNavigation() {
   assert.equal(link?.uri.scheme, 'configforge-sheet');
   const sheet = await vscode.workspace.openTextDocument(link.uri);
   assert.equal(sheet.getText(link.range), '42');
+  await checkCellHelp(uses, [['42', 'interface', 'Foreign key'], ['Star.svg', 'namespace', 'Sidecars']]);
+  await checkCellHelp(items, [['Busy', 'enumMember', 'Enum State']]);
+  await checkCellHelp(sheet, [['42', 'interface', 'Target key'], ['Busy', 'enumMember', 'Enum State'],
+    ['Star.svg', 'namespace', 'Asset Icon']]);
   const values = await query('CompletionItem', uses, '42');
   const next = values.items.find(i => i.label === '43');
   assert.equal(next?.insertText, '"43"');
@@ -229,7 +292,8 @@ async function checkImports() {
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_DATA) await checkNavigation();
+  if (process.env.CFS_TEST_ERRORS) await checkDataErrors();
+  else if (process.env.CFS_TEST_DATA) await checkNavigation();
   else if (process.env.CFS_TEST_PROJECT) {
     await checkProjectData();
     await checkImports();

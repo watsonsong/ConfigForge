@@ -63,7 +63,7 @@ Try changing `Busy` to `Bsy` in the last row of `items.csv`, save, run the comma
 
 Open `editor-navigation` separately. Press F12 on `42` in `uses.csv` to open Links in Excel preview, then Shift+F12 on the key to find references. Ctrl+Space copies a selected suggestion from the read-only preview.
 
-单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转。
+单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转与悬停。把 `uses.csv` 的 42 改为 49，保存并校验，按 Ctrl+. 选择目标键。Excel 只读视图提供复制修复值的操作。
 
 ## Index walkthrough / 索引示例
 

@@ -121,10 +121,12 @@ function choices(selected) {
 
 exports.install = context => {
   const changed = new vscode.EventEmitter();
+  const tokens = new vscode.EventEmitter();
   const cache = new Map();
   function reset() {
     for (const { controller } of cache.values()) controller.abort();
     cache.clear();
+    tokens.fire();
     for (const doc of vscode.workspace.textDocuments) if (doc.uri.scheme === scheme) changed.fire(doc.uri);
   }
   async function read(folder, signal) {
@@ -133,7 +135,8 @@ exports.install = context => {
     for (const entry of await projects(folder)) {
       if (signal.aborted) break;
       try {
-        snapshots.push(await invoke(folder, entry, signal, '--index-data'));
+        const project = await invoke(folder, entry, signal, '--index-data');
+        snapshots.push({ ...project, entry });
       } catch (error) {
         if (!signal.aborted) console.warn('ConfigForge data index', entry, error.message);
       }
@@ -177,8 +180,12 @@ exports.install = context => {
     if (token?.isCancellationRequested || version !== doc.version || !index) return [];
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
+  require('./cell-help.cjs').install(context, data, select, async doc => {
+    const index = await load(folderOf(doc.uri));
+    return index?.files.get(doc.uri.toString()) || [];
+  }, tokens.event);
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,CSV,xlsx,xlsm,toml,yaml,yml,cfs}');
-  context.subscriptions.push(changed, watcher, { dispose: () => { for (const state of cache.values()) state.controller.abort(); } },
+  context.subscriptions.push(changed, tokens, watcher, { dispose: () => { for (const state of cache.values()) state.controller.abort(); } },
     watcher.onDidCreate(reset), watcher.onDidDelete(reset), watcher.onDidChange(reset),
     vscode.workspace.onDidChangeWorkspaceFolders(reset),
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('configforge')) reset(); }),
@@ -254,4 +261,20 @@ exports.install = context => {
         return items;
       }
     }, ',', '"', '/'));
+  // Explicit validation may follow an external edit before its watcher event.
+  // Refresh just this root so candidate values match the new diagnostics.
+  async function refresh(folder) {
+    const key = folder.uri.toString();
+    cache.get(key)?.controller.abort();
+    cache.delete(key);
+    const index = await load(folder);
+    if (index) {
+      tokens.fire();
+      for (const doc of vscode.workspace.textDocuments) {
+        if (doc.uri.scheme === scheme && folderOf(doc.uri)?.uri.toString() === key) changed.fire(doc.uri);
+      }
+    }
+    return index;
+  }
+  return { refresh, scheme };
 };

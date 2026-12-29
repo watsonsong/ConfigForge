@@ -94,3 +94,8 @@ workbook('../editor_navigation/links.xlsx', [['Links', [
   row(3, value('A3', 42), value('B3', 2), text('C3', 'Busy'), text('D3', 'Star.svg')),
   row(4, value('A4', 43), value('B4', 2), text('C4', 'Ready'), text('D4', 'Moon.svg')),
 ]]]);
+workbook('editor-errors.xlsx', [['Links', [
+  row(1, text('A1', 'id'), text('B1', 'item_id'), text('C1', 'state'), text('D1', 'icon')),
+  row(3, value('A3', 42), value('B3', 9), text('C3', 'Bsy'), text('D3', 'Str.svg')),
+  row(4, value('A4', 43), value('B4', 2), text('C4', 'Ready'), text('D4', 'Moon.svg')),
+]]]);

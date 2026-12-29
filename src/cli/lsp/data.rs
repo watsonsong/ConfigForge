@@ -27,7 +27,34 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     for file in audit.files {
         let module = Module::parse(&file, &fs::read_to_string(&file)?, false);
         for (ty, value, range) in module.enum_values {
-            declarations.push(json!({"type":ty,"value":value,"file":file,"range":range}));
+            let description = meta
+                .enum_meta(&ty)
+                .and_then(|e| e.values.iter().find(|v| v.name == value))
+                .and_then(|v| v.desc.as_deref());
+            declarations.push(json!({"type":ty,"value":value,"file":file,"range":range,
+                "description":description}));
+        }
+    }
+    // Keep descriptions and inherited policies out of per-row payloads.
+    let mut descriptions = BTreeMap::new();
+    for table in &meta.tables {
+        let fields = table
+            .fields
+            .iter()
+            .filter_map(|f| f.desc.as_ref().map(|desc| (&f.name, desc)))
+            .collect::<BTreeMap<_, _>>();
+        if !fields.is_empty() {
+            descriptions.insert(&table.name, fields);
+        }
+    }
+    let mut policies = BTreeMap::new();
+    for kind in &meta.asset_kinds {
+        if let Some(k) = resolver.effective_kind(&kind.name) {
+            policies.insert(&kind.name,json!({
+                "extensions":k.extensions,"sidecars":k.require_sidecars,
+                "caseSensitive":k.case_sensitive.or(project.assets.case_sensitive).unwrap_or(false),
+                "required":k.require_existing.or(project.assets.require_existing).unwrap_or(false)
+            }));
         }
     }
     let mut targets = project
@@ -131,7 +158,8 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     }
     println!(
         "{}",
-        json!({"schema_version":1,"declarations":declarations,"views":views})
+        json!({"schema_version":1,"declarations":declarations,"views":views,
+            "descriptions":descriptions,"policies":policies})
     );
     Ok(true)
 }

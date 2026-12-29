@@ -918,10 +918,12 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 保存工程后，在受信任的本地工作区运行命令 `ConfigForge: Validate Project Data and Assets`。扩展使用配套 CLI 按目标读取 CSV 和 Excel 数据，检查字段类型、取值范围、外键及资源引用。资源默认值和数据行按 `require_existing`、`case_sensitive` 和 `require_sidecars` 检查文件、目录大小写和配套文件。这个过程不会生成导出产物。可设置 `"configforge.validation.onSave": true` 在保存配置或 CSV 后复检，默认关闭。单独修改资源文件后请重新运行命令。
 
-在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 还支持唯一的枚举拼写建议。Excel 问题显示在工程入口，消息中包含可用的文件、工作表和行列。扩展不会改写工作簿、创建配套文件或重命名磁盘文件。
+在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 可以选择枚举成员、目标键或可用资源进行替换。Excel 问题优先定位到只读工作表中的单元格，缺少位置或索引时显示在工程入口。扩展不会改写工作簿、创建配套文件或重命名磁盘文件。
 
 **数据行导航与补全**　在受信任的本地工作区打开示例包中的 `editor-navigation` 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。
 
+- 在 CSV 或 Excel 只读视图中悬停，可查看表、字段、目标、源行列、枚举说明、外键目标行或资源路径与配套文件要求。枚举、外键、资源使用不同的语义令牌，实际颜色由 VS Code 主题决定。
+- 保存后运行工程校验，在有错误的值上按 Ctrl+.。CSV 会保留单元格引号。Excel 选择带工作表和行列的复制操作，再到原工作簿粘贴、保存并复检。候选只表示可选值，需自行确认业务含义。
 - 在 `uses.csv` 的 `42` 上按 F12，跳到 `links.xlsx` 的 Links 工作表。对目标键按 Shift+F12 可反查引用。在 CSV 单元格中按 Ctrl+Space，补全会保留原有引号。复合外键会用其他已填键列筛选候选。
 - 运行 `ConfigForge: Open Excel Data Sheet` 打开只读工作表。行首为源行号，各单元格显示列号、字段名和值。在 `item_id=2` 的值上按 F12 可跳回 CSV。在值上按 Ctrl+Space 或运行 `ConfigForge: Copy Cell Completion`，选择候选并复制，再粘贴到 Excel。
 - 在 `Busy` 上按 F12 定位 YAML 枚举成员，从成员可反查 CSV 和 Excel 数据。资源值跳到实际文件，也可在资源管理器右键选择 `ConfigForge: Find Asset References`。示例中 `Sun.svg` 缺少配套文件，不进入补全列表。

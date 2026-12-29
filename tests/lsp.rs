@@ -1567,6 +1567,14 @@ fn index_toml_keys_and_enum_values() {
     let doc = data_index(std::path::Path::new(
         "tests/fixtures/standard_project/ConfigForge.toml",
     ));
+    assert!(doc["descriptions"]["items"]["rarity_id"].is_string());
+    assert!(
+        doc["declarations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["value"] == "story" && d["description"].is_string())
+    );
     assert!(
         doc["declarations"]
             .as_array()
@@ -1629,6 +1637,8 @@ collection items {
         fs::write(root.join("art").join(name), []).unwrap();
     }
     let doc = data_index(&entry);
+    assert_eq!(doc["policies"]["Icon"]["sidecars"], json!(["{path}.meta"]));
+    assert_eq!(doc["policies"]["Icon"]["required"], true);
     let values = doc["declarations"].as_array().unwrap();
     assert!(
         values
