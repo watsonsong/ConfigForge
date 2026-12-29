@@ -126,12 +126,21 @@ writeFileSync(page, html.replace('</body>', () => `<script>
 try { (${exercise})(); document.body.textContent = 'LABS_OK'; }
 catch(e) { document.body.textContent = 'LABS_FAILED ' + e.stack; }
 </script></body>`));
+// Chrome creates a private SingletonSocket directory under TMPDIR. The CI
+// job path plus Chrome's suffix exceeds Linux's 108-byte sun_path buffer.
+// Keep the profile and page in AGENT_WORK and shorten only Chrome's TMPDIR.
+const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
 for (const width of [1280,390]) {
   const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
     '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
-    '--dump-dom',pathToFileURL(page).href], {encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
-  if (result.error) throw result.error;
-  if (result.status || !result.stdout.includes('>LABS_OK'))
-    throw Error(result.stdout.slice(-800) + result.stderr.slice(-300));
+    '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+  if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
+    const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
+    throw Error([
+      'Chrome failed at width ' + width + ' (' + reason + ')',
+      result.stderr?.slice(0, 4096),
+      result.stdout?.slice(-800),
+    ].join('\n'));
+  }
   console.log('Index lessons passed at width ' + width);
 }
