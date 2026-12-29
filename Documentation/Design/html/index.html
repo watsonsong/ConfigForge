@@ -1054,7 +1054,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>Items 引用 Inventory 的表，在 Items.toml 的第一个表头前写 <code>imports = [&quot;Inventory.toml&quot;]</code>。Avatar 只导入 Items 时可以使用 Items 的类型，但若自己写出 Inventory 的表名，仍需直接导入 Inventory。相对路径从声明所在文件的目录解析。缺少直接导入时，诊断列出引用、定义和建议路径。</p>
 <p><strong>声明顺序</strong>由入口清单决定。上例依次发布 Items、Avatar、Inventory 的声明。只靠嵌套导入发现的文件按广度优先首次出现顺序追加，根文件自身声明最后加入。各文件内保留声明顺序。项目设置、资源搜索路径和目标继续按深度优先完成顺序合并。迁移时建议保留完整入口清单，逐一补齐各片段依赖，再比较代码、数据和文档。</p>
 <h2 id="design-3-领域-yaml">领域 YAML</h2>
-<p>默认入口仍为 ConfigForge.toml。用 <code>config-forge --project ConfigForge.yaml --all-targets</code> 指定 YAML 根。每个文件按自身后缀选择 TOML、.yaml 或 .yml，允许跨格式互引。以下为引用 TOML 类型的 YAML 片段。</p>
+<p>默认入口仍为 ConfigForge.toml。用 <code>config-forge --project ConfigForge.yaml --all-targets</code> 指定 YAML 根。每个文件按自身后缀选择 TOML、YAML（.yaml 或 .yml）或 DSL（.cfs），允许跨格式互引。以下为引用 TOML 类型的 YAML 片段。</p>
 <pre><code class="language-yaml">imports: [Attributes.toml]
 defaults: {required: true}
 structs:
@@ -1082,6 +1082,112 @@ structs:
 <li>只接受一个文档，嵌套最多 64 层。拒绝重复键、合并键、锚点、别名、标签、空值、隐式日期及非有限浮点数。省略可选属性，空字符串写作 <code>&quot;&quot;</code>。布尔值使用 true 和 false，十进制整数受有符号 64 位范围限制。日期、数字形文本和含方括号的列表类型建议加引号。</li>
 <li>用 <code>config-forge schema yaml-project</code> 获取项目及片段的编辑器 Schema，用 <code>config-forge schema yaml-meta</code> 获取独立 Meta 的 Schema。仓库包含<a href="../../../schemas/configforge-yaml-project.schema.json">项目 Schema</a>与<a href="../../../schemas/configforge-yaml-meta.schema.json">独立 Meta Schema</a>。源码顺序、符号可见性和跨文件约束由加载器验证。</li>
 </ul>
+<h2 id="design-3-configforge-dsl">ConfigForge DSL</h2>
+<p>以 <code>.cfs</code> 为后缀。默认入口仍是 ConfigForge.toml。使用 <code>config-forge --project ConfigForge.cfs --all-targets</code> 显式指定入口。TOML、YAML 和 CFS 可互相导入。导入顺序、可见性和输出路径遵守上文的公共规则。</p>
+<pre><code class="language-text">import &quot;Meta/Attributes.yaml&quot;;
+import &quot;Meta/Inventory.toml&quot;;
+import &quot;Meta/Items.cfs&quot;;
+
+project {
+    name = &quot;GameConfig&quot;;
+    input = &quot;Data&quot;;
+}
+target server {
+    tags = [server];
+    export json { output = &quot;Out/server/data&quot;; }
+    export rust {
+        output = &quot;Out/server&quot;;
+        file_name = &quot;tables&quot;;
+        rust = { runtime_interface = &quot;external&quot;, embedded_json_dir = &quot;data&quot; };
+    }
+}
+</code></pre>
+<p>独立 Meta 片段可以使用 import、defaults 和业务声明。下面是 Items.cfs 的节选。即使入口也导入了 Attributes.yaml，当前文件仍需显式导入才能引用 CombatAttributes。</p>
+<pre><code class="language-text">import &quot;Attributes.yaml&quot;;
+import &quot;Inventory.toml&quot;;
+
+defaults {
+    required = true;
+    xlsx(header_row = 6, data_start_row = 7);
+}
+enum UsableEffect { Recovery, FrostTrap, WeakFrostTrap, FireBottle }
+
+polymorphic collection items {
+    source xlsx(&quot;Items/Weapons.xlsm&quot;, &quot;Weapons&quot;) with [weapon, attributes];
+
+    /// 道具唯一编号
+    item_id: uint32 @range(1, 4294967295);
+    primary unique index by_id(item_id);
+
+    fragment attributes: CombatAttributes;
+    fragment weapon {
+        @ref(weapon_types)
+        weapon_type_id: uint32;
+    }
+    rules { weapon requires attributes; }
+}
+</code></pre>
+<h3 id="design-3-声明与参数">声明与参数</h3>
+<table>
+<thead>
+<tr>
+<th>语法</th>
+<th>语义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>import &quot;path&quot;;</code></td>
+<td>相对当前文件，必须带扩展名才能选择 YAML 或 DSL 前端</td>
+</tr>
+<tr>
+<td><code>project { … }</code>、<code>assets { … }</code>、<code>asset_kind Texture { … }</code></td>
+<td>属性名沿用配置模型。设置写作 <code>key = value;</code></td>
+</tr>
+<tr>
+<td><code>enum Mode { Ready, Busy }</code>、<code>struct Stats { hp: int; }</code></td>
+<td>保留声明顺序。普通注释用 //，声明上方的连续 /// 合成多行 desc</td>
+</tr>
+<tr>
+<td><code>collection items</code>、<code>object settings</code>、<code>table items</code></td>
+<td>前两者指定 kind，table 可显式赋值。polymorphic 可修饰 collection</td>
+</tr>
+<tr>
+<td><code>source csv(&quot;items.csv&quot;);</code>、<code>override_source xlsx(&quot;local.xlsx&quot;, &quot;Rows&quot;);</code></td>
+<td>追加到 sources 或 override_sources。完整参数可用属性赋值，单一 source 也可直接赋值</td>
+</tr>
+<tr>
+<td><code>score: int @required(false) = 0;</code></td>
+<td>类型可用列表后缀 []。文件 defaults 只影响本文件，显式值优先</td>
+</tr>
+<tr>
+<td><code>@export_any(client)</code>、<code>@length(min = 1, when_any = [client])</code>、<code>@ref(items, excludes = [equipment])</code></td>
+<td>注解可放在字段前或类型后。字段其它参数可用同名注解传单个值</td>
+</tr>
+<tr>
+<td><code>@validate(range(min = 0, max = 9))</code></td>
+<td>完整字段校验，按书写顺序展开。与同类简写冲突时报告两处位置</td>
+</tr>
+<tr>
+<td><code>primary unique index by_id(item_id);</code></td>
+<td>设置 primary_index、primary 和 unique。高级索引可写 <code>index by_pool(pool) { kind = weighted; weight = &quot;weight&quot;; }</code></td>
+</tr>
+<tr>
+<td><code>validate custom(threshold = 7);</code></td>
+<td>表级通用校验，支持扩展参数。也可放入 rules 块，与简写混排</td>
+</tr>
+</tbody></table>
+<p>语句以分号结束，声明块结束后无需分号。字符串使用双引号及 JSON 转义。标识符以字母或下划线开头，后续可包含数字。值可为布尔、十进制有符号 64 位整数、有限浮点数、字符串、裸名称、列表或键值对象。嵌套分隔符最多 48 层。键值对象支持 <code>=</code> 或 <code>:</code>。生成器选项和自定义校验参数保留嵌套结构。</p>
+<h3 id="design-3-规则边界">规则边界</h3>
+<pre><code class="language-text">rules {
+    equipment excludes stack;
+    upgrade requires equipment;
+    affix.min_value &lt;= affix.max_value;
+    upgrade.max_level * upgrade.durability_per_level
+        + equipment.max_durability &lt;= 4294967295;
+    equipment.max_durability + affix.max_value &lt;= 4294967295;
+}
+</code></pre>
+<p>requires 和 excludes 可接逗号分隔的片段列表。比较两侧均为字段路径。算术只接受多个整数字段之和、多个整数字段之积或乘积再加一个字段，使用 &lt;= 或 &gt;= 与整数常量比较。通过已有 arithmetic 校验器执行。括号、任意混合运算、脚本和函数求值不可用。更复杂的已有规则使用通用 validate 或完整 validators 属性。语法和位置回归见 <a href="../../../tests/cfs.rs">CFS 测试</a>。</p>
 <h2 id="design-3-文档导航">文档导航</h2>
 <ul>
 <li><a href="#design-3-31-配置层次">3.1 配置层次</a></li>

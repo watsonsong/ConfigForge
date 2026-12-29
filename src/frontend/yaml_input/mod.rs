@@ -1,16 +1,12 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-mod normalize;
-mod shorthand;
 mod syntax;
-use super::{ConfigFrontend, FrontendDescriptor, ProjectConfig, ProjectFragment, SourceFile};
-use crate::{
-    ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, MetaModel, Result,
-    diagnostic::code::CF_PROJECT_INVALID_CONFIG,
+use super::{
+    ConfigFrontend, FrontendDescriptor, ProjectFragment, SourceFile, domain, domain::error,
 };
+use crate::{MetaModel, Result};
 use std::path::PathBuf;
-use yaml_rust2::scanner::Marker;
 
 pub struct YamlFrontend;
 
@@ -24,7 +20,7 @@ impl ConfigFrontend for YamlFrontend {
 
     fn parse(&self, source: &SourceFile<'_>) -> Result<ProjectFragment> {
         Ok(ProjectFragment {
-            config: normalize::document(source, false)?,
+            config: domain::document(source, syntax::parse(source)?, false)?,
         })
     }
 
@@ -40,43 +36,7 @@ impl ConfigFrontend for YamlFrontend {
     }
 
     fn parse_meta_document(&self, source: &SourceFile<'_>) -> Result<(Vec<PathBuf>, MetaModel)> {
-        let c = normalize::document(source, true)?;
-        Ok((
-            c.imports,
-            MetaModel {
-                enums: c.enums,
-                structs: c.structs,
-                tables: c.tables,
-                asset_kinds: c.asset_kinds,
-                declaration_sources: c.declaration_sources,
-            },
-        ))
+        let c = domain::document(source, syntax::parse(source)?, true)?;
+        Ok(domain::meta(c))
     }
-}
-
-fn location(source: &SourceFile<'_>, at: Marker) -> DiagnosticLocation {
-    DiagnosticLocation {
-        source_path: Some(source.path.to_owned()),
-        source_row_number: Some(at.line()),
-        source_column_number: Some(at.col() + 1),
-        ..Default::default()
-    }
-}
-
-fn error(
-    source: &SourceFile<'_>,
-    at: Marker,
-    msg: impl Into<String>,
-    related: Option<Marker>,
-) -> ConfigForgeError {
-    let mut d = Diagnostic::new(
-        CF_PROJECT_INVALID_CONFIG,
-        DiagnosticSeverity::Error,
-        msg.into(),
-        location(source, at),
-    );
-    if let Some(other) = related {
-        d.related_locations.push(location(source, other))
-    }
-    ConfigForgeError::from_diagnostic(d)
 }

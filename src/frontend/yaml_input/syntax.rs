@@ -6,29 +6,22 @@ use crate::{ConfigValue as Value, Result};
 use std::{collections::BTreeMap, str::Chars};
 use yaml_rust2::{
     parser::{Event, Parser},
-    scanner::{Marker, TScalarStyle},
+    scanner::TScalarStyle,
 };
 
-pub(super) struct Node {
-    pub at: Marker,
-    pub data: Data,
-}
+use super::super::domain::{Data, Marker, Node};
 
-pub(super) enum Data {
-    Scalar(Value),
-    List(Vec<Node>),
-    Map(Vec<(String, Marker, Node)>),
+fn position(m: yaml_rust2::scanner::Marker) -> Marker {
+    Marker {
+        line: m.line(),
+        column: m.col() + 1,
+    }
 }
 
 pub(super) fn parse(source: &SourceFile<'_>) -> Result<Node> {
     let mut parser = Parser::new_from_str(source.text());
-    let mut next = || {
-        parser
-            .next_token()
-            .map_err(|e| error(source, *e.marker(), e.to_string(), None))
-    };
-    next()?;
-    let (start, at) = next()?;
+    token(source, &mut parser)?;
+    let (start, at) = token(source, &mut parser)?;
     if start != Event::DocumentStart {
         return Err(error(source, at, "expected YAML document", None));
     }
@@ -45,7 +38,8 @@ pub(super) fn parse(source: &SourceFile<'_>) -> Result<Node> {
 fn token(source: &SourceFile<'_>, parser: &mut Parser<Chars<'_>>) -> Result<(Event, Marker)> {
     parser
         .next_token()
-        .map_err(|e| error(source, *e.marker(), e.to_string(), None))
+        .map(|(e, m)| (e, position(m)))
+        .map_err(|e| error(source, position(*e.marker()), e.to_string(), None))
 }
 
 fn read(source: &SourceFile<'_>, parser: &mut Parser<Chars<'_>>, depth: usize) -> Result<Node> {
@@ -94,7 +88,7 @@ fn read(source: &SourceFile<'_>, parser: &mut Parser<Chars<'_>>, depth: usize) -
             let mut items = Vec::new();
             while parser
                 .peek()
-                .map_err(|e| error(source, *e.marker(), e.to_string(), None))?
+                .map_err(|e| error(source, position(*e.marker()), e.to_string(), None))?
                 .0
                 != Event::SequenceEnd
             {

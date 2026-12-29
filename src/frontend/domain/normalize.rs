@@ -1,19 +1,19 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+use super::Marker;
 use super::shorthand::{self, constraints};
-use super::{
-    ProjectConfig, SourceFile, error, location,
-    syntax::{self, Data, Node},
-};
+use super::{Data, Node, ProjectConfig, SourceFile, error, location};
 use crate::{ConfigTable as Table, ConfigValue as Value, Result, meta::DeclarationSources};
 use std::collections::BTreeMap;
-use yaml_rust2::scanner::Marker;
 
-pub(super) fn document(source: &SourceFile<'_>, meta: bool) -> Result<ProjectConfig> {
-    let mut root = syntax::parse(source)?;
+pub(in crate::frontend) fn document(
+    source: &SourceFile<'_>,
+    mut root: Node,
+    meta: bool,
+) -> Result<ProjectConfig> {
     let Data::Map(entries) = &mut root.data else {
-        return Err(error(source, root.at, "expected YAML mapping", None));
+        return Err(error(source, root.at, "expected a mapping", None));
     };
     let mut state = State {
         source,
@@ -68,7 +68,7 @@ pub(super) fn document(source: &SourceFile<'_>, meta: bool) -> Result<ProjectCon
         error(
             source,
             state.positions.get(&path).copied().unwrap_or(at),
-            format!("YAML {e}"),
+            e.to_string(),
             None,
         )
     })?;
@@ -181,7 +181,7 @@ impl State<'_> {
                 return Err(error(
                     self.source,
                     pos,
-                    format!("conflicting YAML definitions of {prop}"),
+                    format!("conflicting definitions of {prop}"),
                     Some(first),
                 ));
             }

@@ -16,7 +16,7 @@ Items 引用 Inventory 的表，在 Items.toml 的第一个表头前写 `imports
 
 ## 领域 YAML
 
-默认入口仍为 ConfigForge.toml。用 `config-forge --project ConfigForge.yaml --all-targets` 指定 YAML 根。每个文件按自身后缀选择 TOML、.yaml 或 .yml，允许跨格式互引。以下为引用 TOML 类型的 YAML 片段。
+默认入口仍为 ConfigForge.toml。用 `config-forge --project ConfigForge.yaml --all-targets` 指定 YAML 根。每个文件按自身后缀选择 TOML、YAML（.yaml 或 .yml）或 DSL（.cfs），允许跨格式互引。以下为引用 TOML 类型的 YAML 片段。
 
 ```yaml
 imports: [Attributes.toml]
@@ -47,6 +47,90 @@ fragment 对应 fragment_presence，compare 按左字段、运算符、右字段
 
 - 只接受一个文档，嵌套最多 64 层。拒绝重复键、合并键、锚点、别名、标签、空值、隐式日期及非有限浮点数。省略可选属性，空字符串写作 `""`。布尔值使用 true 和 false，十进制整数受有符号 64 位范围限制。日期、数字形文本和含方括号的列表类型建议加引号。
 - 用 `config-forge schema yaml-project` 获取项目及片段的编辑器 Schema，用 `config-forge schema yaml-meta` 获取独立 Meta 的 Schema。仓库包含[项目 Schema](../../schemas/configforge-yaml-project.schema.json)与[独立 Meta Schema](../../schemas/configforge-yaml-meta.schema.json)。源码顺序、符号可见性和跨文件约束由加载器验证。
+
+## ConfigForge DSL
+
+以 `.cfs` 为后缀。默认入口仍是 ConfigForge.toml。使用 `config-forge --project ConfigForge.cfs --all-targets` 显式指定入口。TOML、YAML 和 CFS 可互相导入。导入顺序、可见性和输出路径遵守上文的公共规则。
+
+```text
+import "Meta/Attributes.yaml";
+import "Meta/Inventory.toml";
+import "Meta/Items.cfs";
+
+project {
+    name = "GameConfig";
+    input = "Data";
+}
+target server {
+    tags = [server];
+    export json { output = "Out/server/data"; }
+    export rust {
+        output = "Out/server";
+        file_name = "tables";
+        rust = { runtime_interface = "external", embedded_json_dir = "data" };
+    }
+}
+```
+
+独立 Meta 片段可以使用 import、defaults 和业务声明。下面是 Items.cfs 的节选。即使入口也导入了 Attributes.yaml，当前文件仍需显式导入才能引用 CombatAttributes。
+
+```text
+import "Attributes.yaml";
+import "Inventory.toml";
+
+defaults {
+    required = true;
+    xlsx(header_row = 6, data_start_row = 7);
+}
+enum UsableEffect { Recovery, FrostTrap, WeakFrostTrap, FireBottle }
+
+polymorphic collection items {
+    source xlsx("Items/Weapons.xlsm", "Weapons") with [weapon, attributes];
+
+    /// 道具唯一编号
+    item_id: uint32 @range(1, 4294967295);
+    primary unique index by_id(item_id);
+
+    fragment attributes: CombatAttributes;
+    fragment weapon {
+        @ref(weapon_types)
+        weapon_type_id: uint32;
+    }
+    rules { weapon requires attributes; }
+}
+```
+
+### 声明与参数
+
+| 语法 | 语义 |
+| --- | --- |
+| `import "path";` | 相对当前文件，必须带扩展名才能选择 YAML 或 DSL 前端 |
+| `project { … }`、`assets { … }`、`asset_kind Texture { … }` | 属性名沿用配置模型。设置写作 `key = value;` |
+| `enum Mode { Ready, Busy }`、`struct Stats { hp: int; }` | 保留声明顺序。普通注释用 //，声明上方的连续 /// 合成多行 desc |
+| `collection items`、`object settings`、`table items` | 前两者指定 kind，table 可显式赋值。polymorphic 可修饰 collection |
+| `source csv("items.csv");`、`override_source xlsx("local.xlsx", "Rows");` | 追加到 sources 或 override_sources。完整参数可用属性赋值，单一 source 也可直接赋值 |
+| `score: int @required(false) = 0;` | 类型可用列表后缀 []。文件 defaults 只影响本文件，显式值优先 |
+| `@export_any(client)`、`@length(min = 1, when_any = [client])`、`@ref(items, excludes = [equipment])` | 注解可放在字段前或类型后。字段其它参数可用同名注解传单个值 |
+| `@validate(range(min = 0, max = 9))` | 完整字段校验，按书写顺序展开。与同类简写冲突时报告两处位置 |
+| `primary unique index by_id(item_id);` | 设置 primary_index、primary 和 unique。高级索引可写 `index by_pool(pool) { kind = weighted; weight = "weight"; }` |
+| `validate custom(threshold = 7);` | 表级通用校验，支持扩展参数。也可放入 rules 块，与简写混排 |
+
+语句以分号结束，声明块结束后无需分号。字符串使用双引号及 JSON 转义。标识符以字母或下划线开头，后续可包含数字。值可为布尔、十进制有符号 64 位整数、有限浮点数、字符串、裸名称、列表或键值对象。嵌套分隔符最多 48 层。键值对象支持 `=` 或 `:`。生成器选项和自定义校验参数保留嵌套结构。
+
+### 规则边界
+
+```text
+rules {
+    equipment excludes stack;
+    upgrade requires equipment;
+    affix.min_value <= affix.max_value;
+    upgrade.max_level * upgrade.durability_per_level
+        + equipment.max_durability <= 4294967295;
+    equipment.max_durability + affix.max_value <= 4294967295;
+}
+```
+
+requires 和 excludes 可接逗号分隔的片段列表。比较两侧均为字段路径。算术只接受多个整数字段之和、多个整数字段之积或乘积再加一个字段，使用 <= 或 >= 与整数常量比较。通过已有 arithmetic 校验器执行。括号、任意混合运算、脚本和函数求值不可用。更复杂的已有规则使用通用 validate 或完整 validators 属性。语法和位置回归见 [CFS 测试](../../tests/cfs.rs)。
 
 ## 文档导航
 

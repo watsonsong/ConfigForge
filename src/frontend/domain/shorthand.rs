@@ -1,13 +1,10 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{
-    SourceFile, error,
-    syntax::{Data, Node},
-};
+use super::Marker;
+use super::{Data, Node, SourceFile, error};
 use crate::{ConfigTable as Table, ConfigValue as Value, Result};
 use std::collections::BTreeMap;
-use yaml_rust2::scanner::Marker;
 
 type Entries = Vec<(String, Marker, Node)>;
 

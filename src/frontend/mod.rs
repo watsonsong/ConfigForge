@@ -6,9 +6,12 @@
 mod graph;
 mod visibility;
 pub(crate) use graph::ModuleGraph;
+mod cfs;
+mod domain;
 mod loader;
 mod model;
 mod toml_input;
+pub use cfs::CfsFrontend;
 mod yaml_input;
 pub use yaml_input::YamlFrontend;
 
@@ -122,6 +125,9 @@ impl Default for FrontendRegistry {
             .register(TomlFrontend)
             .expect("unique built-in TOML frontend");
         registry
+            .register(CfsFrontend)
+            .expect("unique built-in CFS frontend");
+        registry
             .register(YamlFrontend)
             .expect("unique built-in YAML frontend");
         registry
@@ -129,7 +135,7 @@ impl Default for FrontendRegistry {
 }
 
 impl FrontendRegistry {
-    /// Empty registry. Default includes TOML and YAML.
+    /// Empty registry. Default includes TOML, YAML and CFS.
     pub fn new() -> Self {
         Self {
             parsers: BTreeMap::new(),

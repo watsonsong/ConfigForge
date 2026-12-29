@@ -136,7 +136,11 @@ fn unknown_format_does_not_guess_from_content() {
     fs::write(&path, "[project]").unwrap();
     let error =
         ProjectConfig::from_path_with_registry(&path, &FrontendRegistry::default()).unwrap_err();
-    assert!(error.to_string().contains("registered extensions: toml"));
+    assert!(
+        error
+            .to_string()
+            .contains("registered extensions: cfs, toml, yaml, yml")
+    );
     assert_eq!(
         error.diagnostics()[0].location.source_path,
         Some(path.canonicalize().unwrap())

@@ -30,7 +30,7 @@ Project 模块解决以下问题：
 
 [注册表与接口](../../src/frontend/mod.rs)对每个规范路径按扩展名分发，根文件和传递导入使用同一实例。前端返回单个 ProjectFragment，内部复用 [ProjectConfig 字段](../../src/frontend/model.rs)。公共加载器处理导入、相对路径、访问集合、审计和合并，前端无需访问其他文件。
 
-- 库调用方用 FrontendRegistry::default() 获得内置 TOML 与 YAML 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
+- 库调用方用 FrontendRegistry::default() 获得内置 TOML、YAML 与 CFS 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
 - ProjectConfig::from_path_with_registry 加载项目。build_target_with_registry 复用该解析路径、输入保护与生成流程。MetaModel::from_paths_with_registry 仍只合并调用方给定的独立 Meta 文件，先合并再链接。用法见[外部集成测试](../../tests/frontends.rs)。
 - 现有 CLI、Doctor、Review 和原 Rust 入口按后缀分发，未知后缀及无后缀文件仍按 TOML 读取。只有显式传入的注册表严格拒绝未知后缀。不存在解析失败后改用其他语言重试的行为。
 - [共享配置值](../../src/config_value.rs)以 ConfigValue 和 ConfigTable 统一默认值、外键分支、校验参数和导出选项。保留原 TOML 值的 Rust 类型身份，允许已有调用方直接构造结构体并使用原有选项解码。当前尚未替换底层值存储和 TOML 错误类型。
@@ -92,6 +92,8 @@ build
 - Meta link / validate 的唯一业务入口属于 Meta 模块：standalone loader 通过 `MetaModel::finish_loading()` 完成加载后校验，Build 对 Project 抽取出的 raw model 直接调用 `MetaModel::link()` 获取当前执行阶段使用的 borrowed view。
 
 ## 3.7 测试边界
+
+[CFS 前端](../../src/frontend/cfs/mod.rs)按 UTF-8 字符记录行列，在词法阶段识别分隔符、注释与引号。递归下降解析器按声明、值和规则拆分。分隔符完整时，语法错误可同步到下一个顶层声明，收集错误后整份文件拒绝加载。算术只降为已有校验器能无损表达的结构。CFS 与 YAML 共用[有序节点与领域展开](../../src/frontend/domain/mod.rs)，各自的语法解析器独立，不生成另一种语言的文本。共享节点只用于这两种前端，第三方注册仍只依赖公开输入契约。
 
 [YAML 前端](../../src/frontend/yaml_input/mod.rs)用事件流收集有序映射与行列，在解析前端内展开名称映射、文件默认值及校验简写，生成共享 ConfigValue 和 ProjectConfig。先按源码顺序合并校验，再为每条校验记录下标。声明路径用于链接诊断，带数组下标的反序列化路径用于定位配置错误。扩展参数中的同名键保持原样。[跨格式回归](../../tests/yaml.rs)检查顺序、选项、可见性及冲突位置。
 
