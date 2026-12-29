@@ -6,91 +6,6 @@ const { replacement } = require('./records.cjs');
 const { insertElement } = require('./elements.cjs');
 const { rewrite } = require('./workbook.cjs');
 
-function identity(cell) {
-  return [...(cell.groups || [])].filter(g => ['key', 'asset', 'enum'].includes(g.key[0]));
-}
-
-// Follow shared physical cells across target views. Equal values in disjoint
-// sources must remain independent, even if their table names are identical.
-function occurrence(cell) {
-  const { uri, range } = cell.location;
-  return JSON.stringify([uri.toString(), range]);
-}
-
-function expand(index, selected) {
-  const pending = new Set(selected);
-  const visited = new Set(), occurrences = new Map();
-  for (const cells of index.files.values()) for (const c of cells) {
-    if (c.anchor || c.property || !c.value) continue;
-    const id = occurrence(c);
-    if (!occurrences.has(id)) occurrences.set(id, []);
-    occurrences.get(id).push(c);
-  }
-  for (const c of pending) for (const group of identity(c)) {
-    if (visited.has(group)) continue;
-    visited.add(group);
-    const affected = group.key[0] === 'asset' ? group.uses : [...group.definitions, ...group.uses];
-    for (const item of affected) {
-      if (!item.location) throw Error('Unavailable source.');
-      for (const other of occurrences.get(occurrence(item)) || []) {
-        if (!identity(other).length) throw Error('Unbound occurrence in another target.');
-        pending.add(other);
-      }
-    }
-  }
-  return [...pending];
-}
-
-function resolve(selected, next) {
-  const groups = new Set(selected.flatMap(identity));
-  const first = [...groups][0];
-  if (!first || !selected[0].value) throw Error('Select a bound enum member, foreign key or asset reference.');
-  const key = first.key, kind = key[0], value = selected[0].value;
-  const edits = new Map();
-  if (next !== undefined) {
-    if (!next || next === value || next.trim() !== next || /[\x00-\x1f]/.test(next)) throw Error('Enter a different, nonempty value.');
-    if (kind === 'enum' && (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(next) || /^(true|false|null|yes|no|on|off)$/i.test(next))) {
-      throw Error('Choose an unambiguous enum identifier.');
-    }
-  }
-  for (const group of groups) {
-    if (group.entry !== first.entry || JSON.stringify(group.key) !== JSON.stringify(key) || group.definitions.size !== 1) {
-      throw Error('The selected value has missing or conflicting definitions.');
-    }
-    if (next !== undefined && kind !== 'asset') {
-      const candidate = structuredClone(key);
-      if (kind === 'enum') candidate[2] = next;
-      else candidate[3][candidate[4]] = next;
-      if (group.exists(candidate)) throw Error('The new name or key already exists.');
-    }
-    const affected = kind === 'asset' ? group.uses : [...group.definitions, ...group.uses];
-    for (const cell of affected) {
-      if (!cell.location || cell.value !== value || identity(cell).some(g => JSON.stringify(g.key) !== JSON.stringify(key) || g.entry !== first.entry)) {
-        throw Error('An occurrence has an ambiguous role, alias or unavailable source.');
-      }
-      if (next !== undefined && kind === 'asset' &&
-          (!cell.catalog || !Object.hasOwn(cell.catalog, next) || cell.catalog[next] === key[1])) {
-        throw Error('Choose a different existing asset valid for every affected target and asset kind.');
-      }
-      if (next !== undefined && kind === 'key' && /^(u?int\d*|[iu]\d+)$/.test(cell.scalar)) {
-        if (!/^(0|-?[1-9]\d*)$/.test(next) || (cell.scalar.startsWith('u') && next.startsWith('-'))) {
-          throw Error('Expected a canonical integer key.');
-        }
-        const bits = Number(cell.scalar.match(/\d+$/)?.[0]);
-        if (bits) {
-          const unsigned = cell.scalar.startsWith('u');
-          const bound = 1n << BigInt(unsigned ? bits : bits - 1);
-          if (next.length > 40 || BigInt(next) < (unsigned ? 0n : -bound) || BigInt(next) >= bound) {
-            throw Error('Key is outside the range of ' + cell.scalar);
-          }
-        }
-      }
-      edits.set(occurrence(cell), cell);
-    }
-  }
-  return { kind, value, entry: first.entry, cells: [...edits.values()] };
-}
-
 function spliceAll(text, patches) {
   const pieces = [];
   let cursor = 0;
@@ -217,4 +132,4 @@ async function apply(files, check, guard) {
     for (const name of scratch) await fs.unlink(name).catch(() => {});
   }
 }
-module.exports = { readLocal, expand, resolve, prepare, apply, workbookCells, textPatches, spliceAll };
+module.exports = { readLocal, prepare, apply, workbookCells, textPatches, spliceAll };

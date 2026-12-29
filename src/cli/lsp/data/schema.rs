@@ -3,7 +3,26 @@
 
 //! The editor needs the shape, not the parsed value: a CSV edit can change a branch.
 use crate::meta::{FieldMeta, MetaModel, TargetTags, ValidatorMeta, list_element_type_name};
+use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+// Indices refer to the existing v1 relations array. A definition is bound
+// once per target key, even if many tables/conditional cases point to it.
+#[derive(Default, Serialize)]
+pub(super) struct BindingPlan {
+    definitions: Vec<usize>,
+    direct: Vec<usize>,
+    switches: Vec<Switch>,
+}
+
+#[derive(Serialize)]
+struct Switch {
+    owner: Value,
+    field: String,
+    default: Option<String>,
+    cases: BTreeMap<String, Vec<usize>>,
+}
 
 pub(super) fn shapes(meta: &MetaModel) -> Value {
     let fields = |fields: &[FieldMeta]| {
@@ -45,6 +64,10 @@ struct Relations<'a> {
     tags: &'a TargetTags,
     owner: Value,
     entries: Vec<Value>,
+    plan: BindingPlan,
+    targets: BTreeSet<(String, Vec<String>)>,
+    switches: BTreeMap<String, usize>,
+    owner_fields: &'a [FieldMeta],
 }
 
 impl Relations<'_> {
@@ -71,8 +94,34 @@ impl Relations<'_> {
         relation["fields"] = json!(fields);
         relation["target"] = json!(target);
         relation["keys"] = json!(key.fields);
+        let id = self.entries.len();
+        if self.targets.insert((target.to_owned(), key.fields.clone())) {
+            self.plan.definitions.push(id);
+        }
         if let Some((field, value)) = condition {
+            let slot = *self.switches.entry(field.to_owned()).or_insert_with(|| {
+                let default = self
+                    .owner_fields
+                    .iter()
+                    .find(|f| f.name == field)
+                    .and_then(|f| f.default.as_ref())
+                    .and_then(scalar_text);
+                self.plan.switches.push(Switch {
+                    owner: self.owner.clone(),
+                    field: field.into(),
+                    default,
+                    cases: BTreeMap::new(),
+                });
+                self.plan.switches.len() - 1
+            });
+            self.plan.switches[slot]
+                .cases
+                .entry(value.clone())
+                .or_default()
+                .push(id);
             relation["when"] = json!({"field":field,"value":value});
+        } else {
+            self.plan.direct.push(id);
         }
         self.entries.push(relation);
     }
@@ -125,14 +174,20 @@ impl Relations<'_> {
     }
 }
 
-pub(super) fn relations(meta: &MetaModel, tags: &TargetTags) -> Vec<Value> {
+pub(super) fn relations(meta: &MetaModel, tags: &TargetTags) -> (Vec<Value>, BindingPlan) {
     let mut out = Relations {
         meta,
         tags,
         owner: Value::Null,
         entries: vec![],
+        plan: BindingPlan::default(),
+        targets: BTreeSet::new(),
+        switches: BTreeMap::new(),
+        owner_fields: &[],
     };
     for t in &meta.tables {
+        out.switches.clear();
+        out.owner_fields = &t.fields;
         out.owner = json!({"table":t.name});
         for k in &t.foreign_keys {
             if k.export_when.matches(tags) {
@@ -146,11 +201,13 @@ pub(super) fn relations(meta: &MetaModel, tags: &TargetTags) -> Vec<Value> {
         }
     }
     for s in &meta.structs {
+        out.switches.clear();
+        out.owner_fields = &s.fields;
         out.owner = json!({"struct":s.name});
         out.fields(&s.fields);
         for k in &s.foreign_keys {
             out.validator(&k.validator(), None);
         }
     }
-    out.entries
+    (out.entries, out.plan)
 }

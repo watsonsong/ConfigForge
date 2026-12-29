@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Saved cell coordinates and bindings for the VS Code data providers.
+pub(super) mod rename;
 mod schema;
 use super::{members::Space, symbols::Module};
 use crate::{
@@ -95,7 +96,7 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     let mut views = vec![];
     if let Some(input) = &project.project.input {
         for (name, tags) in targets {
-            let relations = schema::relations(&meta, &tags);
+            let (relations, bindings) = schema::relations(&meta, &tags);
             let plan = SourceReadPlan::from_tables(
                 meta.tables.iter().filter(|t| t.is_exported_for(&tags)),
                 Some(&tags),
@@ -164,7 +165,7 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
                     rows.push(json!({"table":table.name,"cells":cells}));
                 }
             }
-            views.push(json!({"name":name,"relations":relations,"rows":rows,"assets":assets}));
+            views.push(json!({"name":name,"relations":relations,"bindingPlan":bindings,"rows":rows,"assets":assets}));
         }
     }
     println!(

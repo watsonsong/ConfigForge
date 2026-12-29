@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { invoke, inputs, inside } = require('./project.cjs');
-const { expand, resolve, prepare, apply } = require('./rename-files.cjs');
+const { prepare, apply } = require('./rename-files.cjs');
 const { owner } = require('./asset-paths.cjs');
 const assets = require('./asset-rename.cjs');
 const command = 'configforge.renameData';
@@ -59,12 +59,14 @@ function summary(plan, next, files, root) {
   return lines.join('\n');
 }
 
-async function run(folder, index, selection, next, confirm) {
+async function run(folder, index, plan, next, confirm, revision) {
   clean(folder);
   if (index.incomplete) throw Error('The project index is incomplete.');
-  const plan = resolve(expand(index, selection), next);
   const root = await fs.realpath(folder.uri.fsPath);
-  const before = await fingerprint(root, index);
+  const before = revision ?? await fingerprint(root, index);
+  await plan.validate(next);
+  clean(folder);
+  if (before !== await fingerprint(root, index)) throw Error('Project changed. Retry the rename.');
   await validate(folder, plan.entry);
   const files = await prepare(root, plan, next);
   if (!await confirm(summary(plan, next, files, root))) return false;
@@ -104,7 +106,7 @@ async function runAsset(folder, index, asset, name, confirm, reindex, options = 
 
 exports.runAsset = runAsset;
 exports.run = run;
-exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher }) => {
+exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher, planDataRename }) => {
   let busy = false;
   const external = require('./explorer-sync.cjs').install(context, {
     clean, validate, fingerprint, summary, reindex, reset, cached, watcher,
@@ -192,28 +194,26 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
         if (!index || version !== doc.version) throw Error('Refresh the project and retry.');
         if (index.incomplete) throw Error('The project index is incomplete. Check the matching ConfigForge CLI.');
         const revision = await fingerprint(await fs.realpath(folder.uri.fsPath), index);
-        const selection = expand(index, selected(index, doc, pos));
-        const plan = resolve(selection);
+        const plan = await planDataRename(index, selected(index, doc, pos));
         const next = await vscode.window.showInputBox({
           title: 'ConfigForge · Rename ' + plan.kind + ' · ' + plan.cells.length + ' locations',
           value: plan.value, prompt: plan.kind === 'asset' ? 'Existing replacement reference (asset files stay in place)' :
             'New value including the definition and all indexed references',
-          validateInput: value => {
-            try { resolve(selection, value); } catch (e) { return e.message; }
+          validateInput: async value => {
+            try { await plan.validate(value); } catch (e) { return e.message; }
           }
         });
         if (!next) return;
-        if (version !== doc.version || index !== await load(folder) ||
-            revision !== await fingerprint(await fs.realpath(folder.uri.fsPath), index)) {
+        if (version !== doc.version || index !== await load(folder)) {
           throw Error('Project changed. Retry the rename.');
         }
-        const done = await run(folder, index, selection, next, async detail => {
+        const done = await run(folder, index, plan, next, async detail => {
           const choice = await vscode.window.showWarningMessage(
             'Save the following changes directly to disk? Close any affected workbooks in Excel first.',
             { modal: true, detail: detail + '\n\nThis command validates the project and rolls back on failure. Editor Undo does not apply.' },
             'Apply rename');
           return choice === 'Apply rename';
-        });
+        }, revision);
         if (done) vscode.window.showInformationMessage('ConfigForge renamed ' + plan.cells.length + ' locations and validated the project.');
       } catch (e) {
         vscode.window.showErrorMessage('ConfigForge rename stopped. ' + e.message);
@@ -223,26 +223,31 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
       }
     }),
     vscode.languages.registerRenameProvider(data, {
-      async prepareRename(doc, pos) {
+      async prepareRename(doc, pos, token) {
+        const version = doc.version;
         const folder = folderOf(doc.uri);
         clean(folder);
         const index = await load(folder);
         if (!index || index.incomplete) return;
         const selection = selected(index, doc, pos);
         if (!selection.length) return;
-        const plan = resolve(expand(index, selection));
+        const plan = await planDataRename(index, selection);
+        if (token.isCancellationRequested || version !== doc.version || index !== await load(folder)) return;
         if (plan.cells.some(c => c.location.uri.scheme === scheme)) {
           throw Error('Excel is involved. Run ConfigForge: Rename Data Value for a combined preview.');
         }
         return { range: selection[0].location.range, placeholder: plan.value };
       },
       async provideRenameEdits(doc, pos, next, token) {
+        const version = doc.version;
         const folder = folderOf(doc.uri);
         clean(folder);
         const index = await refresh(folder);
         if (!index || index.incomplete || token.isCancellationRequested) return;
         const selection = selected(index, doc, pos);
-        const plan = resolve(expand(index, selection), next);
+        const plan = await planDataRename(index, selection);
+        await plan.validate(next);
+        if (token.isCancellationRequested || version !== doc.version || index !== await load(folder)) return;
         if (plan.cells.some(c => c.location.uri.scheme === scheme)) {
           throw Error('Excel is involved. Run ConfigForge: Rename Data Value for a combined preview.');
         }
@@ -250,7 +255,7 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
         await validate(folder, plan.entry);
         const files = await prepare(root, plan, next);
         clean(folder);
-        if (token.isCancellationRequested || index !== await load(folder)) return;
+        if (token.isCancellationRequested || version !== doc.version || index !== await load(folder)) return;
         const edit = new vscode.WorkspaceEdit();
         for (const file of files) for (const patch of file.patches) {
           edit.replace(vscode.Uri.file(file.file), patch.range, patch.insert, {

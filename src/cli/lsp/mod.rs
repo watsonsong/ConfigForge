@@ -93,6 +93,7 @@ impl Session {
                 self.refresh_sequence = Some(0);
             }
             let mut caps = json!({
+                "experimental":{"configforgeDataRename":1},
                 "positionEncoding":"utf-16",
                 "textDocumentSync":{"openClose":true,"change":2},
                 "completionProvider":{"triggerCharacters":[":","@","=","(",",","[",".","\"","'"]},
@@ -144,6 +145,20 @@ impl Session {
         if method == "shutdown" {
             self.phase = Phase::Shutdown;
             return Response::new_ok(id, Value::Null);
+        }
+        if matches!(
+            method,
+            "configforge/planDataRename" | "configforge/dataRenameKey"
+        ) {
+            let result = if method == "configforge/planDataRename" {
+                data::rename::plan(req.params)
+            } else {
+                data::rename::replacement(req.params)
+            };
+            return match result {
+                Ok(plan) => Response::new_ok(id, plan),
+                Err(reason) => Response::new_err(id, -32803, reason.into()),
+            };
         }
         let include = req.params["context"]["includeDeclaration"]
             .as_bool()

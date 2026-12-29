@@ -55,7 +55,15 @@ exports.activate = context => {
   // The language client owns its separate protocol watcher across restarts.
   const files = vscode.workspace.createFileSystemWatcher('**/*');
   context.subscriptions.push(files);
-  const navigation = require('./navigation.cjs').install(context, files);
+  const planDataRename = (index, selection) => require('./data-plan.cjs').planDataRename(index, selection,
+    async (method, params) => {
+      await pending;
+      if (!client?.isRunning() || client.initializeResult?.capabilities.experimental?.configforgeDataRename !== 1) {
+        throw Error('Data rename requires a matching ConfigForge language server.');
+      }
+      return client.sendRequest(method, params);
+    });
+  const navigation = require('./navigation.cjs').install(context, files, planDataRename);
   require('./validation.cjs').install(context, navigation, files);
   context.subscriptions.push(
     vscode.workspace.onDidGrantWorkspaceTrust(restart),
@@ -64,6 +72,6 @@ exports.activate = context => {
       if (event.affectsConfiguration('configforge.languageServer')) restart();
     })
   );
-  return restart();
+  return restart().then(() => ({ planDataRename }));
 };
 exports.deactivate = () => pending.then(stop);

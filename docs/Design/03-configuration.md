@@ -917,7 +917,7 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 可以选择枚举成员、目标键或可用资源进行替换。Excel 问题优先定位到只读工作表中的单元格，缺少位置或索引时显示在工程入口。快速修复不会改写工作簿、创建配套文件或重命名磁盘文件。
 
-**数据值重命名**需要在受信任的本地工作区使用配套 CLI。保存输入并关闭 Excel，在 CSV 或工作表预览的值上运行 `ConfigForge: Rename Data Value`。工作表中可直接按 F2。CSV 的 F2 提供纯文本改动预览，涉及工作簿时请使用上述命令。可在 editor-navigation 示例副本中把 uses.csv 的 42 改为 44，核对预览中的文件和位置再确认。
+**数据值重命名**需要在受信任的本地工作区使用同一构建的 CLI 和 VSIX。Rust 生成各目标的外键绑定计划，并分析重命名涉及的定义和引用。扩展根据编辑中的单元格选择条件分支，负责预览和写入。升级时请同时替换 CLI 和扩展，重载窗口。保存输入并关闭 Excel，在 CSV 或工作表预览的值上运行 `ConfigForge: Rename Data Value`。工作表中可直接按 F2。CSV 的 F2 提供纯文本改动预览，涉及工作簿时请使用上述命令。可在 editor-navigation 示例副本中把 uses.csv 的 42 改为 44，核对预览中的文件和位置再确认。
 
 - 枚举成员连同声明、已索引的默认值和条件标签一起更新。外键连同目标键和匹配引用一起更新，涵盖列表、条件分支和嵌套 JSON。同值的其他表键保持原样。
 - 资源引用可批量改指另一个符合所有相关规则的已有资源。磁盘上的资源和配套文件保持原样。

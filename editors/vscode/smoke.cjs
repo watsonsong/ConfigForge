@@ -430,7 +430,9 @@ async function checkRename() {
   const fs = require('node:fs/promises');
   const { invoke } = require('./project.cjs');
   const { makeIndex, prepare } = require('./navigation.cjs');
-  const { run } = require('./data-rename.cjs');
+  const { planDataRename } = await vscode.extensions.getExtension('configforge.configforge-cfs').activate();
+  const run = async (folder, index, selection, next, confirm) =>
+    require('./data-rename.cjs').run(folder, index, await planDataRename(index, selection), next, confirm);
   const folder = vscode.workspace.workspaceFolders[0];
   const root = await fs.realpath(folder.uri.fsPath);
   assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), 'editor'));
@@ -455,6 +457,15 @@ async function checkRename() {
   const original = await snapshot();
   const key = [cell('bundles', 'payload.recipients[1].key', '42')];
   await assert.rejects(run(folder, index, key, '43', yes), /already exists/);
+  await assert.rejects(run(folder, index, key, '4294967296', yes), /outside the range/);
+  const stalePlan = await planDataRename(index, key);
+  const validate = stalePlan.validate;
+  stalePlan.validate = async next => {
+    await validate(next);
+    await fs.appendFile(local, '\n');
+  };
+  await assert.rejects(require('./data-rename.cjs').run(folder, index, stalePlan, '44', yes), /Project changed/);
+  await fs.writeFile(local, 'id,mode\n,\n1,North\n');
   assert.equal(await run(folder, index, key, '44', async detail => {
     assert(detail.includes('links.xlsx') && detail.includes('uses.csv'));
     return false;

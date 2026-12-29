@@ -95,6 +95,7 @@ const otherTable = makeRow('unrelated', { lang: 'zh', key: '1' });
 const second = makeRow('text', { lang: 'zh', key: '3' });
 bind({ declarations: [] }, {
   rows: [source, target, other, otherTable, second],
+  bindingPlan: { definitions: [0], direct: [0], switches: [] },
   relations: [{ table: 'use', fields: ['locale', 'id'], target: 'text', keys: ['lang', 'key'] }]
 });
 const [keyGroup] = source.cells[1].groups;
@@ -114,6 +115,7 @@ const { suggestions } = require('./bindings.cjs');
 const invalid = makeRow('use', { locale: 'zh', id: '9' });
 bind({ declarations: [] }, {
   rows: [invalid, target, other, second],
+  bindingPlan: { definitions: [0], direct: [0], switches: [] },
   relations: [{ table: 'use', fields: ['locale', 'id'], target: 'text', keys: ['lang', 'key'] }]
 });
 assert.deepEqual(suggestions(invalid.cells[1], 'CF_DATA_INVALID_FOREIGN_KEY'), ['1', '3']);
@@ -154,7 +156,9 @@ const relations = ['a', 'b'].map((target, i) => ({ struct: 'Part', fields: ['id'
 const expanded = [...parse('data[1].kind', '2'), ...parse('data[1].id', '7')];
 const otherKey = makeRow('b', { id: '7' });
 const firstKey = makeRow('a', { id: '7' });
-bind({ shapes, declarations: [] }, { relations, assets: {}, rows: [
+bind({ shapes, declarations: [] }, { relations, assets: {},
+  bindingPlan: { definitions: [0, 1], direct: [],
+    switches: [{ owner: { struct: 'Part' }, field: 'kind', default: '1', cases: { '1': [0], '2': [1] } }] }, rows: [
   firstKey, otherKey, makeRow('a', { id: '8' }), makeRow('b', { id: '9' }),
   { table: 'source', cells: parts }, { table: 'source', cells: expanded }
 ] });
@@ -205,7 +209,7 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
 }
 
 {
-  const { expand, resolve } = require('./rename-files.cjs');
+  const { project } = require('./data-plan.cjs');
   const index = { files: new Map() };
   function view(name, table) {
     const def = { value: '2', scalar: 'uint32', location: { uri: 'shared', range: 1 } };
@@ -218,10 +222,12 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   }
   const a = view('a', 'items');
   view('b', 'items');
-  assert.equal(resolve(expand(index, [a]), '3').cells.length, 3);
-  assert.throws(() => resolve([a], '4294967296'), /outside/);
-  view('c', 'links');
-  assert.throws(() => resolve(expand(index, [a]), '3'), /conflicting/);
+  const { params } = project(index, [a]);
+  assert.deepEqual(params.selected, [1]);
+  assert.deepEqual(params.cells.map(c => c.site), [0, 1, 0, 2]);
+  assert.deepEqual(params.cells.map(c => c.roles), [[0], [0], [1], [1]]);
+  assert.equal(params.groups.length, 2);
+  assert(!JSON.stringify(params).includes('shared'));
 }
 
 {

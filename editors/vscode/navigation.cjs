@@ -165,7 +165,7 @@ function choices(selected) {
   return values;
 }
 
-exports.install = (context, watcher) => {
+exports.install = (context, watcher, planDataRename) => {
   const changed = new vscode.EventEmitter();
   const tokens = new vscode.EventEmitter();
   function notify(ids) {
@@ -217,7 +217,7 @@ exports.install = (context, watcher) => {
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
   const { cached, reset } = cache;
-  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher });
+  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher, planDataRename });
   require('./cell-help.cjs').install(context, data, select, async doc => {
     const index = await load(folderOf(doc.uri));
     return index?.files.get(doc.uri.toString()) || [];

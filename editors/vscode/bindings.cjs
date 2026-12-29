@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each binding belongs to one project and target. A cell can participate in
 // several independent relationships (for example an enum in a compound key).
-function bind({ declarations, literals = [], properties = [], descriptions, policies, entry, shapes }, { rows, assets, relations, name }, assetLocation) {
+function bind({ declarations, literals = [], properties = [], descriptions, policies, entry }, { rows, assets, relations, bindingPlan, name }, assetLocation) {
   const groups = new Map(), tables = new Map(), structs = new Map(), enums = new Map();
   function attach(cell, key, declaration = false) {
     const id = JSON.stringify(key);
@@ -67,52 +67,67 @@ function bind({ declarations, literals = [], properties = [], descriptions, poli
       }
     }
   }
-  for (const { table, struct, fields, target, keys, when } of relations) {
+  if (!relations.length) return;
+  if (!bindingPlan) throw Error('Update the ConfigForge CLI to use data bindings.');
+  const sources = ({ table, struct }) => (struct ? structs.get(struct) : tables.get(table)) || [];
+  function connect(row, { target, keys, fields, when }, definition = false) {
     const targets = tables.get(target) || [];
-    const connect = (row, names, definition) => {
-      const tuple = names.map(name => row.get(name)?.value);
-      names.forEach((name, i) => {
-        const c = row.get(name);
-        if (!c) return;
-        const group = tuple.every(Boolean) ? attach(c, ['key', target, keys, tuple, i], definition) : undefined;
-        if (definition) {
-          c.isKey = true;
-          return;
-        }
-        function* candidates() {
-          for (const other of targets) {
-            if (keys.every((key, j) => other.get(key)?.value &&
-                (i === j || !tuple[j] || tuple[j] === other.get(key).value))) {
-              yield other.get(keys[i]).value;
-            }
-          }
-        }
-        (c.foreign ??= []).push({ target, keys, tuple, column: i, group, candidates, when });
-        c.choices.push(candidates);
-      });
-    };
-    for (const row of targets) connect(row, keys, true);
-    const sources = struct ? structs.get(struct) : tables.get(table);
-    const schema = struct ? shapes?.structs[struct] : shapes?.tables[table];
-    for (const source of sources || []) {
-      if (when) {
-        const tag = source.get(when.field);
-        if (tag && !Array.isArray(tag)) {
-          if (!tag.branches) {
-            tag.branches = new Map();
-            if (!tag.type) tag.choices.push(() => tag.branches.keys());
-          }
-          if (!tag.branches.has(when.value)) tag.branches.set(when.value, new Set());
-          tag.branches.get(when.value).add(target + '.' + keys.join(', '));
-        }
-        const actual = tag?.value || schema?.[when.field]?.default;
-        if (actual !== when.value) continue;
+    const names = definition ? keys : fields;
+    const tuple = names.map(name => row.get(name)?.value);
+    names.forEach((name, i) => {
+      const c = row.get(name);
+      if (!c) return;
+      const group = tuple.every(Boolean) ? attach(c, ['key', target, keys, tuple, i], definition) : undefined;
+      if (definition) {
+        c.isKey = true;
+        return;
       }
-      const list = source.get(fields[0]);
-      if (fields.length === 1 && Array.isArray(list)) {
-        for (const item of list) connect(new Map([[fields[0], item]]), fields, false);
-      } else if (fields.every(f => !Array.isArray(source.get(f)))) {
-        connect(source, fields, false);
+      function* candidates() {
+        for (const other of targets) {
+          if (keys.every((key, j) => other.get(key)?.value &&
+              (i === j || !tuple[j] || tuple[j] === other.get(key).value))) {
+            yield other.get(keys[i]).value;
+          }
+        }
+      }
+      (c.foreign ??= []).push({ target, keys, tuple, column: i, group, candidates, when });
+      c.choices.push(candidates);
+    });
+  }
+  function use(source, relation) {
+    const { fields } = relation;
+    const list = source.get(fields[0]);
+    if (fields.length === 1 && Array.isArray(list)) {
+      for (const item of list) connect(new Map([[fields[0], item]]), relation);
+    } else if (fields.every(f => !Array.isArray(source.get(f)))) connect(source, relation);
+  }
+
+  for (const id of bindingPlan.definitions) {
+    const relation = relations[id];
+    for (const row of tables.get(relation.target) || []) connect(row, relation, true);
+  }
+  for (const id of bindingPlan.direct) {
+    const relation = relations[id];
+    for (const row of sources(relation)) use(row, relation);
+  }
+  // Rust groups cases by owner and discriminator. Evaluate the live tag
+  // separately for each JSON object, including unsaved CSV edits.
+  for (const branch of bindingPlan.switches) {
+    // Preserve declared order for hover and fixes, including numeric tags.
+    const cases = Object.entries(branch.cases).sort((a, b) => a[1][0] - b[1][0]);
+    const labels = new Map(cases.map(([value, ids]) => [value, new Set(ids.map(id => {
+      const { target, keys } = relations[id];
+      return target + '.' + keys.join(', ');
+    }))]));
+    for (const row of sources(branch.owner)) {
+      const tag = row.get(branch.field);
+      if (tag && !Array.isArray(tag)) {
+        tag.branches = labels;
+        if (!tag.type) tag.choices.push(() => labels.keys());
+      }
+      const value = tag?.value || branch.default;
+      if (value != null && Object.hasOwn(branch.cases, value)) {
+        for (const id of branch.cases[value]) use(row, relations[id]);
       }
     }
   }

@@ -1581,6 +1581,16 @@ fn index_toml_keys_and_enum_values() {
                 && r["target"] == "loot_pools"
                 && r["fields"] == json!(["origin_id", "origin_step"]))
     );
+    let view = &doc["views"][0];
+    let switch = view["bindingPlan"]["switches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["owner"]["struct"] == "QuestCost" && s["field"] == "origin_kind")
+        .unwrap();
+    assert_eq!(switch["default"], "1");
+    let case = switch["cases"]["2"][0].as_u64().unwrap() as usize;
+    assert_eq!(view["relations"][case]["target"], "loot_pools");
     assert!(doc["descriptions"]["items"]["rarity_id"].is_string());
     assert!(
         doc["declarations"]
@@ -1746,6 +1756,24 @@ fn data_index_exposes_struct_list_and_discriminator_cases() {
     assert_eq!(shapes["structs"]["Recipient"]["icon"]["kind"], "Icon");
     let view = &doc["views"][0];
     let relations = view["relations"].as_array().unwrap();
+    let plan = &view["bindingPlan"];
+    let mut routes = plan["direct"].as_array().unwrap().clone();
+    for switch in plan["switches"].as_array().unwrap() {
+        for ids in switch["cases"].as_object().unwrap().values() {
+            routes.extend_from_slice(ids.as_array().unwrap());
+        }
+    }
+    routes.sort_by_key(|i| i.as_u64());
+    assert_eq!(
+        json!(routes),
+        json!((0..relations.len()).collect::<Vec<_>>())
+    );
+    let unique = relations
+        .iter()
+        .map(|r| (r["target"].to_string(), r["keys"].to_string()))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(plan["definitions"].as_array().unwrap().len(), unique.len());
+
     for (value, target) in [("Item", "items"), ("Link", "links")] {
         assert!(relations.contains(
             &json!({"struct":"Recipient","fields":["key"],"target":target,
@@ -1826,4 +1854,76 @@ collection extra {
                 && d["context"]["replacement"] == "Busy"),
         "{issues:?}"
     );
+}
+
+#[test]
+fn data_rename_follows_shared_sites_but_not_equal_values_in_other_sources() {
+    let key = json!(["key", "items", ["locale", "id"], ["zh", "2"], 1]);
+    let group = json!({"entry":0,"key":key,"definitions":1,"uses":1});
+    let mut params = json!({"selected":[1],"value":"2","groups":[group,group,group],"cells":[
+        {"site":0,"roles":[0],"scalar":"uint64"},{"site":1,"roles":[0],"scalar":"uint32"},
+        {"site":0,"roles":[1],"scalar":"uint64"},{"site":2,"roles":[1]},
+        {"site":3,"roles":[2]},{"site":4,"roles":[2]}]});
+    let query = |id, p: &Value| json!({"id":id,"method":"configforge/planDataRename","params":p});
+    let mut requests = vec![query(1, &params)];
+    params["groups"][1]["entry"] = json!(1);
+    requests.push(query(2, &params));
+    params["groups"][1]["entry"] = json!(0);
+    params["cells"][2]["roles"] = json!([]);
+    requests.push(query(3, &params));
+    params["cells"][2]["roles"] = json!([20]);
+    requests.push(query(4, &params));
+    let replies = exchange(requests);
+    let result = &replies[0]["result"];
+    assert_eq!(result["cells"], json!([0, 1, 2, 3]));
+    assert_eq!(result["groups"], json!([0, 1]));
+    assert_eq!(result["rule"]["scalars"], json!(["uint32", "uint64"]));
+    for reply in &replies[1..] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+    let change = |id, next: &str| {
+        let mut rule = result["rule"].clone();
+        rule["next"] = json!(next);
+        json!({"id":id,"method":"configforge/dataRenameKey","params":rule})
+    };
+    let replies = exchange(vec![
+        change(5, "3"),
+        change(6, "4294967296"),
+        change(7, "03"),
+        change(8, "-1"),
+    ]);
+    assert_eq!(
+        replies[0]["result"],
+        json!(["key", "items", ["locale", "id"], ["zh", "3"], 1])
+    );
+    for reply in &replies[1..] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+}
+
+#[test]
+fn data_rename_respects_asset_aliases_and_enum_identifiers() {
+    let mut params = json!({"selected":[0],"value":"Star","groups":[
+        {"entry":0,"key":["asset","/art/Star.svg"],"definitions":1,"uses":1}],
+        "cells":[{"site":0,"roles":[0]}]});
+    let valid = json!({"id":1,"method":"configforge/planDataRename","params":params});
+    params["groups"][0]["uses"] = json!(2);
+    let alias = json!({"id":2,"method":"configforge/planDataRename","params":params});
+    let rename = |id, next: &str| {
+        json!({"id":id,"method":"configforge/dataRenameKey",
+        "params":{"key":["enum","Mode","Busy"],"value":"Busy","next":next,"scalars":[]}})
+    };
+    let replies = exchange(vec![
+        valid,
+        alias,
+        rename(3, "状态_2"),
+        rename(4, "YES"),
+        rename(5, "3x"),
+    ]);
+    assert_eq!(replies[0]["result"]["kind"], "asset");
+    assert_eq!(replies[1]["error"]["code"], -32803);
+    assert_eq!(replies[2]["result"], json!(["enum", "Mode", "状态_2"]));
+    for reply in &replies[3..] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
 }
