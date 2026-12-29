@@ -15,7 +15,7 @@
     "Snippets"
   ],
   "scripts": {
-    "test": "node test.cjs",
+    "test": "node test.cjs && node regression.cjs",
     "prepackage": "node -e \"require('node:fs').copyFileSync('../../LICENSE','LICENSE')\" && npm run build",
     "package": "vsce package --no-dependencies --out configforge-cfs.vsix",
     "build": "node build.cjs"

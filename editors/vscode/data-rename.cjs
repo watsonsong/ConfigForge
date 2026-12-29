@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+const { transact } = require('./asset-transaction.cjs');
 const vscode = require('vscode');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -94,24 +95,25 @@ async function runAsset(folder, index, asset, name, confirm, reindex, options = 
   if (!await confirm(summary(plan, path.relative(root, plan.destination), files, root))) return false;
   await checkFiles();
   if (before !== await fingerprint(root, index)) throw Error('Inputs changed during preview.');
-  await apply(files, () => assets.moveAndCheck(plan.moves, async () => {
+  await transact({ files, moves: plan.moves, async verify() {
     for (const entry of plan.entries) await validate(folder, entry);
     assets.verify(plan, await reindex(folder, plan.entries));
-  }));
+  } });
   return true;
 }
 
 exports.runAsset = runAsset;
 exports.run = run;
-exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex, cached }) => {
+exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher }) => {
   let busy = false;
   const external = require('./explorer-sync.cjs').install(context, {
-    clean, validate, fingerprint, summary, reindex, reset, cached,
+    clean, validate, fingerprint, summary, reindex, reset, cached, watcher,
     busy: () => busy, lock: value => { busy = value; }
   });
   async function changeAsset(uri, operation) {
     if (busy) return;
     busy = true;
+    let folder;
     try {
       const editor = vscode.window.activeTextEditor;
       const directory = operation === 'directory';
@@ -125,7 +127,7 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
       }
       const file = uri || editor?.document.uri;
       if (!file) throw Error('Select an asset or a bound reference.');
-      const folder = folderOf(file);
+      folder = folderOf(file);
       clean(folder);
       const index = await refresh(folder);
       if (!index || index.incomplete) throw Error('A complete project index is required.');
@@ -171,7 +173,7 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
       vscode.window.showErrorMessage('ConfigForge asset operation stopped. ' + e.message);
     } finally {
       busy = false;
-      reset();
+      if (folder) reset([folder.uri.fsPath]);
     }
   }
   context.subscriptions.push(
@@ -217,7 +219,7 @@ exports.install = (context, { data, folderOf, load, refresh, reset, scheme, rein
         vscode.window.showErrorMessage('ConfigForge rename stopped. ' + e.message);
       } finally {
         busy = false;
-        reset();
+        if (folder) reset([folder.uri.fsPath]);
       }
     }),
     vscode.languages.registerRenameProvider(data, {

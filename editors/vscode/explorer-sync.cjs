@@ -1,92 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const { transact } = require('./asset-transaction.cjs');
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const volume = require('./volume-assets.cjs');
 const assets = require('./asset-rename.cjs');
-const { prepare, apply } = require('./rename-files.cjs');
+const { prepare } = require('./rename-files.cjs');
 const { config, inside, projects } = require('./project.cjs');
 
 const mode = (folder, external = false) => config(folder).get(external ? 'assets.externalSync' : 'assets.explorerSync', 'prompt');
 const { eventKey: key, history, record, replay } = require('./explorer-history.cjs');
-const exists = async file => {
-  try { await fs.lstat(file); return true; }
-  catch (e) { if (e.code === 'ENOENT') return false; throw e; }
-};
-
-// VS Code reports a directory once. Its descendants have already travelled
-// with it by the time onDidRenameFiles fires.
-async function planBatch(index, pairs, external = false) {
-  const owners = new Map(), paths = new Set(), changes = new Map();
-  for (const cells of index.files.values()) for (const c of cells) {
-    const asset = c.assetGroup?.key[1];
-    if (!asset) continue;
-    paths.add(asset);
-    for (const suffix of ['', ...assets.suffixes(c)]) {
-      const file = asset + suffix;
-      if (!owners.has(file)) owners.set(file, new Map());
-      owners.get(file).set(asset, suffix);
-    }
-  }
-  for (const [from, to] of pairs) {
-    if (from === to) continue;
-    const candidates = owners.get(from);
-    if (candidates) {
-      if (candidates.size !== 1) throw Error('Ambiguous sidecar ownership.');
-      const [[asset, suffix]] = candidates;
-      if (!to.endsWith(suffix)) throw Error('Keep the declared sidecar suffix.');
-      const destination = to.slice(0, to.length - suffix.length);
-      if (changes.has(asset) && changes.get(asset).to !== destination) throw Error('Inconsistent asset and sidecar moves.');
-      changes.set(asset, { from: asset, to: destination });
-    } else if ([...paths].some(file => inside(from, file))) {
-      changes.set(from, { from, to, directory: true });
-    }
-  }
-  if (!changes.size) return;
-  const plan = assets.planChanges(index, [...changes.values()], external);
-  // A directory may have a sibling metadata file, e.g. Icons.meta.
-  // Only follow an existing sibling with a declared suffix.
-  for (const change of changes.values()) {
-    if (!change.directory) continue;
-    const suffixes = new Set();
-    for (const cells of index.files.values()) for (const c of cells) {
-      if (c.assetGroup && inside(change.from, c.assetGroup.key[1])) {
-        for (const suffix of assets.suffixes(c)) suffixes.add(suffix);
-      }
-    }
-    for (const suffix of suffixes) {
-      const from = change.from + suffix;
-      if (!pairs.has(from) && !await exists(from)) continue;
-      if (owners.has(from)) throw Error('Directory sidecar is independently referenced.');
-      plan.moves.push({ from, to: change.to + suffix });
-    }
-  }
-  const targets = new Set();
-  for (const m of plan.moves) {
-    m.native = pairs.has(m.from);
-    if ((m.native && pairs.get(m.from) !== m.to) || targets.has(m.to)) throw Error('Conflicting Explorer destinations.');
-    targets.add(m.to);
-    for (const [from, to] of pairs) {
-      if (m.from !== from && (inside(from, m.from) || inside(to, m.to) || inside(m.to, to) ||
-          inside(from, m.to) || inside(to, m.from))) {
-        throw Error('Overlapping Explorer moves.');
-      }
-    }
-  }
-  return { ...plan, explorer: true, external };
-}
-
-async function checkNative(moves) {
-  for (const m of moves) {
-    if (!m.native) continue;
-    const actual = await fs.realpath(m.to);
-    const current = m.directory ? (await assets.treeStamp(actual)).hash : await assets.stamp(actual);
-    if (m.digest && await volume.reader()(actual) !== m.digest) throw Error('Cross-volume content changed: ' + actual);
-    if (actual !== m.to || current !== m.original || (!m.caseOnly && await exists(m.from))) {
-      throw Error('Moved asset changed: ' + m.to);
-    }
-  }
-}
+const { planBatch, checkNative } = require('./asset-plan.cjs');
 
 exports.install = (context, api) => {
   const pending = new Map(), journal = history();
@@ -155,29 +78,27 @@ exports.install = (context, api) => {
     }
     if (plan.crossVolume || Array.isArray(root)) await state.recheck();
     await check();
-    let verified;
-    const guard = state.guard && (() => state.guard(plan.moves));
-    await apply(files, () => assets.moveAndCheck(remaining, async () => {
-      await checkNative(plan.moves);
-      if (state.scope) {
-        if (!state.valid()) throw Error('Workspace changed during external sync.');
-        await state.scope.validate();
-        verified = await state.scope.reindex();
-        if (verified.incomplete || !state.valid()) throw Error('Cannot verify all linked projects.');
-      } else {
-        for (const entry of plan.entries) await validate(folder, entry);
-        verified = await reindex(folder, plan.entries);
-      }
-      if (!state.replay) assets.verify(plan, verified);
-      // Publish the verified bindings while the input and sidecar recovery
-      // paths are still available. A failed checkpoint aborts the whole edit.
-      if (guard) await state.checkpoint(verified, async () => {
-        await guard();
-        for (const file of files) {
-          if (!(await fs.readFile(file.file)).equals(file.after)) throw Error('Concurrent edit: ' + file.file);
+    const verified = await transact({
+      files, moves: plan.moves,
+      guard: state.guard && (() => state.guard(plan.moves)),
+      async verify() {
+        await checkNative(plan.moves);
+        let result;
+        if (state.scope) {
+          if (!state.valid()) throw Error('Workspace changed during external sync.');
+          await state.scope.validate();
+          result = await state.scope.reindex();
+          if (result.incomplete || !state.valid()) throw Error('Cannot verify all linked projects.');
+        } else {
+          for (const entry of plan.entries) await validate(folder, entry);
+          result = await reindex(folder, plan.entries);
         }
-      }, { plan, index, files, replay: state.replay });
-    }), guard);
+        if (!state.replay) assets.verify(plan, result);
+        return result;
+      },
+      publish: state.checkpoint && ((result, confirm) =>
+        state.checkpoint(result, confirm, { plan, index, files, replay: state.replay }))
+    });
     if (plan.external) for (const dir of state.scope.roots) journal.clear(dir);
     else if (!journal.push(record(events, state, files, verified))) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
@@ -230,17 +151,17 @@ exports.install = (context, api) => {
         vscode.window.showWarningMessage('ConfigForge could not synchronize the VS Code move. ' + e.message +
           ' Check the paths or reverse the Explorer operation and retry.');
       } finally {
-        if (acquired || error) reset();
+        if (acquired || error) reset([folder.uri.fsPath]);
         if (acquired) api.lock(false);
       }
     }
   }
 
   const external = require('./external-sync.cjs').install(context, {
-    ...api, planBatch, after,
+    ...api, after,
     peerUpdated(roots) {
       for (const root of roots) journal.clear(root);
-      reset();
+      reset(roots);
     }
   });
   context.subscriptions.push(

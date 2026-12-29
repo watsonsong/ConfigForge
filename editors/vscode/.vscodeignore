@@ -26,3 +26,9 @@ asset-workspaces.cjs
 asset-windows.cjs
 workspace-history.cjs
 history-store.cjs
+regression.cjs
+asset-plan.cjs
+asset-transaction.cjs
+asset-snapshot.cjs
+asset-scan.cjs
+index-cache.cjs

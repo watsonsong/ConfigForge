@@ -2167,7 +2167,7 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <li>外键按无过滤条件的索引键列文本匹配。未知分支不猜测目标。JSON 必须能按 Schema 辨认结构，重复属性或缺失括号时请先修正单元格。</li>
 </ul>
 <p>在 CFS 文件使用「格式化文档」统一缩进和空格。在 <code>[configforge-cfs]</code> 中设置 <code>&quot;editor.semanticHighlighting.enabled&quot;: false</code> 可保留基础染色。</p>
-<p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
+<p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。导航按工程复用索引，写入前后仍按磁盘状态校验。资源文件与表格修改共用回滚流程，原生已完成的移动由调用方负责。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>
 <h2 id="design-4-文档导航">文档导航</h2>

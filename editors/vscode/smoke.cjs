@@ -914,6 +914,10 @@ async function checkExplorer() {
   async function checkRefs(star, moon) {
     await eventually(async () => (await read('uses.csv')).includes(',"42",' + star) &&
       (await read('gallery.csv')).includes('""' + moon + '"",""' + star + '"",""' + moon + '""') &&
+      // When only the sidecar was moved, table replacement can finish
+      // before the extension moves the asset. Wait for both physical files.
+      await fs.stat(physical(star)).then(() => true, () => false) &&
+      await fs.stat(physical(moon)).then(() => true, () => false) &&
       await fs.stat(physical(star) + '.meta').then(() => true, () => false) &&
       await fs.stat(physical(moon) + '.meta').then(() => true, () => false), 'Missing native sync: ' + star + ', ' + moon);
     const index = await reindex(folder, [entry]);

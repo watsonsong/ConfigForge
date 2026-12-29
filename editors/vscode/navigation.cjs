@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
-const { projects, inside, invoke, position, config } = require('./project.cjs');
+const { projects, inside, invoke, position, config, inputs } = require('./project.cjs');
 const { cells, replacement } = require('./records.cjs');
 const { elements, insertElement } = require('./elements.cjs');
 const { bases } = require('./asset-paths.cjs');
@@ -165,24 +165,23 @@ function choices(selected) {
   return values;
 }
 
-exports.install = context => {
+exports.install = (context, watcher) => {
   const changed = new vscode.EventEmitter();
   const tokens = new vscode.EventEmitter();
-  const cache = new Map();
-  function reset() {
-    for (const { controller } of cache.values()) controller.abort();
-    cache.clear();
+  function notify(ids) {
     tokens.fire();
-    for (const doc of vscode.workspace.textDocuments) if (doc.uri.scheme === scheme) changed.fire(doc.uri);
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === scheme && (!ids || ids.has(folderOf(doc.uri)?.uri.toString()))) changed.fire(doc.uri);
+    }
   }
-  async function read(folder, signal) {
+  async function read(folder, signal, reuse) {
     const root = await fs.realpath(folder.uri.fsPath);
     const snapshots = [];
     let incomplete = false;
     for (const entry of await projects(folder)) {
       if (signal.aborted) break;
       try {
-        const project = await invoke(folder, entry, signal, '--index-data');
+        const project = reuse.get(entry) ?? await invoke(folder, entry, signal, '--index-data');
         snapshots.push({ ...project, entry });
       } catch (error) {
         incomplete = true;
@@ -191,35 +190,23 @@ exports.install = context => {
     }
     return { root, snapshots, incomplete };
   }
+  async function build({ root, snapshots, incomplete }, current) {
+    const index = makeIndex();
+    index.incomplete = incomplete;
+    for (const snapshot of snapshots) {
+      if (!current()) return;
+      await prepare(snapshot, root, index);
+    }
+    return index;
+  }
+  const cache = require('./index-cache.cjs').createCache(read, build, notify);
   function load(folder) {
     if (!folder || folder.uri.scheme !== 'file' || !vscode.workspace.isTrusted ||
         !config(folder).get('languageServer.enabled', true)) return;
-    const key = folder.uri.toString();
-    if (!cache.has(key)) {
-      const controller = new AbortController();
-      cache.set(key, { controller, saved: read(folder, controller.signal), revision: 0 });
-    }
-    const state = cache.get(key);
-    const revision = state.revision;
-    state.task ??= (async () => {
-      const { root, snapshots, incomplete } = await state.saved;
-      const index = makeIndex();
-      index.incomplete = incomplete;
-      for (const snapshot of snapshots) {
-        if (state.controller.signal.aborted || revision !== state.revision) return;
-        await prepare(snapshot, root, index);
-      }
-      if (!state.controller.signal.aborted && revision === state.revision) return index;
-    })();
-    return state.task;
+    return cache.load(folder);
   }
   function edited(doc) {
-    if (doc.uri.scheme !== 'file' || !/\.csv$/i.test(doc.fileName)) return;
-    const state = cache.get(folderOf(doc.uri)?.uri.toString());
-    if (state) {
-      state.revision++;
-      state.task = undefined;
-    }
+    if (doc.uri.scheme === 'file' && /\.csv$/i.test(doc.fileName)) cache.edited(folderOf(doc.uri));
   }
   const folderOf = uri => vscode.workspace.getWorkspaceFolder(uri.scheme === scheme
     ? uri.with({ scheme: 'file', query: '' }) : uri);
@@ -229,22 +216,23 @@ exports.install = context => {
     if (token?.isCancellationRequested || version !== doc.version || !index) return [];
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
-  const cached = folder => cache.get(folder.uri.toString())?.task;
-  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex, cached });
+  const { cached, reset } = cache;
+  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex, cached, watcher });
   require('./cell-help.cjs').install(context, data, select, async doc => {
     const index = await load(folderOf(doc.uri));
     return index?.files.get(doc.uri.toString()) || [];
   }, tokens.event);
-  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,CSV,xlsx,xlsm,toml,yaml,yml,cfs}');
-  context.subscriptions.push(changed, tokens, watcher, { dispose: () => { for (const state of cache.values()) state.controller.abort(); } },
-    watcher.onDidCreate(reset), watcher.onDidDelete(reset), watcher.onDidChange(reset),
-    vscode.workspace.onDidChangeWorkspaceFolders(reset),
+  const invalidate = (uri, change = false) => cache.invalidate(uri, inputs.test(uri.fsPath), change);
+  context.subscriptions.push(changed, tokens, cache,
+    watcher.onDidCreate(uri => invalidate(uri)), watcher.onDidDelete(uri => invalidate(uri)),
+    watcher.onDidChange(uri => invalidate(uri, true)),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => reset()),
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('configforge')) reset(); }),
     vscode.workspace.onDidChangeTextDocument(e => {
       if (e.contentChanges.length) edited(e.document);
     }),
     vscode.workspace.onDidCloseTextDocument(edited),
-    vscode.commands.registerCommand('configforge.refreshData', reset),
+    vscode.commands.registerCommand('configforge.refreshData', () => reset()),
     vscode.workspace.registerTextDocumentContentProvider(scheme, {
       onDidChange: changed.event,
       async provideTextDocumentContent(uri) {
@@ -326,15 +314,9 @@ exports.install = context => {
   // Refresh just this root so candidate values match the new diagnostics.
   async function refresh(folder) {
     const key = folder.uri.toString();
-    cache.get(key)?.controller.abort();
-    cache.delete(key);
+    cache.drop(key);
     const index = await load(folder);
-    if (index) {
-      tokens.fire();
-      for (const doc of vscode.workspace.textDocuments) {
-        if (doc.uri.scheme === scheme && folderOf(doc.uri)?.uri.toString() === key) changed.fire(doc.uri);
-      }
-    }
+    if (index) notify(new Set([key]));
     return index;
   }
   return { refresh, scheme };

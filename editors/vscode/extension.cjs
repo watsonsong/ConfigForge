@@ -51,8 +51,12 @@ function restart() {
 }
 
 exports.activate = context => {
-  const navigation = require('./navigation.cjs').install(context);
-  require('./validation.cjs').install(context, navigation);
+  // One local watcher feeds data navigation, diagnostics and external sync.
+  // The language client owns its separate protocol watcher across restarts.
+  const files = vscode.workspace.createFileSystemWatcher('**/*');
+  context.subscriptions.push(files);
+  const navigation = require('./navigation.cjs').install(context, files);
+  require('./validation.cjs').install(context, navigation, files);
   context.subscriptions.push(
     vscode.workspace.onDidGrantWorkspaceTrust(restart),
     vscode.workspace.onDidChangeWorkspaceFolders(restart),

@@ -91,7 +91,7 @@ async function collect(folder, entry, issues, groups, index) {
   }
 }
 
-exports.install = (context, navigation) => {
+exports.install = (context, navigation, watcher) => {
   const collection = vscode.languages.createDiagnosticCollection('configforge-data');
   const runs = new Map(), groups = new Map();
   function invalidate(folder) {
@@ -150,13 +150,14 @@ exports.install = (context, navigation) => {
       cancel?.dispose();
     }
   }
-  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,xlsx,xlsm,toml,yaml,yml,cfs}');
   function externalChange(uri) {
+    if (!inputs.test(uri.fsPath)) return;
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     if (!folder || runs.get(folder.uri.toString())?.timer) return;
     invalidate(folder);
   }
   async function externalWrite(uri) {
+    if (!inputs.test(uri.fsPath)) return;
     if (vscode.workspace.textDocuments.some(d => d.uri.toString() === uri.toString())) return;
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     const key = folder?.uri.toString();
@@ -167,7 +168,7 @@ exports.install = (context, navigation) => {
     const stat = await fs.stat(uri.fsPath).catch(() => null);
     if (runs.get(key) === state && (!stat || stat.mtimeMs >= state.started)) invalidate(folder);
   }
-  context.subscriptions.push(collection, { dispose: reset }, watcher,
+  context.subscriptions.push(collection, { dispose: reset },
     watcher.onDidCreate(externalWrite), watcher.onDidDelete(externalChange), watcher.onDidChange(externalWrite),
     vscode.commands.registerCommand(command, () => vscode.window.withProgress({
       location: vscode.ProgressLocation.Notification, title: 'Checking ConfigForge project data', cancellable: true

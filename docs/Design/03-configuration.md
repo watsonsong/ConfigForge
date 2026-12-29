@@ -954,4 +954,4 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 
-在示例根目录执行 `config-forge --project editor/ConfigForge.cfs --all-targets --dry-run`，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见[语言服务实现与后续计划](../Implementation/16-editor-language-service.md)。
+在示例根目录执行 `config-forge --project editor/ConfigForge.cfs --all-targets --dry-run`，检查 CFS 表能否引用 YAML 枚举并读取 CSV。导航按工程复用索引，写入前后仍按磁盘状态校验。资源文件与表格修改共用回滚流程，原生已完成的移动由调用方负责。参见[语言服务实现与后续计划](../Implementation/16-editor-language-service.md)。

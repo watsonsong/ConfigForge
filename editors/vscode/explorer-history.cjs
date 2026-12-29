@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+const { transact } = require('./asset-transaction.cjs');
 const { createHash } = require('node:crypto');
 const assets = require('./asset-rename.cjs');
-const { apply, readLocal } = require('./rename-files.cjs');
+const { readLocal } = require('./rename-files.cjs');
 
 // Only retain exact file bytes, identities and a digest of the verified
 // bindings. A navigation index holds document objects and must not be cached here.
@@ -79,13 +80,13 @@ async function replay(step, check, validate) {
   }
   await check(moves);
   await assets.inspect(step.root, step, remaining);
-  await apply(files, () => assets.moveAndCheck(remaining, async () => {
+  await transact({ files, moves, async verify() {
     await check(moves);
     const index = await validate();
     if (index.incomplete || bindings(index) !== (undo ? step.previous : step.next)) {
       throw Error('Restored references no longer match their verified bindings.');
     }
-  }));
+  } });
   step.undone = undo;
 }
 
