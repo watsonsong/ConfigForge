@@ -47,6 +47,8 @@ Action runtime、缓存服务、上传下载和 hosted image 的最终接入需�
 
 ## 已验证的失败模式与预防规则
 
+Linux 扩展宿主若以 133 退出并报告 SUID sandbox helper，检查[宿主启动脚本](../../tools/distribution/editor-smoke.sh)。Ubuntu 托管临时机上的 VS Code 压缩包缺少 root 所有的 setuid 助手，仅该下载分支对测试进程传入 `--no-sandbox`。本机、指定 CODE_BIN、自托管 runner 和交付插件不加此参数。不修改系统权限，仍要求扩展测试返回成功回执。
+
 | 症状 | 原因 | 后续开发注意事项 |
 | --- | --- | --- |
 | Node 24 下 `MODULE_NOT_FOUND`，路径指向 `runtime/typescript/tests`。 | `node --test tests` 将目录当作模块入口；旧版 Node 本地测试可以通过。 | workspace 使用 `node --test` 的默认发现方式，测试命名为 `*.test.cjs`；从 workspace 根目录运行 `npm test`。修改测试入口时确认实际发现的测试数量，不能只看退出码。用 CI 的 Node major 验证完整 npm script，不以旧版 Node 下直接调用测试文件代替。 |
