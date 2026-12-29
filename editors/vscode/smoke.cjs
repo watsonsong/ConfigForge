@@ -79,6 +79,21 @@ async function checkImports() {
   assert.equal(field.size, 1);
   assert.deepEqual(field.get(main.uri).map(e => [main.getText(e.range), e.newText]),
     [['id', 'item_id'], ['id', 'item_id']]);
+  const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', main.uri, indexPos);
+  assert(hover.some(h => h.contents.some(c => (c.value || c).includes('uint32'))));
+  const typo = new vscode.WorkspaceEdit();
+  const tokenRange = main.getWordRangeAtPosition(indexPos);
+  typo.replace(main.uri, tokenRange, 'idd');
+  assert(await vscode.workspace.applyEdit(typo));
+  const fieldErrors = () => vscode.languages.getDiagnostics(main.uri)
+    .filter(d => d.source === 'ConfigForge' && d.message.includes('idd'));
+  await eventually(() => fieldErrors().length === 1, 'Missing index field diagnostic');
+  const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+    main.uri, fieldErrors()[0].range, 'quickfix');
+  const fix = actions.find(a => a.title === 'Change idd to id');
+  assert(fix && fix.edit && await vscode.workspace.applyEdit(fix.edit));
+  await eventually(() => fieldErrors().length === 0, 'Stale index diagnostic');
+  assert.equal(main.getText(tokenRange), 'id');
   const types = await vscode.workspace.openTextDocument(yaml);
   await vscode.window.showTextDocument(types);
   const change = new vscode.WorkspaceEdit();

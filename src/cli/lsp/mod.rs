@@ -100,7 +100,7 @@ impl Session {
             });
             let client = &req.params["capabilities"]["textDocument"];
             let tokens = json!({"legend":{"tokenTypes":workspace::TOKEN_TYPES,"tokenModifiers":["declaration"]},"full":true});
-            // Scope providers to CFS on clients that support dynamic selectors.
+            // Formatting is CFS-only. Semantic results require an indexed document.
             for (feature, method, provider, mut options) in [
                 (
                     "formatting",
@@ -116,7 +116,11 @@ impl Session {
                 ),
             ] {
                 if client[feature]["dynamicRegistration"] == true {
-                    options["documentSelector"] = json!([{"language":"configforge-cfs"}]);
+                    options["documentSelector"] = if feature == "semanticTokens" {
+                        json!([{"language":"configforge-cfs"},{"scheme":"file","pattern":"**/*.{toml,yaml,yml}"}])
+                    } else {
+                        json!([{"language":"configforge-cfs"}])
+                    };
                     self.registrations.push(json!({"id":format!("configforge-{feature}"),"method":method,"registerOptions":options}));
                 } else {
                     caps[provider] = options;
@@ -184,7 +188,7 @@ impl Session {
                     .ok()
                     .map(|p| {
                         let u = &p.text_document.uri;
-                        if self.documents.get(u).is_some_and(|d| d.cfs) {
+                        if self.documents.contains_key(u) {
                             self.workspace.semantic(u)
                         } else {
                             Value::Null
@@ -314,13 +318,12 @@ impl Session {
             if let Some(doc) = self.documents.get(&uri)
                 && self.workspace.get(&uri).is_some()
             {
-                // An unchanged open CFS document can acquire different type bindings
+                // An unchanged open document can acquire different bindings
                 // when an imported file changes, without any local edit event.
-                refresh_tokens |= doc.cfs
-                    && self
-                        .published
-                        .get(&uri)
-                        .is_some_and(|(v, _)| *v == doc.version);
+                refresh_tokens |= self
+                    .published
+                    .get(&uri)
+                    .is_some_and(|(v, _)| *v == doc.version);
                 let current = (doc.version, self.workspace.diagnostics(&uri));
                 if self.published.get(&uri) != Some(&current) {
                     replies.push(publish(uri.clone(), Some(doc.version), current.1.clone()));

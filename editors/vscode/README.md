@@ -34,4 +34,8 @@ Press F2 on `State` to preview the YAML declaration and its CFS references. Try 
 
 Rename supports enums, structs, fields, tables, indexes, foreign key names, asset kinds and search path names in the loaded CFS, YAML and TOML import graph. Table edits include `@ref` and `target_table`. Asset kind edits include `asset_kind` and `extends`. Configure all relevant entry points first. Check the preview, update external code and CSV/XLSX headers separately, then run a project dry run. File locations and asset paths stay unchanged. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.
 
-Use **Format Document** in CFS. Try **Quick Fix** on `Stte` for spelling suggestions or on a type missing a direct import. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.
+Hover over `id` in `by_id(id)` for its type and description. Change it to `idd` and use **Quick Fix** to restore the field name. In loaded CFS, YAML and TOML files, hover also shows table fields, index columns, foreign key targets and asset settings. Semantic colors depend on the theme.
+
+The Problems panel flags unresolved names, duplicate declarations and ambiguous references. Suggestions respect scope. A direct import is offered when there is one conflict-free source and the proposed insertion parses. Explicit foreign key targets must be unique or primary. For ordinary field and table foreign keys, the column count must also match. Check the meaning of a suggested replacement index before accepting it. Use the CLI for type and data validation.
+
+Use **Format Document** in CFS. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod checks;
 mod lookup;
+
 use super::{Module, Uri, Workspace};
 use crate::cli::lsp::members::{Site, Space};
 use lsp_types::{Position, Range};

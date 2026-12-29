@@ -205,6 +205,12 @@ impl Workspace {
             missing.insert(uri, errors);
         }
         self.modules.retain(|u, _| seen.contains(u));
+        // Removing an edge can split a project-wide search path scope.
+        for (file, old) in &self.edges {
+            if edges.get(file) != Some(old) {
+                self.dirty.extend(old.iter().cloned());
+            }
+        }
         self.dependents.clear();
         for (owner, deps) in &edges {
             for dependency in deps {
@@ -220,10 +226,10 @@ impl Workspace {
 
     pub fn affected(&mut self) -> BTreeSet<Uri> {
         let changed = std::mem::take(&mut self.dirty);
-        let mut affected = changed.clone();
+        let mut affected = BTreeSet::new();
         for uri in changed {
-            if let Some(users) = self.dependents.get(&uri) {
-                affected.extend(users.iter().cloned());
+            if !affected.contains(&uri) {
+                affected.extend(self.component(&uri));
             }
         }
         affected
@@ -361,6 +367,14 @@ impl Workspace {
                         "Unknown or not directly imported"
                     };
                     report(u.range, format!("{reason} type '{}'", u.name));
+                }
+            }
+            for check in self.member_checks(uri, None) {
+                if let Some(reason) = check.issue {
+                    report(
+                        check.range,
+                        format!("{reason} {} '{}'", check.label(), check.name),
+                    );
                 }
             }
         }

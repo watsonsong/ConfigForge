@@ -1,14 +1,25 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod import;
+use super::super::members::Space;
 use super::{Document, Workspace, path};
 use crate::{CfsFrontend, ConfigFrontend, SourceFile, frontend::editor_tokens};
 use lsp_types::{Position, Range, SymbolKind, Uri};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-pub(in crate::cli::lsp) const TOKEN_TYPES: [&str; 5] =
-    ["enum", "struct", "property", "enumMember", "class"];
+pub(in crate::cli::lsp) const TOKEN_TYPES: [&str; 9] = [
+    "enum",
+    "struct",
+    "property",
+    "enumMember",
+    "class",
+    "type",
+    "namespace",
+    "variable",
+    "interface",
+];
 
 fn token_id(kind: SymbolKind) -> u32 {
     match kind {
@@ -17,7 +28,11 @@ fn token_id(kind: SymbolKind) -> u32 {
         SymbolKind::PROPERTY => 2,
         SymbolKind::ENUM_MEMBER => 3,
         SymbolKind::CLASS => 4,
-        _ => unreachable!("unexpected CFS symbol kind"),
+        SymbolKind::TYPE_PARAMETER => 5,
+        SymbolKind::NAMESPACE => 6,
+        SymbolKind::KEY => 7,
+        SymbolKind::INTERFACE => 8,
+        _ => unreachable!("unexpected schema symbol kind"),
     }
 }
 
@@ -37,7 +52,7 @@ fn relative(from: &Path, to: &Path) -> Option<String> {
     None
 }
 
-fn similar(a: &str, b: &str) -> bool {
+pub(super) fn similar(a: &str, b: &str) -> bool {
     if a.eq_ignore_ascii_case(b) {
         return true;
     }
@@ -45,7 +60,13 @@ fn similar(a: &str, b: &str) -> bool {
     let mut right = b.chars();
     while let (Some(l), Some(r)) = (left.next(), right.next()) {
         if l != r {
-            return left.as_str() == right.as_str()
+            let mut swapped_left = left.clone();
+            let mut swapped_right = right.clone();
+            let swapped = swapped_left.next() == Some(r)
+                && swapped_right.next() == Some(l)
+                && swapped_left.as_str() == swapped_right.as_str();
+            return swapped
+                || left.as_str() == right.as_str()
                 || left.clone().eq(std::iter::once(r).chain(right.clone()))
                 || right.eq(std::iter::once(l).chain(left));
         }
@@ -70,7 +91,23 @@ impl Workspace {
                 tokens.push((usage.range, def.kind, 0));
             }
         }
+        for check in self.member_checks(uri, None) {
+            if check.issue.is_some() && !check.declaration {
+                continue;
+            }
+            let kind = match check.space {
+                Space::Field(_) => SymbolKind::PROPERTY,
+                Space::Table => SymbolKind::CLASS,
+                Space::Asset => SymbolKind::TYPE_PARAMETER,
+                Space::SearchPath => SymbolKind::NAMESPACE,
+                Space::Index(_) => SymbolKind::KEY,
+                Space::Relation(_) => SymbolKind::INTERFACE,
+                Space::Type => continue,
+            };
+            tokens.push((check.range, kind, u32::from(check.declaration)));
+        }
         tokens.sort_by_key(|t| t.0.start);
+        tokens.dedup_by_key(|t| t.0.start);
         let mut data = Vec::with_capacity(tokens.len() * 5);
         let mut last = Position::default();
         for (r, kind, modifiers) in tokens {
@@ -92,11 +129,18 @@ impl Workspace {
         json!({"data":data})
     }
 
-    fn import_fix(&self, uri: &Uri, name: &str) -> Option<String> {
-        let mut candidates = self
-            .component(uri)
-            .into_iter()
-            .filter(|file| self.get(file).is_some_and(|m| m.by_name.contains_key(name)));
+    fn import_fix(&self, uri: &Uri, space: &Space, name: &str) -> Option<String> {
+        let mut candidates = self.component(uri).into_iter().filter(|file| {
+            self.get(file).is_some_and(|m| match space {
+                Space::Type => m.by_name.contains_key(name),
+                Space::Table | Space::Asset => m
+                    .schema
+                    .sites
+                    .iter()
+                    .any(|s| s.declaration && &s.space == space && s.name == name),
+                _ => false,
+            })
+        });
         let target = candidates.next()?;
         if candidates.next().is_some() {
             return None;
@@ -106,6 +150,26 @@ impl Workspace {
             m.by_name[&d.name].is_none() || self.visible(uri).any(|(_, other)| other.name == d.name)
         }) {
             return None;
+        }
+        let mut declared = std::collections::HashSet::new();
+        for site in &m.schema.sites {
+            if !site.declaration || !matches!(site.space, Space::Asset | Space::Table) {
+                continue;
+            }
+            if !declared.insert((&site.space, &site.name))
+                || std::iter::once(uri)
+                    .chain(self.edges.get(uri).into_iter().flatten())
+                    .filter_map(|u| self.get(u))
+                    .any(|other| {
+                        other
+                            .schema
+                            .sites
+                            .iter()
+                            .any(|d| d.declaration && d.space == site.space && d.name == site.name)
+                    })
+            {
+                return None;
+            }
         }
         relative(&path(uri)?, &path(&target)?)
     }
@@ -121,25 +185,34 @@ impl Workspace {
                 "edit":{"documentChanges":[{"textDocument":{"uri":uri,"version":doc.version},
                     "edits":[{"range":range,"newText":text}]}]}}));
         };
+        let mut imported = std::collections::HashSet::new();
+        let mut suggest_import =
+            |space: &Space, name: &str, offer: &mut dyn FnMut(String, Range, String)| {
+                if let Some(import) = self.import_fix(uri, space, name)
+                    && imported.insert(import.clone())
+                    && let Some(file) = path(uri)
+                    && let Some((range, text)) = import::insertion(&file, doc, &m.imports, &import)
+                {
+                    offer(format!("Import {name} from {import}"), range, text);
+                }
+            };
+        for check in self.member_checks(uri, Some(selection)) {
+            if check.unresolved && matches!(check.space, Space::Table | Space::Asset) {
+                suggest_import(&check.space, &check.name, &mut offer);
+            }
+            for replacement in check.suggestions {
+                offer(
+                    format!("Change {} to {replacement}", check.name),
+                    check.range,
+                    replacement,
+                );
+            }
+        }
         for u in &m.usages {
             if !intersects(u.range) || self.visible(uri).any(|(_, d)| d.name == u.name) {
                 continue;
             }
-            if doc.cfs
-                && let Some(import) = self.import_fix(uri, &u.name)
-            {
-                let eol = if doc.text.contains("\r\n") {
-                    "\r\n"
-                } else {
-                    "\n"
-                };
-                let quoted = json!(import);
-                offer(
-                    format!("Import {} from {import}", u.name),
-                    Range::default(),
-                    format!("import {quoted};{eol}"),
-                );
-            }
+            suggest_import(&Space::Type, &u.name, &mut offer);
             for (_, d) in self.visible(uri) {
                 if similar(&d.name, &u.name)
                     && self.resolve(uri, &d.name).is_some()

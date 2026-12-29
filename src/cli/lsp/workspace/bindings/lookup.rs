@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 impl Workspace {
-    fn lookup<'a>(
+    pub(super) fn lookup<'a>(
         &self,
         files: &'a std::collections::BTreeSet<Uri>,
         overlay: Option<(&Uri, &Module)>,
@@ -35,9 +35,6 @@ impl Workspace {
         p: Position,
         include: bool,
     ) -> Option<Value> {
-        if method == "textDocument/hover" {
-            return None;
-        }
         let files = self.component(uri);
         let graph = self.lookup(&files, None);
         let selected = graph.at(uri, p)?;
@@ -48,6 +45,16 @@ impl Workspace {
                 .flatten()
         };
         let (owner, d) = resolve(uri)?;
+        if method == "textDocument/hover" {
+            let text = self
+                .get(owner)?
+                .schema
+                .descriptions
+                .get(&(d.space.clone(), d.name.clone()))?;
+            return Some(
+                json!({"range":selected.range?,"contents":{"kind":"plaintext","value":text}}),
+            );
+        }
         let declaration = d.range?;
         if method == "textDocument/definition" {
             return Some(json!({"uri":owner,"range":declaration}));
@@ -82,6 +89,9 @@ impl Workspace {
         let Some(site) = graph.at(uri, probe.position).filter(|s| !s.declaration) else {
             return json!([]);
         };
+        let Some(range) = site.range else {
+            return json!([]);
+        };
         let (kind, detail) = match &site.space {
             Space::Table => (CompletionItemKind::CLASS, "table".into()),
             Space::Field(owner) => (CompletionItemKind::FIELD, format!("field in {owner}")),
@@ -102,7 +112,19 @@ impl Workspace {
             .find(|(r, _)| Some(*r) == site.range);
         let mut items = vec![];
         for (name, binding) in graph.declarations(self, uri, &site.space, None) {
-            if binding.is_none() || extending.is_some_and(|(_, child)| child == &name) {
+            if binding.is_none_or(|(owner, _)| {
+                let target = if owner == uri {
+                    &probe.module
+                } else {
+                    &self.modules[owner]
+                };
+                probe
+                    .module
+                    .schema
+                    .target_error(range, &target.schema, &site.space, &name)
+                    .is_some()
+            }) || extending.is_some_and(|(_, child)| child == &name)
+            {
                 continue;
             }
             let text = format!("{}{name}{}", probe.open, probe.close);
@@ -115,9 +137,9 @@ impl Workspace {
     }
 }
 
-type Candidates<'a> = BTreeMap<String, Option<(&'a Uri, &'a Site)>>;
+pub(super) type Candidates<'a> = BTreeMap<String, Option<(&'a Uri, &'a Site)>>;
 impl Bindings<'_> {
-    fn declarations<'a>(
+    pub(super) fn declarations<'a>(
         &'a self,
         ws: &Workspace,
         uri: &Uri,

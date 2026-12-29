@@ -135,9 +135,7 @@ impl Module {
                 let mut parts = key.rsplit('/');
                 let Some(name) = parts.next() else { continue };
                 let kind = match parts.next() {
-                    Some("fields") => SymbolKind::PROPERTY,
                     Some("values") => SymbolKind::ENUM_MEMBER,
-                    Some("tables") => SymbolKind::CLASS,
                     _ => continue,
                 };
                 if let Some(range) = pos.range(key, name, 0) {

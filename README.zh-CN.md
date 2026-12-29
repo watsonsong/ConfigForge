@@ -73,7 +73,13 @@ path = "schemas/configforge-project.schema.json"
 
 重命名覆盖已加载的 CFS、YAML 和 TOML 中的 enum、struct、字段、表、索引、外键关系名、资源类型和资源搜索路径名。例如，修改表名会更新 `@ref` 和 `target_table`，修改资源类型会更新 `asset_kind` 和 `extends`。请先配置完整的工程入口。改名后自行同步 CSV/XLSX 列名、外部代码等，再执行工程预检。F2 不会移动文件或修改资源路径。若名称有歧义、文件解析失败或内容已变化，请先修复或重新发起重命名。
 
-在 CFS 文件使用「格式化文档」统一缩进和空格。将 `State` 临时写成 `Stte`，用「快速修复」查看拼写建议。若当前文件缺少直接导入且已加载的依赖中只有一个无冲突候选，也会提供导入建议。语义染色默认启用，在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
+在 `by_id(id)` 的 `id` 上悬停可查看字段类型和说明。试着把它写成 `idd`，用「快速修复」改回 `id`。CFS、YAML 和 TOML 的已加载配置都支持以下操作。
+
+- 悬停查看表字段、索引列、外键指向、资源类型的继承和搜索路径。语义染色区分声明和已解析的引用，具体颜色取决于主题。
+- 在「问题」面板查看未知名称、重复声明、引用歧义和缺少直接导入的提示。快速修复按作用域建议拼写。若已加载的声明只有一个无冲突来源，且能安全插入导入项，还会提供导入建议。
+- 显式 `target_index` 必须指向唯一索引或主索引。普通字段和表外键还会检查列数。若只有一个符合这些条件的替代索引，快速修复可建议替换。请先核对业务含义，再用 CLI 检查类型兼容性和实际数据。
+
+在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 
 纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。
 

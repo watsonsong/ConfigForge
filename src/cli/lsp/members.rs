@@ -26,9 +26,17 @@ pub(super) struct Site {
     pub declaration: bool,
 }
 
+struct IndexShape {
+    unique: bool,
+    width: usize,
+}
+
 #[derive(Default)]
 pub(super) struct Index {
+    shapes: HashMap<(String, String), IndexShape>,
+    targets: HashMap<Range, Option<usize>>,
     pub sites: Vec<Site>,
+    pub descriptions: HashMap<(Space, String), String>,
     pub inheritance: Vec<(Range, String)>,
     // A field path can enter an inline fragment, a typed fragment or a struct.
     pub children: HashMap<(String, String), String>,
@@ -38,35 +46,131 @@ pub(super) struct Index {
 type Values<'a> = HashMap<&'a str, &'a str>;
 
 impl Index {
+    // Only explicit target_index sites are constrained here. The CLI resolves
+    // default indexes, discriminator cases and type compatibility.
+    pub fn target_error(
+        &self,
+        range: Range,
+        owner: &Self,
+        space: &Space,
+        name: &str,
+    ) -> Option<&'static str> {
+        let Space::Index(table) = space else {
+            return None;
+        };
+        let width = self.targets.get(&range)?;
+        let shape = owner.shapes.get(&(table.clone(), name.to_owned()))?;
+        if !shape.unique {
+            Some("Non-unique foreign key target")
+        } else if width.is_some_and(|w| w != shape.width) {
+            Some("Foreign key column count mismatch for")
+        } else {
+            None
+        }
+    }
+
     pub fn build(pos: &Positions<'_>, config: &ProjectConfig, scalars: &[Scalar]) -> Self {
         let mut result = Self::default();
-        let mut declare = |space: Space, key: &str, name: &str| {
-            result.sites.push(Site {
-                space,
-                name: name.into(),
-                range: pos.range(key, name, 0).or_else(|| {
-                    let path = format!("{key}/name");
-                    let s = scalars.iter().find(|s| s.key == path && s.value == name)?;
-                    pos.locate(&s.at, name, false)
-                }),
-                declaration: true,
-            });
-        };
+        for path in &config.assets.search_paths {
+            result.descriptions.insert(
+                (Space::SearchPath, path.name.clone()),
+                format!(
+                    "asset search path {} ({})\n{}",
+                    path.name,
+                    path.kind,
+                    path.root.display()
+                ),
+            );
+        }
+        let mut occurrences = HashMap::new();
+        let mut declare =
+            |space: Space, key: &str, name: &str, summary: String, desc: Option<&str>| {
+                let description = match desc {
+                    Some(d) => format!("{summary}\n{d}"),
+                    None => summary,
+                };
+                result
+                    .descriptions
+                    .insert((space.clone(), name.to_owned()), description);
+                let count = occurrences.entry(key.to_owned()).or_insert(0);
+                let occurrence = *count;
+                *count += 1;
+                result.sites.push(Site {
+                    space,
+                    name: name.into(),
+                    range: pos.range(key, name, occurrence).or_else(|| {
+                        let path = format!("{key}/name");
+                        let s = scalars.iter().find(|s| s.key == path && s.value == name)?;
+                        pos.locate(&s.at, name, false)
+                    }),
+                    declaration: true,
+                });
+            };
         for asset in &config.asset_kinds {
             declare(
                 Space::Asset,
                 &format!("asset_kinds/{}", asset.name),
                 &asset.name,
+                {
+                    let mut text = format!("asset kind {}", asset.name);
+                    if let Some(parent) = &asset.extends {
+                        text.push_str(&format!(" extends {parent}"))
+                    }
+                    if !asset.search_paths.is_empty() {
+                        text.push_str(&format!(
+                            "\nsearch paths: {}",
+                            asset.search_paths.join(", ")
+                        ))
+                    }
+                    if !asset.extensions.is_empty() {
+                        text.push_str(&format!("\nextensions: {}", asset.extensions.join(", ")))
+                    }
+                    text
+                },
+                None,
             );
         }
         for table in &config.tables {
             let key = format!("tables/{}", table.name);
-            declare(Space::Table, &key, &table.name);
+            let mut info = format!("table {} ({:?})", table.name, table.kind);
+            if let Some(pk) = &table.primary_index {
+                info.push_str(&format!("\nprimary index: {pk}"))
+            }
+            info.push_str(&format!(
+                "\nfields: {}",
+                table
+                    .fields
+                    .iter()
+                    .map(|f| f.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            declare(Space::Table, &key, &table.name, info, table.desc.as_deref());
             for index in &table.indexes {
+                result.shapes.insert(
+                    (table.name.clone(), index.name.clone()),
+                    IndexShape {
+                        unique: index.unique || index.primary,
+                        width: index.fields.len(),
+                    },
+                );
                 declare(
                     Space::Index(table.name.clone()),
                     &format!("{key}/indexes/{}", index.name),
                     &index.name,
+                    format!(
+                        "{}{}index {}.{}({})",
+                        if index.primary || table.primary_index.as_ref() == Some(&index.name) {
+                            "primary "
+                        } else {
+                            ""
+                        },
+                        if index.unique { "unique " } else { "" },
+                        table.name,
+                        index.name,
+                        index.fields.join(", ")
+                    ),
+                    index.desc.as_deref(),
                 );
             }
             for fragment in &table.fragments {
@@ -100,6 +204,35 @@ impl Index {
                     Space::Field(owner.clone()),
                     &format!("{owner}/fields/{name}"),
                     name,
+                    {
+                        let mut text = format!("field {owner}.{name}: {}", field.field_type);
+                        if field.required {
+                            text.push_str(" (required)")
+                        }
+                        if let Some(asset) = &field.asset_kind {
+                            text.push_str(&format!("\nasset kind: {asset}"))
+                        }
+                        if let Some(fk) = &field.foreign_key {
+                            text.push_str(&format!(
+                                "\nforeign key {} → {}",
+                                fk.name.as_ref().unwrap_or(name),
+                                fk.target_table
+                            ));
+                            if let Some(i) = &fk.target_index {
+                                text.push_str(&format!(".{i}"))
+                            }
+                        }
+                        for v in &field.validators {
+                            if v.kind == "foreign_key"
+                                && let Some(t) =
+                                    v.params.get("target_table").and_then(|v| v.as_str())
+                            {
+                                text.push_str(&format!("\nref → {t}"));
+                            }
+                        }
+                        text
+                    },
+                    field.desc.as_deref(),
                 );
                 let ty = field.foreign_key_scalar_type_name();
                 if crate::PrimitiveFieldType::parse(ty).is_none() {
@@ -145,7 +278,51 @@ impl Index {
             {
                 space = Space::Field(owner.clone());
             }
+            if declaration
+                && let Space::Relation(owner) = &space
+                && let Some(prefix) = s.key.strip_suffix("/name")
+            {
+                let mut text = format!("foreign key {owner}.{}", s.value);
+                let get = |k: &str| values.get(format!("{prefix}/{k}").as_str()).copied();
+                let fields = (0..)
+                    .map_while(|i| get(&format!("fields/{i}")))
+                    .collect::<Vec<_>>();
+                if !fields.is_empty() {
+                    text.push_str(&format!("({})", fields.join(", ")))
+                }
+                if let Some(table) = get("target_table") {
+                    text.push_str(&format!(" → {table}"))
+                }
+                if let Some(index) = get("target_index") {
+                    text.push_str(&format!(".{index}"))
+                }
+                if let Some(desc) = get("desc") {
+                    text.push_str(&format!("\n{desc}"))
+                }
+                result
+                    .descriptions
+                    .insert((space.clone(), s.value.clone()), text);
+            }
             let range = pos.locate(&s.at, &s.value, false);
+            if let Some(range) = range
+                && matches!(space, Space::Index(_))
+                && let Some(prefix) = s.key.strip_suffix("/target_index")
+            {
+                let width = if prefix.ends_with("/foreign_key") {
+                    Some(1)
+                } else if prefix.contains("/foreign_keys/") && !prefix.contains("/cases/") {
+                    Some(
+                        (0..)
+                            .take_while(|i| {
+                                values.contains_key(format!("{prefix}/fields/{i}").as_str())
+                            })
+                            .count(),
+                    )
+                } else {
+                    None
+                };
+                result.targets.insert(range, width);
+            }
             if let Some(r) = range
                 && let Some(child) = s
                     .key

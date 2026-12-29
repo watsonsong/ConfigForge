@@ -477,7 +477,7 @@ fn suggest_direct_import_only_for_one_unambiguous_type() {
 }
 
 #[test]
-fn cfs_providers_are_scoped_and_refresh_after_dependency_changes() {
+fn schema_providers_are_scoped_and_refresh_after_dependency_changes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let main = file_uri(&root.join("ConfigForge.cfs"));
@@ -515,7 +515,11 @@ fn cfs_providers_are_scoped_and_refresh_after_dependency_changes() {
     for r in registrations {
         assert_eq!(
             r["registerOptions"]["documentSelector"],
-            json!([{"language":"configforge-cfs"}])
+            if r["method"] == "textDocument/semanticTokens" {
+                json!([{"language":"configforge-cfs"},{"scheme":"file","pattern":"**/*.{toml,yaml,yml}"}])
+            } else {
+                json!([{"language":"configforge-cfs"}])
+            }
         );
     }
     assert!(
@@ -824,6 +828,16 @@ validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",ri
         cfs("by_id", 18, "references"),
         request_at(&yaml, model, "id]", 19, "completion"),
         ask("id\"]", 20, "references"),
+        ask("amount", 21, "hover"),
+        ask("pk", 22, "hover"),
+        ask("item\",left", 23, "hover"),
+        cfs("Sprite", 24, "hover"),
+        ask("game", 25, "hover"),
+        cfs("items)", 26, "hover"),
+        semantic(&main, 27),
+        semantic(&yaml, 28),
+        semantic(&child, 29),
+        ask("prices.csv", 30, "hover"),
     ]);
     for (id, uri, line) in [
         (1, &yaml, 10),
@@ -852,6 +866,90 @@ validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",ri
     assert_eq!(labels(&messages, 16), ["game"]);
     assert!(answer(&messages, 17).is_null());
     assert_eq!(labels(&messages, 19), ["amount", "id", "stats"]);
+    for (id, expected) in [
+        (21, "items.amount: int"),
+        (22, "items.pk(id)"),
+        (23, "item(id) → items.pk"),
+        (24, "asset kind Sprite"),
+        (25, "search path game"),
+        (26, "table items"),
+    ] {
+        let hover = answer(&messages, id);
+        assert!(
+            hover["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains(expected),
+            "{id}: {hover}"
+        );
+        assert!(hover["range"].is_object());
+    }
+    assert!(answer(&messages, 30).is_null());
+    for (id, text, expected) in [
+        (
+            27,
+            project,
+            vec![
+                ("item", 8, 1),
+                ("item", 8, 0),
+                ("pk", 7, 0),
+                ("game", 6, 0),
+                ("amount", 2, 0),
+            ],
+        ),
+        (
+            28,
+            model,
+            vec![
+                ("game", 6, 1),
+                ("Sprite", 5, 1),
+                ("items", 4, 1),
+                ("pk", 7, 1),
+            ],
+        ),
+        (
+            29,
+            goods,
+            vec![
+                ("items", 4, 0),
+                ("Sprite", 5, 0),
+                ("id", 2, 0),
+                ("by_id", 7, 1),
+            ],
+        ),
+    ] {
+        let mut line = 0;
+        let mut end = 0;
+        let mut column = 0;
+        let mut tokens = vec![];
+        for group in answer(&messages, id)["data"]
+            .as_array()
+            .unwrap()
+            .as_chunks::<5>()
+            .0
+        {
+            let val = |i: usize| group[i].as_u64().unwrap() as usize;
+            if val(0) > 0 {
+                line += val(0);
+                column = 0;
+                end = 0;
+            }
+            column += val(1);
+            assert!(column >= end);
+            end = column + val(2);
+            tokens.push((
+                &text.lines().nth(line).unwrap()[column..end],
+                val(3),
+                val(4),
+            ));
+        }
+        for token in expected {
+            assert!(tokens.contains(&token), "{id}: {token:?} {tokens:?}")
+        }
+    }
+    for uri in [&main, &yaml, &child] {
+        assert!(last_diagnostics(&messages, uri).is_empty());
+    }
 }
 
 #[test]
@@ -941,4 +1039,193 @@ validators=[{kind="required_when",field="stats.power",when={field="icon",equals=
     assert_eq!(labels(&messages, 5), ["icon", "stats"]);
     assert_eq!(answer(&messages, 6)["uri"], file_uri(&types));
     assert!(labels(&messages, 8).is_empty());
+}
+
+fn semantic(uri: &str, id: i32) -> Value {
+    json!({"id":id,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":uri}}})
+}
+
+fn last_diagnostics<'a>(messages: &'a [Value], uri: &str) -> &'a [Value] {
+    messages
+        .iter()
+        .rev()
+        .find(|m| m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == uri)
+        .unwrap()["params"]["diagnostics"]
+        .as_array()
+        .unwrap()
+}
+
+#[test]
+fn diagnose_and_fix_only_bound_member_positions() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.yaml"));
+    let source = r#"assets:
+  search_paths: [{name: game, root: gmme}]
+asset_kinds:
+  Icon: {search_paths: [gmme]}
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields: {id: int, icon: {type: asset, asset_kind: Ico}}
+    indexes: {pk: {fields: [idd], unique: true}}
+  prices:
+    kind: collection
+    source: item.csv
+    fields: {idd: int, other: {type: int, ref: item}}
+    foreign_keys: [{name: parent, fields: [idd], target_table: items, target_index: pkk}]
+    validators: [{kind: cross_table_compare, relation: paren, left: idd, op: "<", right: id}]
+"#;
+    let messages = exchange(vec![opened(&uri, "yaml", source), actions(&uri, 1)]);
+    let diagnostics = last_diagnostics(&messages, &uri);
+    let fixes = answer(&messages, 1).as_array().unwrap();
+    assert_eq!(diagnostics.len(), 6, "{diagnostics:?}");
+    assert_eq!(fixes.len(), 6, "{fixes:?}");
+    for (line, old, new) in [
+        (3, "gmme", "game"),
+        (8, "Ico", "Icon"),
+        (9, "idd", "id"),
+        (13, "item", "items"),
+        (14, "pkk", "pk"),
+        (15, "paren", "parent"),
+    ] {
+        let col = source.lines().nth(line).unwrap().rfind(old).unwrap();
+        let d = diagnostics
+            .iter()
+            .find(|d| d["range"]["start"] == json!({"line":line,"character":col}))
+            .unwrap();
+        assert!(d["message"].as_str().unwrap().contains(old));
+        let edit = fixes
+            .iter()
+            .map(|f| &f["edit"]["documentChanges"][0])
+            .find(|f| f["edits"][0]["range"] == d["range"])
+            .unwrap();
+        assert_eq!(edit["textDocument"]["version"], 1);
+        assert_eq!(edit["edits"][0]["newText"], new);
+    }
+}
+
+#[test]
+fn member_import_fixes_and_ambiguity() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.cfs"));
+    let defs = "asset_kind Icon {} collection items { source csv(\"items.csv\"); id: int; }";
+    std::fs::write(root.join("Model.cfs"), defs).unwrap();
+    std::fs::write(root.join("Other.cfs"), defs).unwrap();
+    std::fs::write(root.join("Bridge.cfs"), "import \"Model.cfs\";").unwrap();
+    let body = "struct Cost { picture: asset @asset_kind(Icon); id: int @ref(items); }";
+    let source = format!("import \"Bridge.cfs\";\r\n{body}");
+    let messages = exchange(vec![opened(&uri, "cfs", &source), actions(&uri, 1)]);
+    assert_eq!(last_diagnostics(&messages, &uri).len(), 2);
+    assert_eq!(answer(&messages, 1).as_array().unwrap().len(), 1);
+    assert_eq!(
+        answer(&messages, 1)[0]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+        "import \"Model.cfs\";\r\n"
+    );
+    let source = format!("import \"Model.cfs\"; import \"Other.cfs\";\n{body}");
+    let messages = exchange(vec![
+        opened(&uri, "cfs", &source),
+        actions(&uri, 1),
+        request_at(&uri, &source, "Icon", 2, "hover"),
+    ]);
+    let errors = last_diagnostics(&messages, &uri);
+    assert_eq!(errors.len(), 2);
+    assert!(
+        errors
+            .iter()
+            .all(|d| d["message"].as_str().unwrap().contains("Ambiguous"))
+    );
+    assert_eq!(answer(&messages, 1), &json!([]));
+    assert!(answer(&messages, 2).is_null());
+}
+
+#[test]
+fn direct_import_edits_keep_lists_and_clear_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::write(root.join("Kinds.cfs"), "asset_kind Icon {}").unwrap();
+    std::fs::write(root.join("Bridge.cfs"), "import \"Kinds.cfs\";").unwrap();
+    for (lang, text, insertion) in [
+        (
+            "toml",
+            "imports = ['Bridge.cfs'] # existing\n[[asset_kinds]]\nname='Button'\nextends='Icon'",
+            "\"Kinds.cfs\", ",
+        ),
+        (
+            "yaml",
+            "imports:\r\n  # existing\r\n  - Bridge.cfs\r\nasset_kinds: {Button: {extends: Icon}}",
+            "  - \"Kinds.cfs\"\r\n",
+        ),
+        (
+            "yaml",
+            "imports: [Bridge.cfs]\nasset_kinds: {Button: {extends: Icon}}",
+            "\"Kinds.cfs\", ",
+        ),
+    ] {
+        let uri = file_uri(&root.join(format!("ConfigForge.{lang}")));
+        let messages = exchange(vec![opened(&uri, lang, text), actions(&uri, 1)]);
+        let edit = &answer(&messages, 1)[0]["edit"]["documentChanges"][0]["edits"][0];
+        assert_eq!(edit["newText"], insertion, "{messages:?}");
+        let start = &edit["range"]["start"];
+        let at = text
+            .split_inclusive('\n')
+            .take(start["line"].as_u64().unwrap() as usize)
+            .map(str::len)
+            .sum::<usize>()
+            + start["character"].as_u64().unwrap() as usize;
+        let mut fixed = text.to_string();
+        fixed.insert_str(at, insertion);
+        let updated = exchange(vec![opened(&uri, lang, &fixed)]);
+        assert!(last_diagnostics(&updated, &uri).is_empty(), "{fixed}");
+    }
+}
+
+#[test]
+fn foreign_key_targets_require_unique_indexes_and_matching_width() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.toml"));
+    let text = r#"[[tables]]
+name="items"
+kind="collection"
+source="items.csv"
+fields=[{name="id",type="int"},{name="region",type="int"}]
+indexes=[{name="pair",fields=["id","region"],unique=true},{name="pk",fields=["id"],unique=true},{name="group",fields=["region"]}]
+[[tables]]
+name="cost"
+kind="collection"
+source="cost.csv"
+fields=[{name="id",type="int",foreign_key={target_table="items",target_index="pair"}},{name="region",type="int"}]
+foreign_keys=[{name="item",fields=["id","region"],target_table="items",target_index="group"}]"#;
+    let messages = exchange(vec![
+        opened(&uri, "toml", text),
+        request_at(&uri, text, "pair", 1, "completion"),
+        request_at(&uri, text, "group", 2, "completion"),
+        actions(&uri, 3),
+    ]);
+    let issues = last_diagnostics(&messages, &uri);
+    assert_eq!(issues.len(), 2, "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|d| d["message"].as_str().unwrap().contains("column count"))
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|d| d["message"].as_str().unwrap().contains("Non-unique"))
+    );
+    assert_eq!(labels(&messages, 1), ["pk"]);
+    assert_eq!(labels(&messages, 2), ["pair"]);
+    let fixes = answer(&messages, 3).as_array().unwrap();
+    assert_eq!(fixes.len(), 2);
+    for (old, new) in [("pair", "pk"), ("group", "pair")] {
+        assert!(
+            fixes
+                .iter()
+                .any(|f| f["title"] == format!("Change {old} to {new}"))
+        );
+    }
 }
