@@ -5,11 +5,10 @@
 name = "config-forge"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.101.0"
 description = "ConfigForge is an AI-driven, schema-first game configuration export tool that validates designer-authored data and generates runtime-ready artifacts for multiple languages and platforms."
 license = "Apache-2.0"
 repository = "https://github.com/watsonsong/ConfigForge"
-homepage = "https://github.com/watsonsong/ConfigForge"
 readme = "README.md"
 keywords = ["game-development", "configuration", "code-generation", "ai-driven", "schema-validation"]
 categories = ["game-development", "config", "development-tools::build-utils", "encoding"]
@@ -31,7 +30,7 @@ path = "src/lib.rs"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
-calamine = { version = "0.40.0", default-features = false }
+calamine = { version = "0.41.0", default-features = false }
 rayon = "1.12.0"
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }

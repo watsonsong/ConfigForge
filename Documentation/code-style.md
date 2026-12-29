@@ -3,7 +3,7 @@
 ## Rust Conventions
 
 - Use Rust 2024 edition for ConfigForge tool code.
-- Require Rust 1.99.1+ for the ConfigForge tool crate; pin development and CI to
+- Require Rust 1.101.0+ for the ConfigForge tool crate; pin development and CI to
   the verified version in `rust-toolchain.toml`. Standalone runtime crates keep
   their separately declared minimum Rust versions.
 - Keep generated Rust code Rust 2021-compatible by default unless a target option explicitly selects Rust 2024-only output.

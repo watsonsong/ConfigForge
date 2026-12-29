@@ -62,7 +62,7 @@ CI 使用 `quick` profile。Ubuntu quality job 执行完整 crate 测试入口�
 
 | Profile | 目标 | 必需工具 | 可选工具缺失策略 | 默认联网 |
 | --- | --- | --- | --- | --- |
-| `local` | 普通 Rust 开发的默认路径，快速发现核心回归。 | Rust 1.99.1+、Cargo、rustfmt。 | 目标语言工具缺失时明确 skip。 | 关闭。 |
+| `local` | 普通 Rust 开发的默认路径，快速发现核心回归。 | Rust 1.101.0+、Cargo、rustfmt。 | 目标语言工具缺失时明确 skip。 | 关闭。 |
 | `quick` | PR 基础门禁，覆盖 Rust core、关键 integration 与不需要额外三方安装的 runner。 | Rust toolchain；CI 镜像可额外安装 Node / C++ / .NET / JDK。 | 未声明必需的工具仍明确 skip。 | 关闭。 |
 | `full` | 跨语言 generated-code harness 与 runtime adapter 主要回归。 | Rust、C++17/CMake、Node/TypeScript、.NET SDK、JDK、Lua；按启用项安装 RapidJSON / msgpack-cxx。 | 声明必需的工具缺失时 fail-fast。 | 关闭，除非显式允许。 |
 | `nightly` | 最完整矩阵、慢速和依赖丰富的 adapter 验证。 | full profile 的工具集合，加上可选三方 adapter 依赖。 | 声明必需的工具缺失时 fail-fast。 | 关闭，除非显式允许。 |

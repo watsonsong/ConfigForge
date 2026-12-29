@@ -382,37 +382,6 @@ impl DiagnosticEntry for ValidationIssue {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn partial_diagnostic_keeps_primary_coordinates_and_fills_logical_context() {
-        let diagnostic = Diagnostic::new(
-            "custom.code",
-            DiagnosticSeverity::Warning,
-            "invalid value",
-            DiagnosticLocation {
-                source_row_number: Some(42),
-                ..Default::default()
-            },
-        );
-        let fallback = DiagnosticLocation {
-            table: Some("items".to_owned()),
-            field: Some("weight".to_owned()),
-            row_index: Some(7),
-            source_row_number: Some(9),
-            ..Default::default()
-        };
-        let issue = validation_issue_from_diagnostic(diagnostic, "custom", &fallback);
-        assert_eq!(issue.location.source_row_number, Some(42));
-        assert_eq!(issue.location.row_index, Some(7));
-        assert_eq!(issue.location.table.as_deref(), Some("items"));
-        assert_eq!(issue.location.field.as_deref(), Some("weight"));
-        assert_eq!(issue.severity, DiagnosticSeverity::Warning);
-    }
-}
-
 /// Collect independent failures while keeping their source and related locations intact.
 #[derive(Default)]
 pub(super) struct ValidationErrors(Vec<Diagnostic>);
@@ -443,5 +412,36 @@ impl ValidationErrors {
         } else {
             Err(ConfigForgeError::from_diagnostics(self.0))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_diagnostic_keeps_primary_coordinates_and_fills_logical_context() {
+        let diagnostic = Diagnostic::new(
+            "custom.code",
+            DiagnosticSeverity::Warning,
+            "invalid value",
+            DiagnosticLocation {
+                source_row_number: Some(42),
+                ..Default::default()
+            },
+        );
+        let fallback = DiagnosticLocation {
+            table: Some("items".to_owned()),
+            field: Some("weight".to_owned()),
+            row_index: Some(7),
+            source_row_number: Some(9),
+            ..Default::default()
+        };
+        let issue = validation_issue_from_diagnostic(diagnostic, "custom", &fallback);
+        assert_eq!(issue.location.source_row_number, Some(42));
+        assert_eq!(issue.location.row_index, Some(7));
+        assert_eq!(issue.location.table.as_deref(), Some("items"));
+        assert_eq!(issue.location.field.as_deref(), Some("weight"));
+        assert_eq!(issue.severity, DiagnosticSeverity::Warning);
     }
 }

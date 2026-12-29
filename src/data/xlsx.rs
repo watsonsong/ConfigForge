@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use calamine::{Data, DataRef, Reader, Xlsx};
+use calamine::{Data, Reader, Xlsx};
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
@@ -82,7 +82,7 @@ impl WorkbookCache {
                     cells.entry(row).or_default().insert(
                         cell.pos.1 as usize,
                         SheetCell {
-                            value: owned_value(cell.value),
+                            value: cell.value.into(),
                             formula: cell.formula.is_some(),
                         },
                     );
@@ -91,13 +91,6 @@ impl WorkbookCache {
             (sheet, cells)
         };
         read_table(source, path, &sheet, &cells)
-    }
-}
-
-fn owned_value(value: DataRef<'_>) -> Data {
-    match value {
-        DataRef::SharedString(value) => Data::String(value.to_owned()),
-        value => value.into(),
     }
 }
 

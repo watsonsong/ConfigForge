@@ -16,7 +16,7 @@
 
 | 工具 | 要求 | 用途 |
 | --- | --- | --- |
-| Rust / Cargo | Rust 1.99.1+ | ConfigForge crate 使用 Rust 2024 edition，`Cargo.toml` 声明 `rust-version = "1.99.1"`。 |
+| Rust / Cargo | Rust 1.101.0+ | ConfigForge crate 使用 Rust 2024 edition，`Cargo.toml` 声明 `rust-version = "1.101.0"`。 |
 | rustfmt | 随 Rust toolchain 安装，或通过 rustup component 安装 | 运行 `cargo fmt` / `cargo fmt --check`。 |
 | Clippy | `rustup component add clippy` | 运行 `.cargo/config.toml` 中的 `cargo lint` alias。 |
 
@@ -38,7 +38,7 @@ rustup component add clippy
 
 ## Rust 工具链与依赖升级策略
 
-- `rust-toolchain.toml` 将本地开发固定为已验证的 Rust 1.99.1（当前稳定版），包含 rustfmt / Clippy；CI 和 Release 的 RUST_VERSION 与之同步。工具 crate 的 rust-version 同为 1.99.1，升级工具链时应一起维护三处声明。
+- `rust-toolchain.toml` 将本地开发固定为已验证的 Rust 1.101.0（当前稳定版），包含 rustfmt / Clippy；CI 和 Release 的 RUST_VERSION 与之同步。工具 crate 的 rust-version 同为 1.101.0，升级工具链时应一起维护三处声明。
 - 独立 runtime/rust crates 继续声明 Rust 1.85；它们的编译器要求与工具分开管理。生成代码默认保持 Rust 2021 兼容，不把工具内部的 let chains 等 Rust 2024 新语法写进默认产物。
 - YAML 前端使用 yaml-rust2 0.13.2 的事件与位置接口。关闭额外编码支持，沿用加载器的 UTF-8 输入。serde_path_to_error 0.1.20 提供共享配置反序列化的错误路径，避免将 YAML 重写为 TOML 文本。
 - Cargo.toml 使用当前直接依赖的稳定版本作为兼容范围下限，Cargo.lock 固定已验证的完整依赖图。工具 crate 的 CI 检查、测试与 release build 均使用 --locked，避免构建期间悄悄解析到新版本。
@@ -48,7 +48,7 @@ rustup component add clippy
 
 ## XLSX 读取库
 
-使用 [calamine](https://github.com/tafia/calamine) 0.40.0（MIT），以 `default-features = false` 引入。它是纯 Rust 读取库，无需 Excel / COM / Python；不启用 chrono、图片或公式计算引擎。工具的 Rust 1.99.1 基线满足该依赖要求；完整传递版本由 Cargo.lock 固定，更新时必须检查 ZIP/XML 依赖和跨平台回归。库支持其他格式不代表 ConfigForge 开放 xls/xlsb/ods。
+使用 [calamine](https://github.com/tafia/calamine) 0.41.0（MIT），以 `default-features = false` 引入。它是纯 Rust 读取库，无需 Excel / COM / Python；不启用 chrono、图片或公式计算引擎。工具的 Rust 1.101.0 基线满足该依赖要求；完整传递版本由 Cargo.lock 固定，更新时必须检查 ZIP/XML 依赖和跨平台回归。库支持其他格式不代表 ConfigForge 开放 xls/xlsb/ods。
 
 通过 `Xlsx::worksheet_cells_reader` 和 `next_cell_with_formula_metadata` 同时读取缓存值、公式元数据与绝对坐标。使用稀疏行列存储，不根据格式化后的巨大 worksheet dimension 分配稠密矩阵，也不展开共享公式字符串。缺少缓存（Empty）和有效空字符串（String）由 API 区分，真实 XLSX fixture 验证这两个分支。
 
@@ -118,7 +118,7 @@ Generated core 不应直接依赖具体 JSON / MessagePack / engine / framework 
 
 ### Rust core developer
 
-安装：Rust 1.99.1+、rustfmt、Clippy；可选安装 `cargo-llvm-cov`。
+安装：Rust 1.101.0+、rustfmt、Clippy；可选安装 `cargo-llvm-cov`。
 
 常用验证：
 
