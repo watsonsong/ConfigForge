@@ -36,7 +36,7 @@ pub(super) struct Snapshot {
 
 impl Snapshot {
     pub(super) fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
-        let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
+        let execution = ExecutionOptions::from_cli(self.jobs, self.serial)?;
         print_json(&crate::build::snapshot(
             self.loading.loader(registry),
             &self.project,

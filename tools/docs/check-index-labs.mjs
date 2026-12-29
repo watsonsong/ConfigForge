@@ -128,8 +128,8 @@ function exercise() {
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-for (const edition of ['Design', 'Guides']) {
-  const html = readFileSync(new URL(`../../Documentation/${edition}/html/index.html`, import.meta.url),'utf8');
+for (const edition of ['Design', 'Manual']) {
+  const html = readFileSync(new URL(`../../docs/${edition}/html/index.html`, import.meta.url),'utf8');
   const page = path.join(dir, 'check.html');
   writeFileSync(page, html.replace('</body>', () => `<script>
   try { (${exercise})(); document.body.textContent = 'LABS_OK'; }

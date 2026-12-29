@@ -1478,14 +1478,6 @@
         "export_when": {
           "$ref": "#/definitions/tags"
         },
-        "field_number": {
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "filter_field": {
-          "type": "boolean"
-        },
         "foreign_key": {
           "$ref": "#/definitions/fieldForeignKey"
         },
@@ -1691,9 +1683,6 @@
         "required": {
           "type": "boolean"
         },
-        "tool_only": {
-          "type": "boolean"
-        },
         "type": {
           "anyOf": [
             {
@@ -1733,9 +1722,6 @@
         },
         "unit": {
           "type": "string"
-        },
-        "validator_only": {
-          "type": "boolean"
         },
         "validators": {
           "items": {

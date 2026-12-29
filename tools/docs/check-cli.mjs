@@ -12,7 +12,7 @@ import { Marked } from 'marked';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const binary = path.resolve(root, process.argv[2] ?? 'target/debug/config-forge' + (process.platform === 'win32' ? '.exe' : ''));
 const markdown = new Marked({ gfm: true });
-const tokens = (name, section = 'Design') => markdown.lexer(readFileSync(path.join(root, 'Documentation', section, name), 'utf8'));
+const tokens = (name, section = 'Design') => markdown.lexer(readFileSync(path.join(root, 'docs', section, name), 'utf8'));
 const run = (args, cwd = root) => execFileSync(binary, args, { cwd, encoding: 'utf8' });
 
 const cli = tokens('06-export-cli.md');
@@ -41,7 +41,7 @@ const schema = JSON.parse(run(['schema', 'project']));
 assert.deepEqual(ids.sort(), schema.definitions.export.properties.type.enum.slice().sort(),
   'Implementation 10: generator identifiers and aliases differ from project schema');
 
-const manual = tokens('07-user-manual-and-qa.md');
+const manual = tokens('first-project.md', 'Manual');
 const blocks = manual.filter(token => token.type === 'code');
 const commands = blocks.flatMap(block => block.text.split('\n').map(line => line.trim().replace(/\s+/g, ' ')));
 function example(prefix, args, cwd) {

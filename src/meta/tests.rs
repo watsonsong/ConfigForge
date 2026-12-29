@@ -1411,27 +1411,6 @@ fn row_export_policy_matches_required_and_excluded_tags() {
 }
 
 #[test]
-fn rejects_deprecated_field_export_flags() {
-    let diagnostics = diagnostics(
-        r#"
-            [[tables]]
-            name = "items"
-            source = "items.csv"
-
-            [[tables.fields]]
-            name = "debug_note"
-            type = "string"
-            tool_only = true
-        "#,
-    );
-
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == MetaDiagnosticCode::UnsupportedFeature
-            && diagnostic.message.contains("deprecated `tool_only`")
-    }));
-}
-
-#[test]
 fn validates_model_directly_with_ok_and_error_results() {
     let valid = parse(
         r#"
@@ -1897,32 +1876,6 @@ fn exposes_all_declared_source_paths_for_variant_sources() {
     assert_eq!(
         table.source_paths().collect::<Vec<_>>(),
         vec!["weapons.csv", "armors.csv"]
-    );
-}
-
-#[test]
-fn rejects_target_state_fields_without_runtime_semantics() {
-    let diagnostics = diagnostics(
-        r#"
-            [[tables]]
-            name = "items"
-            source = "items.csv"
-
-            [[tables.fields]]
-            name = "id"
-            type = "int"
-            field_number = 1
-        "#,
-    );
-    let messages = diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.message.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    assert!(
-        messages.contains("`field_number`") && messages.contains("not implemented yet"),
-        "missing field_number unsupported diagnostic in\n{messages}"
     );
 }
 

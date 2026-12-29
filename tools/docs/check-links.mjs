@@ -11,11 +11,11 @@ const files = ['README.md', 'README.zh-CN.md', 'AGENTS.md'];
 function discover(directory) {
   for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
     const name = `${directory}/${entry.name}`;
-    if (entry.isDirectory() && entry.name !== 'DevLogs') discover(name);
+    if (entry.isDirectory()) discover(name);
     else if (entry.isFile() && entry.name.endsWith('.md')) files.push(name);
   }
 }
-discover('Documentation');
+discover('docs');
 discover('skills/config-forge');
 const cache = new Map();
 function parse(file) {
@@ -39,13 +39,21 @@ function parse(file) {
   cache.set(file, result);
   return result;
 }
+const htmlAnchors = new Map();
+function containsAnchor(file, fragment) {
+  if (!htmlAnchors.has(file)) {
+    const ids = readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g);
+    htmlAnchors.set(file, new Set(Array.from(ids, match => match[1])));
+  }
+  return htmlAnchors.get(file).has(decodeURIComponent(fragment));
+}
 const errors = [];
-const index = path.join(root, 'Documentation/README.md');
+const index = path.join(root, 'docs/README.md');
 const indexed = new Set();
 let checked = 0;
 for (const name of files) {
   const file = path.join(root, name);
-  for (const source of parse(file).sources) {
+  for (const source of name.startsWith('docs/Archive/') ? [] : parse(file).sources) {
     if (!existsSync(path.join(root, source))) errors.push(`${name}: missing source ${source}`);
   }
   for (const href of parse(file).links) {
@@ -53,17 +61,19 @@ for (const name of files) {
     checked++;
     const [relative, fragment] = href.split('#');
     const target = path.resolve(path.dirname(file), decodeURIComponent(relative || path.basename(file)));
-    if (file === index) indexed.add(target);
+    if (file === index || name === 'docs/Archive/README.md') indexed.add(target);
     if (!existsSync(target)) errors.push(`${name}: missing ${href}`);
-    else if (fragment && target.endsWith('.md') && !parse(target).anchors.has(decodeURIComponent(fragment))) {
+    else if (fragment && target.endsWith('.html') && !containsAnchor(target, fragment)) {
+      errors.push(`${name}: missing HTML anchor ${href}`);
+    } else if (fragment && target.endsWith('.md') && !parse(target).anchors.has(decodeURIComponent(fragment))) {
       errors.push(`${name}: missing heading ${href}`);
     }
   }
 }
 for (const name of files) {
-  if (name.startsWith('Documentation/') && !indexed.has(path.join(root, name)) && path.join(root, name) !== index) {
-    errors.push(`Documentation/README.md: missing link to ${name}`);
+  if (name.startsWith('docs/') && !indexed.has(path.join(root, name)) && path.join(root, name) !== index) {
+    errors.push(`docs/README.md: missing link to ${name}`);
   }
 }
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(`Checked ${checked} local links in ${files.length} current Markdown documents (DevLogs excluded)`);
+console.log(`Checked ${checked} local links in ${files.length} Markdown documents including archives`);

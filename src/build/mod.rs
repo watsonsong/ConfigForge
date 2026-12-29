@@ -853,8 +853,7 @@ mod tests {
         });
         let trace = recorder.finish(BuildTrace::new(
             "client",
-            ExecutionOptions::from_cli(Some(2), Some(4), Some(2), false)
-                .expect("execution options"),
+            ExecutionOptions::from_cli(Some(2), false).expect("execution options"),
         ));
 
         assert_eq!(ok_value, 7);

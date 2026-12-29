@@ -25,8 +25,6 @@ pub struct BuildOptions<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutionOptions {
     pub jobs: usize,
-    pub io_concurrency: usize,
-    pub network_concurrency: usize,
     pub serial: bool,
 }
 
@@ -63,8 +61,6 @@ impl Error for BuildErrorWithTrace {
 pub struct BuildTrace {
     pub target: String,
     pub jobs: usize,
-    pub io_concurrency: usize,
-    pub network_concurrency: usize,
     pub serial: bool,
     pub total_duration_ms: u128,
     pub stages: Vec<BuildTraceStage>,
@@ -92,8 +88,6 @@ impl BuildTrace {
         Self {
             target: target.to_owned(),
             jobs: execution.jobs,
-            io_concurrency: execution.io_concurrency,
-            network_concurrency: execution.network_concurrency,
             serial: execution.serial,
             total_duration_ms: 0,
             stages: Vec::new(),
@@ -102,21 +96,10 @@ impl BuildTrace {
 }
 
 impl ExecutionOptions {
-    pub fn from_cli(
-        jobs: Option<usize>,
-        io_concurrency: Option<usize>,
-        network_concurrency: Option<usize>,
-        serial: bool,
-    ) -> Result<Self> {
+    pub fn from_cli(jobs: Option<usize>, serial: bool) -> Result<Self> {
         let mut options = Self::default();
         if let Some(jobs) = jobs {
             options.jobs = jobs;
-        }
-        if let Some(io_concurrency) = io_concurrency {
-            options.io_concurrency = io_concurrency;
-        }
-        if let Some(network_concurrency) = network_concurrency {
-            options.network_concurrency = network_concurrency;
         }
         options.serial = serial;
         options.normalize()
@@ -125,8 +108,6 @@ impl ExecutionOptions {
     fn normalize(mut self) -> Result<Self> {
         if self.serial {
             self.jobs = 1;
-            self.io_concurrency = 1;
-            self.network_concurrency = 1;
         }
         if self.jobs == 0 {
             return Err(build_option_error(
@@ -142,22 +123,6 @@ impl ExecutionOptions {
                 "--jobs",
                 self.jobs.to_string(),
                 format!("integer in 1..={MAX_JOBS}"),
-            ));
-        }
-        if self.io_concurrency == 0 {
-            return Err(build_option_error(
-                "--io-concurrency must be greater than 0".to_owned(),
-                "--io-concurrency",
-                self.io_concurrency.to_string(),
-                "positive integer",
-            ));
-        }
-        if self.network_concurrency == 0 {
-            return Err(build_option_error(
-                "--network-concurrency must be greater than 0".to_owned(),
-                "--network-concurrency",
-                self.network_concurrency.to_string(),
-                "positive integer",
             ));
         }
         Ok(self)
@@ -191,15 +156,18 @@ impl Default for ExecutionOptions {
             .unwrap_or(NonZeroUsize::MIN)
             .get();
         let jobs = available.clamp(1, 4);
-        let io_concurrency = (jobs * 2).clamp(4, 16);
-        let network_concurrency = io_concurrency.min(8);
         Self {
             jobs,
-            io_concurrency,
-            network_concurrency,
             serial: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TraceWrite {
+    CreateNew,
+    Suppress,
+    Replace,
 }
 
 #[cfg(test)]
@@ -219,49 +187,21 @@ mod tests {
         let defaults = ExecutionOptions::default();
         assert!(defaults.jobs >= 1);
         assert!(defaults.jobs <= 4);
-        assert!(defaults.io_concurrency >= defaults.jobs);
-        assert!(defaults.network_concurrency <= defaults.io_concurrency);
 
-        let custom = ExecutionOptions::from_cli(Some(2), Some(5), Some(3), false)
+        let custom = ExecutionOptions::from_cli(Some(2), false)
             .expect("custom execution options should be valid");
         assert_eq!(custom.jobs, 2);
-        assert_eq!(custom.io_concurrency, 5);
-        assert_eq!(custom.network_concurrency, 3);
         assert!(!custom.serial);
 
-        let serial = ExecutionOptions::from_cli(Some(8), Some(8), Some(8), true)
+        let serial = ExecutionOptions::from_cli(Some(8), true)
             .expect("serial should override explicit concurrency");
         assert_eq!(serial.jobs, 1);
-        assert_eq!(serial.io_concurrency, 1);
-        assert_eq!(serial.network_concurrency, 1);
         assert!(serial.serial);
     }
 
     #[test]
-    fn execution_options_reject_zero_limits() {
-        let cases = [
-            ExecutionOptions::from_cli(Some(0), None, None, false),
-            ExecutionOptions::from_cli(None, Some(0), None, false),
-            ExecutionOptions::from_cli(None, None, Some(0), false),
-        ];
-
-        for (error, source) in cases.into_iter().map(Result::unwrap_err).zip([
-            "--jobs",
-            "--io-concurrency",
-            "--network-concurrency",
-        ]) {
-            let diagnostic = expect_single_diagnostic(error);
-            assert_eq!(diagnostic.code, CF_BUILD_INVALID_OPTION);
-            assert!(diagnostic.message.contains("greater than 0"));
-            assert_eq!(diagnostic.source.as_deref(), Some(source));
-            assert_eq!(diagnostic.domain.as_deref(), Some("build"));
-            assert_eq!(diagnostic.current_value.as_deref(), Some("0"));
-        }
-    }
-
-    #[test]
     fn execution_options_reject_excessive_jobs() {
-        let error = ExecutionOptions::from_cli(Some(MAX_JOBS + 1), None, None, false).unwrap_err();
+        let error = ExecutionOptions::from_cli(Some(MAX_JOBS + 1), false).unwrap_err();
 
         let diagnostic = expect_single_diagnostic(error);
         assert_eq!(diagnostic.code, CF_BUILD_INVALID_OPTION);
@@ -281,11 +221,4 @@ mod tests {
             Some(format!("integer in 1..={MAX_JOBS}").as_str())
         );
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum TraceWrite {
-    CreateNew,
-    Suppress,
-    Replace,
 }

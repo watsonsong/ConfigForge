@@ -15,8 +15,6 @@ pub(super) fn validate_field_options(
     field: &FieldMeta,
     diagnostics: &mut Vec<MetaDiagnostic>,
 ) {
-    validate_deprecated_field_export_flags(owner, field, diagnostics);
-    validate_unsupported_field_options(owner, field, diagnostics);
     validate_asset_field_options(model, owner, field, diagnostics);
     validate_builtin_value_field_options(owner, field, diagnostics);
     validate_field_layout(model, owner, field, diagnostics);
@@ -82,44 +80,6 @@ fn validate_field_layout(
             format!(
                 "{} field `{}` uses struct type `{}` with a default value, but whole-struct defaults are not implemented yet",
                 owner, field.name, field.field_type
-            ),
-        ));
-    }
-}
-
-fn validate_deprecated_field_export_flags(
-    owner: &str,
-    field: &FieldMeta,
-    diagnostics: &mut Vec<MetaDiagnostic>,
-) {
-    for deprecated in [
-        ("tool_only", field.tool_only),
-        ("validator_only", field.validator_only),
-        ("filter_field", field.filter_field),
-    ] {
-        if deprecated.1.is_some() {
-            diagnostics.push(MetaDiagnostic::new(
-                MetaDiagnosticCode::UnsupportedFeature,
-                format!(
-                    "{owner} field `{}` uses deprecated `{}`; use `export = false`, `export_when`, or `row_export` instead",
-                    field.name, deprecated.0
-                ),
-            ));
-        }
-    }
-}
-
-fn validate_unsupported_field_options(
-    owner: &str,
-    field: &FieldMeta,
-    diagnostics: &mut Vec<MetaDiagnostic>,
-) {
-    if field.field_number.is_some() {
-        diagnostics.push(MetaDiagnostic::new(
-            MetaDiagnosticCode::UnsupportedFeature,
-            format!(
-                "{owner} field `{}` uses `field_number`, but field numbers are reserved for future schema/codegen formats and are not implemented yet",
-                field.name
             ),
         ));
     }

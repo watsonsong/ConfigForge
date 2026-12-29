@@ -273,7 +273,7 @@ fn assert_module_does_not_depend_on(module_root: &Path, forbidden_modules: &[&st
     }
     assert!(
         violations.is_empty(),
-        "module boundary violations:\n{}\nkeep rules in Documentation/Implementation/01-module-outline.md synchronized with this architecture guard",
+        "module boundary violations:\n{}\nkeep rules in docs/Implementation/01-module-outline.md synchronized with this architecture guard",
         violations.join("\n")
     );
 }

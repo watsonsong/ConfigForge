@@ -15,7 +15,6 @@ mod loader;
 pub(crate) use loader::resolve_source_path;
 mod model;
 mod plan;
-mod provider;
 mod resolved;
 mod resolver;
 mod row;
@@ -37,10 +36,6 @@ pub use self::model::{
 };
 pub use self::plan::SourceReadPlan;
 pub use self::plan::{DataLoadPlan, DataProvider, DataSourceLayout, DataSourcePlan};
-pub use self::provider::{
-    AsyncSourceReadShell, LocalCsvSourceProvider, RemoteProviderPolicy, SourceProvider,
-    SourceProviderConcurrency, SourceProviderResource,
-};
 pub use self::resolved::{
     ArrayElementValue, ColorValue, DataValue, ResolvedRow, ResolvedTable, ResolvedValue,
     ScalarValue, ValueSourceKind, ValueSourceTrace, VectorValue,
