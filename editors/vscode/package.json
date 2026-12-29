@@ -56,6 +56,16 @@
         "command": "configforge.renameAsset",
         "title": "ConfigForge: Rename Asset File and Sidecars",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.moveAsset",
+        "title": "ConfigForge: Move Asset File and Sidecars",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.renameAssetDirectory",
+        "title": "ConfigForge: Rename Asset Directory",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "languages": [
@@ -133,6 +143,14 @@
         {
           "command": "configforge.renameAsset",
           "when": "isWorkspaceTrusted && resourceScheme == file && !explorerResourceIsFolder"
+        },
+        {
+          "command": "configforge.moveAsset",
+          "when": "isWorkspaceTrusted && resourceScheme == file && !explorerResourceIsFolder"
+        },
+        {
+          "command": "configforge.renameAssetDirectory",
+          "when": "isWorkspaceTrusted && resourceScheme == file && explorerResourceIsFolder"
         }
       ],
       "editor/context": [
@@ -143,6 +161,11 @@
         },
         {
           "command": "configforge.renameAsset",
+          "when": "isWorkspaceTrusted && (resourceScheme == configforge-sheet || resourceExtname == .csv)",
+          "group": "1_modification"
+        },
+        {
+          "command": "configforge.moveAsset",
           "when": "isWorkspaceTrusted && (resourceScheme == configforge-sheet || resourceExtname == .csv)",
           "group": "1_modification"
         }

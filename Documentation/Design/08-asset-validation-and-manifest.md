@@ -91,6 +91,10 @@ export_when = { any = ["client"] }
 
 VS Code 的 `ConfigForge: Rename Asset File and Sidecars` 限定为已索引且有引用的本地资源，在原目录保留扩展名。支持以 `{path}` 开头并追加固定后缀的必需配套文件。未声明的同名文件、其他工程、未索引的数据、任意字符串和资源文件内部内容不在改写范围内。资源引用保留原来的目录和扩展名省略方式，不能安全推导新写法时停止。参见[数据值重命名](../Implementation/16-editor-language-service.md#数据值重命名)。
 
+- `ConfigForge: Move Asset File and Sidecars` 将有索引引用的文件与声明的必需配套文件一起移到已有目录，保留文件名。目标须与源文件在同一工作区和文件系统内，并能由所有相关资源类型解析。可跨已配置的搜索路径移动。
+- `ConfigForge: Rename Asset Directory` 在同一父目录下重命名包含已索引资源的子目录。子目录、未引用文件和空目录整体保留。目录外的同名文件不参与。不能重命名搜索根、基础目录或包含工程输入的目录，不能合并已有目录。
+- 预览会列出路径和引用变化。扩展按各目标的搜索规则更新 CSV、Excel 中的资源字段、列表、条件分支和嵌套 JSON。跨根移动后引用拼写不变时只复检，无需重写该值。发生歧义、冲突或复检失败时停止并尝试恢复。仅处理索引覆盖的引用，不修改资源内部内容或 Schema 路径声明。
+
 ### Project Config：search paths
 
 Project Config 只放环境相关的搜索路径和默认策略。推荐使用 `[[assets.search_paths]]`，而不是单个 `assets.root`：

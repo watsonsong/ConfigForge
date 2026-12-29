@@ -541,6 +541,81 @@ async function checkRename() {
   assert(await runAsset(folder, index, art('Orbit.svg'), 'orbit.svg', yes, reindex));
   assert((await fs.readdir(art(''))).includes('orbit.svg.meta'));
   assert((await read('uses.csv')).includes('orbit.svg'));
+  index = await load();
+  const moveInto = (from, destination, confirm = yes, check = reindex) =>
+    runAsset(folder, index, art(from), path.basename(from), confirm, check, { folder: destination });
+  const renameDir = (dir, name, confirm = yes, check = reindex) =>
+    runAsset(folder, index, art(dir), name, confirm, check, { directory: true });
+  await fs.mkdir(art('Icons/small/empty'), { recursive: true });
+  await fs.mkdir(art('Taken'));
+  await fs.writeFile(art('Icons/notes.txt'), 'keep');
+  await fs.writeFile(art('Taken/orbit.svg.meta'), 'other');
+  await assert.rejects(moveInto('orbit.svg', root), /configured asset roots/);
+  await assert.rejects(moveInto('orbit.svg', art('Taken')), /already exists/);
+  await assert.rejects(renameDir('', 'Assets'), /configured root/);
+  const beforeMove = await snapshot();
+  await fs.mkdir(art('New'));
+  await assert.rejects(moveInto('orbit.svg', art('New'), async () => {
+    await fs.rename(art('New'), art('Moved'));
+    await fs.mkdir(art('New'));
+    return true;
+  }), /folder changed during preview/);
+  assert.equal(await moveInto('orbit.svg', art('Icons'), async detail => {
+    assert(detail.includes('Icons') && detail.includes('orbit.svg.meta') && detail.includes('payload.icons[2]'));
+    return false;
+  }), false);
+  await assert.rejects(moveInto('orbit.svg', art('Icons'), yes, async () => makeIndex()), /did not resolve/);
+  assert.deepEqual(await pair(art('orbit.svg')), contents);
+  assert.deepEqual(await snapshot(), beforeMove);
+  assert(await moveInto('orbit.svg', art('Icons')));
+  assert.deepEqual(await pair(art('Icons/orbit.svg')), contents);
+  index = await load();
+  cell('gallery', 'icons[0]', 'Icons/orbit.svg');
+  cell('sheet_bundles', 'payload.icons[2]', 'Icons/orbit.svg');
+  assert(await moveInto('Star.svg', art('Icons/small')));
+  index = await load();
+  const beforeDir = await snapshot();
+  await assert.rejects(renameDir('Icons', 'Taken'), /already exists/);
+  await assert.rejects(renameDir('Icons', 'Sprites', async () => {
+    await fs.appendFile(art('Icons/notes.txt'), ' this');
+    return true;
+  }), /changed during preview/);
+  await assert.rejects(renameDir('Icons', 'Sprites', yes, async () => makeIndex()), /did not resolve/);
+  assert.deepEqual(await snapshot(), beforeDir);
+  assert.deepEqual(await pair(art('Icons/orbit.svg')), contents);
+  assert(await renameDir('Icons', 'Sprites'));
+  index = await load();
+  assert(await renameDir('Sprites', 'sprites'));
+  index = await load();
+  assert((await fs.stat(art('sprites/small/empty'))).isDirectory());
+  assert.equal(await read('art/sprites/notes.txt'), 'keep this');
+  assert.deepEqual(await pair(art('sprites/orbit.svg')), contents);
+  await pair(art('sprites/small/Star.svg'));
+  for (const [table, prefix] of [['gallery', ''], ['sheet_bundles', 'payload.']]) {
+    cell(table, prefix + 'icons[0]', 'sprites/orbit.svg');
+    cell(table, prefix + 'icons[1]', 'sprites/small/Star.svg');
+    cell(table, prefix + 'icons[2]', 'sprites/orbit.svg');
+  }
+  for (const table of ['bundles', 'sheet_bundles']) for (const i of [0, 1]) {
+    cell(table, 'payload.recipients[' + i + '].icon', 'sprites/orbit.svg');
+  }
+  cell('uses', 'icon', 'sprites/orbit.svg');
+  assert(await moveInto('sprites/orbit.svg', art('')));
+  index = await load();
+  cell('uses', 'icon', 'orbit.svg');
+  cell('gallery', 'icons[1]', 'sprites/small/Star.svg');
+  const extra = path.join(root, 'extra');
+  await fs.mkdir(extra);
+  await fs.writeFile(entry, (await read('ConfigForge.cfs'))
+    .replace('root = "art" }', 'root = "art", mount = "/Game" }, { name = extra, root = "extra", mount = "/Extra" }')
+    .replace('search_paths = [game];', 'search_paths = [game, extra];'));
+  index = await load();
+  const beforeRoot = await snapshot();
+  assert(await moveInto('orbit.svg', extra, async detail => detail.includes('keep their spelling')));
+  assert.deepEqual(await snapshot(), beforeRoot);
+  assert.deepEqual(await pair(path.join(extra, 'orbit.svg')), contents);
+  index = await load();
+  assert.equal(cell('uses', 'icon', 'orbit.svg').assetGroup.key[1], path.join(extra, 'orbit.svg'));
   const doc = await vscode.workspace.openTextDocument(local);
   await vscode.window.showTextDocument(doc);
   // Disk writes above can still be delivering file watcher invalidations.

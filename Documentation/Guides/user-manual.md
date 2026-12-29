@@ -40,6 +40,7 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 - 单独打开 editor-navigation 文件夹，在 uses.csv 的 42 上按 F12 跳到 Excel 行，Shift+F12 查看引用。改为 49 并保存，执行 `ConfigForge: Validate Project Data and Assets`。从「问题」定位该单元格，按 Ctrl+. 选择修复值，保存复检。
 - 在校验通过的 editor-navigation 副本中保存输入并关闭 Excel。在 uses.csv 的 42 上运行 `ConfigForge: Rename Data Value`，输入 44。核对 links.xlsx 的目标行、两个 bundles 文件中的列表与条件引用，再确认写盘。该命令会复检并在失败时尝试恢复，不能用编辑器撤销。工作表预览中可按 F2 发起同一操作。枚举成员会联动声明，资源引用只能改指已有的有效资源。
 - **资源文件改名**使用 `ConfigForge: Rename Asset File and Sidecars`。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 `{path}.meta` 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。
+- **移动资源或重命名目录**时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 `ConfigForge: Move Asset File and Sidecars` 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 `Icons/Star.svg`。再右键 Icons，运行 `ConfigForge: Rename Asset Directory`，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。请使用这两个命令，普通拖放和系统改名不会触发同步。
 - 在 Excel 预览中选择补全只会复制建议。核对工作表和单元格后，在原工作簿粘贴并保存。资源变化后执行 `ConfigForge: Refresh Data Index` 并重新校验。
 - 只有高亮时，检查用户设置 `configforge.languageServer.path` 是否指向正确版本。嵌套工程用 `configforge.languageServer.projects` 指定相对工作区的入口列表。保存后校验可显式启用 `configforge.validation.onSave`。
 

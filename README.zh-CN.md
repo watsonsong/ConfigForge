@@ -92,6 +92,8 @@ path = "schemas/configforge-project.schema.json"
 
 **资源文件改名**使用 `ConfigForge: Rename Asset File and Sidecars`。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 `{path}.meta` 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。
 
+**移动资源或重命名目录**时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 `ConfigForge: Move Asset File and Sidecars` 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 `Icons/Star.svg`。再右键 Icons，运行 `ConfigForge: Rename Asset Directory`，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。请使用这两个命令，普通拖放和系统改名不会触发同步。
+
 **数据行导航与补全**　在受信任的本地工作区打开示例包中的 `editor-navigation` 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。
 
 - 在 CSV 或 Excel 只读视图中悬停，可查看表、字段、目标、源行列、枚举说明、外键目标行或资源路径与配套文件要求。枚举、外键、资源使用不同的语义令牌，实际颜色由 VS Code 主题决定。

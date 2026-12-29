@@ -68,7 +68,16 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     let mut policies = BTreeMap::new();
     for kind in &meta.asset_kinds {
         if let Some(k) = resolver.effective_kind(&kind.name) {
+            let roots = project
+                .assets
+                .search_paths
+                .iter()
+                .filter(|s| k.search_paths.is_empty() || k.search_paths.contains(&s.name))
+                .map(|s| json!({"root":s.root,"mount":s.mount}))
+                .collect::<Vec<_>>();
             policies.insert(&kind.name,json!({
+                "roots":roots,"baseDirs":k.base_dirs,"pathStyle":k.path_style,
+                "wrappers":k.strip_wrappers,"objectSeparator":k.object_separator,
                 "extensions":k.extensions,"sidecars":k.require_sidecars,
                 "caseSensitive":k.case_sensitive.or(project.assets.case_sensitive).unwrap_or(false),
                 "required":k.require_existing.or(project.assets.require_existing).unwrap_or(false)

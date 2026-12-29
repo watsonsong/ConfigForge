@@ -1653,6 +1653,13 @@ collection items {
     let doc = data_index(&entry);
     assert_eq!(doc["policies"]["Icon"]["sidecars"], json!(["{path}.meta"]));
     assert_eq!(doc["policies"]["Icon"]["required"], true);
+    let policy = &doc["policies"]["Icon"];
+    assert_eq!(policy["pathStyle"], "relative");
+    assert_eq!(
+        policy["roots"][0]["root"],
+        json!(root.canonicalize().unwrap().join("art"))
+    );
+    assert_eq!(policy["baseDirs"], json!([]));
     let values = doc["declarations"].as_array().unwrap();
     assert!(
         values

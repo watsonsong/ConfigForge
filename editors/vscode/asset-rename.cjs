@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const { inside } = require('./project.cjs');
+const { createHash, randomUUID } = require('node:crypto');
+const { contains: inside, relocate } = require('./asset-paths.cjs');
 
 function suffixes(c) {
   return (c.policy?.sidecars || []).filter(t => t.startsWith('{path}')).map(t => t.slice(6)).filter(Boolean);
@@ -19,10 +19,11 @@ function source(index, file, selection) {
   return [...matches][0];
 }
 
-function newName(asset, name) {
+function newName(asset, name, directory = false) {
   if (!name || name === path.basename(asset) || name !== name.trim() ||
       /^[.=+@-]|[\\/:*?"<>|\x00-\x1f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ||
-      path.extname(name) !== path.extname(asset)) {
+      (!directory && path.extname(name) !== path.extname(asset))) {
+    if (directory) throw Error('Enter a different directory name without path separators.');
     throw Error('Enter a different filename in the same directory, keeping the extension.');
   }
   return path.join(path.dirname(asset), name);
@@ -40,49 +41,66 @@ function address(c) {
   return JSON.stringify([c.entry, c.target, c.table, c.file, c.sheet, c.row, c.column, c.field]);
 }
 
-function planRename(index, asset, name) {
-  const destination = newName(asset, name);
+function planRename(index, asset, name, { directory = false, folder } = {}) {
+  const destination = folder ? path.join(folder, path.basename(asset)) : newName(asset, name, directory);
+  if (folder && (!path.isAbsolute(folder) || destination === asset)) throw Error('Select another destination folder.');
   const suffix = new Set(['']), edits = new Map(), expected = new Map(), entries = new Set();
   const key = c => JSON.stringify([c.file, c.sheet, c.row, c.column, c.rawStart, c.rawEnd]);
-  const others = [];
+  const others = [], filenames = new Set();
+  if (directory) {
+    for (const file of [...index.inputs, ...index.assetRoots]) {
+      if (inside(asset, file) || inside(destination, file)) throw Error('Cannot rename a configured root or a directory containing project inputs.');
+    }
+  }
   for (const cells of index.files.values()) for (const c of cells) {
     if (!c.field || c.property || c.anchor) continue;
-    if (c.assetGroup?.key[1] !== asset) { others.push(c); continue; }
-    if (!c.policy || c.groups.size !== 1 || c.policy.sidecars.some(t => !/^\{path\}[^{}\\/]*$/.test(t))) {
+    const from = c.assetGroup?.key[1];
+    if (!from || !(directory ? inside(asset, from) : from === asset)) { others.push(c); continue; }
+    if (!c.policy || c.groups.size !== 1 || c.policy.sidecars.some(t => !/^\{path\}[^{}\\/:]*$/.test(t))) {
       throw Error('Unsupported sidecar template or conflicting asset binding.');
     }
     for (const s of suffixes(c)) suffix.add(s);
-    const replacement = spelling(c.value, asset, name);
-    if (Object.hasOwn(c.catalog, replacement) && c.catalog[replacement] !== asset) {
+    filenames.add(path.basename(from));
+    const to = directory ? path.join(destination, path.relative(asset, from)) : destination;
+    const replacement = directory || folder ? relocate(c.value, c.policy, from, to) : spelling(c.value, from, name);
+    if (Object.hasOwn(c.catalog, replacement) && c.catalog[replacement] !== from) {
       throw Error('Another asset already resolves as ' + replacement);
     }
+    if (edits.has(key(c)) && edits.get(key(c)).replacement !== replacement) throw Error('Conflicting target spellings.');
     entries.add(c.entry);
-    expected.set(address(c), replacement);
+    expected.set(address(c), { value: replacement, file: to });
     edits.set(key(c), { ...c, replacement });
   }
   if (!edits.size) throw Error('No indexed asset references.');
-  const moves = [...suffix].map(s => ({ from: asset + s, to: destination + s }));
+  const moves = directory ? [{ from: asset, to: destination, directory }] :
+    [...suffix].map(s => ({ from: asset + s, to: destination + s }));
   for (const c of others) {
     const other = c.assetGroup?.key[1];
-    if (!other && c.kind && c.value && c.value.split(/[\\/]/).pop() === path.basename(asset)) {
+    if (!other && c.kind && c.value && filenames.has(c.value.split(/[\\/]/).pop())) {
       throw Error('Unresolved reference with the same filename: ' + c.value);
     }
     const related = other && [other, ...suffixes(c).map(s => other + s)];
     if (edits.has(key(c)) || (related && moves.some(m => related.includes(m.from) || related.includes(m.to)))) {
       throw Error('Conflicting source or sidecar binding.');
     }
+    // A move must not shadow a different asset in another search root.
+    if (other) {
+      entries.add(c.entry);
+      expected.set(address(c), { value: c.value, file: other });
+    }
   }
-  return { value: path.basename(asset), cells: [...edits.values()], entries, expected, moves, destination };
+  const cells = [...edits.values()].filter(c => c.replacement !== c.value);
+  return { value: path.basename(asset), cells, unchanged: edits.size - cells.length, entries, expected, moves, destination };
 }
 
 function verify(plan, index) {
   const pending = new Map(plan.expected);
   for (const cells of index.files.values()) for (const c of cells) {
     if (!c.assetGroup) continue;
-    const key = address(c);
-    if (pending.has(key) && c.value === pending.get(key) && c.assetGroup.key[1] === plan.destination) pending.delete(key);
+    const key = address(c), expected = pending.get(key);
+    if (expected && c.value === expected.value && c.assetGroup.key[1] === expected.file) pending.delete(key);
   }
-  if (pending.size) throw Error('Some updated references did not resolve to the renamed asset.');
+  if (pending.size) throw Error('Some references did not resolve to the expected assets.');
 }
 
 async function stamp(file) {
@@ -91,36 +109,78 @@ async function stamp(file) {
   return [s.dev, s.ino, s.size, s.mtimeNs].join(':');
 }
 
+async function treeStamp(dir) {
+  const hash = createHash('sha256');
+  let count = 0;
+  async function visit(folder) {
+    const stat = await fs.lstat(folder, { bigint: true });
+    if (!stat.isDirectory()) throw Error('Expected a local directory: ' + folder);
+    hash.update(JSON.stringify([path.relative(dir, folder), String(stat.dev), String(stat.ino)]));
+    for (const item of (await fs.readdir(folder, { withFileTypes: true })).sort((a,b) => a.name.localeCompare(b.name))) {
+      const file = path.join(folder, item.name);
+      if (item.isSymbolicLink() || item.name.toLowerCase() === '.git') throw Error('Linked or protected path: ' + file);
+      if (item.isDirectory()) await visit(file);
+      else {
+        count++;
+        hash.update(JSON.stringify([path.relative(dir, file), await stamp(file)]));
+      }
+    }
+  }
+  await visit(dir);
+  return { hash: hash.digest('hex'), count };
+}
+
+async function absent(file) {
+  try { await fs.lstat(file); }
+  catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  throw Error('Destination already exists: ' + file);
+}
+
 async function inspect(root, index, moves) {
   for (const m of moves) {
     const actual = await fs.realpath(m.from);
-    if (!inside(root, actual) || index.inputs.has(actual) || index.inputs.has(m.from) || index.inputs.has(m.to)) {
-      throw Error('External file or project input: ' + m.from);
+    const parent = await fs.realpath(path.dirname(m.to));
+    if (actual !== path.normalize(m.from) || !inside(root, actual) || !inside(root, parent) || parent !== path.dirname(m.to) ||
+        path.relative(root, m.to).split(path.sep).some(part => part.toLowerCase() === '.git') ||
+        !inside(root, m.to) || index.inputs.has(actual) || index.inputs.has(m.from) || index.inputs.has(m.to)) {
+      throw Error('External, aliased or protected path: ' + m.to);
     }
-    const current = await stamp(m.from);
+    const parentStat = await fs.stat(parent, { bigint: true });
+    const parentId = [parentStat.dev, parentStat.ino].join(':');
+    if (m.parentId && m.parentId !== parentId) throw Error('Destination folder changed during preview.');
+    m.parentId = parentId;
+    if (parentStat.dev !== (await fs.stat(actual, { bigint: true })).dev) throw Error('Move within the same filesystem.');
+    const tree = m.directory && await treeStamp(m.from);
+    const current = tree ? tree.hash : await stamp(m.from);
+    if (tree) m.count = tree.count;
     if (m.actual && m.actual !== actual) throw Error('Asset path changed during preview.');
     m.actual = actual;
     if (m.original && current !== m.original) throw Error('Asset changed during preview: ' + m.from);
     m.original = current;
-    try {
-      if (m.from.toLowerCase() !== m.to.toLowerCase()) {
-        await fs.lstat(m.to);
-      } else if (await stamp(m.to) === current) {
+    m.caseOnly = false;
+    if (m.from.toLowerCase() === m.to.toLowerCase()) {
+      const other = await fs.lstat(m.to).catch(e => { if (e.code !== 'ENOENT') throw e; });
+      const source = await fs.lstat(m.from);
+      if (other && other.dev === source.dev && other.ino === source.ino) {
         m.caseOnly = true;
         continue;
       }
-      throw Error('Destination already exists: ' + m.to);
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
     }
+    await absent(m.to);
   }
 }
 
-// Hard links preserve the original inode and fail if a destination appears
-// after preview. Use a temporary name for case-only changes on folded volumes.
+// Files use exclusive links. Rename directory trees as a unit so unreferenced
+// files, permissions and empty subdirectories travel with the indexed assets.
 async function moveAndCheck(moves, check) {
   const history = [];
-  async function move(from, to, original) {
+  async function move(from, to, original, directory) {
+    if (directory) {
+      if ((await treeStamp(from)).hash !== original) throw Error('Directory contents changed: ' + from);
+      await absent(to);
+      await fs.rename(from, to);
+      return;
+    }
     if (await stamp(from) !== original) throw Error('Changed file: ' + from);
     await fs.link(from, to);
     try { await fs.unlink(from); }
@@ -130,15 +190,15 @@ async function moveAndCheck(moves, check) {
     }
   }
   try {
-    for (const { from, to, original, caseOnly } of moves) {
+    for (const { from, to, original, caseOnly, directory } of moves) {
       let current = from;
       if (caseOnly) {
         current = path.join(path.dirname(from), '.configforge-' + randomUUID());
-        await move(from, current, original);
-        history.push([current, from, original]);
+        await move(from, current, original, directory);
+        history.push([current, from, original, directory]);
       }
-      await move(current, to, original);
-      history.push([to, current, original]);
+      await move(current, to, original, directory);
+      history.push([to, current, original, directory]);
     }
     await check();
   } catch (error) {

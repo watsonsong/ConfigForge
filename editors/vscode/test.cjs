@@ -192,3 +192,17 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   view('c', 'links');
   assert.throws(() => resolve(expand(index, [a]), '3'), /conflicting/);
 }
+
+{
+  const { relocate } = require('./asset-paths.cjs');
+  const policy = { roots: [{ root: '/art', mount: '/Game' }, { root: '/more', mount: '/Extra' }],
+    baseDirs: ['textures'], pathStyle: 'relative', wrappers: ['Icon({value})'], objectSeparator: '.' };
+  const old = '/art/textures/tools/key.png', next = '/more/textures/ui/key.png';
+  assert.equal(relocate('tools/key', policy, old, next), 'ui/key');
+  assert.equal(relocate('tools/key.png', policy, old, next), 'ui/key.png');
+  assert.throws(() => relocate('tools/key.png', policy, old, '/art/unsafe/key.png'), /unique/);
+  policy.pathStyle = 'mounted';
+  assert.equal(relocate('/Game/tools/key.png', policy, old, next), '/Extra/ui/key.png');
+  policy.pathStyle = 'mounted_object';
+  assert.equal(relocate('Icon(/Game/tools/key.key)', policy, old, next), 'Icon(/Extra/ui/key.key)');
+}

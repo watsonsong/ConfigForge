@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { projects, inside, invoke, position, config } = require('./project.cjs');
 const { cells, replacement } = require('./records.cjs');
 const { elements, insertElement } = require('./elements.cjs');
+const { bases } = require('./asset-paths.cjs');
 const { bind, sheetText } = require('./bindings.cjs');
 const scheme = 'configforge-sheet';
 const csv = { scheme: 'file', pattern: '**/*.{csv,CSV}' };
@@ -28,6 +29,10 @@ async function prepare(snapshot, root, index, diskOnly = false) {
     if (await allowed(d.file)) index.add(d, vscode.Uri.file(d.file), fromRange(d.range));
   }
   for (const file of project.schemaFiles || []) index.inputs.add(file);
+  for (const policy of Object.values(project.policies || {})) {
+    for (const { root } of policy.roots || []) index.assetRoots.add(root);
+    if (policy.roots) for (const base of bases(policy)) index.assetRoots.add(base.root);
+  }
   const assets = new Map();
   for (const view of project.views) {
     for (const row of view.rows) for (const c of row.cells) {
@@ -107,7 +112,7 @@ async function prepare(snapshot, root, index, diskOnly = false) {
 
 function makeIndex() {
   return {
-    inputs: new Set(), sheets: new Map(), files: new Map(),
+    inputs: new Set(), assetRoots: new Set(), sheets: new Map(), files: new Map(),
     add(cell, uri, range) {
       cell.location = new vscode.Location(uri, range);
       const id = uri.toString();

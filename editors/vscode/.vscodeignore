@@ -16,3 +16,4 @@ workbook.cjs
 data-rename.cjs
 rename-files.cjs
 asset-rename.cjs
+asset-paths.cjs
