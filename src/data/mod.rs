@@ -8,6 +8,7 @@ mod export_view;
 pub use export_view::{ExportTableView, TypedExportView, VisibleRow};
 pub(crate) use export_view::{element_paths, resolved_path_value, resolved_path_value_mut};
 mod loader;
+pub(crate) use loader::resolve_source_path;
 mod model;
 mod plan;
 mod provider;

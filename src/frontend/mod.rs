@@ -100,11 +100,30 @@ pub trait ConfigFrontend: Send + Sync {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FormatPolicy {
+    #[default]
+    RegisteredOnly,
+    AllowLegacyToml,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum InputPolicy {
+    #[default]
+    Unrestricted,
+    ProjectImports,
+    ProjectInputs,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ProjectLoadPolicy {
+    pub format: FormatPolicy,
+    pub input: InputPolicy,
+}
+
 pub struct FrontendRegistry {
     parsers: BTreeMap<&'static str, Box<dyn ConfigFrontend>>,
     extensions: BTreeMap<String, &'static str>,
-    // Legacy entry points accepted TOML regardless of filename.
-    fallback: Option<&'static str>,
 }
 
 fn invalid(path: Option<&Path>, message: String) -> ConfigForgeError {
@@ -145,14 +164,6 @@ impl FrontendRegistry {
         Self {
             parsers: BTreeMap::new(),
             extensions: BTreeMap::new(),
-            fallback: None,
-        }
-    }
-
-    pub(crate) fn legacy_toml() -> Self {
-        Self {
-            fallback: Some(TomlFrontend.descriptor().id),
-            ..Self::default()
         }
     }
 
@@ -188,14 +199,9 @@ impl FrontendRegistry {
     fn read<T>(
         &self,
         path: &Path,
-        strict: bool,
+        format: FormatPolicy,
         parse: impl FnOnce(&dyn ConfigFrontend, &SourceFile<'_>) -> Result<T>,
     ) -> Result<T> {
-        let text = fs::read_to_string(path).map_err(|source| ConfigForgeError::ReadFile {
-            import_chain: None,
-            path: path.to_owned(),
-            source,
-        })?;
         let ext = path
             .extension()
             .unwrap_or_default()
@@ -205,7 +211,10 @@ impl FrontendRegistry {
             .extensions
             .get(&ext)
             .copied()
-            .or(if strict { None } else { self.fallback })
+            .or_else(|| match format {
+                FormatPolicy::RegisteredOnly => None,
+                FormatPolicy::AllowLegacyToml => self.extensions.get("toml").copied(),
+            })
             .ok_or_else(|| {
                 invalid(
                     Some(path),
@@ -220,14 +229,23 @@ impl FrontendRegistry {
                     ),
                 )
             })?;
+        let text = fs::read_to_string(path).map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
+            path: path.to_owned(),
+            source,
+        })?;
         parse(self.parsers[id].as_ref(), &SourceFile::new(path, &text))
     }
 
-    pub(crate) fn parse_project(&self, path: &Path, strict: bool) -> Result<ProjectFragment> {
-        self.read(path, strict, |parser, source| parser.parse(source))
+    pub(crate) fn parse_project(
+        &self,
+        path: &Path,
+        format: FormatPolicy,
+    ) -> Result<ProjectFragment> {
+        self.read(path, format, |parser, source| parser.parse(source))
     }
-    fn read_meta(&self, path: &Path) -> Result<ProjectConfig> {
-        let (imports, model) = self.read(path, false, |parser, source| {
+    fn read_meta(&self, path: &Path, format: FormatPolicy) -> Result<ProjectConfig> {
+        let (imports, model) = self.read(path, format, |parser, source| {
             parser.parse_meta_document(source)
         })?;
         Ok(ProjectConfig {

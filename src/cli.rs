@@ -263,8 +263,10 @@ struct LoadOptions {
     /// Also require all data and asset roots to be relative, existing project directories.
     #[arg(long)]
     isolate_inputs: bool,
-    /// Reject extensions not advertised by frontends --json.
-    #[arg(long)]
+    /// Treat unregistered or missing extensions as TOML for legacy projects.
+    #[arg(long, conflicts_with = "strict_formats")]
+    allow_legacy_toml: bool,
+    #[arg(long, hide = true)]
     strict_formats: bool,
 }
 impl LoadOptions {
@@ -276,8 +278,8 @@ impl LoadOptions {
         if self.isolate_inputs {
             loader = loader.isolate_inputs();
         }
-        if self.strict_formats {
-            loader = loader.strict_formats();
+        if self.allow_legacy_toml {
+            loader = loader.allow_legacy_toml();
         }
         loader
     }
@@ -288,7 +290,18 @@ struct Frontends {
     #[arg(long, required = true)]
     json: bool,
 }
+#[derive(Parser)]
+#[command(bin_name = "config-forge inputs")]
+struct Inputs {
+    #[arg(long)]
+    project: std::path::PathBuf,
+    #[arg(long, required = true)]
+    json: bool,
+    #[command(flatten)]
+    loading: LoadOptions,
+}
 enum Request {
+    Inputs(Inputs),
     Frontends,
     Snapshot(review::Snapshot),
     Diff(review::Diff),
@@ -301,7 +314,9 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "frontends") {
+        if args.get(1).is_some_and(|s| s == "inputs") {
+            Inputs::try_parse_from(&args[1..]).map(Self::Inputs)
+        } else if args.get(1).is_some_and(|s| s == "frontends") {
             Frontends::try_parse_from(&args[1..]).map(|_| Self::Frontends)
         } else if args.get(1).is_some_and(|s| s == "snapshot") {
             review::Snapshot::try_parse_from(&args[1..]).map(Self::Snapshot)
@@ -323,6 +338,19 @@ impl Request {
     }
     fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         match self {
+            Self::Inputs(cli) => {
+                let (_, audit) = crate::ProjectConfig::inspect_imports(
+                    &cli.project,
+                    cli.loading.loader(registry),
+                )?;
+                println!(
+                    "{}",
+                    serde_json::to_string(
+                        &serde_json::json!({"modules":audit.files,"roots":audit.roots})
+                    )?
+                );
+                Ok(true)
+            }
             Self::Frontends => {
                 println!(
                     "{}",
@@ -424,7 +452,7 @@ pub fn run() -> anyhow::Result<()> {
     let args = std::env::args_os().collect::<Vec<_>>();
     let request = Request::parse(&args).unwrap_or_else(|e| e.exit());
     anyhow::ensure!(
-        request.execute(&crate::FrontendRegistry::legacy_toml())?,
+        request.execute(&crate::FrontendRegistry::default())?,
         "project environment checks failed"
     );
     Ok(())
@@ -468,13 +496,13 @@ pub fn run_main() -> ExitCode {
         Request::Snapshot(c) => c.diagnostic_format,
         Request::Diff(c) => c.diagnostic_format,
         Request::Impact(c) => c.diagnostic_format,
-        Request::Frontends | Request::Schema(_) => CliDiagnosticFormat::Human,
+        Request::Inputs(_) | Request::Frontends | Request::Schema(_) => CliDiagnosticFormat::Human,
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,
         Request::Doctor(c) => c.diagnostic_format,
     };
-    match cli.execute(&crate::FrontendRegistry::legacy_toml()) {
+    match cli.execute(&crate::FrontendRegistry::default()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {

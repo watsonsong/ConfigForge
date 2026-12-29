@@ -201,7 +201,7 @@ fn conflict_is_atomic_even_when_the_first_extension_is_available() {
 }
 
 #[test]
-fn original_entry_points_continue_to_read_toml_with_arbitrary_filenames() {
+fn arbitrary_filenames_require_opt_in() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let child = dir.path().join("schema.config");
@@ -211,8 +211,18 @@ fn original_entry_points_continue_to_read_toml_with_arbitrary_filenames() {
         "[[enums]]\nname='Mode'\n[[enums.values]]\nname='Ready'",
     )
     .unwrap();
-    let project = ProjectConfig::from_path(root).unwrap();
-    let meta = MetaModel::from_path(child).unwrap();
+    assert!(ProjectConfig::from_path(&root).is_err());
+    assert!(MetaModel::from_path(&child).is_err());
+    let registry = FrontendRegistry::default();
+    let policy = config_forge::ProjectLoadPolicy {
+        format: config_forge::FormatPolicy::AllowLegacyToml,
+        ..Default::default()
+    };
+    let project = config_forge::ProjectLoader::new(&registry)
+        .with_policy(policy)
+        .load(root)
+        .unwrap();
+    let meta = MetaModel::from_paths_with_policy([child], &registry, policy).unwrap();
     assert_eq!(project.enums, meta.enums);
     assert_eq!(project.declaration_sources, meta.declaration_sources);
 }
@@ -403,7 +413,17 @@ fn strict_cli_rejects_unregistered_imports_in_all_operations() {
     let root = tmp.path().join("entry.yaml");
     fs::write(&root, "imports: [settings.txt]").unwrap();
     fs::write(tmp.path().join("settings.txt"), "[project]\nname='legacy'").unwrap();
-    ProjectConfig::from_path(&root).unwrap();
+    assert!(ProjectConfig::from_path(&root).is_err());
+    assert!(
+        std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+            .args(["inputs", "--json", "--allow-legacy-toml", "--project"])
+            .arg(&root)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    fs::write(tmp.path().join("settings.txt"), [255]).unwrap();
     for args in [
         vec![],
         vec!["doctor"],
@@ -412,13 +432,7 @@ fn strict_cli_rejects_unregistered_imports_in_all_operations() {
     ] {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
             .args(args)
-            .args([
-                "--strict-formats",
-                "--isolate-inputs",
-                "--target",
-                "server",
-                "--project",
-            ])
+            .args(["--isolate-inputs", "--target", "server", "--project"])
             .arg(&root)
             .output()
             .unwrap();
@@ -428,6 +442,58 @@ fn strict_cli_rejects_unregistered_imports_in_all_operations() {
                 && msg.contains("unknown configuration format")
                 && msg.contains("entry.yaml")
                 && msg.contains("settings.txt"),
+            "{msg}"
+        );
+    }
+}
+
+#[test]
+fn legacy_mode_never_retries_a_registered_parser_as_toml() {
+    let tmp = tempfile::tempdir().unwrap();
+    let registry = FrontendRegistry::default();
+    for ext in ["yaml", "cfs"] {
+        let path = tmp.path().join(format!("root.{ext}"));
+        fs::write(&path, "[project]\nname='legacy'").unwrap();
+        assert!(
+            config_forge::ProjectLoader::new(&registry)
+                .allow_legacy_toml()
+                .load(path)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn doctor_and_build_reject_sources_outside_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("Data")).unwrap();
+    fs::write(tmp.path().join("outside.csv"), "id\nint\n1\n").unwrap();
+    let root = tmp.path().join("ConfigForge.toml");
+    fs::write(
+        &root,
+        r#"
+[project]
+input='Data'
+[[tables]]
+name='items'
+source='../outside.csv'
+fields=[{name='id',type='int'}]
+[[targets]]
+name='server'
+exports=[{type='json',output='Out'}]
+"#,
+    )
+    .unwrap();
+    for args in [vec![], vec!["doctor", "--scope", "export"]] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+            .args(args)
+            .args(["--isolate-inputs", "--target", "server", "--project"])
+            .arg(&root)
+            .output()
+            .unwrap();
+        let msg = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && msg.contains("escapes data root"),
             "{msg}"
         );
     }

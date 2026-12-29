@@ -188,7 +188,7 @@ impl DataLoader {
     }
 }
 
-fn resolve_source_path(data_root: &Path, source: &DataSourcePlan) -> Result<PathBuf> {
+pub(crate) fn resolve_source_path(data_root: &Path, source: &DataSourcePlan) -> Result<PathBuf> {
     let root = lexical_normalize_path(data_root);
     let joined = if source.path.is_absolute() {
         lexical_normalize_path(&source.path)

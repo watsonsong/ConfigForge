@@ -16,39 +16,45 @@ use crate::{
 
 pub use crate::meta::{AssetSearchPathConfig, AssetsConfig};
 
-use crate::FrontendRegistry;
 pub use crate::frontend::{ProjectConfig, ProjectConfigMeta, TargetConfig, TargetExportConfig};
+use crate::{FormatPolicy, FrontendRegistry, InputPolicy, ProjectLoadPolicy};
 
 /// Shared frontend selection and import policy for every project operation.
 #[derive(Clone, Copy)]
 pub struct ProjectLoader<'a> {
     registry: &'a FrontendRegistry,
-    restricted: bool,
-    isolated: bool,
-    strict: bool,
+    policy: ProjectLoadPolicy,
 }
 impl<'a> ProjectLoader<'a> {
     pub fn new(registry: &'a FrontendRegistry) -> Self {
         Self {
             registry,
-            restricted: false,
-            isolated: false,
-            strict: false,
+            policy: Default::default(),
         }
+    }
+    pub fn with_policy(mut self, policy: ProjectLoadPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+    pub fn allow_legacy_toml(mut self) -> Self {
+        self.policy.format = FormatPolicy::AllowLegacyToml;
+        self
     }
     /// Require relative imports resolving inside the entry file's directory.
     pub fn restrict_imports(mut self) -> Self {
-        self.restricted = true;
+        if self.policy.input == InputPolicy::Unrestricted {
+            self.policy.input = InputPolicy::ProjectImports;
+        }
         self
     }
     /// Restrict module imports and require project-local data and asset directories.
     pub fn isolate_inputs(mut self) -> Self {
-        self.isolated = true;
-        self.restrict_imports()
+        self.policy.input = InputPolicy::ProjectInputs;
+        self
     }
     /// Disable the legacy fallback to TOML for unknown extensions.
     pub fn strict_formats(mut self) -> Self {
-        self.strict = true;
+        self.policy.format = FormatPolicy::RegisteredOnly;
         self
     }
     pub fn load(self, path: impl AsRef<Path>) -> Result<ProjectConfig> {
@@ -57,7 +63,7 @@ impl<'a> ProjectLoader<'a> {
 }
 impl ProjectConfig {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self> {
-        Self::from_path_with_registry(path, &FrontendRegistry::legacy_toml())
+        Self::from_path_with_registry(path, &FrontendRegistry::default())
     }
 
     /// Resolve every file, including nested imports, through the same registry.
@@ -104,13 +110,18 @@ impl ProjectConfig {
         let mut graph = crate::frontend::ModuleGraph::default();
         let entry = graph.discover(
             path,
-            &|path| Ok(loader.registry.parse_project(path, loader.strict)?.config),
-            loader.restricted,
+            &|path| {
+                Ok(loader
+                    .registry
+                    .parse_project(path, loader.policy.format)?
+                    .config)
+            },
+            loader.policy.input,
         )?;
         let mut visited = BTreeSet::new();
         let root = graph.nodes[entry].path.parent().unwrap().to_owned();
         for node in &mut graph.nodes {
-            if loader.isolated {
+            if loader.policy.input == InputPolicy::ProjectInputs {
                 validate_input_roots(&node.config, &node.path, &root)?;
             }
             visited.insert(node.path.clone());
@@ -120,6 +131,8 @@ impl ProjectConfig {
             );
             if let Some(info) = audit.as_deref_mut() {
                 info.files.push(node.path.clone());
+                info.roots
+                    .extend(input_roots(&node.config).map(|(_, p)| p.clone()));
                 for target in &node.config.targets {
                     info.origins.insert(target.name.clone(), node.path.clone());
                 }
@@ -162,11 +175,11 @@ impl ProjectConfig {
 pub(crate) struct ImportAudit {
     pub(crate) origins: std::collections::BTreeMap<String, PathBuf>,
     pub(crate) files: Vec<PathBuf>,
+    pub(crate) roots: BTreeSet<PathBuf>,
 }
 
-// Check every declaration before merging, including overridden settings.
-fn validate_input_roots(config: &ProjectConfig, file: &Path, root: &Path) -> Result<()> {
-    let inputs = config
+fn input_roots(config: &ProjectConfig) -> impl Iterator<Item = (&'static str, &PathBuf)> {
+    config
         .project
         .input
         .iter()
@@ -178,8 +191,12 @@ fn validate_input_roots(config: &ProjectConfig, file: &Path, root: &Path) -> Res
                 .search_paths
                 .iter()
                 .map(|s| ("assets.search_paths.root", &s.root)),
-        );
-    for (key, path) in inputs {
+        )
+}
+
+// Check every declaration before merging, including overridden settings.
+fn validate_input_roots(config: &ProjectConfig, file: &Path, root: &Path) -> Result<()> {
+    for (key, path) in input_roots(config) {
         let base = file.parent().unwrap();
         let valid = path.components().all(|c| {
             !matches!(

@@ -30,10 +30,10 @@ impl ModuleGraph {
         &mut self,
         path: &Path,
         read: &impl Fn(&Path) -> Result<ProjectConfig>,
-        restricted: bool,
+        policy: super::InputPolicy,
     ) -> Result<usize> {
         let mut chain = Vec::new();
-        self.visit(path, read, restricted, &mut chain)
+        self.visit(path, read, policy, &mut chain)
             .map_err(|err| err.with_import_chain(chain))
     }
 
@@ -41,7 +41,7 @@ impl ModuleGraph {
         &mut self,
         path: &Path,
         read: &impl Fn(&Path) -> Result<ProjectConfig>,
-        restricted: bool,
+        policy: super::InputPolicy,
         chain: &mut Vec<PathBuf>,
     ) -> Result<usize> {
         chain.push(path.to_owned());
@@ -50,7 +50,10 @@ impl ModuleGraph {
             path: path.to_owned(),
             source,
         })?;
-        if restricted && chain.len() > 1 && !path.starts_with(chain[0].parent().unwrap()) {
+        if policy != super::InputPolicy::Unrestricted
+            && chain.len() > 1
+            && !path.starts_with(chain[0].parent().unwrap())
+        {
             return Err(super::invalid(
                 Some(&path),
                 "import outside project directory".into(),
@@ -72,7 +75,7 @@ impl ModuleGraph {
         let base = path.parent().unwrap_or(Path::new("."));
         *chain.last_mut().unwrap() = path.clone();
         for import in imports {
-            if restricted
+            if policy != super::InputPolicy::Unrestricted
                 && (import.has_root()
                     || matches!(
                         import.components().next(),
@@ -85,7 +88,7 @@ impl ModuleGraph {
                     "expected relative import within project directory".into(),
                 ));
             }
-            let child = self.visit(&base.join(import), read, restricted, chain)?;
+            let child = self.visit(&base.join(import), read, policy, chain)?;
             self.nodes[id].imports.push(child);
         }
         chain.pop();

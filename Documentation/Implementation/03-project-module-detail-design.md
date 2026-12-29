@@ -32,7 +32,7 @@ Project 模块解决以下问题：
 
 - 库调用方用 FrontendRegistry::default() 获得内置 TOML、YAML 与 CFS 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
 - ProjectConfig::from_path_with_registry 加载项目。build_target_with_registry 复用该解析路径、输入保护与生成流程。MetaModel::from_paths_with_registry 仍只合并调用方给定的独立 Meta 文件，先合并再链接。用法见[外部集成测试](../../tests/frontends.rs)。
-- 现有 CLI、Doctor、Review 和原 Rust 入口按后缀分发，未知后缀及无后缀文件仍按 TOML 读取。只有显式传入的注册表严格拒绝未知后缀。不存在解析失败后改用其他语言重试的行为。
+- 现有 CLI、Doctor、Review 和原 Rust 入口按后缀分发，默认拒绝未知后缀及无后缀文件。只有显式启用 `--allow-legacy-toml` 或 FormatPolicy::AllowLegacyToml 才按 TOML 读取这类文件。不存在解析失败后改用其他语言重试的行为。
 - [共享配置值](../../src/config_value.rs)以 ConfigValue 和 ConfigTable 统一默认值、外键分支、校验参数和导出选项。保留原 TOML 值的 Rust 类型身份，允许已有调用方直接构造结构体并使用原有选项解码。当前尚未替换底层值存储和 TOML 错误类型。
 
 ## 3.4 Imports 与合并规则

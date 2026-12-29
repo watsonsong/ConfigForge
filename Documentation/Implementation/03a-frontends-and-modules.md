@@ -172,13 +172,13 @@ P0 和 P1 的实际验收范围见文首记录。直接可见与 TOML 迁移在 
 
 ## 8. P6 统一加载与扩展
 
-`ProjectLoader` 借用已注册的 `FrontendRegistry`，同一请求的构建、环境检查、快照和反向引用均使用调用方选择的注册表和导入策略。使用 `run_with_registry` 接入自定义 CLI。内置入口保留历史 TOML 回退，外部注册表默认严格匹配后缀。新增语法实现 `ConfigFrontend` 并在应用入口注册，通过 `frontends --json` 发布后缀。GameConfig 根据工具锁缓存该列表，复制、监听和根文件选择共享规则。
+`ProjectLoader` 借用已注册的 `FrontendRegistry`，同一请求的构建、环境检查、快照和反向引用均使用调用方选择的注册表和导入策略。使用 `run_with_registry` 接入自定义 CLI。所有入口默认严格匹配后缀。ProjectLoader 和 MetaModel::from_paths_with_policy 共享 ProjectLoadPolicy，其中 FormatPolicy 控制兼容读取，InputPolicy 控制导入和项目输入边界。新增语法实现 `ConfigFrontend` 并在应用入口注册，通过 `frontends --json` 发布后缀。GameConfig 根据工具锁缓存该列表，复制、监听和根文件选择共享规则。
 
 模块图在读取前检查导入范围。导入失败时统一在原诊断上附加完整路径链，保留错误码与源位置。限制作用于模块文件，不能替代对其他文件系统操作的控制。见[入口与第四格式](../../tests/frontends.rs)及[九种配对和路径限制](../../tests/modules.rs)。
 
 ### P6.1 输入隔离与错误兼容
 
-在 `ProjectLoader` 上组合 `isolate_inputs()` 和 `strict_formats()`。各命令共用 CLI 的 LoadOptions。图发现先检查导入，项目层在归一化之前按各自声明文件检查数据和资源目录。GameConfig 单独创建历史输入临时目录，导出、失败重试和快照使用相同策略。导出路径仍由写入层约束。
+GameConfig 使用 `isolate_inputs()` 和默认严格格式。Doctor 在打开源文件前与构建共用 resolve_source_path。各命令共用 CLI 的 LoadOptions。图发现先检查导入，项目层在归一化之前按各自声明文件检查数据和资源目录。GameConfig 单独创建历史输入临时目录，导出、失败重试和快照使用相同策略。导出路径仍由写入层约束。
 
 Rust 调用方可继续匹配 `ReadFile`、`ParseProject` 和 `ParseMeta` 并访问原始 source。三个变体增加了 `import_chain`，手工构造时无上下文传 None，匹配建议使用 `..`。结构化诊断保留错误码、位置与导入链。校验报告选项拆分为 `project_root` 和 `project_file`，相对路径优先使用显式根目录，否则使用入口的父目录。序列化报告保留 project_path 字段。
 

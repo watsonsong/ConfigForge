@@ -36,7 +36,7 @@ impl MetaModel {
         I: IntoIterator<Item = P>,
         P: AsRef<Path>,
     {
-        Self::from_paths_with_registry(paths, &FrontendRegistry::legacy_toml())
+        Self::from_paths_with_registry(paths, &FrontendRegistry::default())
     }
 
     /// Parse standalone files independently, then merge and link once.
@@ -44,10 +44,23 @@ impl MetaModel {
         paths: I,
         registry: &FrontendRegistry,
     ) -> Result<Self> {
+        Self::from_paths_with_policy(paths, registry, Default::default())
+    }
+
+    /// Apply one policy to every standalone file and its imports.
+    pub fn from_paths_with_policy<I: IntoIterator<Item = P>, P: AsRef<Path>>(
+        paths: I,
+        registry: &FrontendRegistry,
+        policy: super::ProjectLoadPolicy,
+    ) -> Result<Self> {
         let mut graph = super::ModuleGraph::default();
         let mut roots = Vec::new();
         for path in paths {
-            roots.push(graph.discover(path.as_ref(), &|path| registry.read_meta(path), false)?);
+            roots.push(graph.discover(
+                path.as_ref(),
+                &|path| registry.read_meta(path, policy.format),
+                policy.input,
+            )?);
         }
         let (meta, _) = graph.resolve(&roots, None)?;
         meta.finish_loading()

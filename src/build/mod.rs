@@ -39,7 +39,7 @@ use trace::BuildTraceRecorder;
 use trace::generated_at;
 
 pub fn build_target(options: BuildOptions<'_>) -> Result<BuildOutput> {
-    build_target_with_registry(options, &crate::FrontendRegistry::legacy_toml())
+    build_target_with_registry(options, &crate::FrontendRegistry::default())
 }
 
 /// Build using caller-supplied file frontends, including all nested imports.

@@ -11,9 +11,9 @@
 同一组命令还支持两项独立策略。
 
 - `--isolate-inputs` 包含 `--restrict-imports`。每个模块声明的 `project.input`、`assets.root` 和 `assets.search_paths[].root` 必须为相对路径，并指向入口目录内已存在的目录。路径相对于声明文件，合并前逐项检查，包括被覆盖的设置。拒绝符号链接重定向。调用者应提供无链接、独立的输入副本。
-- `--strict-formats` 对入口和所有导入只接受已注册的后缀。省略该项时，内置 CLI 保留未知后缀按 TOML 解析的历史行为。
+- 入口和所有导入默认只接受已注册的后缀。历史项目可显式使用 `--allow-legacy-toml` 将无后缀和未注册后缀交给 TOML，已注册格式解析失败不会重试。旧参数 `--strict-formats` 仍可用，与兼容开关互斥。
 
-GameConfig 对构建和评审快照同时启用两项策略。历史基线和当前项目分别复制，缺失的历史数据必须报错。
+`config-forge inputs --project ConfigForge.toml --isolate-inputs --json` 返回模块路径 modules 和各模块声明的数据与资源目录 roots，包含被覆盖的声明，不读取工作簿。GameConfig 据此复制和监听输入，构建和评审快照均使用默认严格格式和输入隔离。历史基线和当前项目分别复制，缺失的历史数据必须报错。
 
 举例，入口按以下顺序声明模块。
 

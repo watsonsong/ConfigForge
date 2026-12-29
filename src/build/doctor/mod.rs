@@ -142,7 +142,7 @@ pub(crate) fn inspect(
                 Some(&tags),
             )?;
             for source in sources.sources() {
-                let file = input.join(&source.path);
+                let file = crate::data::resolve_source_path(input, source)?;
                 let result = if file.is_file() && fs::File::open(&file).is_ok() {
                     Ok(file.display().to_string())
                 } else {

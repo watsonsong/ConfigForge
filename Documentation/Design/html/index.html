@@ -1053,9 +1053,9 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>同一组命令还支持两项独立策略。</p>
 <ul>
 <li><code>--isolate-inputs</code> 包含 <code>--restrict-imports</code>。每个模块声明的 <code>project.input</code>、<code>assets.root</code> 和 <code>assets.search_paths[].root</code> 必须为相对路径，并指向入口目录内已存在的目录。路径相对于声明文件，合并前逐项检查，包括被覆盖的设置。拒绝符号链接重定向。调用者应提供无链接、独立的输入副本。</li>
-<li><code>--strict-formats</code> 对入口和所有导入只接受已注册的后缀。省略该项时，内置 CLI 保留未知后缀按 TOML 解析的历史行为。</li>
+<li>入口和所有导入默认只接受已注册的后缀。历史项目可显式使用 <code>--allow-legacy-toml</code> 将无后缀和未注册后缀交给 TOML，已注册格式解析失败不会重试。旧参数 <code>--strict-formats</code> 仍可用，与兼容开关互斥。</li>
 </ul>
-<p>GameConfig 对构建和评审快照同时启用两项策略。历史基线和当前项目分别复制，缺失的历史数据必须报错。</p>
+<p><code>config-forge inputs --project ConfigForge.toml --isolate-inputs --json</code> 返回模块路径 modules 和各模块声明的数据与资源目录 roots，包含被覆盖的声明，不读取工作簿。GameConfig 据此复制和监听输入，构建和评审快照均使用默认严格格式和输入隔离。历史基线和当前项目分别复制，缺失的历史数据必须报错。</p>
 <p>举例，入口按以下顺序声明模块。</p>
 <pre><code class="language-toml">imports = [&quot;Meta/Items.toml&quot;, &quot;Meta/Avatar.toml&quot;, &quot;Meta/Inventory.toml&quot;]
 </code></pre>
