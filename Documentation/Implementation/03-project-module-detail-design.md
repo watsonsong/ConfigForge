@@ -8,7 +8,7 @@
 
 Project 模块解决以下问题：
 
-1. 从 `ConfigForge.toml` 读取工程配置。
+1. 从指定入口读取工程配置，默认使用 `ConfigForge.toml`。
 2. 支持 Project Config 顶层 `imports`，递归加载配置片段并通过 canonical path 去重。
 3. 将不同配置片段中的 `project`、`assets`、`enums`、`structs`、`tables`、`asset_kinds`、`targets` 合并成一个 `ProjectConfig`。
 4. 将相对路径按声明文件所在目录归一化，避免 imports 后路径相对根目录漂移；其中包括 project input、export output 和 asset search path root。
@@ -30,9 +30,9 @@ Project 模块解决以下问题：
 
 [注册表与接口](../../src/frontend/mod.rs)对每个规范路径按扩展名分发，根文件和传递导入使用同一实例。前端返回单个 ProjectFragment，内部复用 [ProjectConfig 字段](../../src/frontend/model.rs)。公共加载器处理导入、相对路径、访问集合、审计和合并，前端无需访问其他文件。
 
-- 库调用方用 FrontendRegistry::default() 获得内置 TOML 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
+- 库调用方用 FrontendRegistry::default() 获得内置 TOML 与 YAML 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
 - ProjectConfig::from_path_with_registry 加载项目。build_target_with_registry 复用该解析路径、输入保护与生成流程。MetaModel::from_paths_with_registry 仍只合并调用方给定的独立 Meta 文件，先合并再链接。用法见[外部集成测试](../../tests/frontends.rs)。
-- 现有 CLI、Doctor、Review 和原 Rust 入口仍以 TOML 读取任意文件名，包括无后缀文件。只有显式传入的注册表严格拒绝未知后缀。不存在解析失败后改用其他语言重试的行为。
+- 现有 CLI、Doctor、Review 和原 Rust 入口按后缀分发，未知后缀及无后缀文件仍按 TOML 读取。只有显式传入的注册表严格拒绝未知后缀。不存在解析失败后改用其他语言重试的行为。
 - [共享配置值](../../src/config_value.rs)以 ConfigValue 和 ConfigTable 统一默认值、外键分支、校验参数和导出选项。保留原 TOML 值的 Rust 类型身份，允许已有调用方直接构造结构体并使用原有选项解码。当前尚未替换底层值存储和 TOML 错误类型。
 
 ## 3.4 Imports 与合并规则
@@ -92,6 +92,8 @@ build
 - Meta link / validate 的唯一业务入口属于 Meta 模块：standalone loader 通过 `MetaModel::finish_loading()` 完成加载后校验，Build 对 Project 抽取出的 raw model 直接调用 `MetaModel::link()` 获取当前执行阶段使用的 borrowed view。
 
 ## 3.7 测试边界
+
+[YAML 前端](../../src/frontend/yaml_input/mod.rs)用事件流收集有序映射与行列，在解析前端内展开名称映射、文件默认值及校验简写，生成共享 ConfigValue 和 ProjectConfig。先按源码顺序合并校验，再为每条校验记录下标。声明路径用于链接诊断，带数组下标的反序列化路径用于定位配置错误。扩展参数中的同名键保持原样。[跨格式回归](../../tests/yaml.rs)检查顺序、选项、可见性及冲突位置。
 
 [TOML 前端](../../src/frontend/toml_input.rs)用 `toml::Spanned<String>` 提取 Meta 声明 name 的文件和 1-based 行列，保存在 `ProjectConfig.declaration_sources`（`#[serde(skip)]`，不增加 TOML 配置字段）。imports 合并按声明顺序追加来源，供 Meta 重复定义和语义诊断使用；来源模型和粒度见 [Meta 声明来源](04-meta-module-detail-design.md#415-声明来源与语义诊断定位)。
 

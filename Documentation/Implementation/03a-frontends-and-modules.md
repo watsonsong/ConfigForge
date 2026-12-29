@@ -1,6 +1,6 @@
 # 03a. 多格式前端、直接导入与迁移计划
 
-**状态**　P0 已建立[对照基线](../DevLogs/frontend-baseline.md)，P1 已落地[前端注册与 TOML 隔离](03-project-module-detail-design.md#33-文件前端)。P2 已实现[直接可见与文件互引](../Design/03-configuration.md#文件导入与可见性)。当前仅内置 TOML。以下为总体设计与实施顺序，格式示例和未落地接口均为草案。
+**状态**　P0 已建立[对照基线](../DevLogs/frontend-baseline.md)，P1 已落地[前端注册与 TOML 隔离](03-project-module-detail-design.md#33-文件前端)。P2 已实现[直接可见与文件互引](../Design/03-configuration.md#文件导入与可见性)。TOML 迁移随 P2 完成。P3 已实现[领域 YAML](../Design/03-configuration.md#领域-yaml)，原计划中的 YAML 阶段前移。DSL 示例和未落地接口仍为草案。
 
 ## 1. 决策与范围
 
@@ -68,7 +68,7 @@ pub trait ConfigFrontend: Send + Sync {
 
 ## 4. 格式设计草案
 
-显式指定 --project 路径可选择任一入口，默认继续使用 ConfigForge.toml。暂不自动搜索多个候选入口。导入按被引用文件自身后缀分发。以下片段演示语法，尚不可用于现有 CLI。
+显式指定 --project 路径可选择任一入口，默认继续使用 ConfigForge.toml。暂不自动搜索多个候选入口。导入按被引用文件自身后缀分发。TOML 和 YAML 可以混用，示例中的 .cfs 仍需等待 DSL 前端。
 
 ```toml
 # ConfigForge.toml
@@ -118,7 +118,7 @@ polymorphic collection items {
 | [独立加载](../../src/frontend/loader.rs)、[声明定位](../../src/meta/provenance.rs) | from_paths 直接拼接，位置依赖 TOML Spanned。统一文件入口，补引用级位置，防止独立入口绕过可见性 | 高 |
 | [原始模型](../../src/meta/model/raw.rs)、[链接模型](../../src/meta/model/linked.rs)、[诊断](../../src/diagnostic/error.rs) | 逐项解除 TOML 值和解析错误耦合，审计所有按名称查询和延迟编译的 Validator。检查公开结构体变更 | 高 |
 | [构建](../../src/build/mod.rs)、[CLI](../../src/cli.rs)、[Review](../../src/cli/review.rs) | 统一选择项目、传入注册表，保留 dry-run、输入保护和退出状态。检查诊断及快照路径差异 | 中 |
-| [配置 Schema](../../src/config_schema/model.rs)、[Schema 校验脚本](../../tools/docs/check-schemas.mjs) | 当前仅 project 根允许 imports。Meta 专用 Schema 增加导入能力，完整片段使用项目 Schema。脚本支持递归与环去重，分别验证 YAML 编辑器契约和 DSL 样例 | 中 |
+| [配置 Schema](../../src/config_schema/model.rs)、[Schema 校验脚本](../../tools/docs/check-schemas.mjs) | 项目和独立 Meta 均允许 imports，完整片段使用项目 Schema。脚本支持递归与环去重，分别验证 YAML 编辑器契约和 DSL 样例 | 中 |
 | [生成器](../../src/generator/)、数据与发布 | 复用原有语义。导出 options 读取、声明顺序和源码信息可能改变产物，需黄金回归。无需为每种格式新增生成器 | 中 |
 | [架构约束](../../tests/architecture.rs)、示例、文档 | 覆盖新增模块依赖方向，更新配置指南、错误示例、术语、CLI 与手册 | 中 |
 
@@ -144,7 +144,7 @@ Items 的强化材料引用本表，Inventory 的 affix 关系在文件内。Cam
 
 | 配套项 | 影响与操作 |
 | --- | --- |
-| .taplo.toml、Schemas | 当前 Meta 绑定不接受 imports。同步生成物或对完整片段匹配 project Schema。YAML 增加映射，DSL 单独提供语法检查 |
+| .taplo.toml、Schemas | Meta 绑定已接受 imports。同步生成物或对完整片段匹配 project Schema。YAML 增加映射，DSL 单独提供语法检查 |
 | Tools/ConfigForge.lock.json、Tools/toolchain.py | 当前按提交和平台摘要校验。先验证确定版本，再配套升级锁文件及可用包，不绕过检查 |
 | Tools/export.py、Tools/review.py | copy_inputs 已整体复制 Meta、Data，但入口固定为 ConfigForge.toml，监听只涵盖 TOML Meta 等现有输入。混用前扩展后缀与变动检测，切根前统一传递入口。若导入 Meta 外目录，暂存和基线也须覆盖，禁止遗漏输入或越界复制 |
 | Tools/source_audit.py、测试与说明 | 改写固定 Items.toml 提示，更新导出、Review、监听和双端生成测试。保留 Face、Market 业务锁与现有工作簿 |
@@ -152,19 +152,19 @@ Items 的强化材料引用本表，Inventory 的 affix 关系在文件内。Cam
 
 ## 7. 分阶段实施与放行条件
 
-P0 和 P1 的实际验收范围见文首记录。P0 至 P3 是切换直接可见的关键路径，P4 和 P5 可在输入契约稳定后分别开发。无需等待两门语言都完成才迁移现有 TOML。
+P0 和 P1 的实际验收范围见文首记录。直接可见与 TOML 迁移在 P2 完成，P3 落地 YAML。无需等待两门语言都完成才迁移现有 TOML。
 
 | 阶段 | 交付 | 放行条件 |
 | --- | --- | --- |
 | P0 基线与盘点 | 固定工具与输入版本，保存标准 fixture 和 GameConfig 双端产物、顺序、诊断。列出全部符号引用入口和公开 API | 重复构建差异可解释，建立补边前后对照，确定顺序兼容策略 |
 | P1 前端隔离 | 引入注册表、共享位置和值、TOML 前端与加载 facade。先保留现行发布行为做内部重构 | 现有 TOML 契约回归通过，测试 crate 注册虚拟后缀，无需改 Loader。未知后缀和注册冲突有明确诊断 |
 | P2 模块图与解析 | 建图、声明归属、直接可见检查、互引、Doctor、独立入口和迁移诊断。同步修正仓内 fixture、配置 Schema 及手册 | A↔B 成功，A→B→C 的 A 引用 C 失败，补边成功。无 global 分支。架构检查、CLI 与现有业务校验通过 |
-| P3 TOML 项目迁移 | GameConfig 先在旧工具下补六条边，再切换新工具锁。保持工作簿、根文件格式及目标不变 | 两仓 CI 和隔离导出对照通过，Review 无未解释的语义差异。此阶段可单独发布直接导入契约 |
-| P4 领域 YAML | YAML 前端、名称映射、简写、完整参数、项目与导出配置、位置映射、编辑器 Schema | 独立 YAML 根与 TOML 混合可构建。Items 全量样例展开后与 TOML 等价。拒绝重复键和冲突简写 |
+| P2 TOML 项目迁移 | GameConfig 先在旧工具下补六条边，再切换新工具锁。保持工作簿、根文件格式及目标不变 | 两仓 CI 和隔离导出对照通过，Review 无未解释的语义差异。此阶段可单独发布直接导入契约 |
+| P3 领域 YAML | YAML 前端、名称映射、简写、完整参数、项目与导出配置、位置映射、编辑器 Schema | 独立 YAML 根与 TOML 混合可构建。Items 全量样例展开后与 TOML 等价。拒绝重复键和冲突简写 |
 | P5 DSL | 语法规范、解析与恢复、AST 转换、受限规则、配置块、通用 Validator、文档描述 | DSL 可独立作根；用 Items 验证片段、外键、条件、算术与类型复用，非法表达式准确定位 |
 | P6 混合发布 | 三格式交叉矩阵、项目脚本、手册和分文件迁移指南。可选试点 Attributes.yaml 与 Items.cfs | 全链路生成和双端消费通过。监听、隔离复制、快照、回退演练通过。保留纯 TOML 项目的正常使用 |
 
-**成本集中点**　P1 和 P2 影响面最大，取决于公开类型兼容和引用覆盖。P3 配置编辑量小，联调风险取决于顺序。P4 可复用 YAML 语法生态，主要投入在规范化与定位。P5 需独立维护语法和错误恢复，长期投入最高。完整 LSP、格式化器和自动转换工具单独估算，不作为直接导入上线依赖。
+**成本集中点**　P1 和 P2 影响面最大，取决于公开类型兼容和引用覆盖。TOML 迁移配置编辑量小，联调风险取决于顺序。P3 可复用 YAML 语法生态，主要投入在规范化与定位。P5 需独立维护语法和错误恢复，长期投入最高。完整 LSP、格式化器和自动转换工具单独估算，不作为直接导入上线依赖。
 
 ### 最小回归矩阵
 
@@ -173,10 +173,10 @@ P0 和 P1 的实际验收范围见文首记录。P0 至 P3 是切换直接可见
 - **格式**：三种根格式 × 三种直接子格式共九组，另测 TOML → YAML → DSL → TOML。断言去除源码定位后的声明与链接语义一致，保留声明序。检查中文、CRLF、整数边界、文档注释、默认值与扩展参数。
 - **两仓**：ConfigForge 运行 cargo fmt --check、cargo test、可用时 cargo lint、Schema 与文档检查。GameConfig 按工具锁运行隔离 validate、review、check 与脚本测试，核对进程退出状态、双端字段和快照。未通过前不向游戏仓库发布。
 
-**回退**　保存可配对的工具锁、输入与产物基线。P3 失败先回退工具锁，确认旧工具可读取补边后的 TOML；若顺序不兼容则连同配置回退。P4 至 P6 失败时先恢复对应文件及所有导入路径的 TOML 版本，再按需回退工具。不得以启用 global 绕开错误。
+**回退**　保存可配对的工具锁、输入与产物基线。TOML 迁移失败先回退工具锁，确认旧工具可读取补边后的 TOML；若顺序不兼容则连同配置回退。P3 至 P6 失败时先恢复对应文件及所有导入路径的 TOML 版本，再按需回退工具。不得以启用 global 绕开错误。
 
 ## 8. 实施前待定项
 
 - P2 已分离声明与设置的合并顺序。相互导入模块同时覆盖项目设置时的提示级别仍待定。
-- DSL 后缀暂用 .cfs。完整项目块语法、YAML 解析库和源码位置精度通过样例验证后定稿。
+- DSL 后缀暂用 .cfs。完整项目块语法通过样例验证后定稿。
 - 是否承诺外部 crate 的长期公开 API、是否提供项目根路径前缀和自动迁移命令，分别评估。首版可沿用相对路径与显式入口。

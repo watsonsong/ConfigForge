@@ -77,4 +77,31 @@ for (const table of [
 ]) assert.equal(project({ tables: [table] }), false, JSON.stringify(table));
 assert.equal(meta({ targets: [] }), false);
 assert.equal(project({ targets: [{ name: "x", exports: [{ type: "bad", output: "out" }] }] }), false);
-console.log(`Validated 3 schemas, all ${used.size} validator examples, project fixtures and negative cases`);
+
+const yamlProject = load("yaml-project");
+const yamlMeta = load("yaml-meta");
+const yamlFields = { id: { type: "int", range: [1, 100], ref: "items" }, title: "string" };
+const yamlFragment = { defaults: { required: true }, tables: { items: { fields: yamlFields } } };
+check(yamlMeta, yamlFragment, "domain YAML fields");
+check(yamlProject, { ...yamlFragment, targets: { server: { exports: [{ type: "json", output: "Out" }] } } }, "domain YAML project");
+check(yamlMeta, {
+    defaults: { source: { provider: "xlsx", header_row: 6, data_start_row: 7 } },
+    enums: { State: ["Ready", "Busy"] },
+    tables: { items: {
+        fields: {
+            id: { type: "int", ref: { table: "items", excludes: ["equipment"] } },
+            name: { type: "string", length: { min: 1, when_any: ["client"] }, export_any: ["client"] }
+        },
+        rules: [
+            { fragment: "weapon", requires: ["equipment"] },
+            { compare: ["first", "<=", "last"] },
+            { product: ["a", "b"], add: "c", max: 100 },
+            { sum: ["a", "b"], max: 100 }
+        ]
+    } }
+}, "domain YAML workbook");
+assert(!yamlMeta({ project: {} }));
+assert(!yamlProject({ tables: [{ name: "items" }] }));
+assert(!yamlMeta({ tables: { items: { validators: [], rules: [] } } }));
+assert(!yamlMeta({ structs: { X: { fields: { id: { type: "int", range: [0, 1], validators: [{ kind: "range", min: 1 }] } } } } }));
+console.log(`Validated 5 schemas, all ${used.size} validator examples, project fixtures and negative cases`);

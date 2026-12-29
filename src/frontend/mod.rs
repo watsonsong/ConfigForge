@@ -9,6 +9,8 @@ pub(crate) use graph::ModuleGraph;
 mod loader;
 mod model;
 mod toml_input;
+mod yaml_input;
+pub use yaml_input::YamlFrontend;
 
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, MetaModel, Result,
@@ -120,11 +122,14 @@ impl Default for FrontendRegistry {
             .register(TomlFrontend)
             .expect("unique built-in TOML frontend");
         registry
+            .register(YamlFrontend)
+            .expect("unique built-in YAML frontend");
+        registry
     }
 }
 
 impl FrontendRegistry {
-    /// Empty registry. Default includes the built-in TOML frontend.
+    /// Empty registry. Default includes TOML and YAML.
     pub fn new() -> Self {
         Self {
             parsers: BTreeMap::new(),

@@ -14,7 +14,39 @@ Items 引用 Inventory 的表，在 Items.toml 的第一个表头前写 `imports
 
 **声明顺序**由入口清单决定。上例依次发布 Items、Avatar、Inventory 的声明。只靠嵌套导入发现的文件按广度优先首次出现顺序追加，根文件自身声明最后加入。各文件内保留声明顺序。项目设置、资源搜索路径和目标继续按深度优先完成顺序合并。迁移时建议保留完整入口清单，逐一补齐各片段依赖，再比较代码、数据和文档。
 
-当前内置 TOML 前端。其他格式见[前端与模块计划](../Implementation/03a-frontends-and-modules.md)。
+## 领域 YAML
+
+默认入口仍为 ConfigForge.toml。用 `config-forge --project ConfigForge.yaml --all-targets` 指定 YAML 根。每个文件按自身后缀选择 TOML、.yaml 或 .yml，允许跨格式互引。以下为引用 TOML 类型的 YAML 片段。
+
+```yaml
+imports: [Attributes.toml]
+defaults: {required: true}
+structs:
+  Reward:
+    fields:
+      amount: {type: uint32, range: [1, 4294967295]}
+      attributes: CombatAttributes
+      note: {type: string, required: false}
+```
+
+- 用有序名称映射声明 enums、枚举 values、structs、tables、asset_kinds、targets、fields、fragments 和 indexes。名称写在键上，不能再填 name。无附加信息的枚举可直接写作 `State: [Ready, Busy]`，带说明时使用 values 名称映射。字段和类型化片段可直接写类型字符串。其余列表如 sources、foreign_keys 和 exports 沿用原结构，保留列表内的显式名称。
+- defaults.required 仅作用于本文件字段，默认 false，显式字段值优先。defaults.source 可为 source、sources、override_sources 指定 provider、header_row 和 data_start_row，单个数据源可覆盖。导入不会传播默认值。项目设置、生成器和扩展参数沿用原配置结构。
+- 字段 `range: [1, 100]` 展开为 range 校验的 min 和 max，`ref: items` 展开为 foreign_key 校验的 target_table。带参数可写 `ref: {table: items, excludes: [equipment]}`。length 对应 string_length。字段 export_any 对应 export_when.any，length 和 ref 内的 when_any 对应校验的 export_when.any。简写与其他校验按书写顺序生效，同类简写和完整约束冲突时报错。表级 rules 支持完整校验及下列简写，与表级 validators 互斥。
+
+```yaml
+rules:
+  - {fragment: weapon, requires: [equipment]}
+  - compare: [affix.min_value, "<=", affix.max_value]
+  - product: [upgrade.max_level, upgrade.durability_per_level]
+    add: equipment.max_durability
+    max: 4294967295
+  - {sum: [equipment.max_durability, affix.max_value], max: 4294967295}
+```
+
+fragment 对应 fragment_presence，compare 按左字段、运算符、右字段展开。product 和 sum 对应 arithmetic，add 指定额外的加数字段。
+
+- 只接受一个文档，嵌套最多 64 层。拒绝重复键、合并键、锚点、别名、标签、空值、隐式日期及非有限浮点数。省略可选属性，空字符串写作 `""`。布尔值使用 true 和 false，十进制整数受有符号 64 位范围限制。日期、数字形文本和含方括号的列表类型建议加引号。
+- 用 `config-forge schema yaml-project` 获取项目及片段的编辑器 Schema，用 `config-forge schema yaml-meta` 获取独立 Meta 的 Schema。仓库包含[项目 Schema](../../schemas/configforge-yaml-project.schema.json)与[独立 Meta Schema](../../schemas/configforge-yaml-meta.schema.json)。源码顺序、符号可见性和跨文件约束由加载器验证。
 
 ## 文档导航
 

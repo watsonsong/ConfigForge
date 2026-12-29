@@ -22,7 +22,7 @@ use crate::{
 #[command(
     name = "config-forge",
     version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Generate TOML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Generate TOML and YAML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -210,7 +210,7 @@ impl Refs {
 #[derive(Debug, Parser)]
 #[command(
     bin_name = "config-forge schema",
-    about = "Print a self-contained draft-07 JSON Schema for TOML input to stdout"
+    about = "Print a self-contained draft-07 JSON Schema for TOML or YAML input to stdout"
 )]
 struct Schema {
     #[arg(value_enum)]
@@ -219,6 +219,10 @@ struct Schema {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum SchemaInput {
+    /// Domain YAML project or imported fragment.
+    YamlProject,
+    /// Standalone domain YAML Meta.
+    YamlMeta,
     /// ConfigForge.toml or an imported project fragment.
     Project,
     /// Standalone Meta definitions, without project settings.
@@ -231,6 +235,8 @@ impl Schema {
     fn execute(self) -> anyhow::Result<bool> {
         use crate::config_schema::{Document, generate};
         let doc = match self.document {
+            SchemaInput::YamlProject => Document::YamlProject,
+            SchemaInput::YamlMeta => Document::YamlMeta,
             SchemaInput::Project => Document::Project,
             SchemaInput::Meta => Document::Meta,
             SchemaInput::Validator => Document::Validator,

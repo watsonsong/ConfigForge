@@ -33,7 +33,7 @@ def check_commands(binary, document, cwd, *, queries=False):
 
 
 def check_schemas(binary, root):
-    for kind in ("project", "meta", "validator"):
+    for kind in ("project", "meta", "validator", "yaml-project", "yaml-meta"):
         path = root / "schemas" / f"configforge-{kind}.schema.json"
         expected = subprocess.check_output([binary, "schema", kind], cwd=root)
         if path.read_bytes() != expected:

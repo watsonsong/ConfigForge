@@ -1,14 +1,17 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Offline JSON Schema documents describing TOML input, independent of runtime exports.
+//! Offline JSON Schema documents describing TOML and domain YAML input, independent of runtime exports.
 mod model;
 mod validators;
+mod yaml;
 
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Document {
+    YamlProject,
+    YamlMeta,
     Project,
     Meta,
     Validator,
@@ -18,6 +21,8 @@ pub(crate) fn generate(document: Document) -> Value {
     let mut definitions = json!({});
     validators::define(&mut definitions);
     let (name, mut root) = match document {
+        Document::YamlProject => ("YAML Project", yaml::root(&mut definitions, true)),
+        Document::YamlMeta => ("YAML Meta", yaml::root(&mut definitions, false)),
         Document::Project => ("Project", model::root(&mut definitions, true)),
         Document::Meta => ("Meta", model::root(&mut definitions, false)),
         Document::Validator => (

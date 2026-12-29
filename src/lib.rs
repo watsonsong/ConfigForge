@@ -54,7 +54,7 @@ pub use diagnostic::{
 };
 pub use frontend::{
     ConfigFrontend, FrontendDescriptor, FrontendRegistry, ProjectFragment, SourceFile, SourceSpan,
-    TomlFrontend,
+    TomlFrontend, YamlFrontend,
 };
 pub use generator::{
     CSharpCodegenOptions, CppCodegenOptions, CppUnrealCodegenOptions, CppUnrealSupportLevel,
