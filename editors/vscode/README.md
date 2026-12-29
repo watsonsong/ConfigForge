@@ -44,4 +44,11 @@ Save your project and run `ConfigForge: Validate Project Data and Assets` in a t
 
 Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset reference with a unique verified spelling or correct an unambiguous CSV enum typo. Excel diagnostics appear on the project entry with the available workbook, sheet and cell coordinates. The extension never edits workbooks, renames files or creates sidecars.
 
+**Data navigation and completion** works in trusted local workspaces with the matching CLI. Open the `editor-navigation` example folder. Indexing starts on demand and does not require validation on save.
+
+- Press F12 on `42` in `uses.csv` to open the target row in `links.xlsx`. Use Shift+F12 on the target key to find uses. Ctrl+Space in a CSV cell preserves quotes and filters compound key candidates by the other filled columns.
+- Run `ConfigForge: Open Excel Data Sheet` for a read-only view with physical row and column numbers. Press F12 on the value of `item_id=2` to return to CSV. Ctrl+Space or `ConfigForge: Copy Cell Completion` copies the selected suggestion for pasting into Excel.
+- Follow `Busy` to its YAML enum member or find references from that member. Follow `Star.svg` to the file or right-click the file in Explorer and choose `ConfigForge: Find Asset References`. The example excludes `Sun.svg` from completion because its sidecar is missing.
+- Existing CSV cell edits are reflected before saving. Save schema and structural changes first. Run `ConfigForge: Refresh Data Index` after changing asset files. Navigation uses scalar enum values, direct asset references and exact text matches on unfiltered foreign key columns. List elements, conditional branches and nested JSON are outside this scope.
+
 Use **Format Document** in CFS. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.

@@ -1550,3 +1550,110 @@ fn saved_rows_report_target_cell_and_enum_without_exporting() {
     );
     assert!(!root.join("out").exists());
 }
+
+fn data_index(path: &std::path::Path) -> Value {
+    let out = Command::new(assert_cmd::cargo::cargo_bin!("config-forge"))
+        .args(["lsp", "--index-data"])
+        .arg(path)
+        .assert()
+        .success();
+    let doc: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    assert_eq!(doc["schema_version"], 1);
+    doc
+}
+
+#[test]
+fn index_toml_keys_and_enum_values() {
+    let doc = data_index(std::path::Path::new(
+        "tests/fixtures/standard_project/ConfigForge.toml",
+    ));
+    assert!(
+        doc["declarations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["value"] == "story"
+                && d["type"] == "QuestType"
+                && d["range"]["start"]["line"] == 10)
+    );
+    let view = doc["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "client")
+        .unwrap();
+    assert!(view["relations"].as_array().unwrap().contains(&json!({
+        "fields":["rarity_id"],"keys":["rarity_id"],"table":"items","target":"rarity_levels"
+    })));
+}
+
+#[test]
+fn index_cells_and_only_verified_asset_candidates() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let entry = root.join("ConfigForge.cfs");
+    fs::write(
+        &entry,
+        r#"import "Types.yaml";
+project { name = "Example"; input = "."; }
+enum Color { Red, Blue }
+assets { require_existing = true; search_paths = [{name=game,root="art"}]; }
+asset_kind Icon { search_paths = [game]; require_sidecars = ["{path}.meta"]; }
+collection items {
+    source csv("items.csv");
+    id: uint32;
+    state: State;
+    color: Color;
+    art: asset @asset_kind(Icon);
+    parent: uint32 @ref(items);
+    primary unique index pk(id);
+}
+"#,
+    )
+    .unwrap();
+    fs::write(root.join("Types.yaml"), "enums:\n  State: [Ready, Busy]\n").unwrap();
+    fs::write(
+        root.join("items.csv"),
+        "id,state,color,art,parent\n,,,,\n1,Busy,Blue,Icon.png,1\n",
+    )
+    .unwrap();
+    fs::create_dir(root.join("art")).unwrap();
+    for name in [
+        "Icon.png",
+        "Icon.png.meta",
+        "Bad.png",
+        "New.png",
+        "New.png.meta",
+    ] {
+        fs::write(root.join("art").join(name), []).unwrap();
+    }
+    let doc = data_index(&entry);
+    let values = doc["declarations"].as_array().unwrap();
+    assert!(
+        values
+            .iter()
+            .any(|d| d["value"] == "Blue" && d["type"] == "Color")
+    );
+    assert!(
+        values
+            .iter()
+            .any(|d| d["value"] == "Busy" && d["range"]["start"]["character"] == 17)
+    );
+    let view = &doc["views"][0];
+    assert_eq!(view["relations"][0]["fields"], json!(["parent"]));
+    assert_eq!(view["relations"][0]["keys"], json!(["id"]));
+    assert!(
+        view["rows"][0]["cells"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["type"] == "State"
+                && c["column"] == 2
+                && c["row"] == 3
+                && c["value"] == "Busy")
+    );
+    let assets = view["assets"]["Icon"].as_object().unwrap();
+    assert!(assets.contains_key("Icon.png") && assets.contains_key("New.png"));
+    assert!(!assets.contains_key("Bad.png"));
+}

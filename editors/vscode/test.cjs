@@ -54,3 +54,27 @@ assert.equal(replacement(icon, 'icon.png', 'Icon.png'), '"Icon.png"');
 assert.equal(replacement(icon, 'wrong.png', 'Icon.png'), undefined);
 assert.equal(replacement(icon, 'icon.png', '=formula'), undefined);
 assert.equal(mapped.get('4,2').value, '');
+
+const { bind, sheetText } = require('./bindings.cjs');
+const makeRow = (table, values) => ({ table, cells: Object.entries(values).map(([field, value]) => ({ field, value })) });
+const source = makeRow('use', { locale: 'zh', id: '1' });
+const target = makeRow('text', { lang: 'zh', key: '1' });
+const other = makeRow('text', { lang: 'en', key: '2' });
+const otherTable = makeRow('unrelated', { lang: 'zh', key: '1' });
+const second = makeRow('text', { lang: 'zh', key: '3' });
+bind({ declarations: [] }, {
+  rows: [source, target, other, otherTable, second],
+  relations: [{ table: 'use', fields: ['locale', 'id'], target: 'text', keys: ['lang', 'key'] }]
+});
+const [keyGroup] = source.cells[1].groups;
+assert.deepEqual([...keyGroup.definitions], [target.cells[1]]);
+assert.deepEqual([...keyGroup.uses], [source.cells[1]]);
+assert.deepEqual([...source.cells[1].choices[0]()], ['1', '3']);
+assert(!otherTable.cells[1].groups);
+const sparse = [
+  { field: 'second', value: '🌙\n\t', row: 7, column: 5 },
+  { field: 'first', value: '42', row: 3, column: 1 }
+];
+const preview = sheetText(sparse);
+assert.equal(preview, '3\t1 first=42\n7\t5 second=🌙\\n\\t\n');
+assert.equal(preview.slice(sparse[0].start, sparse[0].end), '🌙\\n\\t');

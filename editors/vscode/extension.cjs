@@ -52,6 +52,7 @@ function restart() {
 
 exports.activate = context => {
   require('./validation.cjs').install(context);
+  require('./navigation.cjs').install(context);
   context.subscriptions.push(
     vscode.workspace.onDidGrantWorkspaceTrust(restart),
     vscode.workspace.onDidChangeWorkspaceFolders(restart),

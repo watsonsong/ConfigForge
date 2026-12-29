@@ -7,7 +7,9 @@
     reason = "lsp_types::Uri equality, order and hash use only its immutable string, never the lazy authority cache"
 )]
 mod check;
+mod data;
 pub(super) use check::check_project;
+pub(super) use data::index_data;
 mod document;
 mod format;
 mod hints;

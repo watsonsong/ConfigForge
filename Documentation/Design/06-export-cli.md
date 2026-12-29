@@ -724,6 +724,8 @@ config-forge lsp --check-project ConfigForge.toml
 
 该命令读取导入文件和实际数据，按目标执行校验，检查资源默认值和数据行，不运行导出器。标准输出为单个 JSON 对象，`schema_version` 为 1，`diagnostics` 为诊断数组。检查完成且无错误时退出码为 0，有校验错误时为 1。此模式与 `--stdio` 互斥。
 
+`config-forge lsp --index-data ConfigForge.cfs` 为数据导航生成一次性 JSON 索引，与另外两种模式互斥。输出包含 `schema_version`（1）、枚举成员声明 `declarations` 及按目标分组的 `views`。每组包含行与单元格 `rows`、外键列映射 `relations` 和资源候选 `assets`。该命令直接读取已保存的数据和资源目录，输出含单元格内容和本机路径，请仅在可信工程中运行，避免公开索引。
+
 ## 6.7 退出码
 
 | Exit Code | 含义 |

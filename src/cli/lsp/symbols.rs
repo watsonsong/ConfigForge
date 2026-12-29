@@ -32,6 +32,7 @@ pub(super) struct Module {
     pub by_name: std::collections::HashMap<String, Option<usize>>,
     pub usages: Vec<Usage>,
     pub members: Vec<(Range, SymbolKind)>,
+    pub enum_values: Vec<(String, String, Range)>,
     pub diagnostics: Vec<Value>,
     pub invalid: bool,
     pub incomplete_ranges: bool,
@@ -130,16 +131,24 @@ impl Module {
             digest: Sha256::digest(text.as_bytes()).into(),
             ..Self::default()
         };
-        if cfs {
-            for key in config.declaration_sources.keys() {
-                let mut parts = key.rsplit('/');
-                let Some(name) = parts.next() else { continue };
-                let kind = match parts.next() {
-                    Some("values") => SymbolKind::ENUM_MEMBER,
-                    _ => continue,
-                };
-                if let Some(range) = pos.range(key, name, 0) {
-                    result.members.push((range, kind));
+        for (i, en) in config.enums.iter().enumerate() {
+            for (j, v) in en.values.iter().enumerate() {
+                let key = format!("enums/{}/values/{}", en.name, v.name);
+                let range = pos.range(&key, &v.name, 0).or_else(|| {
+                    let toml = format!("enums/{i}/values/{j}/name");
+                    let named = format!("{key}/name");
+                    let scalar = scalars
+                        .iter()
+                        .find(|s| (s.key == toml || s.key == named) && s.value == v.name)?;
+                    pos.locate(&scalar.at, &v.name, false)
+                });
+                if let Some(range) = range {
+                    if cfs {
+                        result.members.push((range, SymbolKind::ENUM_MEMBER));
+                    }
+                    result
+                        .enum_values
+                        .push((en.name.clone(), v.name.clone(), range));
                 }
             }
         }

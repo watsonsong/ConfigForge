@@ -2,61 +2,10 @@
 const vscode = require('vscode');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
 const { cells, replacement } = require('./records.cjs');
-const run = promisify(execFile);
+const { config, inputs, inside, projects, invoke, position } = require('./project.cjs');
 const command = 'configforge.validateProject';
 const source = 'ConfigForge Data';
-const config = folder => vscode.workspace.getConfiguration('configforge', folder.uri);
-const inputs = /\.(toml|ya?ml|cfs|csv|xlsx|xlsm)$/i;
-const inside = (root, file) => {
-  const relative = path.relative(root, file);
-  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
-};
-
-async function projects(folder) {
-  const paths = config(folder).get('languageServer.projects', []);
-  const names = paths.length ? paths : ['toml', 'yaml', 'yml', 'cfs'].map(ext => 'ConfigForge.' + ext);
-  const entries = [];
-  const root = await fs.realpath(folder.uri.fsPath);
-  for (const name of names) {
-    const file = path.resolve(folder.uri.fsPath, name);
-    if (!inside(folder.uri.fsPath, file) || !/\.(toml|ya?ml|cfs)$/i.test(file)) continue;
-    const real = await fs.realpath(file).catch(() => null);
-    if (real && inside(root, real)) entries.push(file);
-  }
-  return [...new Set(entries)];
-}
-
-async function check(folder, entry, signal) {
-  const exe = config(folder).get('languageServer.path', 'config-forge');
-  let stdout;
-  try {
-    ({ stdout } = await run(exe, ['lsp', '--check-project', entry], {
-      cwd: folder.uri.fsPath, signal, timeout: 120000, maxBuffer: 32 * 1024 * 1024, windowsHide: true
-    }));
-  } catch (error) {
-    if (error.code !== 1 || !error.stdout) throw error;
-    stdout = error.stdout;
-  }
-  const result = JSON.parse(stdout);
-  if (result.schema_version !== 1 || !Array.isArray(result.diagnostics)) throw Error('Unexpected check result');
-  return result.diagnostics;
-}
-
-function position(text) {
-  const starts = [0];
-  for (const match of text.matchAll(/\r\n?|\n/g)) starts.push(match.index + match[0].length);
-  return offset => {
-    let lo = 0, hi = starts.length;
-    while (lo + 1 < hi) {
-      const mid = (lo + hi) >> 1;
-      if (starts[mid] <= offset) lo = mid; else hi = mid;
-    }
-    return new vscode.Position(lo, offset - starts[lo]);
-  };
-}
 
 async function collect(folder, entry, issues, groups) {
   const root = await fs.realpath(folder.uri.fsPath);
@@ -136,7 +85,7 @@ exports.install = context => {
     invalidate(folder);
     const key = folder.uri.toString();
     const controller = new AbortController(), output = new Map();
-    const state = { folder, controller, output };
+    const state = { folder, controller, output, started: Date.now() };
     runs.set(key, state);
     const cancel = token?.onCancellationRequested(() => {
       if (runs.get(key) === state) invalidate(folder);
@@ -150,7 +99,7 @@ exports.install = context => {
       const entries = await projects(folder);
       for (const entry of entries) {
         if (controller.signal.aborted) return;
-        const issues = await check(folder, entry, controller.signal);
+        const { diagnostics: issues } = await invoke(folder, entry, controller.signal, '--check-project');
         await collect(folder, entry, issues, output);
       }
       if (controller.signal.aborted) return;
@@ -171,10 +120,16 @@ exports.install = context => {
     if (!folder || runs.get(folder.uri.toString())?.timer) return;
     invalidate(folder);
   }
-  function externalWrite(uri) {
-    // Open documents already report edits. A delayed create event can arrive
-    // after a save and invalidate a newer check of the same text.
-    if (!vscode.workspace.textDocuments.some(d => d.uri.toString() === uri.toString())) externalChange(uri);
+  async function externalWrite(uri) {
+    if (vscode.workspace.textDocuments.some(d => d.uri.toString() === uri.toString())) return;
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const key = folder?.uri.toString();
+    const state = runs.get(key);
+    if (!state || state.timer) return;
+    // A delayed create or save event can predate the current snapshot, even
+    // when the affected document was closed at the time of validation.
+    const stat = await fs.stat(uri.fsPath).catch(() => null);
+    if (runs.get(key) === state && (!stat || stat.mtimeMs >= state.started)) invalidate(folder);
   }
   context.subscriptions.push(collection, { dispose: reset }, watcher,
     watcher.onDidCreate(externalWrite), watcher.onDidDelete(externalChange), watcher.onDidChange(externalWrite),

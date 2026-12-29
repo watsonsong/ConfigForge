@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+const vscode = require('vscode');
+const fs = require('node:fs/promises');
+const { projects, inside, invoke, position, config } = require('./project.cjs');
+const { cells, replacement } = require('./records.cjs');
+const { bind, sheetText } = require('./bindings.cjs');
+const scheme = 'configforge-sheet';
+const csv = { scheme: 'file', pattern: '**/*.{csv,CSV}' };
+const data = [csv, { scheme }];
+const sheetUri = (file, sheet) => vscode.Uri.file(file).with({ scheme, query: sheet });
+const fromRange = ({ start, end }) => new vscode.Range(start.line, start.character, end.line, end.character);
+
+async function prepare(snapshot, root, index) {
+  // Bindings and live CSV offsets belong to this revision only.
+  const project = structuredClone(snapshot);
+  const files = new Map();
+  const local = new Map();
+  async function allowed(file) {
+    if (!local.has(file)) {
+      const real = await fs.realpath(file).catch(() => null);
+      local.set(file, real && inside(root, real));
+    }
+    return local.get(file);
+  }
+  for (const d of project.declarations) {
+    if (await allowed(d.file)) index.add(d, vscode.Uri.file(d.file), fromRange(d.range));
+  }
+  const assets = new Map();
+  for (const view of project.views) {
+    for (const row of view.rows) for (const c of row.cells) {
+      const uri = c.sheet ? sheetUri(c.file, c.sheet) : vscode.Uri.file(c.file);
+      if (!files.has(uri.toString())) files.set(uri.toString(), { uri, entries: [] });
+      files.get(uri.toString()).entries.push(c);
+      const catalog = c.kind && view.assets[c.kind];
+      if (catalog && Object.hasOwn(catalog, c.value)) {
+        const file = catalog[c.value];
+        if (!assets.has(file) && await allowed(file)) {
+          const asset = {};
+          index.add(asset, vscode.Uri.file(file), new vscode.Range(0, 0, 0, 0));
+          assets.set(file, asset);
+        }
+      }
+    }
+  }
+  for (const [id, { uri, entries }] of files) {
+    const file = entries[0].file;
+    if (!await allowed(file)) continue;
+    let text;
+    if (uri.scheme === scheme) {
+      text = sheetText(entries);
+      index.sheets.set(id, { uri, text, file, sheet: entries[0].sheet });
+    } else {
+      if (!/\.csv$/i.test(file)) continue;
+      const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === id);
+      text = doc?.getText() ?? (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, '');
+      const key = c => c.row + ',' + c.column;
+      const wanted = new Set(entries.map(key));
+      const spans = cells(text, wanted);
+      if (doc?.isDirty) {
+        const saved = (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, '');
+        const original = cells(saved, wanted);
+        // Reordered headers and shifted records need a new on-disk source plan.
+        let first = Infinity;
+        for (const c of entries) first = Math.min(first, c.row);
+        const start = (value, map) => {
+          let offset = value.length;
+          for (const c of entries) if (c.row === first) offset = Math.min(offset, map.get(key(c))?.start ?? offset);
+          return value.slice(0, offset);
+        };
+        if (start(saved, original) !== start(text, spans) || original.size !== spans.size) continue;
+      }
+      for (const c of entries) {
+        const span = spans.get(key(c));
+        if (span) Object.assign(c, span);
+      }
+    }
+    const at = position(text);
+    for (const c of entries) {
+      if (c.start !== undefined) index.add(c, uri, new vscode.Range(at(c.start), at(c.end)));
+    }
+  }
+  for (const view of project.views) {
+    for (const row of view.rows) row.cells = row.cells.filter(c => c.location);
+    bind(project, view, file => assets.get(file));
+  }
+}
+
+function makeIndex() {
+  return {
+    sheets: new Map(), files: new Map(),
+    add(cell, uri, range) {
+      cell.location = new vscode.Location(uri, range);
+      const id = uri.toString();
+      if (!this.files.has(id)) this.files.set(id, []);
+      this.files.get(id).push(cell);
+    }
+  };
+}
+
+function locations(selected, references, includeDeclaration) {
+  const found = new Map();
+  for (const cell of selected) for (const group of cell.groups || []) {
+    const sets = references ? [group.uses] : [];
+    if (includeDeclaration || !references) sets.push(group.definitions);
+    for (const set of sets) for (const item of set) {
+      if (!item.location) continue;
+      const { uri, range } = item.location;
+      found.set(JSON.stringify([uri.toString(), range]), item.location);
+    }
+  }
+  return [...found.values()];
+}
+
+function choices(selected) {
+  const values = new Map();
+  for (const cell of selected) for (const options of cell.choices || []) {
+    for (const value of options()) if (value && !values.has(value)) values.set(value, cell);
+  }
+  return values;
+}
+
+exports.install = context => {
+  const changed = new vscode.EventEmitter();
+  const cache = new Map();
+  function reset() {
+    for (const { controller } of cache.values()) controller.abort();
+    cache.clear();
+    for (const doc of vscode.workspace.textDocuments) if (doc.uri.scheme === scheme) changed.fire(doc.uri);
+  }
+  async function read(folder, signal) {
+    const root = await fs.realpath(folder.uri.fsPath);
+    const snapshots = [];
+    for (const entry of await projects(folder)) {
+      if (signal.aborted) break;
+      try {
+        snapshots.push(await invoke(folder, entry, signal, '--index-data'));
+      } catch (error) {
+        if (!signal.aborted) console.warn('ConfigForge data index', entry, error.message);
+      }
+    }
+    return { root, snapshots };
+  }
+  function load(folder) {
+    if (!folder || folder.uri.scheme !== 'file' || !vscode.workspace.isTrusted ||
+        !config(folder).get('languageServer.enabled', true)) return;
+    const key = folder.uri.toString();
+    if (!cache.has(key)) {
+      const controller = new AbortController();
+      cache.set(key, { controller, saved: read(folder, controller.signal), revision: 0 });
+    }
+    const state = cache.get(key);
+    const revision = state.revision;
+    state.task ??= (async () => {
+      const { root, snapshots } = await state.saved;
+      const index = makeIndex();
+      for (const snapshot of snapshots) {
+        if (state.controller.signal.aborted || revision !== state.revision) return;
+        await prepare(snapshot, root, index);
+      }
+      if (!state.controller.signal.aborted && revision === state.revision) return index;
+    })();
+    return state.task;
+  }
+  function edited(doc) {
+    if (doc.uri.scheme !== 'file' || !/\.csv$/i.test(doc.fileName)) return;
+    const state = cache.get(folderOf(doc.uri)?.uri.toString());
+    if (state) {
+      state.revision++;
+      state.task = undefined;
+    }
+  }
+  const folderOf = uri => vscode.workspace.getWorkspaceFolder(uri.scheme === scheme
+    ? uri.with({ scheme: 'file', query: '' }) : uri);
+  async function select(doc, pos, token) {
+    const version = doc.version;
+    const index = await load(folderOf(doc.uri));
+    if (token?.isCancellationRequested || version !== doc.version || !index) return [];
+    return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
+  }
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,CSV,xlsx,xlsm,toml,yaml,yml,cfs}');
+  context.subscriptions.push(changed, watcher, { dispose: () => { for (const state of cache.values()) state.controller.abort(); } },
+    watcher.onDidCreate(reset), watcher.onDidDelete(reset), watcher.onDidChange(reset),
+    vscode.workspace.onDidChangeWorkspaceFolders(reset),
+    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('configforge')) reset(); }),
+    vscode.workspace.onDidChangeTextDocument(e => {
+      if (e.contentChanges.length) edited(e.document);
+    }),
+    vscode.workspace.onDidCloseTextDocument(edited),
+    vscode.commands.registerCommand('configforge.refreshData', reset),
+    vscode.workspace.registerTextDocumentContentProvider(scheme, {
+      onDidChange: changed.event,
+      async provideTextDocumentContent(uri) {
+        return (await load(folderOf(uri)))?.sheets.get(uri.toString())?.text ?? '';
+      }
+    }),
+    vscode.commands.registerCommand('configforge.openSheet', async uri => {
+      const sheets = [];
+      for (const folder of vscode.workspace.workspaceFolders || []) {
+        const index = await load(folder);
+        for (const item of index?.sheets.values() || []) {
+          if (uri?.fsPath && item.file !== uri.fsPath) continue;
+          sheets.push({ label: item.sheet, description: vscode.workspace.asRelativePath(item.file), uri: item.uri });
+        }
+      }
+      if (!sheets.length) return vscode.window.showWarningMessage('No indexed Excel sheets. Check the project entry and validate saved data.');
+      const pick = sheets.length === 1 ? sheets[0] : await vscode.window.showQuickPick(sheets);
+      if (pick) await vscode.window.showTextDocument(pick.uri);
+    }),
+    vscode.commands.registerCommand('configforge.assetReferences', async uri => {
+      uri = uri || vscode.window.activeTextEditor?.document.uri;
+      if (!uri) return;
+      const index = await load(folderOf(uri));
+      const selected = (index?.files.get(uri.toString()) || []).filter(c => !c.field && !c.type);
+      const refs = locations(selected, true, false);
+      if (!refs.length) return vscode.window.showInformationMessage('No indexed ConfigForge asset references.');
+      await vscode.window.showTextDocument(refs[0].uri, { selection: refs[0].range });
+      await vscode.commands.executeCommand('editor.action.showReferences', refs[0].uri, refs[0].range.start, refs);
+    }),
+    vscode.commands.registerCommand('configforge.copyCellValue', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) return;
+      const values = choices(await select(editor.document, editor.selection.active));
+      if (!values.size) return vscode.window.showInformationMessage('No ConfigForge completions for this cell.');
+      const value = await vscode.window.showQuickPick([...values.keys()], { placeHolder: 'Copy a ConfigForge value' });
+      if (value) await vscode.env.clipboard.writeText(value);
+    }),
+    vscode.languages.registerDefinitionProvider(data, {
+      async provideDefinition(doc, pos, token) {
+        return locations(await select(doc, pos, token), false, true);
+      }
+    }),
+    vscode.languages.registerReferenceProvider([...data, { scheme: 'file', pattern: '**/*.{toml,yaml,yml,cfs}' }], {
+      async provideReferences(doc, pos, ctx, token) {
+        if (doc.isDirty && doc.uri.scheme === 'file' && !/\.csv$/i.test(doc.fileName)) return [];
+        return locations(await select(doc, pos, token), true, ctx.includeDeclaration);
+      }
+    }),
+    vscode.languages.registerCompletionItemProvider(data, {
+      async provideCompletionItems(doc, pos, token) {
+        const items = [];
+        for (const [value, cell] of choices(await select(doc, pos, token))) {
+          const range = cell.location.range;
+          if (!range.isSingleLine) continue;
+          const insert = doc.uri.scheme === scheme ? value : replacement(cell, cell.value, value);
+          if (!insert) continue;
+          const kind = cell.kind ? 'File' : cell.type ? 'EnumMember' : 'Reference';
+          const item = new vscode.CompletionItem(value, vscode.CompletionItemKind[kind]);
+          item.detail = 'ConfigForge · ' + (cell.type || cell.kind || cell.field);
+          item.range = range;
+          item.insertText = insert;
+          item.filterText = insert;
+          items.push(item);
+        }
+        return items;
+      }
+    }, ',', '"', '/'));
+};

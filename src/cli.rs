@@ -310,13 +310,16 @@ struct Lsp {
     /// Use LSP framing over stdin and stdout.
     #[arg(
         long,
-        required_unless_present = "check_project",
-        conflicts_with = "check_project"
+        required_unless_present_any = ["check_project", "index_data"],
+        conflicts_with_all = ["check_project","index_data"]
     )]
     stdio: bool,
     /// Validate saved schema defaults and data for all targets, emitting editor JSON.
     #[arg(long)]
     check_project: Option<PathBuf>,
+    /// Index saved data cells, enum declarations, foreign keys and asset candidates.
+    #[arg(long, conflicts_with = "check_project")]
+    index_data: Option<PathBuf>,
 }
 enum Request {
     Lsp(Lsp),
@@ -372,6 +375,10 @@ impl Request {
                 );
                 Ok(true)
             }
+            Self::Lsp(Lsp {
+                index_data: Some(path),
+                ..
+            }) => lsp::index_data(&path, registry),
             Self::Lsp(options) => match options.check_project {
                 Some(path) => lsp::check_project(&path, registry),
                 None => lsp::run(),

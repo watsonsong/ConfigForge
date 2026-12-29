@@ -145,6 +145,8 @@ def examples(work, destination, version, binary, guide):
     shutil.copytree("tools/distribution/.vscode", root / ".vscode")
     shutil.copy(".vscode/extensions.json", root / ".vscode")
     shutil.copy("editors/vscode/configforge-cfs.vsix", root)
+    shutil.copytree("tests/fixtures/editor_navigation", root / "editor-navigation",
+                    ignore=shutil.ignore_patterns("out", ".configforge"))
     shutil.copytree("tests/fixtures/editor_project", root / "editor",
                     ignore=shutil.ignore_patterns("out", ".configforge"))
     for folder in ("Content", "data", "i18n", "meta"):

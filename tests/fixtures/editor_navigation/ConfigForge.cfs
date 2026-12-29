@@ -1,0 +1,46 @@
+import "Types.yaml";
+
+project {
+    name = "EditorExample";
+    input = ".";
+}
+
+target client {
+    tags = [client];
+    export json { output = "out"; }
+}
+
+collection items {
+    source csv("items.csv");
+    /// Unique item identifier
+    id: uint32 @range(1, 100);
+    state: State;
+    primary unique index by_id(id);
+}
+
+assets {
+    require_existing = true;
+    search_paths = [{ name = game, root = "art" }];
+}
+
+asset_kind Icon {
+    search_paths = [game];
+    require_sidecars = ["{path}.meta"];
+}
+
+collection links {
+    source xlsx("links.xlsx", "Links");
+    id: uint32;
+    item_id: uint32 @ref(items);
+    state: State;
+    icon: asset @asset_kind(Icon);
+    primary unique index pk(id);
+}
+
+collection uses {
+    source csv("uses.csv");
+    id: uint32;
+    link_id: uint32 @ref(links);
+    icon: asset @asset_kind(Icon);
+    primary unique index pk(id);
+}

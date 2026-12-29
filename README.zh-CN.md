@@ -84,6 +84,13 @@ path = "schemas/configforge-project.schema.json"
 
 在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 还支持唯一的枚举拼写建议。Excel 问题显示在工程入口，消息中包含可用的文件、工作表和行列。扩展不会改写工作簿、创建配套文件或重命名磁盘文件。
 
+**数据行导航与补全**　在受信任的本地工作区打开示例包中的 `editor-navigation` 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。
+
+- 在 `uses.csv` 的 `42` 上按 F12，跳到 `links.xlsx` 的 Links 工作表。对目标键按 Shift+F12 可反查引用。在 CSV 单元格中按 Ctrl+Space，补全会保留原有引号。复合外键会用其他已填键列筛选候选。
+- 运行 `ConfigForge: Open Excel Data Sheet` 打开只读工作表。行首为源行号，各单元格显示列号、字段名和值。在 `item_id=2` 的值上按 F12 可跳回 CSV。在值上按 Ctrl+Space 或运行 `ConfigForge: Copy Cell Completion`，选择候选并复制，再粘贴到 Excel。
+- 在 `Busy` 上按 F12 定位 YAML 枚举成员，从成员可反查 CSV 和 Excel 数据。资源值跳到实际文件，也可在资源管理器右键选择 `ConfigForge: Find Asset References`。示例中 `Sun.svg` 缺少配套文件，不进入补全列表。
+- 索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 `ConfigForge: Refresh Data Index`。当前支持标量枚举、直接资源引用和无过滤条件的索引外键，按键列文本匹配。列表内元素、条件分支和嵌套 JSON 不提供逐项导航。
+
 在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 
 纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。

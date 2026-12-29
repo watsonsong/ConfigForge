@@ -89,3 +89,8 @@ workbook('struct-list.xlsx', [['消耗', [
   row(3, value('A3', 1), text('B3', '[{"item":7,"amount":2}]')),
   row(5, value('A5', 2), value('C5', 7), value('D5', 2)),
 ]]]);
+workbook('../editor_navigation/links.xlsx', [['Links', [
+  row(1, text('A1', 'id'), text('B1', 'item_id'), text('C1', 'state'), text('D1', 'icon')),
+  row(3, value('A3', 42), value('B3', 2), text('C3', 'Busy'), text('D3', 'Star.svg')),
+  row(4, value('A4', 43), value('B4', 2), text('C4', 'Ready'), text('D4', 'Moon.svg')),
+]]]);

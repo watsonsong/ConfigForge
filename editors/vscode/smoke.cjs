@@ -110,6 +110,54 @@ tables:
   console.log('CFS extension data test passed');
 }
 
+async function checkNavigation() {
+  const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
+  const open = name => vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, name));
+  const uses = await open('uses.csv');
+  const items = await open('items.csv');
+  await vscode.window.showTextDocument(uses);
+  const at = (doc, value) => {
+    const offset = doc.getText().indexOf(value);
+    assert(offset >= 0, value);
+    return doc.positionAt(offset + 1);
+  };
+  const query = (method, doc, value) => vscode.commands.executeCommand(
+    'vscode.execute' + method + 'Provider', doc.uri, at(doc, value));
+  const labels = async (doc, value) => (await query('CompletionItem', doc, value)).items.map(i => i.label);
+  const [link] = await query('Definition', uses, '42');
+  assert.equal(link?.uri.scheme, 'configforge-sheet');
+  const sheet = await vscode.workspace.openTextDocument(link.uri);
+  assert.equal(sheet.getText(link.range), '42');
+  const values = await query('CompletionItem', uses, '42');
+  const next = values.items.find(i => i.label === '43');
+  assert.equal(next?.insertText, '"43"');
+  const [def] = await query('Definition', items, 'Busy');
+  assert(def.uri.fsPath.endsWith('Types.yaml'));
+  const types = await open('Types.yaml');
+  assert.equal(types.getText(def.range), 'Busy');
+  assert((await labels(items, 'Busy')).includes('Ready'));
+  assert((await query('Reference', types, 'Busy')).some(r => r.uri.scheme === 'configforge-sheet'));
+  assert((await query('Reference', sheet, '42')).some(r => r.uri.fsPath.endsWith('uses.csv')));
+  assert((await query('Reference', uses, 'Star.svg')).some(r => r.uri.scheme === 'configforge-sheet'));
+  assert((await query('Definition', sheet, 'Star.svg')).some(r => r.uri.fsPath.endsWith('Star.svg')));
+  assert((await query('Definition', sheet, 'Busy')).some(r => r.uri.fsPath.endsWith('Types.yaml')));
+  const art = await labels(sheet, 'Star.svg');
+  assert(art.includes('Moon.svg') && !art.includes('Sun.svg'));
+  const pos = sheet.positionAt(sheet.getText().indexOf('item_id=2') + 'item_id='.length);
+  const foreign = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', sheet.uri, pos);
+  assert(foreign.some(r => r.uri.fsPath.endsWith('items.csv') && items.getText(r.range) === '2'));
+  await vscode.commands.executeCommand('configforge.openSheet');
+  assert.equal(vscode.window.activeTextEditor.document.uri.toString(), sheet.uri.toString());
+  await vscode.window.showTextDocument(uses);
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(uses.uri, new vscode.Range(2, 2, 2, 6), '"43"');
+  assert(await vscode.workspace.applyEdit(edit));
+  const [updated] = await query('Definition', uses, '43');
+  assert.equal(sheet.getText(updated.range), '43');
+  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+  console.log('CFS extension navigation test passed');
+}
+
 async function checkImports() {
   const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
   const main = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'ConfigForge.cfs'));
@@ -181,7 +229,8 @@ async function checkImports() {
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_PROJECT) {
+  if (process.env.CFS_TEST_DATA) await checkNavigation();
+  else if (process.env.CFS_TEST_PROJECT) {
     await checkProjectData();
     await checkImports();
   }

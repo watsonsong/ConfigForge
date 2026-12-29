@@ -26,6 +26,26 @@
         "command": "configforge.validateProject",
         "title": "ConfigForge: Validate Project Data and Assets",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.openSheet",
+        "title": "ConfigForge: Open Excel Data Sheet",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.copyCellValue",
+        "title": "ConfigForge: Copy Cell Completion",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.refreshData",
+        "title": "ConfigForge: Refresh Data Index",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.assetReferences",
+        "title": "ConfigForge: Find Asset References",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "languages": [
@@ -72,7 +92,7 @@
           "type": "string",
           "scope": "machine",
           "default": "config-forge",
-          "description": "Path to a ConfigForge executable supporting lsp --stdio."
+          "description": "Path to the matching ConfigForge CLI with stdio, project validation and data indexing support."
         },
         "configforge.languageServer.projects": {
           "type": "array",
@@ -89,7 +109,26 @@
       "[configforge-cfs]": {
         "editor.semanticHighlighting.enabled": true
       }
-    }
+    },
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "configforge.assetReferences",
+          "when": "isWorkspaceTrusted && resourceScheme == file && !explorerResourceIsFolder"
+        },
+        {
+          "command": "configforge.openSheet",
+          "when": "isWorkspaceTrusted && resourceExtname =~ /\\.xls[xm]$/i"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "configforge.copyCellValue",
+        "key": "ctrl+space",
+        "when": "editorTextFocus && resourceScheme == configforge-sheet && isWorkspaceTrusted"
+      }
+    ]
   },
   "devDependencies": {
     "@vscode/vsce": "4.1.1",
