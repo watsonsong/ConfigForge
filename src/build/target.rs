@@ -26,7 +26,7 @@ pub(crate) struct NormalizedExportTask {
     pub(crate) type_id: String,
     pub(crate) requirements: GeneratorRequirements,
     pub(crate) output: PathBuf,
-    pub(crate) options: BTreeMap<String, toml::Value>,
+    pub(crate) options: BTreeMap<String, crate::ConfigValue>,
 }
 
 impl TargetConfig {

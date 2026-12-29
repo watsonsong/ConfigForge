@@ -1,0 +1,290 @@
+// Copyright (c) 2026 ConfigForge contributors
+// SPDX-License-Identifier: Apache-2.0
+
+use config_forge::{
+    ArtifactWriteMode, BuildOptions, ConfigFrontend, ConfigValue, FrontendDescriptor,
+    FrontendRegistry, MetaModel, ProjectConfig, ProjectFragment, Result, SourceFile,
+    build_target_with_registry,
+};
+use std::{
+    fs,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+/// A deliberately non-TOML file containing just a list of import paths.
+#[derive(Default)]
+struct Paths(Arc<AtomicUsize>);
+
+impl ConfigFrontend for Paths {
+    fn descriptor(&self) -> FrontendDescriptor {
+        FrontendDescriptor {
+            id: "paths",
+            extensions: &["paths", "includes"],
+        }
+    }
+    fn parse(&self, source: &SourceFile<'_>) -> Result<ProjectFragment> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        let mut result = ProjectFragment::default();
+        result.config.imports = source.text().lines().map(Into::into).collect();
+        Ok(result)
+    }
+    fn parse_meta(&self, source: &SourceFile<'_>) -> Result<MetaModel> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Ok(MetaModel {
+            enums: vec![config_forge::EnumMeta {
+                name: source.text().to_owned(),
+                desc: None,
+                values: vec![config_forge::EnumValueMeta {
+                    name: "Ready".into(),
+                    desc: None,
+                }],
+            }],
+            ..Default::default()
+        })
+    }
+}
+
+#[test]
+fn external_frontend_loads_nested_project_and_builds_with_the_same_registry() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::create_dir(dir.join("parts")).unwrap();
+    let root = dir.join("project.PATHS");
+    fs::write(&root, "parts/settings.toml\nparts/shared.includes").unwrap();
+    fs::write(
+        dir.join("parts/settings.toml"),
+        r#"
+        imports = ["shared.includes"]
+        [project]
+        name = "mixed"
+        [[targets]]
+        name = "server"
+        [[targets.exports]]
+        type = "rust"
+        output = "generated"
+        file_name = "tables"
+    "#,
+    )
+    .unwrap();
+    fs::write(dir.join("parts/shared.includes"), "types.toml").unwrap();
+    fs::write(
+        dir.join("parts/types.toml"),
+        "[[enums]]\nname='Mode'\n[[enums.values]]\nname='Ready'",
+    )
+    .unwrap();
+    let mut registry = FrontendRegistry::default();
+    let count = Arc::new(AtomicUsize::new(0));
+    registry.register(Paths(count.clone())).unwrap();
+    let project = ProjectConfig::from_path_with_registry(&root, &registry).unwrap();
+    assert_eq!(count.load(Ordering::Relaxed), 2);
+    assert_eq!(project.enums.len(), 1);
+    assert_eq!(
+        project.targets[0].exports[0].output,
+        dir.canonicalize().unwrap().join("parts/generated")
+    );
+    build_target_with_registry(
+        BuildOptions {
+            project_path: &root,
+            target_name: "server",
+            extra_tags: &[],
+            execution: Default::default(),
+            artifact_write_mode: ArtifactWriteMode::TempCommit,
+            validation_report: None,
+        },
+        &registry,
+    )
+    .unwrap();
+    assert_eq!(count.load(Ordering::Relaxed), 4);
+    assert!(
+        fs::read_to_string(dir.join("parts/generated/tables.rs"))
+            .unwrap()
+            .contains("Mode")
+    );
+}
+
+#[test]
+fn standalone_meta_uses_registered_parser_and_retains_strict_toml_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file.includes");
+    fs::write(&path, "Mode").unwrap();
+    let mut registry = FrontendRegistry::default();
+    registry.register(Paths::default()).unwrap();
+    assert!(registry.register(Paths::default()).is_err());
+    assert_eq!(
+        MetaModel::from_paths_with_registry([&path], &registry)
+            .unwrap()
+            .enums[0]
+            .name,
+        "Mode"
+    );
+    let invalid = dir.path().join("bad.toml");
+    fs::write(&invalid, "imports=[]").unwrap();
+    assert!(matches!(
+        MetaModel::from_path(invalid),
+        Err(config_forge::ConfigForgeError::ParseMeta { .. })
+    ));
+}
+
+#[test]
+fn unknown_format_does_not_guess_from_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file.unknown");
+    fs::write(&path, "[project]").unwrap();
+    let error =
+        ProjectConfig::from_path_with_registry(&path, &FrontendRegistry::default()).unwrap_err();
+    assert!(error.to_string().contains("registered extensions: toml"));
+    assert_eq!(
+        error.diagnostics()[0].location.source_path,
+        Some(path.canonicalize().unwrap())
+    );
+}
+
+#[test]
+fn spans_count_characters_and_values_keep_toml_precision() {
+    let text = "中文\r\n项 = 7";
+    let source = SourceFile::new(Path::new("sample"), text);
+    let pos = text.find('7').unwrap();
+    let location = source.location(pos..pos + 1);
+    assert_eq!(
+        (location.source_row_number, location.source_column_number),
+        (Some(2), Some(5))
+    );
+    assert_eq!(source.location(1..2).source_row_number, None);
+    let meta = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "rules"
+        kind = "object"
+        source = "data.csv"
+
+        [[tables.fields]]
+        name = "size"
+        type = "int"
+        default = 9007199254740993
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        meta.tables[0].fields[0].default,
+        Some(ConfigValue::Integer(9007199254740993))
+    );
+}
+
+#[test]
+fn conflict_is_atomic_even_when_the_first_extension_is_available() {
+    struct Conflict;
+    impl ConfigFrontend for Conflict {
+        fn descriptor(&self) -> FrontendDescriptor {
+            FrontendDescriptor {
+                id: "other",
+                extensions: &["paths", "TOML"],
+            }
+        }
+        fn parse(&self, _: &SourceFile<'_>) -> Result<ProjectFragment> {
+            unreachable!()
+        }
+        fn parse_meta(&self, _: &SourceFile<'_>) -> Result<MetaModel> {
+            unreachable!()
+        }
+    }
+    let mut registry = FrontendRegistry::default();
+    assert!(registry.register(Conflict).is_err());
+    registry.register(Paths::default()).unwrap();
+}
+
+#[test]
+fn original_entry_points_continue_to_read_toml_with_arbitrary_filenames() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let child = dir.path().join("schema.config");
+    fs::write(&root, "imports = ['schema.config']").unwrap();
+    fs::write(
+        &child,
+        "[[enums]]\nname='Mode'\n[[enums.values]]\nname='Ready'",
+    )
+    .unwrap();
+    let project = ProjectConfig::from_path(root).unwrap();
+    let meta = MetaModel::from_path(child).unwrap();
+    assert_eq!(project.enums, meta.enums);
+    assert_eq!(project.declaration_sources, meta.declaration_sources);
+}
+
+#[test]
+fn legacy_export_options_preserve_nested_values_and_datetime() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("root.toml");
+    fs::write(
+        &path,
+        r#"
+        [[targets]]
+        name = "test"
+        [[targets.exports]]
+        type = "custom"
+        output = "out"
+        settings = { date = 2026-01-01, nested = [false, 9007199254740993] }
+    "#,
+    )
+    .unwrap();
+    let project = ProjectConfig::from_path(&path).unwrap();
+    let settings = &project.targets[0].exports[0].options["settings"];
+    assert!(settings["date"].is_datetime());
+    assert_eq!(settings["nested"][1].as_integer(), Some(9007199254740993));
+}
+
+#[test]
+fn phase_one_preserves_postorder_deduplication_and_sibling_visibility() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root.toml");
+    fs::write(
+        &root,
+        "imports=['a.toml','b.toml','./shared.toml']\n[project]\nname='root'",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("shared.toml"),
+        "[[enums]]\nname='Shared'\n[[enums.values]]\nname='Ready'",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("a.toml"),
+        r#"
+        imports = ["shared.toml"]
+        [project]
+        name = "a"
+        [[tables]]
+        name = "rules"
+        kind = "object"
+        source = "rules.csv"
+        [[tables.fields]]
+        name = "mode"
+        type = "Mode"
+    "#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("b.toml"),
+        "imports=['shared.toml']\n[[enums]]\nname='Mode'\n[[enums.values]]\nname='Ready'",
+    )
+    .unwrap();
+    let project = ProjectConfig::from_path(root).unwrap();
+    assert_eq!(project.project.name.as_deref(), Some("root"));
+    assert_eq!(
+        project
+            .enums
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Shared", "Mode"]
+    );
+    MetaModel {
+        enums: project.enums,
+        tables: project.tables,
+        ..Default::default()
+    }
+    .finish_loading()
+    .unwrap();
+}

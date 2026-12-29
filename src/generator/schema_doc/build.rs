@@ -840,9 +840,9 @@ fn asset_kind_rules(asset_kind: &AssetKindMeta) -> String {
     }
 }
 
-fn toml_value_display(value: &toml::Value) -> String {
+fn toml_value_display(value: &crate::ConfigValue) -> String {
     match value {
-        toml::Value::String(value) => value.clone(),
+        crate::ConfigValue::String(value) => value.clone(),
         _ => value.to_string(),
     }
 }

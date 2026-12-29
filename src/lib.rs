@@ -8,9 +8,11 @@ mod build;
 mod cli;
 mod code_artifact;
 mod config_schema;
+mod config_value;
 mod data;
 mod data_artifact;
 mod diagnostic;
+mod frontend;
 mod generator;
 mod meta;
 mod path_util;
@@ -30,13 +32,14 @@ pub use artifact_info::ArtifactProjectInfo;
 pub use asset::{AssetResolver, EffectiveAssetKind, ResolvedAssetRef};
 pub use build::{
     BuildOptions, BuildOutput, BuildTrace, BuildTraceStage, BuildTraceStageStatus,
-    ExecutionOptions, build_target,
+    ExecutionOptions, build_target, build_target_with_registry,
 };
 pub use code_artifact::{
     CaseStyle, CodeArtifactOptions, CodeWriterConfig, I18nFunctionReturn, I18nMode, I18nOptions,
     IndentStyle, KeywordConflictPolicy, NamingConfig, PartialCodeWriterConfig, PartialNamingConfig,
     RuntimeInterfaceEmit, RuntimeInterfaceMode,
 };
+pub use config_value::{ConfigTable, ConfigValue};
 pub use data::{
     AsyncSourceReadShell, CsvDataReader, DataLoadPlan, DataLoader, DataProvider, DataRow, DataSet,
     DataSourceLayout, DataSourcePlan, DataTable, LocalCsvSourceProvider, RawSourceData,
@@ -48,6 +51,10 @@ pub use data_artifact::{ExportedTable, ExportedTablePayload, ExportedValue, Runt
 pub use diagnostic::{
     ConfigForgeError, Diagnostic, DiagnosticEntry, DiagnosticLocation, DiagnosticReport,
     DiagnosticSeverity, Result,
+};
+pub use frontend::{
+    ConfigFrontend, FrontendDescriptor, FrontendRegistry, ProjectFragment, SourceFile, SourceSpan,
+    TomlFrontend,
 };
 pub use generator::{
     CSharpCodegenOptions, CppCodegenOptions, CppUnrealCodegenOptions, CppUnrealSupportLevel,
@@ -65,6 +72,7 @@ pub use meta::{
 };
 pub use project::{
     AssetSearchPathConfig, AssetsConfig, ProjectConfig, ProjectConfigMeta, TargetConfig,
+    TargetExportConfig,
 };
 pub use runtime_contract::RuntimeDataFile;
 pub use validation::{

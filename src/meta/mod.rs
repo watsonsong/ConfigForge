@@ -3,7 +3,6 @@
 
 mod diagnostic;
 mod link;
-mod loader;
 mod model;
 mod validate;
 
@@ -27,4 +26,4 @@ mod provenance;
 #[cfg(test)]
 mod tests;
 pub use provenance::DeclarationSources;
-pub(crate) use provenance::{declaration_sources, enrich_diagnostics};
+pub(crate) use provenance::enrich_diagnostics;

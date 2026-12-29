@@ -46,8 +46,23 @@ fn architecture_module_boundaries_match_outline() {
             ],
         },
         ModuleRule {
+            path: &["frontend"],
+            forbidden_modules: &[
+                "artifact",
+                "asset",
+                "build",
+                "code_artifact",
+                "data",
+                "data_artifact",
+                "generator",
+                "project",
+                "validation",
+            ],
+        },
+        ModuleRule {
             path: &["meta"],
             forbidden_modules: &[
+                "frontend",
                 "artifact",
                 "artifact_info",
                 "asset",

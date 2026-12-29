@@ -4,6 +4,8 @@
 
 ## 命名原则
 
+- Frontend（语言前端）将单一配置文件转换为 ProjectFragment（未链接的工程片段）。规划中的 ModuleGraph（模块依赖图）将记录文件与直接导入边，供符号可见性检查使用。见[前端与模块计划](Implementation/03a-frontends-and-modules.md)。
+
 - 使用 `Meta` 表示数据结构定义，不使用泛化的 `Config` 指代表结构定义。
 - 使用 `Project Config` 表示 ConfigForge 工程入口配置。
 - 使用 `ObjectTable` 表示导出一个常量对象的表。

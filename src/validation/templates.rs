@@ -30,7 +30,7 @@ fn supported(meta: &ValidatorMeta, key: &str) -> bool {
         ),
         "conflicts" => {
             meta.kind == "compare"
-                && meta.params.get("mode").and_then(toml::Value::as_str) == Some("set")
+                && meta.params.get("mode").and_then(crate::ConfigValue::as_str) == Some("set")
         }
         "order_value" => meta.kind == "range" && meta.params.contains_key("position"),
         "discriminator" | "target_table" => {
@@ -65,15 +65,16 @@ fn supported(meta: &ValidatorMeta, key: &str) -> bool {
                     } else {
                         "field"
                     })
-                    .and_then(toml::Value::as_str)
+                    .and_then(crate::ConfigValue::as_str)
                     .is_some_and(|p| p.contains("[]"))
                 || (meta.kind == "compare"
-                    && meta.params.get("mode").and_then(toml::Value::as_str) == Some("pairwise"))
+                    && meta.params.get("mode").and_then(crate::ConfigValue::as_str)
+                        == Some("pairwise"))
         }
         "left_value" | "right_value" | "op" => {
             matches!(meta.kind.as_str(), "compare" | "cross_table_compare")
                 && (key == "op"
-                    || meta.params.get("mode").and_then(toml::Value::as_str) != Some("set"))
+                    || meta.params.get("mode").and_then(crate::ConfigValue::as_str) != Some("set"))
         }
         _ => false,
     }

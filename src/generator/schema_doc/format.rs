@@ -216,7 +216,7 @@ fn validate_index_file_name(value: &str, format: SchemaDocFormat) -> Result<()> 
 
 pub fn schema_doc_export_config_from_options(
     output: PathBuf,
-    options: BTreeMap<String, toml::Value>,
+    options: BTreeMap<String, crate::ConfigValue>,
 ) -> Result<SchemaDocExportConfig> {
     let mut parser = GeneratorOptionParser::new(options, "generator.schema_doc.options");
     let format = parser

@@ -39,11 +39,21 @@ use trace::BuildTraceRecorder;
 use trace::generated_at;
 
 pub fn build_target(options: BuildOptions<'_>) -> Result<BuildOutput> {
+    build_target_with_registry(options, &crate::FrontendRegistry::legacy_toml())
+}
+
+/// Build using caller-supplied file frontends, including all nested imports.
+pub fn build_target_with_registry(
+    options: BuildOptions<'_>,
+    registry: &crate::FrontendRegistry,
+) -> Result<BuildOutput> {
     let name = options.target_name;
-    build_target_with_trace(options, &[name], None, &mut None).map_err(|error| error.error)
+    build_target_with_trace(registry, options, &[name], None, &mut None)
+        .map_err(|error| error.error)
 }
 
 pub(crate) fn build_target_with_trace(
+    registry: &crate::FrontendRegistry,
     options: BuildOptions<'_>,
     names: &[&str],
     trace_path: Option<&Path>,
@@ -60,7 +70,7 @@ pub(crate) fn build_target_with_trace(
         TraceWrite::CreateNew
     };
     let result = build_target_inner(
-        options,
+        (options, registry),
         names,
         &mut target_name,
         &mut trace,
@@ -177,7 +187,7 @@ pub(crate) fn read_snapshot(path: &Path) -> Result<crate::generator::Snapshot> {
 }
 
 fn build_target_inner(
-    options: BuildOptions<'_>,
+    (options, registry): (BuildOptions<'_>, &crate::FrontendRegistry),
     names: &[&str],
     label: &mut String,
     trace: &mut BuildTraceRecorder,
@@ -187,7 +197,7 @@ fn build_target_inner(
 ) -> Result<BuildOutputWithoutTrace> {
     let cpu_pool = trace.record("create_cpu_pool", None, || cpu_pool(options.execution.jobs))?;
     let (project, inputs) = trace.record("load_project", None, || {
-        ProjectConfig::load_with_inputs(options.project_path)
+        ProjectConfig::load_with_inputs(options.project_path, registry)
     })?;
     let project_root = options
         .project_path
@@ -343,12 +353,15 @@ fn add_cli_validation_report_task(
     let mut options = BTreeMap::from([
         (
             "format".to_owned(),
-            toml::Value::String(report_config.format.to_string()),
+            crate::ConfigValue::String(report_config.format.to_string()),
         ),
-        ("file_name".to_owned(), toml::Value::String(file_name)),
+        (
+            "file_name".to_owned(),
+            crate::ConfigValue::String(file_name),
+        ),
     ]);
     if let Some(title) = report_config.title {
-        options.insert("title".to_owned(), toml::Value::String(title));
+        options.insert("title".to_owned(), crate::ConfigValue::String(title));
     }
     target.exports.push(NormalizedExportTask {
         name: "cli-validation-report".to_owned(),

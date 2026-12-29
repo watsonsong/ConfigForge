@@ -297,7 +297,7 @@ pub struct FieldMeta {
     #[serde(default)]
     pub required: bool,
     #[serde(default)]
-    pub default: Option<toml::Value>,
+    pub default: Option<crate::ConfigValue>,
     #[serde(default)]
     pub layout: Option<ValueLayout>,
     #[serde(default = "default_export")]
@@ -467,7 +467,7 @@ pub struct StructForeignKeyMeta {
     #[serde(default)]
     pub discriminator: Option<String>,
     #[serde(default)]
-    pub cases: Option<Vec<toml::Table>>,
+    pub cases: Option<Vec<crate::ConfigTable>>,
     #[serde(default)]
     pub target_index: Option<String>,
     #[serde(default)]
@@ -496,11 +496,11 @@ impl StructForeignKeyMeta {
         let mut params = std::collections::BTreeMap::new();
         params.insert(
             "fields".into(),
-            toml::Value::Array(
+            crate::ConfigValue::Array(
                 self.fields
                     .iter()
                     .cloned()
-                    .map(toml::Value::String)
+                    .map(crate::ConfigValue::String)
                     .collect(),
             ),
         );
@@ -516,7 +516,13 @@ impl StructForeignKeyMeta {
         if let Some(cases) = &self.cases {
             params.insert(
                 "cases".into(),
-                toml::Value::Array(cases.iter().cloned().map(toml::Value::Table).collect()),
+                crate::ConfigValue::Array(
+                    cases
+                        .iter()
+                        .cloned()
+                        .map(crate::ConfigValue::Table)
+                        .collect(),
+                ),
             );
         }
         if let Some(empty) = self.allow_empty {
@@ -601,7 +607,7 @@ pub struct ValidatorMeta {
     #[serde(default)]
     pub message: Option<String>,
     #[serde(flatten)]
-    pub params: BTreeMap<String, toml::Value>,
+    pub params: BTreeMap<String, crate::ConfigValue>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

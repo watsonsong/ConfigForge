@@ -3,9 +3,10 @@
 
 use std::{fs, path::Path};
 
-use crate::{ConfigForgeError, Result};
-
-use super::{MetaModel, meta_diagnostics_to_report};
+use crate::{
+    ConfigForgeError, FrontendRegistry, Result,
+    meta::{MetaModel, meta_diagnostics_to_report},
+};
 
 impl MetaModel {
     /// Parses a TOML Meta document and validates it before returning the owned raw model.
@@ -15,16 +16,14 @@ impl MetaModel {
     /// already have a raw model from another source should use [`MetaModel::finish_loading`]
     /// to apply the same contract, or [`MetaModel::link`] when they need a borrowed linked view.
     pub fn from_toml_str(input: &str) -> Result<Self> {
-        let mut model: Self = toml::from_str(input).map_err(ConfigForgeError::ParseMetaString)?;
-        model.declaration_sources = super::declaration_sources(input, None);
-        finish_loading_model(model)
+        super::toml_input::parse_str(input)?.finish_loading()
     }
 
     /// Loads a Meta file from disk and validates it before returning the owned raw model.
     ///
     /// See [`MetaModel::from_toml_str`] for the raw-vs-linked lifecycle contract.
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self> {
-        load_meta_path(path.as_ref())
+        Self::from_paths([path])
     }
 
     /// Loads, merges, and validates multiple Meta files before returning the owned raw model.
@@ -36,9 +35,17 @@ impl MetaModel {
         I: IntoIterator<Item = P>,
         P: AsRef<Path>,
     {
+        Self::from_paths_with_registry(paths, &FrontendRegistry::legacy_toml())
+    }
+
+    /// Parse standalone files independently, then merge and link once.
+    pub fn from_paths_with_registry<I: IntoIterator<Item = P>, P: AsRef<Path>>(
+        paths: I,
+        registry: &FrontendRegistry,
+    ) -> Result<Self> {
         let mut loaded = Vec::new();
         for path in paths {
-            loaded.push(read_meta_file(path.as_ref())?);
+            loaded.push(read_meta_file(path.as_ref(), registry)?);
         }
         finish_loading_model(merge_models(loaded))
     }
@@ -52,28 +59,13 @@ impl MetaModel {
     }
 }
 
-fn load_meta_path(path: &Path) -> Result<MetaModel> {
-    finish_loading_model(read_meta_file(path)?)
-}
-
-fn read_meta_file(path: &Path) -> Result<MetaModel> {
+fn read_meta_file(path: &Path, registry: &FrontendRegistry) -> Result<MetaModel> {
     let canonical_path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
         path: path.to_path_buf(),
         source,
     })?;
 
-    let content =
-        fs::read_to_string(&canonical_path).map_err(|source| ConfigForgeError::ReadFile {
-            path: canonical_path.clone(),
-            source,
-        })?;
-    let mut model: MetaModel =
-        toml::from_str(&content).map_err(|source| ConfigForgeError::ParseMeta {
-            path: canonical_path.clone(),
-            source,
-        })?;
-    model.declaration_sources = super::declaration_sources(&content, Some(&canonical_path));
-    Ok(model)
+    registry.parse_meta(&canonical_path)
 }
 
 fn merge_models(models: Vec<MetaModel>) -> MetaModel {

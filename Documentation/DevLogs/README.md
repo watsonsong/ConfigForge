@@ -10,6 +10,8 @@
 
 ## 阶段记录
 
+- [文件前端 P0 基线与 P1 回归](frontend-baseline.md)
+
 - [phase-0001](phase-0001.md) — foundation, targets, fragments and foreign keys.
 - [phase-0002](phase-0002.md) — runtime helpers, module boundaries and artifact writing.
 - [phase-0003](phase-0003.md) — runtime loading, concurrency and tracing.

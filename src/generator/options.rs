@@ -9,13 +9,13 @@ use crate::{
 };
 
 pub(crate) struct GeneratorOptionParser {
-    options: BTreeMap<String, toml::Value>,
+    options: BTreeMap<String, crate::ConfigValue>,
     source: &'static str,
     target: Option<String>,
 }
 
 impl GeneratorOptionParser {
-    pub(crate) fn new(options: BTreeMap<String, toml::Value>, source: &'static str) -> Self {
+    pub(crate) fn new(options: BTreeMap<String, crate::ConfigValue>, source: &'static str) -> Self {
         Self {
             options,
             source,
@@ -53,8 +53,8 @@ impl GeneratorOptionParser {
     pub(crate) fn take_value_with<T>(
         &mut self,
         key: &str,
-        message: impl FnOnce(&str, toml::de::Error) -> String,
-        current: impl FnOnce(&str, &toml::Value) -> String,
+        message: impl FnOnce(&str, crate::config_value::ConfigValueError) -> String,
+        current: impl FnOnce(&str, &crate::ConfigValue) -> String,
         expected: impl Into<String>,
     ) -> Result<Option<T>>
     where

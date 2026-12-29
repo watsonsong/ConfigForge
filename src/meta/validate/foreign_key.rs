@@ -177,10 +177,10 @@ pub(super) fn validate_struct_keys(
                     let value = match (tag.map(|f| f.field_type.as_str()), case.get("value")) {
                         (
                             Some("int" | "uint" | "int32" | "uint32" | "int64" | "uint64" | "i64"),
-                            Some(toml::Value::Integer(n)),
+                            Some(crate::ConfigValue::Integer(n)),
                         ) => n.to_string(),
-                        (Some("string"), Some(toml::Value::String(s))) => s.clone(),
-                        (Some(ty), Some(toml::Value::String(s)))
+                        (Some("string"), Some(crate::ConfigValue::String(s))) => s.clone(),
+                        (Some(ty), Some(crate::ConfigValue::String(s)))
                             if model
                                 .enum_meta(ty)
                                 .is_some_and(|e| e.values.iter().any(|v| v.name == *s)) =>
@@ -213,9 +213,10 @@ pub(super) fn validate_struct_keys(
                     }
                     let target = raw.target(
                         case.get("target_table")
-                            .and_then(toml::Value::as_str)
+                            .and_then(crate::ConfigValue::as_str)
                             .unwrap_or_default(),
-                        case.get("target_index").and_then(toml::Value::as_str),
+                        case.get("target_index")
+                            .and_then(crate::ConfigValue::as_str),
                     );
                     validate_target(
                         model,

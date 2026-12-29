@@ -77,7 +77,7 @@ pub struct CodeArtifactOptions {
     pub i18n: I18nOptions,
     pub naming: NamingConfig,
     pub formatting: CodeWriterConfig,
-    pub language_options: HashMap<String, toml::Value>,
+    pub language_options: HashMap<String, crate::ConfigValue>,
 }
 
 pub(crate) type CodegenOptions = CodeArtifactOptions;
@@ -184,14 +184,14 @@ pub(crate) struct CodegenTaskConfig {
     #[serde(default)]
     pub(crate) formatting: PartialCodeWriterConfig,
     #[serde(flatten)]
-    pub(crate) language_options: HashMap<String, toml::Value>,
+    pub(crate) language_options: HashMap<String, crate::ConfigValue>,
 }
 
 impl CodegenTaskConfig {
     pub(crate) fn from_export_task_parts(
         language: String,
         output: PathBuf,
-        mut options: BTreeMap<String, toml::Value>,
+        mut options: BTreeMap<String, crate::ConfigValue>,
     ) -> Result<Self> {
         Ok(Self {
             language,
@@ -210,12 +210,15 @@ impl CodegenTaskConfig {
     }
 }
 
-fn take_string(options: &mut BTreeMap<String, toml::Value>, key: &str) -> Result<Option<String>> {
+fn take_string(
+    options: &mut BTreeMap<String, crate::ConfigValue>,
+    key: &str,
+) -> Result<Option<String>> {
     take_optional_value(options, key)
 }
 
 fn take_optional_value<T>(
-    options: &mut BTreeMap<String, toml::Value>,
+    options: &mut BTreeMap<String, crate::ConfigValue>,
     key: &str,
 ) -> Result<Option<T>>
 where
@@ -224,7 +227,7 @@ where
     take_value(options, key)
 }
 
-fn take_value<T>(options: &mut BTreeMap<String, toml::Value>, key: &str) -> Result<Option<T>>
+fn take_value<T>(options: &mut BTreeMap<String, crate::ConfigValue>, key: &str) -> Result<Option<T>>
 where
     T: serde::de::DeserializeOwned,
 {
@@ -417,7 +420,7 @@ impl CodeArtifactOptions {
             formatting,
             language_options: HashMap::from([(
                 canonical.to_owned(),
-                toml::Value::Table(Default::default()),
+                crate::ConfigValue::Table(Default::default()),
             )]),
         })
     }

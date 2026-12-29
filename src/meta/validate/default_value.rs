@@ -78,7 +78,11 @@ pub(super) fn validate_default_value(
     }
 }
 
-fn default_value_matches_type(model: &MetaModel, field_type: &str, default: &toml::Value) -> bool {
+fn default_value_matches_type(
+    model: &MetaModel,
+    field_type: &str,
+    default: &crate::ConfigValue,
+) -> bool {
     match PrimitiveFieldType::parse(field_type) {
         Some(PrimitiveFieldType::Int | PrimitiveFieldType::Int64) => default.as_integer().is_some(),
         Some(PrimitiveFieldType::Int32) => default

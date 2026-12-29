@@ -305,7 +305,7 @@ impl<'a> Spec<'a> {
         let items = meta
             .params
             .get("cases")
-            .and_then(toml::Value::as_array)
+            .and_then(crate::ConfigValue::as_array)
             .filter(|a| !a.is_empty())
             .ok_or_else(|| invalid(KIND, "cases", "a nonempty array"))?;
         let mut targets = Vec::new();
@@ -331,10 +331,12 @@ impl<'a> Spec<'a> {
                     LinkedField::Primitive(
                         P::Int32 | P::UInt32 | P::Int64 | P::UInt64 | P::UInt | P::Int,
                     ),
-                    Some(toml::Value::Integer(n)),
+                    Some(crate::ConfigValue::Integer(n)),
                 ) => n.to_string(),
-                (LinkedField::Primitive(P::String), Some(toml::Value::String(s))) => s.clone(),
-                (LinkedField::Enum(e), Some(toml::Value::String(s)))
+                (LinkedField::Primitive(P::String), Some(crate::ConfigValue::String(s))) => {
+                    s.clone()
+                }
+                (LinkedField::Enum(e), Some(crate::ConfigValue::String(s)))
                     if e.values.iter().any(|v| v.name == *s) =>
                 {
                     s.clone()

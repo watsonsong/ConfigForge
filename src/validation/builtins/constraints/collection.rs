@@ -49,7 +49,7 @@ impl Spec {
                     return Err(invalid(k, "skip_if_either_empty", "scalar mode"));
                 }
                 fields.extend([field("left")?, field("right")?]);
-                if m.params.get("mode").and_then(toml::Value::as_str) == Some("set") {
+                if m.params.get("mode").and_then(crate::ConfigValue::as_str) == Some("set") {
                     Check::Set {
                         disjoint: match field("op")?.as_str() {
                             "subset" => false,

@@ -24,6 +24,7 @@ main / cli
   ├─ config_schema → validation catalog / generator registry
   └─ build
       ├─ project
+      │   ├─ frontend → meta / diagnostic
       │   └─ meta
       ├─ meta
       ├─ data
@@ -70,6 +71,7 @@ diagnostic foundation 位于底层共享层；`diagnostic::error` 是 crate API 
 - `data_artifact`（当前 `src/data_artifact/`）可以依赖 `meta`、`data`、`artifact`、`diagnostic`、`runtime_contract` 和 code artifact option facet，不能依赖 `validation`、`generator` 或 `build`；导出前校验由 build 编排层调用 validation。Build-facing data-backed 执行通过具体 generator 暴露为 requirements 包含 Data 的 artifact generator。
 - `schema_doc` 已位于 `src/generator/schema_doc/`，作为 requirements 只含 Meta 的 doc artifact generator；它可以依赖 `meta`、`artifact`、`artifact_info` 和 `generator` trait，但不能依赖 `data`、`validation`、`data_artifact`、`code_artifact` 或 `build`，也不能读取 source data。
 - `code_artifact`（当前 `src/code_artifact/`）可以依赖 `meta`、`artifact` 和 `runtime_contract`；生成代码使用逻辑 table name 作为 runtime load key，不依赖 data artifact toolkit 真实写出的 runtime data artifact path / format；不能依赖 `data_artifact`、`data`、`validation`、`generator`、`build`。`CodeGenerator` 表达 code artifact 能力，不应长期承担 doc/report/manifest 等非代码 generator 的统一基类职责。
+- `frontend` 提供单文件解析、声明 DTO、注册表和独立 Meta 加载入口。不得依赖 project、build、generator 或验证执行器。meta 不得反向依赖 frontend。依赖检查见 [architecture](../../tests/architecture.rs)。
 - `project` 只解析 `TargetExportConfig` 这一统一 Project TOML 结构，不引用 data/code artifact toolkit 内部 task 配置，也不能依赖 `build`。
 - `build` 是顶层业务编排层，可以依赖 `project`、`meta`、`data`、`validation`、`generator`、`runtime_contract` 和 `artifact`；不应新增对具体 code/data artifact toolkit 的直接调度依赖。测试场景也应优先构造 stub `ArtifactGenerator`，而不是绕过 registry facade 调用 toolkit trait。
 - CLI 的构建入口委托给 `build`。Schema 和校验器目录等查询命令可以直接使用对应模块。

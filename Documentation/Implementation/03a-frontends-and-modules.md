@@ -1,0 +1,182 @@
+# 03a. 多格式前端、直接导入与迁移计划
+
+**状态**　P0 已建立[对照基线](../DevLogs/frontend-baseline.md)，P1 已落地[前端注册与 TOML 隔离](03-project-module-detail-design.md#33-文件前端)。当前仅内置 TOML，保持原有可见性与 Doctor 行为。直接可见和允许文件互引是 P2 的已确认目标。以下为总体设计与实施顺序，格式示例和未落地接口均为草案。
+
+## 1. 决策与范围
+
+已确认：所有文件都只看得到自身和直接导入文件中声明的符号。允许文件相互导入。升级后不提供 global、隐式传递、按格式选择旧语义或失败后回退。原先依赖同一项目内其他文件自动可见的工程必须补齐导入。这是破坏性变更，需发布迁移说明。
+
+目标：根文件与每个片段独立选择 TOML、领域化 YAML 或 ConfigForge DSL。三者均能声明 imports、项目设置、资源、类型、表、校验和导出目标。注册新前端时只扩展解析和装配入口。新增业务语义仍须扩展核心。保留 CSV/XLSX 数据读取、目标过滤、发布事务及生成器职责。
+
+| 方案 | 收益 | 代价与选择 |
+| --- | --- | --- |
+| 全局或传递可见 | 少写导入 | 删除中间依赖会影响无关文件，已排除 |
+| 直接可见，禁止文件环 | 依赖图易排序 | 无法自然表达双向外键，已排除 |
+| 直接可见，先收集声明再解析 | 能区分合法互引和非法类型递归 | 需要保留声明归属与引用位置，采用 |
+| 所有输入先转 TOML 文本 | 可复用旧入口 | 错误位置失真，值域受 TOML 限制，建议直接构造统一声明 |
+| 每个格式单独实现导入与校验 | 单个前端起步快 | 规则、诊断与安全检查容易分叉，建议共用加载和链接 |
+
+暂不引入模块别名、重导出、通配符导入、动态库插件、脚本执行或通用表达式解释器。普通 YAML 可作测试对照，首版仅维护一套领域 YAML 契约。
+
+## 2. 可见性与加载算法
+
+例：入口同时导入 A、B、C，A 导入 B，B 导入 A 和 C。A 可以引用 B，不能直接写 C 的类型名。B 声明的结构体内部可以引用 C，A 使用该结构体时无需复制 B 的依赖。若 A 自己又写出 C 的名字，必须新增 A → C。入口导入 A 也不会让 A 看到入口的声明。
+
+1. **发现文件**。以规范路径分配 ModuleId，读取前标记已发现，按文件扩展名选择前端。每个文件只解析一次。先记录每条导入边和位置，再检查目标是否已访问，确保菱形与回边不丢失。导入相对声明文件目录解析，沿用现有路径归一化及受保护输入集合。表数据路径继续按 project.input 解释。
+2. **收集声明**。保留文件内顺序，按现有深度优先、子片段先于父片段的完成顺序合并，每个模块只合并一次。回边不重入。沿用项目标量后写覆盖、列表追加、重复目标与重名检查。文件环无需拓扑排序。固定入口和导入顺序须产生确定结果。建议 Doctor 展示环内多处覆盖同一项目标量的来源和生效值。
+3. **建立符号表**。按现有命名空间建立名称到声明 ID、所属模块、源码位置的映射。保留项目级重复名限制，避免生成器同名冲突。用声明 ID 保存归属，不能只用名称作键，否则重名诊断会丢失来源。
+4. **解析引用**。解析每个显式引用时，检查目标所属模块等于引用声明所属模块，或在其直接邻接集中。只看一跳。先处理缺失、重名与不可见，再按现有规则检查类型、索引和约束。可见性按声明处决定，嵌套展开、目标过滤或数据行不会改变它。
+5. **链接与运行**。保留已有结构递归检测、外键合法性、目标视图和业务校验。合法文件环和表自引用不报错。非法内联无限递归仍报错，数据层 no_cycle 仍按原规则执行。构建、Doctor、Review 和独立 Meta 加载共享同一解析结果与诊断策略。
+
+| 引用类别 | 检查位置 |
+| --- | --- |
+| Enum、Struct、列表元素、类型化 Fragment | 写出类型名的声明，包括嵌套类型解析之前 |
+| 字段外键、foreign_key Validator、条件外键 cases | 声明 target_table 的位置，覆盖所有分支 |
+| 跨表校验与关系路径 | 直接命名的外部表须可见。沿用已声明的本地关系时，在关系声明处检查其目标 |
+| 资源类型与其他有名声明 | 显式引用 asset_kind 等声明须检查。项目设置、目标标签、文件路径按各自配置语义处理 |
+| 扩展 Validator | 由实现声明哪些参数是符号引用，经统一 resolver 查询。禁止猜测任意字符串或以 _id 后缀自动建边 |
+
+**诊断示例**　Items 使用 CombatAttributes，但只导入 Inventory。应同时显示 Items 的引用行、Attributes 的定义行和相对路径建议。若定义文件根本不在可达图中，报告未知符号，不自动扫描目录。缺文件、未知扩展名、语法错误带导入链，环内链条截断于重复节点。Doctor 可列出互引组，不因互引失败。构建聚合导入不能简单按未使用符号判定为冗余。
+
+## 3. 分层与扩展接口
+
+建议保持 [Rust 模块单向依赖](01-module-outline.md)。配置文件可以有环，Rust 模块不能有环。
+
+```text
+CLI / build 组装注册表
+  ├─ TOML / YAML / DSL 前端 → 共享输入契约 → 原始声明、位置、值与诊断
+  └─ ProjectLoader → 共享输入契约
+         → ModuleGraph + ProjectFragment
+         → 合并配置与声明归属 → Meta 链接 → 已有验证和生成
+```
+
+拟议接口，名称和错误类型可在实施时调整。
+
+```rust
+pub trait ConfigFrontend: Send + Sync {
+    fn descriptor(&self) -> FrontendDescriptor;
+    fn parse(&self, source: &SourceFile) -> Result<ProjectFragment, Diagnostics>;
+}
+```
+
+- FrontendRegistry 在装配期注册 Rust 实现，构建期只读。描述符含唯一 ID、显示名和扩展名。扩展名按 ASCII 小写匹配，重复注册立即失败，未知格式列出可用项。通过可注入的加载入口支持第三方 crate，默认 CLI 只装配内置实现。
+- SourceFile 持有文件 ID、路径与 UTF-8 原文。SourceSpan 使用原文半开字节区间，展示时换算行列，覆盖中文、CRLF、重复声明和简写展开。一条简写映射到多条声明时保留同一来源。
+- ProjectFragment 表示未链接的单文件声明，含带位置的 imports、项目及资源选项、Meta、targets 和来源信息。复用现有字段类型，避免复制整套 ProjectConfig。前端不读取其他文件，不决定可见性，不执行生成和校验。
+- 共享值模型覆盖现有整数、浮点、布尔、字符串、数组、对象及 TOML 日期时间兼容需求。先盘点可达值和公开接口，再分批替换默认值、外键 cases、Validator 参数及导出 options。禁止通过 JSON 往返丢失整数精度、日期类型或顺序。
+- 图和解析器接口放在两端都能依赖的下层。Meta 只接收声明来源与可见性查询，不能反向依赖 ProjectLoader。独立文件入口改由共享加载服务驱动，通过 facade 保留便利 API。内存构建的单一模型视为一个模块，多文件 API 按文件保留边界，调用者提供的文件列表只定义构建范围。
+- 统一的声明构建器展开 range、ref、条件和规则。格式专属 AST 留在各前端，避免引入第二套运行时校验器。现有 generator 注册方式可参考，但其内部可见性不等于已经提供外部插件 API。
+
+## 4. 格式设计草案
+
+显式指定 --project 路径可选择任一入口，默认继续使用 ConfigForge.toml。暂不自动搜索多个候选入口。导入按被引用文件自身后缀分发。以下片段演示语法，尚不可用于现有 CLI。
+
+```toml
+# ConfigForge.toml
+imports = ["Meta/Attributes.yaml", "Meta/Inventory.toml", "Meta/Items.cfs"]
+[project]
+name = "GameConfig"
+input = "Data"
+```
+
+```yaml
+# Meta/Attributes.yaml
+defaults: { required: true }
+structs:
+  CombatAttributes:
+    fields:
+      attack: { type: int, range: [0, 4294967295], desc: 攻击数值 }
+```
+
+```rust
+// Meta/Items.cfs，省略表的其他声明
+import "Attributes.yaml";
+import "Inventory.toml";
+polymorphic collection items {
+    fragment attributes: CombatAttributes;
+    fragment weapon {
+        @ref(weapon_types)
+        weapon_type_id: uint32;
+    }
+}
+```
+
+| 能力 | TOML | 领域 YAML | DSL |
+| --- | --- | --- | --- |
+| 导入 | imports 数组 | imports 列表 | import 语句 |
+| 声明与顺序 | 保留现有数组 | 有序名称映射，重复键报错 | 按源码顺序收集声明 |
+| 校验 | 保留完整参数 | range、ref 等简写与完整 validators | 注解与通用 validate 调用 |
+| 表级约束 | 现有 Validator | 结构化 rules | requires、excludes、比较和受限算术 |
+| 项目及导出 | 现有字段 | 同名结构化配置 | project、assets、target 和通用选项块 |
+
+建议统一沿用现有缺省值，包含 required 缺省为 false。新格式可显式声明文件级 defaults，只作用于当前文件，字段显式值优先。同一约束简写与完整形式冲突时报双位置错误。YAML 拒绝重复键、隐式日期、自定义标签和合并键，明确空值策略。DSL 文档注释进入 desc。算术只接受可无损映射到现有 Validator 的形状，不能表达的公式报错，不能静默近似。完整语法、库选型和 API 稳定范围在对应阶段定稿。
+
+## 5. ConfigForge 改动评估
+
+| 范围 | 现状与实施影响 | 风险 |
+| --- | --- | --- |
+| [项目加载](../../src/project/mod.rs)、[Doctor](../../src/build/doctor/mod.rs) | 递归直接解析 TOML，普通构建去重，审计遇栈内文件报 Circular import。拆出图和合并顺序，替换[旧断言](../../tests/doctor.rs)，保留目标来源、导入链、输入保护 | 高 |
+| [独立加载](../../src/frontend/loader.rs)、[声明定位](../../src/meta/provenance.rs) | from_paths 直接拼接，位置依赖 TOML Spanned。统一文件入口，补引用级位置，防止独立入口绕过可见性 | 高 |
+| [原始模型](../../src/meta/model/raw.rs)、[链接模型](../../src/meta/model/linked.rs)、[诊断](../../src/diagnostic/error.rs) | 逐项解除 TOML 值和解析错误耦合，审计所有按名称查询和延迟编译的 Validator。检查公开结构体变更 | 高 |
+| [构建](../../src/build/mod.rs)、[CLI](../../src/cli.rs)、[Review](../../src/cli/review.rs) | 统一选择项目、传入注册表，保留 dry-run、输入保护和退出状态。检查诊断及快照路径差异 | 中 |
+| [配置 Schema](../../src/config_schema/model.rs)、[Schema 校验脚本](../../tools/docs/check-schemas.mjs) | 当前仅 project 根允许 imports。Meta 专用 Schema 增加导入能力，完整片段使用项目 Schema。脚本支持递归与环去重，分别验证 YAML 编辑器契约和 DSL 样例 | 中 |
+| [生成器](../../src/generator/)、数据与发布 | 复用原有语义。导出 options 读取、声明顺序和源码信息可能改变产物，需黄金回归。无需为每种格式新增生成器 | 中 |
+| [架构约束](../../tests/architecture.rs)、示例、文档 | 覆盖新增模块依赖方向，更新配置指南、错误示例、术语、CLI 与手册 | 中 |
+
+[标准项目](../../tests/fixtures/standard_project/ConfigForge.toml)也有隐式引用。按 type 和 target_table 静态扫描，characters 需 items，gameplay 和 misc 各需 characters、common、items，共七条候选边。实施时再检查关系、资源和扩展参数，覆盖 Validators 入口、独立 fixture 和测试内联的临时工程。扫描结果不能替代实际链接。
+
+## 6. GameConfig 迁移清单
+
+按当前 ConfigForge.toml 可达的 8 个 Meta 文件、25 张表统计。十处外部类型或目标表引用合并为六条边，涉及五个文件，无文件环。保留入口原有八项作为构建清单。以下均是文件顶层写法，必须放在第一个 TOML 表头之前。
+
+| Meta 文件 | 应增加的声明 | 依据 |
+| --- | --- | --- |
+| Attributes.toml | 无 | CombatAttributes 只使用基础类型 |
+| Inventory.toml | `imports = ["Attributes.toml"]` | role_levels 和 enhancement_levels 的 attributes |
+| Items.toml | `imports = ["Attributes.toml", "Inventory.toml"]` | 两个 CombatAttributes 片段，weapon_types 和 belt_layouts 外键 |
+| Avatar.toml | `imports = ["Items.toml"]` | item_appearances.item_id |
+| Face.toml | `imports = ["Avatar.toml"]` | avatar_parameters、appearances |
+| Market.toml | `imports = ["Items.toml"]` | market_rules.item_id |
+| CampShop.toml、Rules.toml | 无 | 尚无跨文件声明引用 |
+
+Items 的强化材料引用本表，Inventory 的 affix 关系在文件内。CampShop 中的 item_id、currency_id 暂无显式外键，不推断新业务规则。未导入的 Economy.toml 仍排除，禁止扫描整个目录自动参与链接。
+
+**最值得提前验证的是声明顺序。** 当前入口先列 Items，后列 Inventory。按现有递归完成顺序，增加导入后 Inventory 将提前到 Items 之前，连带影响 Avatar、Face 的相对位置。先用旧版工具对补边前后做隔离对照，再用新版构建已补边的同一份配置。分开审查顺序变化和前端迁移差异。若涉及序号、二进制布局或客户端接口变化，阻断切换并设计显式稳定顺序，不能直接更新快照掩盖变化。
+
+| 配套项 | 影响与操作 |
+| --- | --- |
+| .taplo.toml、Schemas | 当前 Meta 绑定不接受 imports。同步生成物或对完整片段匹配 project Schema。YAML 增加映射，DSL 单独提供语法检查 |
+| Tools/ConfigForge.lock.json、Tools/toolchain.py | 当前按提交和平台摘要校验。先验证确定版本，再配套升级锁文件及可用包，不绕过检查 |
+| Tools/export.py、Tools/review.py | copy_inputs 已整体复制 Meta、Data，但入口固定为 ConfigForge.toml，监听只涵盖 TOML Meta 等现有输入。混用前扩展后缀与变动检测，切根前统一传递入口。若导入 Meta 外目录，暂存和基线也须覆盖，禁止遗漏输入或越界复制 |
+| Tools/source_audit.py、测试与说明 | 改写固定 Items.toml 提示，更新导出、Review、监听和双端生成测试。保留 Face、Market 业务锁与现有工作簿 |
+| server、client 与文档 | 在隔离目录比较 Rust、Unreal、双端 JSON、Schema 文档、关系快照及过滤结果。确认没有意外导出、字段变更或丢表后再发布 |
+
+## 7. 分阶段实施与放行条件
+
+P0 和 P1 的实际验收范围见文首记录。P0 至 P3 是切换直接可见的关键路径，P4 和 P5 可在输入契约稳定后分别开发。无需等待两门语言都完成才迁移现有 TOML。
+
+| 阶段 | 交付 | 放行条件 |
+| --- | --- | --- |
+| P0 基线与盘点 | 固定工具与输入版本，保存标准 fixture 和 GameConfig 双端产物、顺序、诊断。列出全部符号引用入口和公开 API | 重复构建差异可解释，建立补边前后对照，确定顺序兼容策略 |
+| P1 前端隔离 | 引入注册表、共享位置和值、TOML 前端与加载 facade。先保留现行发布行为做内部重构 | 现有 TOML 契约回归通过，测试 crate 注册虚拟后缀，无需改 Loader。未知后缀和注册冲突有明确诊断 |
+| P2 模块图与解析 | 建图、声明归属、直接可见检查、互引、Doctor、独立入口和迁移诊断。同步修正仓内 fixture、配置 Schema 及手册 | A↔B 成功，A→B→C 的 A 引用 C 失败，补边成功。无 global 分支。架构检查、CLI 与现有业务校验通过 |
+| P3 TOML 项目迁移 | GameConfig 先在旧工具下补六条边，再切换新工具锁。保持工作簿、根文件格式及目标不变 | 两仓 CI 和隔离导出对照通过，Review 无未解释的语义差异。此阶段可单独发布直接导入契约 |
+| P4 领域 YAML | YAML 前端、名称映射、简写、完整参数、项目与导出配置、位置映射、编辑器 Schema | 独立 YAML 根与 TOML 混合可构建。Items 全量样例展开后与 TOML 等价。拒绝重复键和冲突简写 |
+| P5 DSL | 语法规范、解析与恢复、AST 转换、受限规则、配置块、通用 Validator、文档描述 | DSL 可独立作根；用 Items 验证片段、外键、条件、算术与类型复用，非法表达式准确定位 |
+| P6 混合发布 | 三格式交叉矩阵、项目脚本、手册和分文件迁移指南。可选试点 Attributes.yaml 与 Items.cfs | 全链路生成和双端消费通过。监听、隔离复制、快照、回退演练通过。保留纯 TOML 项目的正常使用 |
+
+**成本集中点**　P1 和 P2 影响面最大，取决于公开类型兼容和引用覆盖。P3 配置编辑量小，联调风险取决于顺序。P4 可复用 YAML 语法生态，主要投入在规范化与定位。P5 需独立维护语法和错误恢复，长期投入最高。完整 LSP、格式化器和自动转换工具单独估算，不作为直接导入上线依赖。
+
+### 最小回归矩阵
+
+- **图**：自环、双向和三文件环、菱形、重复相对路径、缺文件、环内语法错误、同名定义、路径归一化、标量覆盖和目标来源。断言解析次数、导入边、稳定顺序与诊断位置。
+- **语义**：入口同级不可见、禁止传递、声明处可见、直接导入成功、条件外键每个分支、资源类型、合法自引用、非法内联递归及 no_cycle 数据错误。不同 targets 下按原有规则过滤。
+- **格式**：三种根格式 × 三种直接子格式共九组，另测 TOML → YAML → DSL → TOML。断言去除源码定位后的声明与链接语义一致，保留声明序。检查中文、CRLF、整数边界、文档注释、默认值与扩展参数。
+- **两仓**：ConfigForge 运行 cargo fmt --check、cargo test、可用时 cargo lint、Schema 与文档检查。GameConfig 按工具锁运行隔离 validate、review、check 与脚本测试，核对进程退出状态、双端字段和快照。未通过前不向游戏仓库发布。
+
+**回退**　保存可配对的工具锁、输入与产物基线。P3 失败先回退工具锁，确认旧工具可读取补边后的 TOML；若顺序不兼容则连同配置回退。P4 至 P6 失败时先恢复对应文件及所有导入路径的 TOML 版本，再按需回退工具。不得以启用 global 绕开错误。
+
+## 8. 实施前待定项
+
+- 通过 P0 对照决定是否需要独立的稳定声明顺序策略，尤其是相互导入模块同时覆盖项目设置时的提示级别。
+- DSL 后缀暂用 .cfs。完整项目块语法、YAML 解析库和源码位置精度通过样例验证后定稿。
+- 是否承诺外部 crate 的长期公开 API、是否提供项目根路径前缀和自动迁移命令，分别评估。首版可沿用相对路径与显式入口。

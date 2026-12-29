@@ -50,7 +50,7 @@ impl Mode {
         }
     }
 
-    pub(super) fn limit(self, value: &toml::Value) -> Option<Point> {
+    pub(super) fn limit(self, value: &crate::ConfigValue) -> Option<Point> {
         match self {
             Self::DateTime => parse_time(value.as_str()?),
             Self::Float => {

@@ -873,6 +873,9 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>CLI 当前以 --diagnostic-format 选择 human 或 JSON 失败诊断；jsonl / summary 不属于当前选项。人类阅读的文件报告通过 --report 或 validation_report export task 输出。</p>
 </article>
 <article id="design-3"><p class="source"><a href="../03-configuration.md">Markdown 源文档：03-configuration.md</a></p><h1 id="design-3-03-配置文件设计">03. 配置文件设计</h1>
+<h2 id="design-3-多格式与导入范围已确认规则尚未实现">多格式与导入范围（已确认规则，尚未实现）</h2>
+<p>下一版采用显式导入、直接可见。每个文件只能使用本文件和直接导入文件声明的符号，入口导入的兄弟文件互不可见。允许文件互相导入，不提供 global 兼容模式。文件环不改变类型递归或业务数据校验规则。</p>
+<p>计划允许入口和片段分别选择 TOML、领域化 YAML 或 DSL。当前仍仅支持 TOML，合并后统一解析符号，Doctor 仍会拒绝文件环。下文描述现行契约。实施与迁移见<a href="../../Implementation/03a-frontends-and-modules.md">多格式前端与模块计划</a>。</p>
 <h2 id="design-3-文档导航">文档导航</h2>
 <ul>
 <li><a href="#design-3-31-配置层次">3.1 配置层次</a></li>

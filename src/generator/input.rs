@@ -29,7 +29,7 @@ pub(crate) struct GeneratorCommonInput<'meta> {
     pub(crate) task_name: String,
     pub(crate) type_id: String,
     pub(crate) output: PathBuf,
-    pub(crate) options: BTreeMap<String, toml::Value>,
+    pub(crate) options: BTreeMap<String, crate::ConfigValue>,
     pub(crate) generated_at: String,
 }
 
@@ -71,7 +71,7 @@ impl<'meta> GeneratorCommonInput<'meta> {
         task_name: &str,
         type_id: &str,
         output: &std::path::Path,
-        options: &BTreeMap<String, toml::Value>,
+        options: &BTreeMap<String, crate::ConfigValue>,
     ) -> Self {
         Self {
             meta: context.linked_meta,

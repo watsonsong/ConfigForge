@@ -2,6 +2,8 @@
 
 ## 按任务进入
 
+[多格式前端、直接导入与两仓迁移计划](Implementation/03a-frontends-and-modules.md)（已接入 TOML 前端，直接可见待实施）
+
 从[两个奖励入口共用一份药剂额度](Design/html/index.html#lab-bare)开始，逐步引入共享数据、字段约束、目标视图和代码生成，最后[对比发布失败时的两种结果](Design/html/index.html#lab-forgecheck)。同一页里会保留改动，可以带着自己的数值走完六节，途中修复错误或随时重置。也可读[六节讲义](Guides/tutorial/README.md)或直接查[设计手册](Design/html/index.html#design-0)。
 
 | 读者 | 从这里开始 | 深入阅读 |

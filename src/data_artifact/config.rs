@@ -18,7 +18,7 @@ pub struct TargetDataConfig {
     #[serde(default = "default_data_format")]
     pub format: String,
     #[serde(flatten)]
-    pub options: BTreeMap<String, toml::Value>,
+    pub options: BTreeMap<String, crate::ConfigValue>,
 }
 
 impl TargetDataConfig {
@@ -49,7 +49,7 @@ impl TargetDataConfig {
         if self.options.is_empty() {
             return Ok(T::default());
         }
-        let value = toml::Value::Table(self.options.clone().into_iter().collect());
+        let value = crate::ConfigValue::Table(self.options.clone().into_iter().collect());
         value.clone().try_into().map_err(|error| {
             data_generator_option_error(
                 label,

@@ -1,5 +1,7 @@
 # 03. Project 模块详细设计
 
+下一版设计见[多格式前端与模块计划](03a-frontends-and-modules.md)。下文记录当前实现。
+
 本文档描述 `src/project/` 的实现边界。Project 模块负责工程配置文件的读取、imports 合并、路径归一化、target 配置聚合和 Meta 抽取；它不负责任务执行，也不直接加载数据或生成产物。
 
 ## 3.1 设计目标
@@ -24,6 +26,15 @@ Project 模块解决以下问题：
 
 [Project 实现](../../src/project/mod.rs)负责工程片段、目标和资产配置。字段和示例查[配置手册](../Design/03-configuration.md)。
 
+## 3.3 文件前端
+
+[注册表与接口](../../src/frontend/mod.rs)对每个规范路径按扩展名分发，根文件和传递导入使用同一实例。前端返回单个 ProjectFragment，内部复用 [ProjectConfig 字段](../../src/frontend/model.rs)。公共加载器处理导入、相对路径、访问集合、审计和合并，前端无需访问其他文件。
+
+- 库调用方用 FrontendRegistry::default() 获得内置 TOML 前端，或用 new() 创建空注册表。register 对整组扩展名进行原子校验。重复标识、冲突后缀及未知格式产生结构化配置错误。
+- ProjectConfig::from_path_with_registry 加载项目。build_target_with_registry 复用该解析路径、输入保护与生成流程。MetaModel::from_paths_with_registry 仍只合并调用方给定的独立 Meta 文件，先合并再链接。用法见[外部集成测试](../../tests/frontends.rs)。
+- 现有 CLI、Doctor、Review 和原 Rust 入口仍以 TOML 读取任意文件名，包括无后缀文件。只有显式传入的注册表严格拒绝未知后缀。不存在解析失败后改用其他语言重试的行为。
+- [共享配置值](../../src/config_value.rs)以 ConfigValue 和 ConfigTable 统一默认值、外键分支、校验参数和导出选项。保留原 TOML 值的 Rust 类型身份，允许已有调用方直接构造结构体并使用原有选项解码。当前尚未替换底层值存储和 TOML 错误类型。
+
 ## 3.4 Imports 与合并规则
 
 加载流程：
@@ -31,7 +42,7 @@ Project 模块解决以下问题：
 ```text
 ProjectConfig::from_path(root)
   -> canonicalize(root)
-  -> read TOML
+  -> FrontendRegistry -> ConfigFrontend::parse -> ProjectFragment
   -> recursively load imports relative to current file
   -> normalize paths relative to each declaring file
   -> append fragment
@@ -80,7 +91,7 @@ build
 
 ## 3.7 测试边界
 
-递归读取文件时用 `toml::Spanned<String>` 提取 Meta 声明 name 的文件和 1-based 行列，保存在 `ProjectConfig.declaration_sources`（`#[serde(skip)]`，不增加 TOML 配置字段）。imports 合并按声明顺序追加来源，供 Meta 重复定义和语义诊断使用；来源模型和粒度见 [Meta 声明来源](04-meta-module-detail-design.md#415-声明来源与语义诊断定位)。
+[TOML 前端](../../src/frontend/toml_input.rs)用 `toml::Spanned<String>` 提取 Meta 声明 name 的文件和 1-based 行列，保存在 `ProjectConfig.declaration_sources`（`#[serde(skip)]`，不增加 TOML 配置字段）。imports 合并按声明顺序追加来源，供 Meta 重复定义和语义诊断使用；来源模型和粒度见 [Meta 声明来源](04-meta-module-detail-design.md#415-声明来源与语义诊断定位)。
 
 Project 模块测试应覆盖：
 

@@ -20,7 +20,7 @@ impl RowCondition {
     pub(super) fn compile(
         kind: &str,
         table: &LinkedTableMeta<'_>,
-        value: &toml::Value,
+        value: &crate::ConfigValue,
     ) -> Result<Self> {
         Self::compile_scoped(kind, table, value, "")
     }
@@ -28,7 +28,7 @@ impl RowCondition {
     pub(super) fn compile_scoped(
         kind: &str,
         table: &LinkedTableMeta<'_>,
-        value: &toml::Value,
+        value: &crate::ConfigValue,
         anchor: &str,
     ) -> Result<Self> {
         let Some(table_value) = value.as_table() else {
@@ -58,7 +58,7 @@ impl RowCondition {
                 ));
             }
             let key = composite_keys[0];
-            let Some(items) = table_value.get(key).and_then(toml::Value::as_array) else {
+            let Some(items) = table_value.get(key).and_then(crate::ConfigValue::as_array) else {
                 return Err(validator_config_error(
                     kind,
                     format!("validator `{kind}` parameter `when.{key}` must be an array"),
@@ -191,10 +191,10 @@ impl LeafCondition {
     fn compile(
         kind: &str,
         table: &LinkedTableMeta<'_>,
-        value: &toml::value::Table,
+        value: &crate::ConfigTable,
         anchor: &str,
     ) -> Result<Self> {
-        let Some(field) = value.get("field").and_then(toml::Value::as_str) else {
+        let Some(field) = value.get("field").and_then(crate::ConfigValue::as_str) else {
             return Err(validator_config_error(
                 kind,
                 format!("validator `{kind}` parameter `when.field` must be string"),

@@ -11,21 +11,21 @@ pub(crate) fn non_empty_row_value<'a>(row: &'a DataRow, field_path: &str) -> Opt
         .filter(|value| !value.trim().is_empty())
 }
 
-pub(crate) fn non_empty_default(default: Option<&toml::Value>) -> Option<serde_json::Value> {
+pub(crate) fn non_empty_default(default: Option<&crate::ConfigValue>) -> Option<serde_json::Value> {
     default
         .map(toml_default_to_json_value)
         .filter(|value| !json_value_is_empty(value))
 }
 
-pub(crate) fn toml_default_to_json_value(value: &toml::Value) -> serde_json::Value {
+pub(crate) fn toml_default_to_json_value(value: &crate::ConfigValue) -> serde_json::Value {
     match value {
-        toml::Value::String(value) => serde_json::Value::String(value.clone()),
-        toml::Value::Integer(value) => serde_json::Value::Number((*value).into()),
-        toml::Value::Float(value) => serde_json::Number::from_f64(*value)
+        crate::ConfigValue::String(value) => serde_json::Value::String(value.clone()),
+        crate::ConfigValue::Integer(value) => serde_json::Value::Number((*value).into()),
+        crate::ConfigValue::Float(value) => serde_json::Number::from_f64(*value)
             .map(serde_json::Value::Number)
             .unwrap_or(serde_json::Value::Null),
-        toml::Value::Boolean(value) => serde_json::Value::Bool(*value),
-        toml::Value::Array(values) => {
+        crate::ConfigValue::Boolean(value) => serde_json::Value::Bool(*value),
+        crate::ConfigValue::Array(values) => {
             serde_json::Value::Array(values.iter().map(toml_default_to_json_value).collect())
         }
         _ => serde_json::Value::Null,
@@ -87,7 +87,7 @@ pub(crate) fn json_value_to_cell(value: &serde_json::Value) -> Result<String> {
 pub(crate) fn default_value_to_cell(
     table_name: &str,
     field_name: &str,
-    default: &toml::Value,
+    default: &crate::ConfigValue,
 ) -> Result<String> {
     json_value_to_cell(&toml_default_to_json_value(default)).map_err(|_| {
         data_value_conversion_error(

@@ -7,82 +7,37 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
-
 use crate::{
     ArtifactProjectInfo, ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity,
     Result,
     diagnostic::code::{CF_BUILD_TARGET_NOT_FOUND, CF_PROJECT_INVALID_CONFIG},
-    meta::{AssetKindMeta, EnumMeta, MetaModel, StructMeta, TableMeta},
+    meta::MetaModel,
     path_util::lexical_normalize_path,
 };
 
 pub use crate::meta::{AssetSearchPathConfig, AssetsConfig};
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectConfig {
-    #[serde(skip)]
-    pub declaration_sources: crate::meta::DeclarationSources,
-    #[serde(default)]
-    pub imports: Vec<PathBuf>,
-    #[serde(default)]
-    pub project: ProjectConfigMeta,
-    #[serde(default)]
-    pub assets: AssetsConfig,
-    #[serde(default)]
-    pub enums: Vec<EnumMeta>,
-    #[serde(default)]
-    pub structs: Vec<StructMeta>,
-    #[serde(default)]
-    pub tables: Vec<TableMeta>,
-    #[serde(default)]
-    pub asset_kinds: Vec<AssetKindMeta>,
-    #[serde(default)]
-    pub targets: Vec<TargetConfig>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectConfigMeta {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub input: Option<PathBuf>,
-    #[serde(default)]
-    pub desc: Option<String>,
-    #[serde(default)]
-    pub copyright: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct TargetConfig {
-    pub name: String,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    #[serde(default)]
-    pub exports: Vec<TargetExportConfig>,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-pub struct TargetExportConfig {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(rename = "type")]
-    pub type_id: String,
-    pub output: PathBuf,
-    #[serde(flatten)]
-    pub options: std::collections::BTreeMap<String, toml::Value>,
-}
+use crate::FrontendRegistry;
+pub use crate::frontend::{ProjectConfig, ProjectConfigMeta, TargetConfig, TargetExportConfig};
 
 impl ProjectConfig {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self> {
-        Self::load_with_inputs(path.as_ref()).map(|(project, _)| project)
+        Self::from_path_with_registry(path, &FrontendRegistry::legacy_toml())
     }
 
-    pub(crate) fn load_with_inputs(path: &Path) -> Result<(Self, BTreeSet<PathBuf>)> {
-        let (merged, mut visited) = Self::load_fragments(path, None)?;
+    /// Resolve every file, including nested imports, through the same registry.
+    pub fn from_path_with_registry(
+        path: impl AsRef<Path>,
+        registry: &FrontendRegistry,
+    ) -> Result<Self> {
+        Self::load_with_inputs(path.as_ref(), registry).map(|(project, _)| project)
+    }
+
+    pub(crate) fn load_with_inputs(
+        path: &Path,
+        registry: &FrontendRegistry,
+    ) -> Result<(Self, BTreeSet<PathBuf>)> {
+        let (merged, mut visited) = Self::load_fragments(path, None, registry)?;
         if let Some(root) = &merged.project.input {
             for table in &merged.tables {
                 // Also protect inactive overrides and sources of other targets.
@@ -99,17 +54,19 @@ impl ProjectConfig {
 
     pub(crate) fn inspect_imports(path: &Path) -> Result<(Self, ImportAudit)> {
         let mut audit = ImportAudit::default();
-        let (project, _) = Self::load_fragments(path, Some(&mut audit))?;
+        let (project, _) =
+            Self::load_fragments(path, Some(&mut audit), &FrontendRegistry::legacy_toml())?;
         Ok((project, audit))
     }
 
     fn load_fragments(
         path: &Path,
         mut audit: Option<&mut ImportAudit>,
+        registry: &FrontendRegistry,
     ) -> Result<(Self, BTreeSet<PathBuf>)> {
         let mut visited = BTreeSet::new();
         let mut fragments = Vec::new();
-        load_project_config_recursive(path, &mut visited, &mut fragments, &mut audit)?;
+        load_project_config_recursive(path, &mut visited, &mut fragments, &mut audit, registry)?;
         let merged = merge_project_configs(fragments);
         validate_unique_target_names(&merged.targets)?;
         validate_asset_search_paths(&merged.assets.search_paths)?;
@@ -153,6 +110,7 @@ fn load_project_config_recursive(
     visited: &mut BTreeSet<PathBuf>,
     fragments: &mut Vec<ProjectConfig>,
     audit: &mut Option<&mut ImportAudit>,
+    registry: &FrontendRegistry,
 ) -> Result<()> {
     let canonical_path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
         path: path.to_path_buf(),
@@ -179,19 +137,8 @@ fn load_project_config_recursive(
         return Ok(());
     }
 
-    let content =
-        fs::read_to_string(&canonical_path).map_err(|source| ConfigForgeError::ReadFile {
-            path: canonical_path.clone(),
-            source,
-        })?;
-    let mut fragment: ProjectConfig =
-        toml::from_str(&content).map_err(|source| ConfigForgeError::ParseProject {
-            path: canonical_path.clone(),
-            source,
-        })?;
+    let mut fragment = registry.parse_project(&canonical_path)?.config;
     let base_dir = canonical_path.parent().unwrap_or_else(|| Path::new("."));
-    fragment.declaration_sources =
-        crate::meta::declaration_sources(&content, Some(&canonical_path));
     if let Some(info) = audit.as_deref_mut() {
         info.stack.push(canonical_path.clone());
         info.files.push(canonical_path.clone());
@@ -201,9 +148,13 @@ fn load_project_config_recursive(
         }
     }
     for import in &fragment.imports {
-        if let Err(error) =
-            load_project_config_recursive(&base_dir.join(import), visited, fragments, audit)
-        {
+        if let Err(error) = load_project_config_recursive(
+            &base_dir.join(import),
+            visited,
+            fragments,
+            audit,
+            registry,
+        ) {
             if let Some(info) = audit.as_deref()
                 && matches!(
                     error,

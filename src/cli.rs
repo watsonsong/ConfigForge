@@ -456,6 +456,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
         cli.target.join(", ")
     };
     let build_result = build_target_with_trace(
+        &crate::FrontendRegistry::legacy_toml(),
         BuildOptions {
             project_path: &cli.project,
             target_name: &label,

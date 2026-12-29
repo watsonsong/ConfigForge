@@ -184,7 +184,7 @@ fn collect_reference(
 ) {
     let mut params = std::collections::BTreeMap::from([(
         "target_table".into(),
-        toml::Value::String(fk.target_table.clone()),
+        crate::ConfigValue::String(fk.target_table.clone()),
     )]);
     if let Some(index) = &fk.target_index {
         params.insert("target_index".into(), index.clone().into());

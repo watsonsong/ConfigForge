@@ -420,7 +420,11 @@ pub(super) fn scalar_field_kind(field: &LinkedFieldMeta<'_>) -> Option<ScalarFie
     }
 }
 
-pub(super) fn literal_to_string(kind: &str, key: &str, value: &toml::Value) -> Result<String> {
+pub(super) fn literal_to_string(
+    kind: &str,
+    key: &str,
+    value: &crate::ConfigValue,
+) -> Result<String> {
     if let Some(value) = value.as_str() {
         return Ok(value.to_owned());
     }
@@ -447,7 +451,7 @@ pub(super) fn literal_to_string(kind: &str, key: &str, value: &toml::Value) -> R
 pub(super) fn literal_array_to_strings(
     kind: &str,
     key: &str,
-    value: &toml::Value,
+    value: &crate::ConfigValue,
 ) -> Result<Vec<String>> {
     let Some(values) = value.as_array() else {
         return Err(validator_config_error(

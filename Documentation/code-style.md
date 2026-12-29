@@ -11,7 +11,7 @@
 - Prefer explicit domain errors through `ConfigForgeError` for library code.
 - Use `anyhow` at CLI boundaries where human-facing error propagation is sufficient.
 - Keep structs serializable/deserializable when they represent configuration or exportable data.
-- Use the existing GeneratorRegistry and ValidatorRegistry for extension IDs; dynamic plugins and additional registries are future capabilities.
+- Register file parsers through FrontendRegistry. Use GeneratorRegistry and ValidatorRegistry for their respective extension IDs. Dynamic plugins are a future capability.
 - Prefer the smallest practical public API. Use private `mod` plus explicit `pub use` facades
   instead of `pub mod` when submodules are implementation organization. Do not expose struct
   fields, helper functions, concrete modules, or nested namespaces unless callers need them for a

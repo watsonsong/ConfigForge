@@ -617,9 +617,11 @@ fn validator_lookup(
             .iter()
             .map(|case| {
                 let value = match (&tag.code_type, case.get("value")?) {
-                    (CodeTypeRef::Int, toml::Value::Integer(n)) => BranchValue::Integer(*n),
-                    (CodeTypeRef::String, toml::Value::String(s)) => BranchValue::Text(s.clone()),
-                    (CodeTypeRef::Enum { name }, toml::Value::String(s)) => {
+                    (CodeTypeRef::Int, crate::ConfigValue::Integer(n)) => BranchValue::Integer(*n),
+                    (CodeTypeRef::String, crate::ConfigValue::String(s)) => {
+                        BranchValue::Text(s.clone())
+                    }
+                    (CodeTypeRef::Enum { name }, crate::ConfigValue::String(s)) => {
                         BranchValue::Variant(name.clone(), s.clone())
                     }
                     _ => return None,
@@ -629,7 +631,8 @@ fn validator_lookup(
                 }
                 target(
                     case.get("target_table")?.as_str()?,
-                    case.get("target_index").and_then(toml::Value::as_str),
+                    case.get("target_index")
+                        .and_then(crate::ConfigValue::as_str),
                     Some(value),
                 )
             })
@@ -643,7 +646,7 @@ fn validator_lookup(
                 rule.params.get("target_table")?.as_str()?,
                 rule.params
                     .get("target_index")
-                    .and_then(toml::Value::as_str),
+                    .and_then(crate::ConfigValue::as_str),
                 None,
             )?],
         )

@@ -35,7 +35,11 @@ impl<'a> List<'a> {
             && matches!(element.as_ref(), LinkedField::Struct(_))
         {
             use super::super::common::{optional_string_array, required_string, scalar_field_kind};
-            let members = if meta.params.get("by").is_some_and(toml::Value::is_array) {
+            let members = if meta
+                .params
+                .get("by")
+                .is_some_and(crate::ConfigValue::is_array)
+            {
                 optional_string_array(meta, kind, "by")?.unwrap_or_default()
             } else {
                 vec![required_string(meta, kind, "by")?]
