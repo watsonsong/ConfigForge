@@ -9,7 +9,7 @@ const PROJECT: &str = r#"
 input = "."
 [[tables]]
 name = "items"
-source = "items.csv"
+sources = [{ path = "items.csv" }]
 primary_index = "by_id"
 override_sources = [{provider="csv",path="override.csv",export_when={any=["server"]}}]
 [[tables.fields]]

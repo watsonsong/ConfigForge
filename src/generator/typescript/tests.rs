@@ -302,7 +302,7 @@ fn reads_optional_fragment_once() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
             primary_index = "by_id"
 
@@ -446,7 +446,7 @@ fn rejects_game_data_sync_loader_member_conflicts() {
         r#"
             [[tables]]
             name = "load_sync"
-            source = "load_sync.csv"
+            sources = [{ path = "load_sync.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -469,7 +469,7 @@ fn rejects_lazy_game_data_preload_all_sync_member_conflicts() {
         r#"
             [[tables]]
             name = "preload_all_sync"
-            source = "preload_all_sync.csv"
+            sources = [{ path = "preload_all_sync.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -491,7 +491,7 @@ fn linked_field_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -508,7 +508,7 @@ fn linked_field_fixture() -> MetaModel {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -550,7 +550,7 @@ fn fragment_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
 
             [[tables.fields]]
@@ -590,7 +590,7 @@ fn object_table_fixture() -> MetaModel {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -617,7 +617,7 @@ fn optional_field_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -662,7 +662,7 @@ fn builtin_value_fixture() -> MetaModel {
 
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -695,7 +695,7 @@ fn source_order_relation_conflict_fixture(field_name: &str, linked_field_name: &
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{{ path = "items.csv" }}]
             preserve_source_order = true
             primary_index = "by_id"
 
@@ -724,7 +724,7 @@ fn duplicate_field_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "foo_bar"
@@ -750,7 +750,7 @@ fn duplicate_top_level_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"

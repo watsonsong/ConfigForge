@@ -36,17 +36,6 @@ impl RuntimeTableFormat for BinaryDataExporter {
         "bin"
     }
 
-    fn serialize_table(
-        &self,
-        table: &ExportTableView<'_, '_>,
-        target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        let mut encoder = BinaryEncoder::new(table.meta, target_tags, &mut bytes);
-        encoder.write_table(table)?;
-        Ok(bytes)
-    }
-
     fn serialize_table_to_stream(
         &self,
         table: &ExportTableView<'_, '_>,

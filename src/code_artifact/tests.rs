@@ -53,7 +53,7 @@ pub(crate) fn linked_fixture() -> MetaModel {
             [[tables]]
             name = "items"
             desc = "Item table."
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -107,7 +107,7 @@ pub(crate) fn source_order_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -123,7 +123,7 @@ pub(crate) fn source_order_fixture() -> MetaModel {
 
             [[tables]]
             name = "character_surnames"
-            source = "character_surnames.csv"
+            sources = [{ path = "character_surnames.csv" }]
             preserve_source_order = true
 
             [[tables.fields]]
@@ -140,7 +140,7 @@ pub(crate) fn indexed_source_order_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             preserve_source_order = true
 
@@ -174,7 +174,7 @@ pub(crate) fn text_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -283,7 +283,7 @@ fn code_model_preserves_builtin_color_and_vector_type_metadata() {
 
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -389,7 +389,7 @@ fn code_model_marks_object_tables_and_skips_indexes() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -419,7 +419,7 @@ fn code_model_includes_object_table_foreign_keys() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -436,7 +436,7 @@ fn code_model_includes_object_table_foreign_keys() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "starter_item_id"
@@ -471,7 +471,7 @@ fn code_model_classifies_linked_field_relation_cardinality() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -488,7 +488,7 @@ fn code_model_classifies_linked_field_relation_cardinality() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -641,7 +641,7 @@ fn rust_codegen_emits_linked_field_relation_api() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -658,7 +658,7 @@ fn rust_codegen_emits_linked_field_relation_api() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -712,7 +712,7 @@ fn code_model_includes_fragment_structs_and_optional_row_members() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
 
             [[tables.fields]]
@@ -815,7 +815,7 @@ fn code_model_includes_visible_foreign_keys() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
             primary_index = "by_id"
 
@@ -831,7 +831,7 @@ fn code_model_includes_visible_foreign_keys() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -862,7 +862,7 @@ fn code_model_rejects_visible_foreign_key_to_hidden_target_index() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
             primary_index = "by_id"
 
@@ -888,7 +888,7 @@ fn code_model_rejects_visible_foreign_key_to_hidden_target_index() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -922,7 +922,7 @@ fn code_model_skips_foreign_key_when_export_when_does_not_match() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             export_when = { any = ["server"] }
 
@@ -938,7 +938,7 @@ fn code_model_skips_foreign_key_when_export_when_does_not_match() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -965,7 +965,7 @@ fn code_model_rejects_visible_foreign_key_to_hidden_source_field() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -980,7 +980,7 @@ fn code_model_rejects_visible_foreign_key_to_hidden_source_field() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1017,7 +1017,7 @@ fn code_model_rejects_hidden_primary_but_omits_hidden_secondary_indexes() {
     let config = r#"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         primary_index="by_id"
         [[tables.fields]]
         name="id"
@@ -1061,7 +1061,7 @@ fn code_model_rejects_indexes_referencing_non_exported_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1108,7 +1108,7 @@ fn code_model_filters_tables_fields_and_indexes_by_target_tags() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1132,7 +1132,7 @@ fn code_model_filters_tables_fields_and_indexes_by_target_tags() {
 
             [[tables]]
             name = "server_only"
-            source = "server_only.csv"
+            sources = [{ path = "server_only.csv" }]
             export_when = { any = ["server"] }
 
             [[tables.fields]]
@@ -1171,7 +1171,7 @@ fn code_model_rejects_unsupported_index_key_types() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "ratio"
@@ -1677,7 +1677,7 @@ discriminator="kind"
 cases=[{value="Item",target_table="items"}]
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="id"
@@ -1742,7 +1742,7 @@ discriminator="kind"
 cases=[{value=-1,target_table="items"},{value=2,target_table="items",target_index="by_alt"}]
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="id"
@@ -1814,7 +1814,7 @@ target_index="pair"
 allow_empty=true
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pair"
 [[tables.fields]]
 name="id"

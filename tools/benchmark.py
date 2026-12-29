@@ -65,7 +65,7 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
         names = ["id", "stats"]
     for i in range(tables):
         name = f"items{i}"
-        meta.extend(['[[tables]]', f'name = "{name}"', f'source = "{name}.csv"'])
+        meta.extend(['[[tables]]', f'name = "{name}"', f'sources = [{{ path = "{name}.csv" }}]'])
         for field in names:
             meta.extend(['[[tables.fields]]', f'name = "{field}"'])
             if field == "id":
@@ -96,7 +96,7 @@ def generate_scalar_inputs(data, meta, case, tables, rows, width, rules):
             csv.write(header)
             for row in range(rows):
                 csv.write(f"{row + 1},{row % 10},{suffix}\n")
-        meta.extend(['[[tables]]', f'name = "{name}"', f'source = "{name}.csv"'])
+        meta.extend(['[[tables]]', f'name = "{name}"', f'sources = [{{ path = "{name}.csv" }}]'])
         if case == "heavy":
             meta.extend(['primary_index = "by_id"', '[[tables.indexes]]',
                          'name = "by_id"', 'fields = ["id"]', 'unique = true',

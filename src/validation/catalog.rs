@@ -537,7 +537,7 @@ mod tests {
             r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.indexes]]
 name="by_id"
@@ -571,7 +571,7 @@ foreign_key={name="item",target_table="items",allow_empty=true}
         for entry in entries() {
             let mut schema = base.clone();
             if entry.rule.kind == "fragment_presence" {
-                schema = schema.replace("source=\"items.csv\"", "polymorphic=true\nsources=[{provider='csv',path='items.csv',fragments=['equipment']}]");
+                schema = schema.replace("sources = [{ path = \"items.csv\" }]", "polymorphic=true\nsources=[{provider='csv',path='items.csv',fragments=['equipment']}]");
                 schema.push_str(
                     "[[tables.fragments]]\nname='equipment'\n[[tables.fragments]]\nname='stack'\n",
                 );

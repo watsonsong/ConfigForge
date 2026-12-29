@@ -88,7 +88,7 @@ mod tests {
             export = false
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             [[tables.fields]]
             name = "visual"
             type = "Visual"

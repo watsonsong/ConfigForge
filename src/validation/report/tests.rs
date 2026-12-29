@@ -12,7 +12,7 @@ fn report_visibility_paths_and_related_context_are_structured() {
         r#"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "value"
         type = "int"
@@ -102,7 +102,7 @@ fn visibility_resolves_nested_fields_and_does_not_guess_unknown_paths() {
         export = false
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "stats"
         type = "Stats"
@@ -135,11 +135,11 @@ fn visibility_uses_target_and_fragment_conditions_without_assuming_missing_conte
         r#"
         [[tables]]
         name = "hidden"
-        source = "hidden.csv"
+        sources = [{ path = "hidden.csv" }]
         export_when = { any = ["server"] }
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         polymorphic = true
         [[tables.fragments]]
         name = "detail"
@@ -397,7 +397,7 @@ fn validation_report_with_schema_includes_builtin_metadata() {
         r#"
             [[tables]]
             name = "themes"
-            source = "themes.csv"
+            sources = [{ path = "themes.csv" }]
 
             [[tables.fields]]
             name = "tint"

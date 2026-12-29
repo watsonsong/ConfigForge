@@ -344,7 +344,7 @@ fn skips_blueprint_property_for_optional_fields() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -396,7 +396,7 @@ fn emits_blueprint_facade_for_ordered_range_queries() {
         r#"
             [[tables]]
             name = "level_curves"
-            source = "level_curves.csv"
+            sources = [{ path = "level_curves.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -522,7 +522,7 @@ fn emits_unreal_builtin_color_and_vector_mappings() {
 
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -572,7 +572,7 @@ fn emits_compound_unordered_index_key_and_lookup() {
         r#"
             [[tables]]
             name = "localized_items"
-            source = "localized_items.csv"
+            sources = [{ path = "localized_items.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -627,7 +627,7 @@ fn emits_non_unique_unordered_index_lookup() {
         r#"
             [[tables]]
             name = "spawns"
-            source = "spawns.csv"
+            sources = [{ path = "spawns.csv" }]
 
             [[tables.fields]]
             name = "zone"
@@ -666,7 +666,7 @@ fn emits_ordered_index_storage_and_range_lookup() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -716,7 +716,7 @@ fn emits_relation_text_and_lazy_helpers() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -738,7 +738,7 @@ fn emits_relation_text_and_lazy_helpers() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -829,7 +829,7 @@ fn maps_unreal_container_and_optional_types() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -870,7 +870,7 @@ fn rejects_unreal_generated_field_collisions() {
         r#"
             [[tables]]
             name = "flags"
-            source = "flags.csv"
+            sources = [{ path = "flags.csv" }]
 
             [[tables.fields]]
             name = "enabled"

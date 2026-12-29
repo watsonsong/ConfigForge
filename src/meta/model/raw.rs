@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use super::{
     ExportCondition, LinkedField, LinkedStructType, PrimitiveFieldType, RowExportPolicy, TableKind,
@@ -215,12 +215,6 @@ pub struct TableMeta {
     #[serde(default)]
     #[serde(deserialize_with = "crate::config_value::objects")]
     pub validators: Vec<ValidatorMeta>,
-    #[serde(
-        default,
-        deserialize_with = "deserialize_optional_source_ref",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub source: Option<SourceRef>,
     #[serde(default)]
     #[serde(deserialize_with = "crate::config_value::objects")]
     pub sources: Vec<SourceRef>,
@@ -296,13 +290,6 @@ impl SourceRef {
             export_when: ExportCondition::default(),
         }
     }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum SourceRefInput {
-    Path(String),
-    Ref(#[serde(deserialize_with = "crate::config_value::object")] SourceRef),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -730,19 +717,6 @@ fn default_source_data_start_row() -> usize {
     3
 }
 
-fn deserialize_optional_source_ref<'de, D>(
-    deserializer: D,
-) -> std::result::Result<Option<SourceRef>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let input = Option::<SourceRefInput>::deserialize(deserializer)?;
-    Ok(input.map(|input| match input {
-        SourceRefInput::Path(path) => SourceRef::csv(path),
-        SourceRefInput::Ref(source) => source,
-    }))
-}
-
 impl MetaModel {
     pub fn table(&self, name: &str) -> Option<&TableMeta> {
         self.tables.iter().find(|table| table.name == name)
@@ -849,23 +823,13 @@ impl TableMeta {
         resolved
     }
 
-    /// Returns the primary source path for legacy callers that only handle one source.
-    ///
-    /// Multi-source tables should use [`TableMeta::source_paths`] or, in production data
-    /// loading, go through `DataLoadPlan` so fragment activation and provider checks are
-    /// preserved. When `sources` is present this returns the first declared source path.
+    /// First base source, in declaration order.
     pub fn source_path(&self) -> Option<&str> {
-        self.sources
-            .first()
-            .map(|source| source.path.as_str())
-            .or(self.source.as_ref().map(|source| source.path.as_str()))
+        self.sources.first().map(|source| source.path.as_str())
     }
 
     pub fn source_paths(&self) -> impl Iterator<Item = &str> {
-        self.source
-            .iter()
-            .map(|source| source.path.as_str())
-            .chain(self.sources.iter().map(|source| source.path.as_str()))
+        self.sources.iter().map(|source| source.path.as_str())
     }
 
     pub fn is_variant_source_mode(&self) -> bool {

@@ -537,14 +537,14 @@ mod tests {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
 
                 [[tables]]
                 name = "levels"
-                source = "levels.csv"
+                sources = [{ path = "levels.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
@@ -613,7 +613,7 @@ mod tests {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"

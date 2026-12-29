@@ -4438,17 +4438,6 @@
           }
         }
       ],
-      "not": {
-        "properties": {
-          "sources": {
-            "minItems": 1
-          }
-        },
-        "required": [
-          "source",
-          "sources"
-        ]
-      },
       "properties": {
         "desc": {
           "type": "string"
@@ -4796,16 +4785,6 @@
             ]
           },
           "type": "array"
-        },
-        "source": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/source"
-            }
-          ]
         },
         "sources": {
           "items": {

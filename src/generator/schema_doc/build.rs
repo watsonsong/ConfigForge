@@ -248,13 +248,7 @@ fn source_refs_for_table<'meta>(
     table: &LinkedTableMeta<'meta>,
 ) -> Vec<(&'static str, &'meta SourceRef)> {
     let mut sources = Vec::new();
-    if table.meta.sources.is_empty() {
-        if let Some(source) = &table.meta.source {
-            sources.push(("base", source));
-        }
-    } else {
-        sources.extend(table.meta.sources.iter().map(|source| ("base", source)));
-    }
+    sources.extend(table.meta.sources.iter().map(|source| ("base", source)));
     sources.extend(
         table
             .meta
@@ -566,19 +560,13 @@ fn source_edges_for_table(
     options: &SchemaDocOptions,
 ) -> Vec<SchemaSourceTableEdgeDoc> {
     let mut edges = Vec::new();
-    if table.meta.sources.is_empty() {
-        if let Some(source) = &table.meta.source {
-            edges.push(source_edge_doc(table, source, "base", options));
-        }
-    } else {
-        edges.extend(
-            table
-                .meta
-                .sources
-                .iter()
-                .map(|source| source_edge_doc(table, source, "base", options)),
-        );
-    }
+    edges.extend(
+        table
+            .meta
+            .sources
+            .iter()
+            .map(|source| source_edge_doc(table, source, "base", options)),
+    );
     edges.extend(table.meta.override_sources.iter().filter_map(|source| {
         let visible = source.export_when.matches(&options.target_tags);
         (visible || options.include_hidden)

@@ -293,7 +293,7 @@ fn xlsx_meta_accepts_sheet_and_rejects_invalid_declarations() {
         let text = format!(
             r#"[[tables]]
 name = "items"
-source = {{ path = "data.xlsx", {declaration} }}
+sources = [{{ path = "data.xlsx", {declaration} }}]
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -304,7 +304,7 @@ type = "int"
         assert_eq!(plans.sources()[0].provider, DataProvider::Xlsx);
         assert_eq!(
             plans.sources()[0].sheet,
-            model.tables[0].source.as_ref().unwrap().sheet
+            model.tables[0].sources.first().unwrap().sheet
         );
     }
     for declaration in [
@@ -314,7 +314,7 @@ type = "int"
         let text = format!(
             r#"[[tables]]
 name = "items"
-source = {{ path = "data.xlsx", {declaration} }}
+sources = [{{ path = "data.xlsx", {declaration} }}]
 [[tables.fields]]
 name = "id"
 type = "int"

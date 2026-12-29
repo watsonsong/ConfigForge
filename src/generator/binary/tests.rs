@@ -64,7 +64,7 @@ fn writes_header_and_collection_rows() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -89,7 +89,7 @@ fn writes_header_and_collection_rows() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(
+        .test_bytes(
             &crate::data::ExportTableView::for_target(table_meta, &table, &TargetTags::default()),
             &TargetTags::default(),
         )

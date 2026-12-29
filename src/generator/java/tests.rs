@@ -156,7 +156,7 @@ fn java_type_mappings_override_builtin_value_types() {
         r#"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -345,7 +345,7 @@ fn emits_java_types_and_optional_field_mapping() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -455,7 +455,7 @@ fn emits_object_table_loader_without_repository() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.toml"
+            sources = [{ path = "game_config.toml" }]
 
             [[tables.fields]]
             name = "season"
@@ -499,7 +499,7 @@ fn emits_hash_indexes_and_compound_key() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -567,7 +567,7 @@ fn emits_ordered_index_storage_and_range_api() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -635,7 +635,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -652,7 +652,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -702,7 +702,7 @@ fn emits_lazy_game_data_cache_retry_and_preload() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -719,7 +719,7 @@ fn emits_lazy_game_data_cache_retry_and_preload() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -765,7 +765,7 @@ fn emits_generic_translator_text_helpers() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -808,7 +808,7 @@ fn emits_global_function_text_helpers() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "subtitle"
@@ -846,7 +846,7 @@ fn rejects_text_helper_name_collisions() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -876,7 +876,7 @@ fn rejects_lazy_game_data_member_collisions() {
         r#"
             [[tables]]
             name = "loader"
-            source = "loader.csv"
+            sources = [{ path = "loader.csv" }]
         "#,
     )
     .expect("meta should parse");
@@ -896,7 +896,7 @@ fn suffixes_java_keywords_by_default() {
         r#"
             [[tables]]
             name = "class"
-            source = "class.csv"
+            sources = [{ path = "class.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -933,7 +933,7 @@ fn rejects_duplicate_generated_java_member_names() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]

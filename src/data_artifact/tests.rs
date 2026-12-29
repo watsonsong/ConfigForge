@@ -11,13 +11,12 @@ use std::{
 use tempfile::tempdir;
 
 use crate::{
-    ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
+    ConfigForgeError, Diagnostic, Result,
     artifact::{ArtifactWriteMode, ArtifactWriteStream, ArtifactWriter},
     data::{DataTable, ExportTableView, SourceRole},
     diagnostic::code::{
         CF_ARTIFACT_PATH_COLLISION, CF_DATA_INVALID_TYPE, CF_DATA_SOURCE_SCHEMA_INVALID,
-        CF_GENERATOR_INVALID_OPTION, CF_GENERATOR_RUNTIME_CONTRACT_MISMATCH,
-        CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
+        CF_GENERATOR_INVALID_OPTION, CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     },
     generator::BinaryDataExporter,
     meta::{LinkedTableMeta, MetaModel, TargetTags},
@@ -54,7 +53,7 @@ fn named_formats_preserve_sparse_scalar_rows_and_empty_sequences() {
         r#"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="z"
         type="int"
@@ -89,7 +88,7 @@ fn named_row_conversion_retains_structured_diagnostics() {
         r#"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="id"
         type="int"
@@ -197,24 +196,6 @@ impl RuntimeTableFormat for CustomDataExporter {
         })
     }
 
-    fn serialize_table(
-        &self,
-        _table: &ExportTableView<'_, '_>,
-        _target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        Err(ConfigForgeError::from_diagnostic(
-            Diagnostic::new(
-                CF_GENERATOR_RUNTIME_CONTRACT_MISMATCH,
-                DiagnosticSeverity::Error,
-                "legacy serialize_table should not be used by runtime sink export",
-                DiagnosticLocation::default(),
-            )
-            .with_source("generator.custom.test")
-            .with_current_value("serialize_table fallback")
-            .with_expected("serialize_table_to_stream path"),
-        ))
-    }
-
     fn serialize_table_to_stream(
         &self,
         table: &ExportTableView<'_, '_>,
@@ -246,7 +227,7 @@ fn export_runtime_data_uses_registered_exporter() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -295,7 +276,7 @@ fn export_runtime_data_reports_same_bytes_for_dry_run_and_direct_streams() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -377,7 +358,7 @@ fn binary_exporter_writes_header_row_count_bitmap_and_values() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -414,7 +395,7 @@ fn binary_exporter_writes_header_row_count_bitmap_and_values() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(
+        .test_bytes(
             &crate::data::ExportTableView::for_target(
                 table_meta,
                 &data_table,
@@ -452,7 +433,7 @@ fn binary_exporter_rejects_int_outside_javascript_safe_range() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -472,7 +453,7 @@ fn binary_exporter_rejects_int_outside_javascript_safe_range() {
     );
 
     let error = BinaryDataExporter
-        .serialize_table(
+        .test_bytes(
             &crate::data::ExportTableView::for_target(
                 table_meta,
                 &data_table,
@@ -510,7 +491,7 @@ fn binary_exporter_omits_absent_optional_fields() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -532,7 +513,7 @@ fn binary_exporter_omits_absent_optional_fields() {
     );
 
     let bytes = BinaryDataExporter
-        .serialize_table(
+        .test_bytes(
             &crate::data::ExportTableView::for_target(
                 table_meta,
                 &data_table,
@@ -566,12 +547,13 @@ impl RuntimeTableFormat for ConflictDataExporter {
         })
     }
 
-    fn serialize_table(
+    fn serialize_table_to_stream(
         &self,
         _table: &ExportTableView<'_, '_>,
-        _target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        Ok(Vec::new())
+        _tags: &TargetTags,
+        _stream: &mut ArtifactWriteStream,
+    ) -> Result<()> {
+        Ok(())
     }
 }
 
@@ -581,21 +563,21 @@ fn export_runtime_data_preserves_plan_order_for_multiple_artifacts() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
 
                 [[tables]]
                 name = "levels"
-                source = "levels.csv"
+                sources = [{ path = "levels.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
 
                 [[tables]]
                 name = "quests"
-                source = "quests.csv"
+                sources = [{ path = "quests.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
@@ -650,14 +632,14 @@ fn export_runtime_data_rejects_duplicate_artifact_paths_before_writing() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
 
                 [[tables]]
                 name = "levels"
-                source = "levels.csv"
+                sources = [{ path = "levels.csv" }]
                 [[tables.fields]]
                 name = "id"
                 type = "int"
@@ -708,7 +690,7 @@ fn row_export_filter_fields_control_rows_without_runtime_output() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 row_export = { excluded_tags_field = "exclude_tags" }
 
                 [[tables.fields]]
@@ -766,7 +748,7 @@ fn struct_expanded_value_exports_as_nested_object_for_collection_and_object() {
 
                 [[tables]]
                 name = "characters"
-                source = "characters.csv"
+                sources = [{ path = "characters.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -779,7 +761,7 @@ fn struct_expanded_value_exports_as_nested_object_for_collection_and_object() {
                 [[tables]]
                 name = "game_rules"
                 kind = "object"
-                source = "game_rules.csv"
+                sources = [{ path = "game_rules.csv" }]
 
                 [[tables.fields]]
                 name = "default_attributes"
@@ -849,7 +831,7 @@ fn struct_expanded_value_exports_defaults_and_omits_empty_optional_occurrence() 
 
                 [[tables]]
                 name = "characters"
-                source = "characters.csv"
+                sources = [{ path = "characters.csv" }]
 
                 [[tables.fields]]
                 name = "required_attributes"
@@ -897,7 +879,7 @@ fn collection_table_payload_omits_non_runtime_fields_and_full_meta() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -963,7 +945,7 @@ fn object_table_exports_single_object_and_filters_fields() {
                 [[tables]]
                 name = "game_config"
                 kind = "object"
-                source = "game_config.csv"
+                sources = [{ path = "game_config.csv" }]
 
                 [[tables.fields]]
                 name = "max_level"
@@ -1052,7 +1034,7 @@ fn object_table_only_header_exports_empty_or_default_object() {
                 [[tables]]
                 name = "game_config"
                 kind = "object"
-                source = "game_config.csv"
+                sources = [{ path = "game_config.csv" }]
 
                 [[tables.fields]]
                 name = "max_level"
@@ -1080,7 +1062,7 @@ fn object_table_only_header_exports_empty_or_default_object() {
                 [[tables]]
                 name = "empty_config"
                 kind = "object"
-                source = "empty_config.csv"
+                sources = [{ path = "empty_config.csv" }]
 
                 [[tables.fields]]
                 name = "optional_note"
@@ -1112,7 +1094,7 @@ fn object_table_exports_empty_object_when_all_fields_hidden_for_target() {
                 [[tables]]
                 name = "game_config"
                 kind = "object"
-                source = "game_config.csv"
+                sources = [{ path = "game_config.csv" }]
 
                 [[tables.fields]]
                 name = "server_only"
@@ -1244,7 +1226,7 @@ fn fragment_export_locks_empty_and_hidden_fragment_presence() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 polymorphic = true
 
                 [[tables.fields]]
@@ -1332,7 +1314,7 @@ fn struct_json_cell_export_errors_include_row_and_field_context() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "reward"

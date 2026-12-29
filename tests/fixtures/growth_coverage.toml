@@ -1,6 +1,6 @@
 [[tables]]
 name = "class_styles"
-source = "styles.csv"
+sources = [{ path = "styles.csv" }]
 primary_index = "pk"
 [[tables.fields]]
 name = "id"
@@ -37,7 +37,7 @@ unique = true
 
 [[tables]]
 name = "growth"
-source = "growth.csv"
+sources = [{ path = "growth.csv" }]
 row_export = { excluded_tags_field = "hide" }
 [[tables.fields]]
 name = "hide"

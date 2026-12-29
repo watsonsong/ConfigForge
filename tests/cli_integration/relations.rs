@@ -34,7 +34,7 @@ const PROJECT: &str = r#"
 input="."
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.fields]]
 name="id"
@@ -69,7 +69,7 @@ kind="no_isolated"
 relations=["ingredients"]
 [[tables]]
 name="quests"
-source="quests.csv"
+sources = [{ path = "quests.csv" }]
 row_export={excluded_tags_field="hide"}
 [[tables.fields]]
 name="hide"
@@ -119,7 +119,7 @@ fn hidden_primary_index_blocks_json_publication_even_with_duplicate_rows() {
 input="."
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.fields]]
 name="id"
@@ -190,7 +190,7 @@ type="int"
 foreign_key={name="bonus",target_table="items"}
 [[tables]]
 name="tokens"
-source="tokens.csv"
+sources = [{ path = "tokens.csv" }]
 [[tables.fields]]
 name="id"
 type="int"
@@ -314,7 +314,7 @@ fn graph_refs_uses_composite_primary_key_order_and_rejects_ambiguous_keys() {
 input="."
 [[tables]]
 name="levels"
-source="levels.csv"
+sources = [{ path = "levels.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="hero"
@@ -392,7 +392,7 @@ type="int"
 foreign_key={name="secret",target_table="items",export=false}
 [[tables]]
 name="tokens"
-source="tokens.csv"
+sources = [{ path = "tokens.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="id"
@@ -458,7 +458,7 @@ target_index="pair"
 allow_empty=true
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pair"
 [[tables.fields]]
 name="id"
@@ -569,7 +569,7 @@ cases=[{value="a",target_table="items"},{value="b",target_table="other",target_i
 allow_empty=true
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pair"
 [[tables.fields]]
 name="id"
@@ -588,7 +588,7 @@ fields=["id","level"]
 unique=true
 [[tables]]
 name="other"
-source="other.csv"
+sources = [{ path = "other.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="id"

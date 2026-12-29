@@ -65,7 +65,7 @@ report = { title = "任务消耗数量无效", hint = "将 {field} 的数量调�
 
 [[tables]]
 name = "quests"
-source = "quests.csv"
+sources = [{ path = "quests.csv" }]
 
 [[tables.fields]]
 name = "costs"

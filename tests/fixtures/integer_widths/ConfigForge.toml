@@ -3,7 +3,7 @@ name="Widths"
 input="."
 [[tables]]
 name="widths"
-source={provider="csv",path="widths.csv",header_row=1,data_start_row=2}
+sources = [{provider="csv",path="widths.csv",header_row=1,data_start_row=2}]
 primary_index="by_id"
 [[tables.fields]]
 name="id"

@@ -5,7 +5,7 @@ imports = ["items.toml"]
 
 [[tables]]
 name = "events"
-source = "events.csv"
+sources = [{ path = "events.csv" }]
 desc = "同一渠道活动连续轮换，至少发一种奖励，优惠券和直减不能叠加。"
 
 [[tables.validators]]
@@ -99,7 +99,7 @@ type = "int"
 
 [[tables]]
 name = "rank_rewards"
-source = "rank_rewards.csv"
+sources = [{ path = "rank_rewards.csv" }]
 desc = "前 100 名各属于一个奖励档，金币和道具二选一。"
 
 [[tables.validators]]
@@ -145,7 +145,7 @@ foreign_key = { target_table = "items", allow_empty = true }
 
 [[tables]]
 name = "talents"
-source = "talents.csv"
+sources = [{ path = "talents.csv" }]
 primary_index = "by_id"
 desc = "从初始天赋 1 反向沿前置关系解锁其他天赋，依赖链最多两条边。天赋连线必须双向且不能连接自身，每条连线对应一项消耗，每个技能只能由一个天赋解锁。"
 
@@ -221,7 +221,7 @@ primary = true
 
 [[tables]]
 name = "prize_pool"
-source = "prize_pool.csv"
+sources = [{ path = "prize_pool.csv" }]
 desc = "每个奖池有两项奖励，权重合计 100，期望发放 3.4 件，每件回收价不高于道具基础价格。"
 
 [[tables.validators]]

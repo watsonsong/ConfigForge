@@ -224,7 +224,7 @@ fn data_load_plan_reads_legacy_and_canonical_sources() {
         r#"
             [[tables]]
             name = "legacy_items"
-            source = "legacy_items.csv"
+            sources = [{ path = "legacy_items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -269,7 +269,7 @@ fn data_load_plan_reads_source_level_row_layout() {
         r#"
             [[tables]]
             name = "items"
-            source = { path = "items.csv", header_row = 2, data_start_row = 4 }
+            sources = [{ path = "items.csv", header_row = 2, data_start_row = 4 }]
 
             [[tables.fields]]
             name = "id"
@@ -303,7 +303,7 @@ fn data_load_plan_marks_object_tables_as_key_value_rows() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -478,7 +478,7 @@ fn data_resolver_resolves_expanded_structs_with_typed_scalars_and_defaults() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -567,7 +567,7 @@ fn data_resolver_resolves_color_and_vector_builtin_values() {
         r##"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -646,7 +646,7 @@ fn data_resolver_rejects_invalid_builtin_value_layouts() {
         r#"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "spawn_position"
@@ -704,7 +704,7 @@ fn data_resolver_resolves_object_table_json_and_expanded_structs() {
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{ path = "game_rules.csv" }]
 
             [[tables.fields]]
             name = "default_attributes"
@@ -778,7 +778,7 @@ fn data_resolver_rejects_schema_errors_and_target_filters_hidden_children() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "attributes"
@@ -1139,7 +1139,7 @@ fn data_load_plan_filters_override_sources_by_target_tags() {
         r#"
             [[tables]]
             name = "items"
-            source = "materials.csv"
+            sources = [{ path = "materials.csv" }]
             override_sources = [
                 { provider = "csv", path = "materials_s1.csv", export_when = { any = ["s1"] } },
                 { provider = "csv", path = "materials_base_patch.csv", export_when = { none = ["s1"] } },
@@ -1185,7 +1185,7 @@ fn source_read_plan_filters_override_sources_without_linked_meta() {
         r#"
             [[tables]]
             name = "items"
-            source = "materials.csv"
+            sources = [{ path = "materials.csv" }]
             override_sources = [
                 { provider = "csv", path = "materials_s1.csv", export_when = { any = ["s1"] } },
                 { provider = "csv", path = "materials_dev.csv", export_when = { any = ["dev"] } },
@@ -1398,19 +1398,6 @@ fn data_load_plan_rejects_unsupported_source_features() {
             r#"
                 [[tables]]
                 name = "items"
-                source = "legacy.csv"
-                sources = [{ provider = "csv", path = "items.csv" }]
-
-                [[tables.fields]]
-                name = "id"
-                type = "int"
-            "#,
-            "both legacy `source` and `sources`",
-        ),
-        (
-            r#"
-                [[tables]]
-                name = "items"
                 sources = [
                     { provider = "csv", path = "items.csv" },
                     { provider = "csv", path = "items-extra.csv" },
@@ -1465,7 +1452,7 @@ fn data_load_plan_rejects_unsupported_source_features() {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 override_sources = [{ provider = "csv", path = "override.csv" }]
 
                 [[tables.fields]]
@@ -2174,7 +2161,7 @@ fn integer_vectors_check_original_digits_in_all_layouts() {
         type = "Point"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "id"
         type = "int"
@@ -2262,7 +2249,7 @@ fn compact_rows_keep_key_order_and_report_errors_in_declaration_order() {
         r#"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="z"
         type="int"
@@ -2343,7 +2330,7 @@ fn expanded_struct_presence_follows_resolved_children_and_explicit_objects() {
         fields = [{ name = "bundle", type = "Bundle" }]
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         fields = [{ name = "reward", type = "Reward" }]
     "#,
     )

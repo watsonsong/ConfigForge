@@ -79,7 +79,7 @@ asset_kinds: {Icon: {search_paths: [game], require_sidecars: ["{path}.meta"]}}
 tables:
   pics:
     kind: collection
-    source: pics.csv
+    sources: [{ path: pics.csv }]
     fields:
       id: int
       art: {type: asset, asset_kind: Icon, default: "icon.png"}

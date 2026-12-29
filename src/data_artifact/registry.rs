@@ -4,10 +4,9 @@
 use std::path::PathBuf;
 
 use crate::{
-    ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
+    Result,
     artifact::ArtifactWriteStream,
     data::ExportTableView,
-    diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     meta::{LinkedTableMeta, TargetTags},
 };
 
@@ -36,25 +35,6 @@ pub trait RuntimeTableFormat: Send + Sync {
         })
     }
 
-    /// Legacy compatibility API for callers that still need a materialized
-    /// payload. New exporters should implement `serialize_table_to_stream` and
-    /// avoid building a full `Vec<u8>` when writing final artifacts.
-    fn serialize_table(
-        &self,
-        _table: &ExportTableView<'_, '_>,
-        _target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        Err(data_exporter_contract_error(
-            self.name(),
-            format!(
-                "exporter `{}` does not implement legacy serialize_table fallback",
-                self.name()
-            ),
-            "legacy serialize_table fallback missing",
-            "serialize_table or serialize_table_to_stream implementation",
-        ))
-    }
-
     /// Primary artifact serialization API. Runtime table export uses this path
     /// directly after reserving the output path in `ArtifactSink`.
     fn serialize_table_to_stream(
@@ -62,34 +42,23 @@ pub trait RuntimeTableFormat: Send + Sync {
         table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
-    ) -> Result<()> {
-        let bytes = self.serialize_table(table, target_tags)?;
-        stream.write_all_artifact(&bytes)
+    ) -> Result<()>;
+
+    #[cfg(test)]
+    fn test_bytes(&self, table: &ExportTableView<'_, '_>, tags: &TargetTags) -> Result<Vec<u8>> {
+        use crate::artifact::{ArtifactWriteMode, ArtifactWriter};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("table");
+        let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
+        let mut stream = sink.create(&path)?;
+        self.serialize_table_to_stream(table, tags, &mut stream)?;
+        stream.finish()?;
+        sink.finish()?;
+        Ok(std::fs::read(path).unwrap())
     }
 
     #[allow(dead_code)]
     fn matches(&self, format: &str) -> bool {
         self.name() == format || self.aliases().contains(&format)
     }
-}
-
-fn data_exporter_contract_error(
-    exporter: &str,
-    message: String,
-    current_value: impl Into<String>,
-    expected: impl Into<String>,
-) -> ConfigForgeError {
-    ConfigForgeError::from_diagnostic(
-        Diagnostic::new(
-            CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
-            DiagnosticSeverity::Error,
-            message,
-            DiagnosticLocation::default(),
-        )
-        .with_source(format!("generator.{exporter}.registry"))
-        .with_domain("generator")
-        .with_current_value(current_value)
-        .with_expected(expected)
-        .with_hint("Implement the streaming export API for runtime data generators."),
-    )
 }

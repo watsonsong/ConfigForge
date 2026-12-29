@@ -345,7 +345,7 @@ fn source_order_ordinals_follow_target_visible_rows() {
 
                 [[tables]]
                 name = "names"
-                source = "names.csv"
+                sources = [{{ path = "names.csv" }}]
                 preserve_source_order = true
                 row_export = {{ required_tags_field = "required_tags", excluded_tags_field = "excluded_tags" }}
 

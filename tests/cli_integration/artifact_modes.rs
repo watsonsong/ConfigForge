@@ -17,7 +17,7 @@ fn all_builtin_generators_share_a_complete_target_plan_in_all_modes() {
         input = "data"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "id"
         type = "int"
@@ -170,7 +170,7 @@ fn target_planning_rejects_cross_branch_and_auxiliary_collisions_before_writing(
                     input = "data"
                     [[tables]]
                     name = "items"
-                    source = "items.csv"
+                    sources = [{{ path = "items.csv" }}]
                     [[tables.fields]]
                     name = "id"
                     type = "int"

@@ -1440,7 +1440,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 
 <span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;quests&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;quests.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;quests.csv&quot;</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;costs&quot;</span>
@@ -1740,7 +1740,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 </tr>
 <tr>
 <td><code>source csv(&quot;items.csv&quot;);</code>、<code>override_source xlsx(&quot;local.xlsx&quot;, &quot;Rows&quot;);</code></td>
-<td>追加到 sources 或 override_sources。完整参数可用属性赋值，单一 source 也可直接赋值</td>
+<td>追加到 sources 或 override_sources。完整参数可通过 sources 或 override_sources 列表赋值</td>
 </tr>
 <tr>
 <td><code>score: int @required(false) = 0;</code></td>
@@ -1852,7 +1852,7 @@ data/
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;items&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;collection&quot;</span>
 <span class="hljs-attr">desc</span> = <span class="hljs-string">&quot;所有可获得物品的基础配置。&quot;</span>
-<span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span> }
+<span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span> }]
 <span class="hljs-attr">primary_index</span> = <span class="hljs-string">&quot;by_id&quot;</span>
 
 <span class="hljs-section">[[tables.fields]]</span>
@@ -1911,12 +1911,10 @@ data/
 <p>provider 声明属于每个 source，而不是 Project 的全局模式，因此配置模型允许不同表、同一表的不同 source 分别描述 provider；当前实现支持 CSV 与 XLSX 混用。多 source 的组合语义独立于 provider：CollectionTable 多 base source 目前仅允许带 fragments 的 polymorphic variant source mode，按记录追加；ObjectTable 多 base source 按互斥 field path 合并；override_sources 按已有记录或字段覆盖。不支持把不同 source 的部分列按 ID join 成同一条 CollectionTable 记录，也不支持 override insert/upsert。</p>
 <p>CollectionTable CSV source 使用 source-level 行布局参数决定哪一行是机器可读 header、哪一行开始进入数据。<code>header_row</code> 和 <code>data_start_row</code> 都是 <strong>1-based</strong> 行号，默认值为 <code>header_row = 1</code>、<code>data_start_row = 3</code>；因此第 2 行默认保留给策划标题、字段说明或其它可读提示，不进入导出数据。<code>data_start_row</code> 必须大于 <code>header_row</code>。ObjectTable 是按行组织的 <code>key,value</code> 常量表，因此标题说明默认使用额外列而不是额外行：可写成 <code>key,title,value</code>，其中 <code>title</code> 列仅供策划阅读，实际值仍来自 <code>value</code> 列。Source sheet 允许出现空行和空列。未映射到 field path 的行/列不会进入导出结果，可用于策划注释、公式中间结果或视觉分隔。</p>
 <p>单 source：</p>
-<pre class="syntax"><code class="language-toml"><span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span> }</code></pre>
+<pre class="syntax"><code class="language-toml"><span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span> }]</code></pre>
 <p>带自定义起始行的单 source：</p>
-<pre class="syntax"><code class="language-toml"><span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }</code></pre>
-<p>兼容 shorthand：</p>
-<pre class="syntax"><code class="language-toml"><span class="hljs-attr">source</span> = <span class="hljs-string">&quot;items.csv&quot;</span></code></pre>
-<p>语义：字符串简写固定解释为 <code>{ provider = &quot;csv&quot;, path = &quot;items.csv&quot;, header_row = 1, data_start_row = 3 }</code>。</p>
+<pre class="syntax"><code class="language-toml"><span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }]</code></pre>
+<p>省略 provider 时使用 CSV。单个文件也必须放入 sources 列表。</p>
 <p>多 source（Stable，限 CSV provider；CollectionTable variant source mode 按声明顺序 append records，ObjectTable 按互斥 field path split merge 为 singleton object）：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-attr">sources</span> = [
   { provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items_base.csv&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> },
@@ -1951,7 +1949,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <p>ObjectTable 的多个 base source 使用相同 <code>key,value</code> / <code>key,title,value</code> CSV 布局，并合并为一个 singleton object；不同 base source 中的 field path 必须互斥。ObjectTable override source 是 patch：只替换 override source 中出现的 exact field path，且只能覆盖 base materialized object 已存在的 field path；找不到目标 field path 时失败，避免把 override source 误用为 append/upsert source。</p>
 <h3 id="design-3-341-本地-xlsx-输入">3.4.1 本地 XLSX 输入</h3>
 <p>XLSX 使用显式 provider，不根据扩展名自动选择读取器。字符串简写仍表示 CSV；工作簿应声明为：</p>
-<pre class="syntax"><code class="language-toml"><span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;xlsx&quot;</span>, path = <span class="hljs-string">&quot;game.xlsx&quot;</span>, sheet = <span class="hljs-string">&quot;items&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }</code></pre>
+<pre class="syntax"><code class="language-toml"><span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;xlsx&quot;</span>, path = <span class="hljs-string">&quot;game.xlsx&quot;</span>, sheet = <span class="hljs-string">&quot;items&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }]</code></pre>
 <ul>
 <li><code>sheet</code> 按名称精确匹配，支持中文名称。只有一个 sheet 时可省略；有多个 sheet 时必须指定，不静默采用第一张。空白 sheet 名非法，CSV 不接受 sheet 参数。</li>
 <li>行号和诊断列号均为 Excel 物理位置、从 1 开始；CollectionTable 默认 header 1 / data 3，ObjectTable 默认 header 1 / data 2。自定义布局不因非 A1 起始区域、空行或空列而重新编号。</li>
@@ -2474,17 +2472,17 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <p>表级示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;client_ui&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;client_ui.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;client_ui.csv&quot;</span> }]
 <span class="hljs-attr">export_when</span> = { any = [<span class="hljs-string">&quot;client&quot;</span>] }
 
 <span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;server_drop&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;server_drop.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;server_drop.csv&quot;</span> }]
 <span class="hljs-attr">export_when</span> = { any = [<span class="hljs-string">&quot;server&quot;</span>] }</code></pre>
 <p>字段级示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;skill&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;skill.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;skill.csv&quot;</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;id&quot;</span>
@@ -2510,7 +2508,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <p>collection 表可以通过 <code>row_export</code> 声明由哪些数据列控制行级导出。推荐用于 <code>debug</code> / <code>shipping</code> 行裁剪，也可用于平台、地区或渠道行裁剪。</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;item&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;item.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;item.csv&quot;</span> }]
 
 <span class="hljs-section">[tables.row_export]</span>
 <span class="hljs-attr">required_tags_field</span> = <span class="hljs-string">&quot;export_tags&quot;</span>
@@ -2837,14 +2835,14 @@ start_item<span class="hljs-punctuation">,</span>初始物品<span class="hljs-p
 <li>即使 source 只有 header、没有数据行，也必须归一化为一个 empty logical row <code>{}</code>，确保 required/default 在单对象上执行。</li>
 <li>table-level <code>export/export_when</code> 和 field-level <code>export/export_when</code> 对 ObjectTable 生效；table 可见但所有字段被过滤时导出 <code>{}</code>。</li>
 <li>ObjectTable 当前 不支持 index、primary index、row_export、作为 foreign key target、variant source fragments；可以作为 foreign key source，字段值引用 CollectionTable 的 unique / primary index。</li>
-<li>ObjectTable 支持 <code>source = &quot;...csv&quot;</code> 的兼容单 source 写法，也支持 CSV/XLSX <code>sources</code> 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX <code>override_sources</code> 按 exact field path patch 已存在字段。</li>
+<li>ObjectTable 支持 CSV/XLSX <code>sources</code> 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX <code>override_sources</code> 按 exact field path patch 已存在字段。</li>
 <li>ObjectTable 当前支持 struct field path 展开和列表元素路径展开；仍不支持独立明细子表或跨格区域式展开。</li>
 </ul>
 <p>示例 Meta：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;game_config&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;object&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;game_config.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;game_config.csv&quot;</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;max_level&quot;</span>
@@ -3036,17 +3034,17 @@ start_item<span class="hljs-punctuation">,</span>初始物品<span class="hljs-p
 <p>表级示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;client_ui&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;client_ui.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;client_ui.csv&quot;</span> }]
 <span class="hljs-attr">export_when</span> = { any = [<span class="hljs-string">&quot;client&quot;</span>] }
 
 <span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;server_drop&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;server_drop.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;server_drop.csv&quot;</span> }]
 <span class="hljs-attr">export_when</span> = { any = [<span class="hljs-string">&quot;server&quot;</span>] }</code></pre>
 <p>字段级示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;skill&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;skill.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;skill.csv&quot;</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;id&quot;</span>
@@ -3071,7 +3069,7 @@ start_item<span class="hljs-punctuation">,</span>初始物品<span class="hljs-p
 <p>CollectionTable 可以声明 <code>row_export</code>，由数据列控制某一行是否进入当前 target 的 ExportView。该机制用于替代旧的硬编码过滤字段，常见场景是 debug-only、shipping-only、平台、地区、渠道数据裁剪。</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;item&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;item.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;item.csv&quot;</span> }]
 
 <span class="hljs-section">[tables.row_export]</span>
 <span class="hljs-attr">required_tags_field</span> = <span class="hljs-string">&quot;export_tags&quot;</span>
@@ -3595,7 +3593,7 @@ default_attributes.max_health<span class="hljs-punctuation">,</span>默认生命
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;game_rules&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;object&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;game_rules.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;game_rules.csv&quot;</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;default_class_id&quot;</span>
@@ -15009,12 +15007,6 @@ cfg::GameData data = cfg::GameData::<span class="hljs-built_in">Load</span>(load
 <tr>
 <td><code>row_export</code></td>
 <td>rowExport</td>
-<td>—</td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>source</code></td>
-<td>string / source</td>
 <td>—</td>
 <td>—</td>
 </tr>

@@ -185,7 +185,7 @@ fn csharp_unity_profile_normalizes_byte_color_channels() {
         r#"
             [[tables]]
             name = "themes"
-            source = "themes.csv"
+            sources = [{ path = "themes.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -347,7 +347,7 @@ fn emits_hash_indexes_and_compound_key() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -414,7 +414,7 @@ fn emits_ordered_index_storage_and_range_api() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -466,7 +466,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -483,7 +483,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "default_item_id"
@@ -530,7 +530,7 @@ fn emits_generic_translator_text_helpers() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -599,7 +599,7 @@ fn rejects_text_helper_name_collisions() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -614,7 +614,7 @@ fn rejects_text_helper_name_collisions() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -634,7 +634,7 @@ fn rejects_text_helper_name_collisions() {
         r#"
             [[tables]]
             name = "classes"
-            source = "classes.csv"
+            sources = [{ path = "classes.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -650,7 +650,7 @@ fn rejects_text_helper_name_collisions() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -688,7 +688,7 @@ fn emits_lazy_game_data_with_retry_and_preload() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -705,7 +705,7 @@ fn emits_lazy_game_data_with_retry_and_preload() {
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{ path = "game_rules.csv" }]
 
             [[tables.fields]]
             name = "starter_item_id"
@@ -742,7 +742,7 @@ fn emits_object_table_as_loaded_property_without_repository() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -793,7 +793,7 @@ fn rejects_duplicate_generated_csharp_field_names() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -834,7 +834,7 @@ fn suffixes_csharp_keywords_by_default() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -904,7 +904,7 @@ fn builtin_value_fixture() -> MetaModel {
 
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -954,7 +954,7 @@ fn csharp_type_mapping_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]

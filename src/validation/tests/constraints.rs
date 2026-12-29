@@ -7,7 +7,7 @@ use crate::diagnostic::code::*;
 const TABLE: &str = r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 row_export={excluded_tags_field="hide"}
 [[tables.fields]]
 name="hide"
@@ -119,7 +119,7 @@ kind="list_length"
 min=2
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 [[tables.fields]]
 name="visible"
 type="Reward"
@@ -1399,7 +1399,7 @@ fn dispatched_reference_checks_only_selected_table_and_branch_predicate() {
     let schema = r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.indexes]]
 name="by_id"
@@ -1522,7 +1522,7 @@ fn invalid_position_and_branch_declarations_are_rejected() {
             r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{{ path = "items.csv" }}]
 primary_index="pk"
 [[tables.indexes]]
 name="pk"
@@ -1608,7 +1608,7 @@ type="string"
 export=false
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pk"
 [[tables.indexes]]
 name="pk"
@@ -2000,7 +2000,7 @@ target_index="pair"
 allow_empty=true
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pair"
 [[tables.fields]]
 name="id"

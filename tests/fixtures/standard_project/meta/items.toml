@@ -35,7 +35,7 @@ desc = "防御力加成，用于护甲、装备或职业等级带来的减伤能
 name = "rarity_levels"
 kind = "collection"
 primary_index = "by_id"
-source = "rarity_levels.csv"
+sources = [{ path = "rarity_levels.csv" }]
 desc = "道具稀有度品质表，统一维护普通、精良、稀有等品质的本地化展示名、标准品质颜色和背景图标资源。道具表通过 rarity_id 引用该表，避免各道具源重复填写展示规则。"
 
 [[tables.fields]]

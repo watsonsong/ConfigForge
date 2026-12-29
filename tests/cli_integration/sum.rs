@@ -21,7 +21,7 @@ fn failed_build(csv: &str, kind: &str, range: &str) -> (serde_json::Value, usize
 input = "data"
 [[tables]]
 name = "items"
-source = "items.csv"
+sources = [{{ path = "items.csv" }}]
 [[tables.fields]]
 name = "id"
 type = "int"

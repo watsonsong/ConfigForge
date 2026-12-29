@@ -246,9 +246,7 @@ impl State<'_, '_> {
                 self.lower(child, next, &child_key, &child_path)?
             };
             let mut value = value;
-            if kind == "tables"
-                && matches!(prop.as_str(), "source" | "sources" | "override_sources")
-            {
+            if kind == "tables" && matches!(prop.as_str(), "sources" | "override_sources") {
                 shorthand::apply_defaults(&mut value, &self.source_defaults);
             }
             map.insert(prop, value);

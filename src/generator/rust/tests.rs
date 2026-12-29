@@ -361,7 +361,7 @@ fn sanitizes_gen_keyword_across_api_surface() {
 
             [[tables]]
             name = "gen"
-            source = "gen.csv"
+            sources = [{ path = "gen.csv" }]
             primary_index = "gen"
 
             [[tables.fields]]
@@ -513,7 +513,7 @@ fn fragment_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
 
             [[tables.fields]]
@@ -553,7 +553,7 @@ fn object_table_fixture() -> MetaModel {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -568,7 +568,7 @@ fn source_order_index_conflict_fixture(index_name: &str) -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{{ path = "items.csv" }}]
             preserve_source_order = true
 
             [[tables.fields]]
@@ -589,7 +589,7 @@ fn source_order_relation_conflict_fixture(field_name: &str, linked_field_name: &
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{{ path = "items.csv" }}]
             preserve_source_order = true
             primary_index = "by_id"
 
@@ -630,7 +630,7 @@ fn optional_field_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -667,7 +667,7 @@ fn duplicate_field_fixture() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "foo_bar"
@@ -693,7 +693,7 @@ fn duplicate_top_level_fixture() -> MetaModel {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -740,7 +740,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         r#"
         [[tables]]
         name="rewards"
-        source="rewards.csv"
+        sources = [{ path = "rewards.csv" }]
         primary_index="by_id"
         [[tables.fields]]
         name="id"
@@ -788,7 +788,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         unique=false
         [[tables]]
         name="excluded"
-        source="excluded.csv"
+        sources = [{ path = "excluded.csv" }]
         export=false
         [[tables.fields]]
         name="id"
@@ -796,7 +796,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         [[tables]]
         name="base"
         kind="object"
-        source="base.csv"
+        sources = [{ path = "base.csv" }]
         [[tables.fields]]
         name="level"
         type="int"
@@ -918,7 +918,7 @@ fn hidden_weight_omits_the_secondary_index() {
         r#"
         [[tables]]
         name="rewards"
-        source="rewards.csv"
+        sources = [{ path = "rewards.csv" }]
         [[tables.fields]]
         name="pool"
         type="int"
@@ -971,13 +971,13 @@ fn advanced_indexes_compile_and_query_visible_rows() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 fields=[{name="id",type="int",required=true}]
 indexes=[{name="by_id",fields=["id"],unique=true}]
 [[tables]]
 name="offers"
-source="offers.csv"
+sources = [{ path = "offers.csv" }]
 primary_index="by_id"
 fields=[
  {name="id",type="int",required=true},

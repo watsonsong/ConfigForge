@@ -163,7 +163,6 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
             "kind": choices(&["collection", "object"]),
             "row_export": reference("rowExport"),
             "validators": records("tableValidator"),
-            "source": {"oneOf":[string(), reference("source")]},
             "sources": records("source"),
             "override_sources": records("source"),
             "fields": records("field"),
@@ -176,10 +175,6 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
         }),
         &["name"],
     );
-    defs["table"]["not"] = json!({
-        "required": ["source", "sources"],
-        "properties": {"sources": {"minItems":1}}
-    });
     object(props, &[])
 }
 

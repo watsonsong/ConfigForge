@@ -143,7 +143,7 @@ fn builds_schema_doc_with_fields_indexes_relations_and_enrichment() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
                 desc = "职业表"
 
                 [[tables.fields]]
@@ -159,7 +159,7 @@ fn builds_schema_doc_with_fields_indexes_relations_and_enrichment() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 desc = "道具|表"
                 row_export = { required_tags_field = "tags" }
 
@@ -299,7 +299,7 @@ fn source_graph_captures_variant_overrides_and_object_table_layout() {
                 [[tables]]
                 name = "game_rules"
                 kind = "object"
-                source = "game_rules.csv"
+                sources = [{ path = "game_rules.csv" }]
 
                 [[tables.fields]]
                 name = "key"
@@ -425,7 +425,7 @@ fn markdown_renderer_escapes_newlines_tabs_pipes_and_control_chars() {
         "\
                 [[tables]]\n\
                 name = \"items\"\n\
-                source = \"items.csv\"\n\
+                sources = [{ path = \"items.csv\" }]\n\
                 desc = \"line one\\nline|two\\tindent\"\n\
 \n\
                 [[tables.fields]]\n\
@@ -457,7 +457,7 @@ fn filters_by_target_and_keeps_docs_only_artifact_paths_deterministic() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -512,7 +512,7 @@ fn schema_doc_filters_and_includes_hidden_internal_content() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -527,7 +527,7 @@ fn schema_doc_filters_and_includes_hidden_internal_content() {
 
                 [[tables]]
                 name = "server_classes"
-                source = "server_classes.csv"
+                sources = [{ path = "server_classes.csv" }]
                 export_when = { any = ["server"] }
 
                 [[tables.fields]]
@@ -543,7 +543,7 @@ fn schema_doc_filters_and_includes_hidden_internal_content() {
 
                 [[tables]]
                 name = "support_table"
-                source = "support.csv"
+                sources = [{ path = "support.csv" }]
                 export = false
 
                 [[tables.fields]]
@@ -552,7 +552,7 @@ fn schema_doc_filters_and_includes_hidden_internal_content() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 polymorphic = true
 
                 [[tables.fields]]
@@ -883,7 +883,7 @@ fn schema_doc_detail_toggles_hide_struct_asset_rules_and_i18n_sections() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 polymorphic = true
 
                 [[tables.fields]]
@@ -949,7 +949,7 @@ fn schema_doc_large_graph_order_and_rendered_paths_are_deterministic() {
     let input = r#"
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
 
                 [[tables.fields]]
                 name = "class_id"
@@ -963,7 +963,7 @@ fn schema_doc_large_graph_order_and_rendered_paths_are_deterministic() {
 
                 [[tables]]
                 name = "quests"
-                source = "quests.csv"
+                sources = [{ path = "quests.csv" }]
 
                 [[tables.fields]]
                 name = "quest_id"
@@ -988,7 +988,7 @@ fn schema_doc_large_graph_order_and_rendered_paths_are_deterministic() {
                 [[tables]]
                 name = "game_rules"
                 kind = "object"
-                source = "game_rules.csv"
+                sources = [{ path = "game_rules.csv" }]
 
                 [[tables.fields]]
                 name = "default_class_id"
@@ -1217,7 +1217,7 @@ fn parses_html_schema_doc_format_and_uses_html_defaults() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1240,7 +1240,7 @@ fn renders_markdown_artifact_list_from_shared_output_plan() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1282,7 +1282,7 @@ fn schema_doc_generator_plans_markdown_and_html_artifacts() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1392,7 +1392,7 @@ fn renders_static_html_shell_and_escapes_user_text() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 desc = "<script>alert('x')</script>"
 
                 [[tables.fields]]
@@ -1440,7 +1440,7 @@ fn schema_doc_output_quality_uses_relative_links_and_stable_labels() {
         r#"
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1455,7 +1455,7 @@ fn schema_doc_output_quality_uses_relative_links_and_stable_labels() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1515,7 +1515,7 @@ fn renders_html_index_metadata_summary_and_cross_table_sections() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
                 desc = "职业表"
 
                 [[tables.fields]]
@@ -1531,7 +1531,7 @@ fn renders_html_index_metadata_summary_and_cross_table_sections() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 desc = "道具表"
 
                 [[tables.fields]]
@@ -1609,7 +1609,7 @@ fn renders_html_table_sections_for_schema_details() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{ path = "classes.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1624,7 +1624,7 @@ fn renders_html_table_sections_for_schema_details() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 desc = "道具表"
 
                 [[tables.fields]]
@@ -1865,7 +1865,7 @@ fn writes_markdown_artifacts_to_sink() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -1897,7 +1897,7 @@ fn index_rules_follow_dependency_visibility_and_interval_defaults() {
     let source = r#"
 [[tables]]
 name="offers"
-source="offers.csv"
+sources = [{ path = "offers.csv" }]
 fields=[
  {name="id",type="int",required=true},
  {name="level",type="int",required=true},
@@ -1949,13 +1949,13 @@ fn relation_docs_check_every_dependency_before_showing_reverse_helpers() {
                 r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{{ path = "items.csv" }}]
 {}
 fields=[{{name="id",type="int",required=true}},{{name="code",type="int",required=true{}}}]
 indexes=[{{name="by_id",fields=["id"],unique=true,primary=true}},{{name="by_code",fields=["code"],unique=true{}}}]
 [[tables]]
 name="drops"
-source="drops.csv"
+sources = [{{ path = "drops.csv" }}]
 {}
 fields=[{{name="id",type="int",required=true}},{{name="item",type="int",required=true{},foreign_key={{target_table="items",target_index="by_code",reverse_field="drop_entries"{}}}}}]
 indexes=[{{name="by_id",fields=["id"],unique=true,primary=true}}]

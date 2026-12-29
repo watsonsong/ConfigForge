@@ -74,7 +74,7 @@ fn nested_type_references_belong_to_their_declaring_module() {
         format!("imports=['mode.toml']\n{USE_MODE}"),
     )
     .unwrap();
-    fs::write(&root,"imports=['options.toml']\n[[tables]]\nname='settings'\nkind='object'\nsource='settings.csv'\n[[tables.fields]]\nname='options'\ntype='Options'").unwrap();
+    fs::write(&root,"imports=['options.toml']\n[[tables]]\nname='settings'\nkind='object'\nsources=[{path='settings.csv'}]\n[[tables.fields]]\nname='options'\ntype='Options'").unwrap();
     MetaModel::from_path(root).unwrap();
 }
 
@@ -86,7 +86,7 @@ fn checks_asset_inheritance_fragment_fields_conditional_keys_and_table_rules() {
     fs::write(
         temp.path().join("declarations.toml"),
         format!(
-            "{MODE}\n[[asset_kinds]]\nname='base'\n[[tables]]\nname='items'\nsource='items.csv'"
+            "{MODE}\n[[asset_kinds]]\nname='base'\n[[tables]]\nname='items'\nsources=[{{path='items.csv'}}]"
         ),
     )
     .unwrap();
@@ -97,7 +97,7 @@ name='child'
 extends='base'
 [[tables]]
 name='shop'
-source='shop.csv'
+sources = [{ path = 'shop.csv' }]
 [[tables.fragments]]
 name='price'
 [[tables.fragments.fields]]
@@ -133,7 +133,7 @@ fn explicit_order_wins_over_dependency_order_and_root_is_last() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("root.toml");
     let doc = |name: &str, imports: &str| {
-        format!("imports=[{imports}]\n[[tables]]\nname='{name}'\nsource='{name}.csv'")
+        format!("imports=[{imports}]\n[[tables]]\nname='{name}'\nsources=[{{path='{name}.csv'}}]")
     };
     for (name, imports) in [
         ("root", "'items.toml','avatar.toml','inventory.toml'"),

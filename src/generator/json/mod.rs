@@ -26,14 +26,6 @@ impl RuntimeTableFormat for JsonDataExporter {
         "json"
     }
 
-    fn serialize_table(
-        &self,
-        table: &ExportTableView<'_, '_>,
-        _target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        write_named_table(table, |payload| Ok(serde_json::to_vec_pretty(payload)?))
-    }
-
     fn serialize_table_to_stream(
         &self,
         table: &ExportTableView<'_, '_>,
@@ -115,7 +107,7 @@ mod tests {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -141,7 +133,7 @@ mod tests {
         );
 
         let bytes = JsonDataExporter
-            .serialize_table(
+            .test_bytes(
                 &crate::data::ExportTableView::for_target(table_meta, &table, &TargetTags::empty()),
                 &TargetTags::empty(),
             )

@@ -163,7 +163,7 @@ fn spans_count_characters_and_values_keep_toml_precision() {
         [[tables]]
         name = "rules"
         kind = "object"
-        source = "data.csv"
+        sources = [{ path = "data.csv" }]
 
         [[tables.fields]]
         name = "size"
@@ -260,7 +260,7 @@ fn entry_order_is_independent_of_imports_and_deduplication() {
         [[tables]]
         name = "rules"
         kind = "object"
-        source = "rules.csv"
+        sources = [{ path = "rules.csv" }]
         [[tables.fields]]
         name = "mode"
         type = "Mode"
@@ -305,7 +305,7 @@ imports=["types.yaml"]
 input="data"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 fields=[{name="id",type="int"}]
 indexes=[{name="by_id",fields=["id"],unique=true}]
@@ -461,7 +461,7 @@ fn doctor_and_build_reject_sources_outside_data() {
 input='Data'
 [[tables]]
 name='items'
-source='../outside.csv'
+sources = [{ path = '../outside.csv' }]
 fields=[{name='id',type='int'}]
 [[targets]]
 name='server'

@@ -11,7 +11,7 @@ name="weight"
 type="int"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 [[tables.fields]]
 name="id"
 type="int"

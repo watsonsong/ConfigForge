@@ -23,7 +23,7 @@ fn write_project(root: &Path, source: &str) {
 input = "."
 [[tables]]
 name = "items"
-source = {source}
+sources = [{source}]
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -68,7 +68,7 @@ fn xlsx_cli_exports_the_same_payload_as_csv_in_all_write_modes() {
     let root = temp.path();
     prepare(root);
     fs::write(root.join("items.csv"), "id,name,enabled,amount,computed,empty\nID,Name,Enabled,Amount,Computed,Empty\n1,0012,true,12.5,3,\n2,药水,false,20,4,\n").unwrap();
-    write_project(root, r#""items.csv""#);
+    write_project(root, r#"{path = "items.csv"}"#);
     command(root).assert().success();
     let expected = fs::read(root.join("out/items.json")).unwrap();
     write_project(
@@ -148,7 +148,7 @@ fn xlsx_cli_type_errors_include_sheet_and_physical_cell_in_all_reports() {
 input = "."
 [[tables]]
 name = "items"
-source = { provider = "xlsx", path = "sources.xlsx", sheet = "invalid", header_row = 3, data_start_row = 5 }
+sources = [{ provider = "xlsx", path = "sources.xlsx", sheet = "invalid", header_row = 3, data_start_row = 5 }]
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -253,7 +253,7 @@ output = "out"
             r#"
 [[tables]]
 name = "allowed"
-source = "base.csv"
+sources = [{ path = "base.csv" }]
 primary_index = "by_id"
 [[tables.fields]]
 name = "id"
@@ -342,7 +342,7 @@ kind="range"
 min=3
 [[tables]]
 name="items"
-source={provider="xlsx",path="costs.xlsx",sheet="消耗"}
+sources = [{provider="xlsx",path="costs.xlsx",sheet="消耗"}]
 [[tables.fields]]
 name="id"
 type="int"

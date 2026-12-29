@@ -25,7 +25,7 @@ fn schema_doc_export_writes_index_and_table_markdown_without_data_input() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{{ path = "classes.csv" }}]
                 desc = "职业表"
 
                 [[tables.fields]]
@@ -41,7 +41,7 @@ fn schema_doc_export_writes_index_and_table_markdown_without_data_input() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
                 desc = "道具表"
 
                 [[tables.fields]]
@@ -143,7 +143,7 @@ fn schema_doc_export_writes_html_docs_and_dry_run_plan_without_data_input() {
 
                 [[tables]]
                 name = "classes"
-                source = "classes.csv"
+                sources = [{{ path = "classes.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -158,7 +158,7 @@ fn schema_doc_export_writes_html_docs_and_dry_run_plan_without_data_input() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
                 desc = "道具表"
 
                 [[tables.fields]]
@@ -265,7 +265,7 @@ fn schema_doc_include_options_expose_hidden_internal_content() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -283,7 +283,7 @@ fn schema_doc_include_options_expose_hidden_internal_content() {
 
                 [[tables]]
                 name = "server_items"
-                source = "server_items.csv"
+                sources = [{{ path = "server_items.csv" }}]
                 export_when = {{ any = ["server"] }}
 
                 [[tables.fields]]
@@ -350,7 +350,7 @@ fn schema_doc_rejects_unknown_format() {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -396,7 +396,7 @@ fn schema_doc_path_conflict_fails_before_writing_files() {
 
                 [[tables]]
                 name = "index"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "id"

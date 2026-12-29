@@ -2,7 +2,7 @@ project: { name: YamlExample, input: "." }
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields:
       id: { type: uint32, range: [1, 100] }
       state: State

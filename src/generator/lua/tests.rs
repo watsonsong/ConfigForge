@@ -59,7 +59,7 @@ fn plans_root_and_table_module_artifacts() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -98,7 +98,7 @@ fn exports_collection_rows_with_metatable_and_indexes() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 primary_index = "by_id"
 
                 [[tables.fields]]
@@ -163,7 +163,7 @@ fn export_to_sink_writes_root_and_table_files() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -229,7 +229,7 @@ fn exports_text_helpers_with_global_i18n() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -306,7 +306,7 @@ fn exports_foreign_key_link_helpers() {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 primary_index = "by_id"
 
                 [[tables.fields]]
@@ -322,7 +322,7 @@ fn exports_foreign_key_link_helpers() {
                 [[tables]]
                 name = "game_rules"
                 kind = "object"
-                source = "game_rules.csv"
+                sources = [{ path = "game_rules.csv" }]
 
                 [[tables.fields]]
                 name = "default_item_id"
@@ -382,7 +382,7 @@ fn exports_object_table_as_keyed_table() {
                 [[tables]]
                 name = "game_rules"
                 kind = "object"
-                source = "game_rules.csv"
+                sources = [{ path = "game_rules.csv" }]
 
                 [[tables.fields]]
                 name = "max_player_level"
@@ -428,7 +428,7 @@ fn rejects_duplicate_generated_table_files() {
         r#"
                 [[tables]]
                 name = "item-types"
-                source = "a.csv"
+                sources = [{ path = "a.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -436,7 +436,7 @@ fn rejects_duplicate_generated_table_files() {
 
                 [[tables]]
                 name = "item_types"
-                source = "b.csv"
+                sources = [{ path = "b.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -470,7 +470,7 @@ fn exports_non_unique_and_composite_indexes() {
         r#"
                 [[tables]]
                 name = "class_levels"
-                source = "class_levels.csv"
+                sources = [{ path = "class_levels.csv" }]
 
                 [[tables.fields]]
                 name = "class_id"
@@ -540,7 +540,7 @@ fn lua_index_capabilities_preserve_exact_lookups_and_skip_unsupported_indexes() 
     let meta=MetaModel::from_toml_str(r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 fields=[
  {name="id",type="int",required=true},
@@ -645,7 +645,7 @@ fn lua_rejects_hidden_primary_index_and_key() {
             r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{{ path = "items.csv" }}]
 primary_index="by_id"
 [[tables.fields]]
 name="id"
@@ -688,7 +688,7 @@ fn export_index_case(indexes: &str) -> crate::Result<String> {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{{ path = "items.csv" }}]
 fields=[
  {{name="id",type="int",required=true}},
  {{name="code",type="int",required=false}},
@@ -805,7 +805,7 @@ fn lua_linked_helper_rejects_unavailable_target_index() {
     let meta=MetaModel::from_toml_str(r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[
  {name="id",type="int",required=true},
  {name="code",type="int",required=true},

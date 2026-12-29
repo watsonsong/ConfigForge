@@ -4219,17 +4219,6 @@
     },
     "table": {
       "additionalProperties": false,
-      "not": {
-        "properties": {
-          "sources": {
-            "minItems": 1
-          }
-        },
-        "required": [
-          "source",
-          "sources"
-        ]
-      },
       "properties": {
         "desc": {
           "type": "string"
@@ -4291,16 +4280,6 @@
         },
         "row_export": {
           "$ref": "#/definitions/rowExport"
-        },
-        "source": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/source"
-            }
-          ]
         },
         "sources": {
           "items": {

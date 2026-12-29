@@ -30,17 +30,6 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         "msgpack"
     }
 
-    fn serialize_table(
-        &self,
-        table: &ExportTableView<'_, '_>,
-        _target_tags: &TargetTags,
-    ) -> Result<Vec<u8>> {
-        write_named_table(table, |payload| {
-            rmp_serde::to_vec_named(payload)
-                .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
-        })
-    }
-
     fn serialize_table_to_stream(
         &self,
         table: &ExportTableView<'_, '_>,
@@ -117,7 +106,7 @@ mod tests {
 
                 [[tables]]
                 name = "characters"
-                source = "characters.csv"
+                sources = [{ path = "characters.csv" }]
 
                 [[tables.fields]]
                 name = "attributes"
@@ -157,7 +146,7 @@ mod tests {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "reward"
@@ -188,7 +177,7 @@ mod tests {
                 [[tables]]
                 name = "game_config"
                 kind = "object"
-                source = "game_config.csv"
+                sources = [{ path = "game_config.csv" }]
 
                 [[tables.fields]]
                 name = "max_level"
@@ -223,7 +212,7 @@ mod tests {
         table: &DataTable,
     ) -> serde_json::Value {
         let bytes = MessagePackDataExporter
-            .serialize_table(
+            .test_bytes(
                 &crate::data::ExportTableView::for_target(table_meta, table, &TargetTags::empty()),
                 &TargetTags::empty(),
             )

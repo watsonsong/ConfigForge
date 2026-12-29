@@ -15,7 +15,7 @@ fn index_capabilities_across_code_generators() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 fields=[
  {name="id",type="int",required=true},
@@ -40,7 +40,7 @@ indexes=[
 ]
 [[tables]]
 name="goods"
-source="goods.csv"
+sources = [{ path = "goods.csv" }]
 fields=[{name="item_id",type="int",required=true,foreign_key={target_table="items",linked_field="item",reverse_field="shop_goods"}}]
 indexes=[{name="by_item",fields=["item_id"],unique=true}]
 "#,

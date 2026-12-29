@@ -119,7 +119,7 @@ polymorphic collection items {
 | `project { … }`、`assets { … }`、`asset_kind Texture { … }` | 属性名沿用配置模型。设置写作 `key = value;` |
 | `enum Mode { Ready, Busy }`、`struct Stats { hp: int; }` | 保留声明顺序。普通注释用 //，声明上方的连续 /// 合成多行 desc |
 | `collection items`、`object settings`、`table items` | 前两者指定 kind，table 可显式赋值。polymorphic 可修饰 collection |
-| `source csv("items.csv");`、`override_source xlsx("local.xlsx", "Rows");` | 追加到 sources 或 override_sources。完整参数可用属性赋值，单一 source 也可直接赋值 |
+| `source csv("items.csv");`、`override_source xlsx("local.xlsx", "Rows");` | 追加到 sources 或 override_sources。完整参数可通过 sources 或 override_sources 列表赋值 |
 | `score: int @required(false) = 0;` | 类型可用列表后缀 []。文件 defaults 只影响本文件，显式值优先 |
 | `@export_any(client)`、`@length(min = 1, when_any = [client])`、`@ref(items, excludes = [equipment])` | 注解可放在字段前或类型后。字段其它参数可用同名注解传单个值 |
 | `@validate(range(min = 0, max = 9))` | 完整字段校验，按书写顺序展开。与同类简写冲突时报告两处位置 |
@@ -254,7 +254,7 @@ TOML 示例：
 name = "items"
 kind = "collection"
 desc = "所有可获得物品的基础配置。"
-source = { provider = "csv", path = "items.csv" }
+sources = [{ provider = "csv", path = "items.csv" }]
 primary_index = "by_id"
 
 [[tables.fields]]
@@ -310,22 +310,16 @@ CollectionTable CSV source 使用 source-level 行布局参数决定哪一行是
 单 source：
 
 ```toml
-source = { provider = "csv", path = "items.csv" }
+sources = [{ provider = "csv", path = "items.csv" }]
 ```
 
 带自定义起始行的单 source：
 
 ```toml
-source = { provider = "csv", path = "items.csv", header_row = 1, data_start_row = 3 }
+sources = [{ provider = "csv", path = "items.csv", header_row = 1, data_start_row = 3 }]
 ```
 
-兼容 shorthand：
-
-```toml
-source = "items.csv"
-```
-
-语义：字符串简写固定解释为 `{ provider = "csv", path = "items.csv", header_row = 1, data_start_row = 3 }`。
+省略 provider 时使用 CSV。单个文件也必须放入 sources 列表。
 
 多 source（Stable，限 CSV provider；CollectionTable variant source mode 按声明顺序 append records，ObjectTable 按互斥 field path split merge 为 singleton object）：
 
@@ -384,7 +378,7 @@ ObjectTable 的多个 base source 使用相同 `key,value` / `key,title,value` C
 XLSX 使用显式 provider，不根据扩展名自动选择读取器。字符串简写仍表示 CSV；工作簿应声明为：
 
 ```toml
-source = { provider = "xlsx", path = "game.xlsx", sheet = "items", header_row = 1, data_start_row = 3 }
+sources = [{ provider = "xlsx", path = "game.xlsx", sheet = "items", header_row = 1, data_start_row = 3 }]
 ```
 
 - `sheet` 按名称精确匹配，支持中文名称。只有一个 sheet 时可省略；有多个 sheet 时必须指定，不静默采用第一张。空白 sheet 名非法，CSV 不接受 sheet 参数。
@@ -726,12 +720,12 @@ export_when = { any = ["client"], all = ["shipping"], none = ["debug"] }
 ```toml
 [[tables]]
 name = "client_ui"
-source = "client_ui.csv"
+sources = [{ path = "client_ui.csv" }]
 export_when = { any = ["client"] }
 
 [[tables]]
 name = "server_drop"
-source = "server_drop.csv"
+sources = [{ path = "server_drop.csv" }]
 export_when = { any = ["server"] }
 ```
 
@@ -740,7 +734,7 @@ export_when = { any = ["server"] }
 ```toml
 [[tables]]
 name = "skill"
-source = "skill.csv"
+sources = [{ path = "skill.csv" }]
 
 [[tables.fields]]
 name = "id"
@@ -772,7 +766,7 @@ collection 表可以通过 `row_export` 声明由哪些数据列控制行级导�
 ```toml
 [[tables]]
 name = "item"
-source = "item.csv"
+sources = [{ path = "item.csv" }]
 
 [tables.row_export]
 required_tags_field = "export_tags"

@@ -66,7 +66,7 @@ fn asset_project(root: &Path, object: bool, manifest: bool) {
             default = "Icon.png"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{{ path = "items.csv" }}]
             {table_options}
             [[tables.fields]]
             name = "id"
@@ -250,7 +250,7 @@ fn nested_asset_refs_in_typed_and_inline_fragments_use_the_same_paths() {
     let config = fs::read_to_string(&path)
         .unwrap()
         .replace(
-            "source = \"items.csv\"",
+            "sources = [{ path = \"items.csv\" }]",
             "sources = [{ path = 'items.csv', fragments = ['typed', 'inline'] }]\npolymorphic = true",
         )
         .replace(
@@ -312,8 +312,8 @@ fn nested_asset_override_is_validated_and_keeps_override_source_location() {
     asset_project(root, true, true);
     let path = root.join("ConfigForge.toml");
     let config = fs::read_to_string(&path).unwrap().replace(
-        "source = \"items.csv\"",
-        "source = 'items.csv'\noverride_sources = [{ path = 'override.csv' }]",
+        "sources = [{ path = \"items.csv\" }]",
+        "sources = [{ path = 'items.csv' }]\noverride_sources = [{ path = 'override.csv' }]",
     );
     fs::write(&path, config).unwrap();
     write_cells(

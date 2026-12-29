@@ -255,7 +255,6 @@ impl RuntimeTableFormat for BinaryDataExporter {
     fn aliases(&self) -> &'static [&'static str] { &["binary"] }
     fn extension(&self) -> &'static str { "bin" }
     fn serialize_table_to_stream(..., stream: &mut ArtifactWriteStream) -> Result<()>;
-    fn serialize_table(...) -> Result<Vec<u8>>; // legacy fallback for materialized callers
 }
 ```
 

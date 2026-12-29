@@ -8,7 +8,7 @@ use std::{fs, path::Path};
 const META: &str = r#"
 [[tables]]
 name = "items"
-source = "items.csv"
+sources = [{ path = "items.csv" }]
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -159,8 +159,8 @@ fn protects_inactive_sources_imports_and_aliased_inputs() {
     let root = tmp.path();
     let meta = META
         .replace(
-            "source = \"items.csv\"",
-            r#"source = "items.csv"
+            "sources = [{ path = \"items.csv\" }]",
+            r#"sources = [{ path = "items.csv" }]
         override_sources = [{path="patch.csv", export_when={any=["server"]}}]"#,
         )
         .replace("unique = true", "unique = true\nprimary = true");

@@ -41,7 +41,7 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 
 `SourceReadPlan` 从 raw Meta 或 tables + effective tags 构造，不借用 linked Meta。每个 `DataSourcePlan` 保存 table、provider、path、可选 sheet、header/data 行号、layout、fragments、base/override role 和覆盖匹配字段。
 
-- `DataProvider` 仅 `Csv` / `Xlsx`；字符串 source 始终是 CSV 简写，XLSX 必须显式指定 provider。
+- `DataProvider` 仅 `Csv` / `Xlsx`；sources 每项必须为对象，省略 provider 时使用 CSV，XLSX 必须显式指定 provider。
 - source path 受 data root containment 检查；行号为 1-based。
 - 不可见 table 和 inactive override 在计划阶段排除，不访问其文件。
 - `DataLoadPlan` 包装 SourceReadPlan，兼容仍返回 DataSet 的 `load*` 入口。

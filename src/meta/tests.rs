@@ -14,9 +14,9 @@ fn standalone_meta_rejects_unknown_keys_in_closed_schema() {
         "[[structs]]\nname = 'Value'\nfileds = []",
         "[[asset_kinds]]\nname = 'icon'\nrequire_exising = true",
         "[[asset_kinds]]\nname = 'icon'\n[[asset_kinds.regex_rules]]\nname = 'path'\npattern = 'x'\nwhen_tag = []",
-        "[[tables]]\nname = 'items'\nsource = 'items.csv'\n[[tables.fields]]\nname = 'id'\ntype = 'int'\nrequird = true",
+        "[[tables]]\nname = 'items'\nsources = [{path = 'items.csv'}]\n[[tables.fields]]\nname = 'id'\ntype = 'int'\nrequird = true",
         "[[tables]]\nname = 'items'\nsources = [{path = 'items.csv', provder = 'csv'}]",
-        "[[tables]]\nname = 'items'\nsource = {path = 'items.csv', provder = 'csv'}",
+        "[[tables]]\nname = 'items'\nsource = 'items.csv'",
         "[[tables]]\nname = 'items'\n[[tables.fragments]]\nname = 'value'\nwhen_field = 'id'",
         "[[tables]]\nname = 'items'\n[[tables.indexes]]\nname = 'by_id'\nuniqe = true",
         "[[tables]]\nname = 'items'\n[[tables.foreign_keys]]\nname = 'other'\ntarget_table = 'other'\nallow_emtpy = true",
@@ -182,7 +182,7 @@ fn links_primary_index_marked_on_index_when_table_field_is_empty() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -212,7 +212,7 @@ fn parses_basic_object_table_without_index() {
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{ path = "game_rules.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -233,7 +233,7 @@ fn parses_source_ref_row_layout_from_legacy_source_property() {
         r#"
             [[tables]]
             name = "items"
-            source = { path = "items.csv", header_row = 2, data_start_row = 4 }
+            sources = [{ path = "items.csv", header_row = 2, data_start_row = 4 }]
 
             [[tables.fields]]
             name = "id"
@@ -242,7 +242,7 @@ fn parses_source_ref_row_layout_from_legacy_source_property() {
     );
 
     let table = meta.table("items").expect("table should exist");
-    let source = table.source.as_ref().expect("source should exist");
+    let source = table.sources.first().expect("source should exist");
     assert_eq!(source.provider, "csv");
     assert_eq!(source.path, "items.csv");
     assert_eq!(source.header_row, 2);
@@ -256,7 +256,7 @@ fn rejects_object_table_step1_unsupported_features_except_foreign_keys() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
             row_export = { required_tags_field = "tags" }
             primary_index = "by_id"
             preserve_source_order = true
@@ -283,7 +283,7 @@ fn rejects_object_table_step1_unsupported_features_except_foreign_keys() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -359,7 +359,7 @@ fn accepts_object_table_foreign_keys_as_source() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -386,7 +386,7 @@ fn accepts_object_table_foreign_keys_as_source() {
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{ path = "game_rules.csv" }]
 
             [[tables.fields]]
             name = "starter_item_id"
@@ -436,7 +436,7 @@ fn rejects_foreign_key_targeting_object_table() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -444,7 +444,7 @@ fn rejects_foreign_key_targeting_object_table() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "config_id"
@@ -478,7 +478,7 @@ fn links_custom_enum_and_struct_types_after_loading_all_meta() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             [[tables.fields]]
             name = "rarity"
             type = "ItemRarity"
@@ -533,7 +533,7 @@ fn linked_struct_fields_recursively_include_nested_type_info() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             [[tables.fields]]
             name = "reward"
             type = "Reward"
@@ -585,7 +585,7 @@ fn supports_imported_meta_files_before_linking_field_types() {
             imports = ["types.toml"]
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             [[tables.fields]]
             name = "rarity"
             type = "ItemRarity"
@@ -609,7 +609,7 @@ fn parses_and_links_field_level_foreign_key() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -625,7 +625,7 @@ fn parses_and_links_field_level_foreign_key() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -658,7 +658,7 @@ fn derives_table_level_foreign_key_allow_empty_from_source_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -677,7 +677,7 @@ fn derives_table_level_foreign_key_allow_empty_from_source_fields() {
 
             [[tables]]
             name = "shops"
-            source = "shops.csv"
+            sources = [{ path = "shops.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -710,7 +710,7 @@ fn rejects_invalid_foreign_key_declarations() {
             [[tables]]
             name = "rules"
             kind = "object"
-            source = "rules.csv"
+            sources = [{ path = "rules.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -719,7 +719,7 @@ fn rejects_invalid_foreign_key_declarations() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -736,7 +736,7 @@ fn rejects_invalid_foreign_key_declarations() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -766,7 +766,7 @@ fn rejects_invalid_linked_field_declarations() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -781,7 +781,7 @@ fn rejects_invalid_linked_field_declarations() {
             [[tables]]
             name = "rules"
             kind = "object"
-            source = "rules.csv"
+            sources = [{ path = "rules.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -834,7 +834,7 @@ fn link_rejects_semantically_invalid_foreign_keys() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -856,7 +856,7 @@ fn link_rejects_semantically_invalid_foreign_keys() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -894,7 +894,7 @@ fn accepts_canonical_and_legacy_primitive_field_types() {
         r#"
             [[tables]]
             name = "types"
-            source = "types.csv"
+            sources = [{ path = "types.csv" }]
 
             [[tables.fields]]
             name = "int_value"
@@ -1029,7 +1029,7 @@ fn validates_builtin_value_field_options() {
 
             [[tables]]
             name = "types"
-            source = "types.csv"
+            sources = [{ path = "types.csv" }]
 
             [[tables.fields]]
             name = "bad_color_option"
@@ -1080,7 +1080,7 @@ fn parses_asset_kinds_and_field_asset_kind_links() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "icon"
@@ -1188,7 +1188,7 @@ fn rejects_asset_fields_without_asset_kind() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "icon"
@@ -1208,7 +1208,7 @@ fn rejects_asset_kind_on_non_asset_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -1254,7 +1254,7 @@ fn rejects_invalid_asset_regex_patterns() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "icon"
@@ -1332,7 +1332,7 @@ fn source_ref_deserializes_export_condition() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             override_sources = [
                 { provider = "csv", path = "items_s1.csv", export_when = { any = ["s1"], none = ["s2"] } },
             ]
@@ -1361,7 +1361,7 @@ fn rejects_invalid_export_condition_tags() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             export_when = { any = [" client "] }
 
             [[tables.fields]]
@@ -1416,7 +1416,7 @@ fn validates_model_directly_with_ok_and_error_results() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1429,11 +1429,11 @@ fn validates_model_directly_with_ok_and_error_results() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables]]
             name = "items"
-            source = "other.csv"
+            sources = [{ path = "other.csv" }]
         "#,
     )
     .expect("raw invalid meta should deserialize");
@@ -1448,7 +1448,7 @@ fn validates_model_directly_with_ok_and_error_results() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "rarity"
@@ -1472,7 +1472,7 @@ fn rejects_unknown_field_type_after_linking() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "rarity"
@@ -1500,7 +1500,7 @@ fn accepts_struct_elements_and_rejects_direct_list_nesting() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "struct_rewards"
@@ -1527,11 +1527,11 @@ fn rejects_duplicate_table_names() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables]]
             name = "items"
-            source = "other.csv"
+            sources = [{ path = "other.csv" }]
         "#,
     );
 
@@ -1548,7 +1548,7 @@ fn rejects_duplicate_field_names() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1573,7 +1573,7 @@ fn rejects_index_referencing_missing_field() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1599,7 +1599,7 @@ fn link_rejects_indexes_with_missing_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1630,7 +1630,7 @@ fn rejects_primary_index_mismatch() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1667,7 +1667,7 @@ fn rejects_non_unique_primary_index() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1705,7 +1705,7 @@ fn exposes_raw_and_linked_query_helpers() {
             [[tables]]
             name = "items"
             kind = "collection"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1728,7 +1728,7 @@ fn exposes_raw_and_linked_query_helpers() {
             [[tables]]
             name = "rules"
             kind = "object"
-            source = "rules.csv"
+            sources = [{ path = "rules.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -1885,7 +1885,6 @@ fn rejects_unsupported_source_declarations() {
         r#"
             [[tables]]
             name = "items"
-            source = "legacy.csv"
             sources = [
                 { provider = "csv", path = "items.csv" },
                 { provider = "lark", path = "items-sheet", fragments = ["stats"] },
@@ -1898,12 +1897,6 @@ fn rejects_unsupported_source_declarations() {
         "#,
     );
 
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == MetaDiagnosticCode::InvalidSourceDeclaration
-            && diagnostic
-                .message
-                .contains("both legacy `source` and `sources`")
-    }));
     assert!(diagnostics.iter().any(|diagnostic| {
         diagnostic.code == MetaDiagnosticCode::InvalidSourceDeclaration
             && diagnostic.message.contains("unsupported provider `lark`")
@@ -2122,7 +2115,7 @@ fn validates_primitive_and_enum_default_values() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "max_stack"
@@ -2146,7 +2139,7 @@ fn validates_primitive_and_enum_default_values() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "max_stack"
@@ -2202,7 +2195,7 @@ fn validates_phase_one_struct_layout_rules() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2227,7 +2220,7 @@ fn validates_phase_one_struct_layout_rules() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2274,7 +2267,7 @@ fn rejects_whole_struct_default_in_phase_one() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2337,7 +2330,7 @@ fn rejects_duplicate_enum_struct_enum_value_and_index_names() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2407,7 +2400,7 @@ fn rejects_empty_index_fields_missing_primary_index_and_multiple_primary_flags()
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "missing"
 
             [[tables.fields]]
@@ -2457,7 +2450,7 @@ fn rejects_primary_flag_when_index_is_not_unique() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2489,7 +2482,7 @@ fn rejects_field_path_reserved_name_characters() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward[0]"
@@ -2560,11 +2553,11 @@ fn link_reports_structural_validation_errors() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables]]
             name = "items"
-            source = "items-override.csv"
+            sources = [{ path = "items-override.csv" }]
         "#,
     )
     .expect("raw invalid meta should deserialize");
@@ -2619,7 +2612,7 @@ fn loads_multiple_meta_files_as_one_model() {
             imports = ["types.toml"]
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "rarity"
@@ -2652,7 +2645,7 @@ fn parses_field_and_table_validators() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "unique"
@@ -2698,7 +2691,7 @@ fn rejects_empty_validator_kind() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2727,12 +2720,12 @@ fn structural_diagnostics_are_sorted_across_rules_and_tables() {
 
             [[tables]]
             name = "z_items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             indexes = [{ name = "lookup", fields = ["missing"] }]
 
             [[tables]]
             name = "a_rewards"
-            source = "rewards.csv"
+            sources = [{ path = "rewards.csv" }]
             fields = [{ name = "id", type = "int" }, { name = "id", type = "int" }]
         "#,
     )
@@ -2777,7 +2770,7 @@ unique=true"#,
             r#"
             [[tables]]
             name="items"
-            source="items.csv"
+            sources = [{{ path = "items.csv" }}]
             [[tables.fields]]
             name="id"
             type="int"
@@ -2830,7 +2823,7 @@ fn rejects_invalid_advanced_indexes() {
             r#"
 [[tables]]
 name='items'
-source='items.csv'
+sources = [{{ path = 'items.csv' }}]
 fields=[{{name='id',type='int',required=true}},{{name='flag',type='bool',required=true}}]
 indexes=[{{name='test',fields=['id'],{options}}}]
 "#
@@ -2853,7 +2846,7 @@ fn index_columns_must_be_distinct_within_each_key() {
             r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{{ path = "items.csv" }}]
 fields=[{{name="id",type="int",required=true}},{{name="code",type="int",required=true}}]
 indexes=[{{name="by_id",fields=["id"],unique=true}},{{name="by_pair",fields=[{fields}]}}]
 "#

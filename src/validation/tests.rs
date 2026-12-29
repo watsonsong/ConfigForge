@@ -158,7 +158,7 @@ fn export_validation_view_caches_resolved_rows_and_bridges_cell_sources() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             row_export = { excluded_tags_field = "excluded_tags" }
 
             [[tables.fields]]
@@ -276,7 +276,7 @@ fn target_view_construction_preserves_declaration_and_missing_table_order() {
         r#"
             [[tables]]
             name = "server_only"
-            source = "server.csv"
+            sources = [{ path = "server.csv" }]
             export_when = { any = ["server"] }
             [[tables.fields]]
             name = "id"
@@ -284,14 +284,14 @@ fn target_view_construction_preserves_declaration_and_missing_table_order() {
 
             [[tables]]
             name = "z_first"
-            source = "first.csv"
+            sources = [{ path = "first.csv" }]
             [[tables.fields]]
             name = "id"
             type = "int"
 
             [[tables]]
             name = "a_second"
-            source = "second.csv"
+            sources = [{ path = "second.csv" }]
             [[tables.fields]]
             name = "id"
             type = "int"
@@ -357,7 +357,7 @@ fn export_validation_view_keeps_nested_default_and_explicit_source_trace() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -428,7 +428,7 @@ fn export_validation_view_keeps_expanded_list_element_source_trace() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -572,8 +572,7 @@ fn rejects_invalid_type() {
         export_when: ExportCondition::default(),
         row_export: None,
         validators: vec![],
-        source: Some(crate::meta::SourceRef::csv("items.csv")),
-        sources: vec![],
+        sources: vec![crate::meta::SourceRef::csv("items.csv")],
         override_sources: vec![],
         fields: vec![FieldMeta {
             name: "id".to_owned(),
@@ -640,8 +639,7 @@ fn applies_defaults_before_required_and_type_validation() {
         export_when: ExportCondition::default(),
         row_export: None,
         validators: vec![],
-        source: Some(crate::meta::SourceRef::csv("items.csv")),
-        sources: vec![],
+        sources: vec![crate::meta::SourceRef::csv("items.csv")],
         override_sources: vec![],
         fields: vec![FieldMeta {
             name: "max_stack".to_owned(),
@@ -697,7 +695,7 @@ fn allows_missing_optional_field_without_default() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -726,7 +724,7 @@ fn validates_builtin_values_through_resolver_and_report_trace() {
         r#"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -787,7 +785,7 @@ fn validation_views_preserve_resolution_diagnostics_and_legacy_fallback() {
         r#"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
             [[tables.fields]]
             name = "tint"
             type = "color"
@@ -888,7 +886,7 @@ fn target_resolution_failures_keep_other_field_table_errors_and_warnings() {
             type = "int"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             [[tables.fields]]
             name = "id"
             type = "int"
@@ -905,7 +903,7 @@ fn target_resolution_failures_keep_other_field_table_errors_and_warnings() {
             type = "Payload"
             [[tables]]
             name = "limits"
-            source = "limits.csv"
+            sources = [{ path = "limits.csv" }]
             [[tables.fields]]
             name = "count"
             type = "int"
@@ -985,7 +983,7 @@ fn rejects_builtin_value_fields_as_unique_index_keys() {
         r#"
             [[tables]]
             name = "effects"
-            source = "effects.csv"
+            sources = [{ path = "effects.csv" }]
 
             [[tables.fields]]
             name = "tint"
@@ -1038,8 +1036,7 @@ fn validates_enum_values() {
         export_when: ExportCondition::default(),
         row_export: None,
         validators: vec![],
-        source: Some(crate::meta::SourceRef::csv("items.csv")),
-        sources: vec![],
+        sources: vec![crate::meta::SourceRef::csv("items.csv")],
         override_sources: vec![],
         fields: vec![FieldMeta {
             name: "rarity".to_owned(),
@@ -1198,7 +1195,7 @@ fn foreign_key_meta() -> MetaModel {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1214,7 +1211,7 @@ fn foreign_key_meta() -> MetaModel {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1307,7 +1304,7 @@ fn validates_expanded_list_foreign_keys_after_row_filtering() {
         r#"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         primary_index = "by_id"
         [[tables.fields]]
         name = "id"
@@ -1320,7 +1317,7 @@ fn validates_expanded_list_foreign_keys_after_row_filtering() {
 
         [[tables]]
         name = "monsters"
-        source = "monsters.csv"
+        sources = [{ path = "monsters.csv" }]
         row_export = { excluded_tags_field = "hide" }
         [[tables.fields]]
         name = "hide"
@@ -1368,7 +1365,7 @@ fn validates_list_foreign_key_defaults_through_shared_list_parser() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1384,7 +1381,7 @@ fn validates_list_foreign_key_defaults_through_shared_list_parser() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_ids"
@@ -1426,7 +1423,7 @@ fn object_foreign_key_meta(required: bool, allow_empty: Option<bool>) -> MetaMod
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{{ path = "items.csv" }}]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1443,7 +1440,7 @@ fn object_foreign_key_meta(required: bool, allow_empty: Option<bool>) -> MetaMod
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{{ path = "game_rules.csv" }}]
 
             [[tables.fields]]
             name = "starter_item_id"
@@ -1508,7 +1505,7 @@ fn handles_foreign_key_empty_and_partial_keys() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -1527,7 +1524,7 @@ fn handles_foreign_key_empty_and_partial_keys() {
 
             [[tables]]
             name = "shops"
-            source = "shops.csv"
+            sources = [{ path = "shops.csv" }]
 
             [[tables.fields]]
             name = "item_id"
@@ -1583,7 +1580,7 @@ fn target_validation_requires_primary_index_only_for_visible_tables() {
         ("", "primary=true", "export_when={any=['server']}"),
     ] {
         let config = format!(
-            "[[tables]]\nname='items'\nsource='items.csv'\n{table}\n\
+            "[[tables]]\nname='items'\nsources=[{{path='items.csv'}}]\n{table}\n\
              [[tables.fields]]\nname='id'\ntype='int'\n\
              [[tables.indexes]]\nname='by_id'\nfields=['id']\nunique=true\n{index}\n{hidden}"
         );
@@ -1606,7 +1603,7 @@ fn target_validation_rejects_non_visible_foreign_key_target_table() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             export_when = { any = ["server"] }
 
@@ -1622,7 +1619,7 @@ fn target_validation_rejects_non_visible_foreign_key_target_table() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1660,7 +1657,7 @@ fn target_validation_rejects_foreign_key_to_filtered_target_row() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             row_export = { excluded_tags_field = "exclude_tags" }
 
@@ -1681,7 +1678,7 @@ fn target_validation_rejects_foreign_key_to_filtered_target_row() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1729,7 +1726,7 @@ fn target_validation_skips_foreign_key_when_export_when_does_not_match() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             export_when = { any = ["server"] }
 
@@ -1745,7 +1742,7 @@ fn target_validation_skips_foreign_key_when_export_when_does_not_match() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1782,7 +1779,7 @@ fn target_validation_reports_hidden_foreign_key_source_and_target_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
 
             [[tables.fields]]
@@ -1797,7 +1794,7 @@ fn target_validation_reports_hidden_foreign_key_source_and_target_fields() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1832,7 +1829,7 @@ fn target_validation_reports_hidden_foreign_key_source_and_target_fields() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_pk"
 
             [[tables.fields]]
@@ -1857,7 +1854,7 @@ fn target_validation_reports_hidden_foreign_key_source_and_target_fields() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -1897,7 +1894,7 @@ fn target_fragment_validation_uses_visible_rows() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             polymorphic = true
             row_export = { excluded_tags_field = "exclude_tags" }
 
@@ -1995,7 +1992,7 @@ fn validates_struct_json_cell_values() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2035,7 +2032,7 @@ fn rejects_invalid_struct_json_cell_values() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2090,7 +2087,7 @@ fn validates_struct_expanded_value_columns() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2135,7 +2132,7 @@ fn validates_expanded_list_element_paths_in_object_table_structs() {
             [[tables]]
             name = "game_rules"
             kind = "object"
-            source = "game_rules.csv"
+            sources = [{ path = "game_rules.csv" }]
 
             [[tables.fields]]
             name = "starter_reward"
@@ -2181,7 +2178,7 @@ fn struct_expanded_value_uses_child_defaults_for_effective_existence() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "attributes"
@@ -2214,7 +2211,7 @@ fn optional_struct_expanded_empty_cells_do_not_create_occurrence() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2256,7 +2253,7 @@ fn rejects_struct_expanded_value_schema_and_mixing_errors() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2314,7 +2311,7 @@ fn validates_recursive_struct_expanded_value_and_json_boundary() {
 
             [[tables]]
             name = "characters"
-            source = "characters.csv"
+            sources = [{ path = "characters.csv" }]
 
             [[tables.fields]]
             name = "attributes"
@@ -2368,7 +2365,7 @@ fn target_validation_skips_non_exported_struct_children() {
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2415,7 +2412,7 @@ fn target_validation_ignores_hidden_expanded_descendants_for_occurrence_existenc
 
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "reward"
@@ -2446,7 +2443,7 @@ fn validates_complete_data_set() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -2471,7 +2468,7 @@ fn target_asset_validation_checks_visible_asset_fields() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -2604,7 +2601,7 @@ fn target_asset_validation_skips_filtered_rows() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 row_export = { required_tags_field = "tags" }
 
                 [[tables.fields]]
@@ -2670,7 +2667,7 @@ fn rejects_data_set_missing_required_table() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "id"
@@ -2692,7 +2689,7 @@ fn normalizes_data_set_before_validation() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
 
                 [[tables.fields]]
                 name = "max_stack"
@@ -2821,7 +2818,7 @@ fn full_data_set_validation_with_pool_runs_table_tasks_concurrently() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2829,7 +2826,7 @@ fn full_data_set_validation_with_pool_runs_table_tasks_concurrently() {
 
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2837,7 +2834,7 @@ fn full_data_set_validation_with_pool_runs_table_tasks_concurrently() {
 
             [[tables]]
             name = "quests"
-            source = "quests.csv"
+            sources = [{ path = "quests.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2890,7 +2887,7 @@ fn full_data_set_validation_with_pool_sorts_merged_table_reports_stably() {
         r#"
             [[tables]]
             name = "z_slow"
-            source = "z_slow.csv"
+            sources = [{ path = "z_slow.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2898,7 +2895,7 @@ fn full_data_set_validation_with_pool_sorts_merged_table_reports_stably() {
 
             [[tables]]
             name = "a_fast"
-            source = "a_fast.csv"
+            sources = [{ path = "a_fast.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -2963,7 +2960,7 @@ fn target_view_validation_with_pool_runs_visible_table_tasks_concurrently() {
         r#"
             [[tables]]
             name = "client_items"
-            source = "client_items.csv"
+            sources = [{ path = "client_items.csv" }]
             export_when = { any = ["client"] }
 
             [[tables.fields]]
@@ -2972,7 +2969,7 @@ fn target_view_validation_with_pool_runs_visible_table_tasks_concurrently() {
 
             [[tables]]
             name = "client_levels"
-            source = "client_levels.csv"
+            sources = [{ path = "client_levels.csv" }]
             export_when = { any = ["client"] }
 
             [[tables.fields]]
@@ -2981,7 +2978,7 @@ fn target_view_validation_with_pool_runs_visible_table_tasks_concurrently() {
 
             [[tables]]
             name = "server_only"
-            source = "server_only.csv"
+            sources = [{ path = "server_only.csv" }]
             export_when = { any = ["server"] }
 
             [[tables.fields]]
@@ -3037,7 +3034,7 @@ fn target_view_validation_with_pool_sorts_merged_reports_stably() {
         r#"
             [[tables]]
             name = "z_slow"
-            source = "z_slow.csv"
+            sources = [{ path = "z_slow.csv" }]
             export_when = { any = ["client"] }
 
             [[tables.fields]]
@@ -3046,7 +3043,7 @@ fn target_view_validation_with_pool_sorts_merged_reports_stably() {
 
             [[tables]]
             name = "a_fast"
-            source = "a_fast.csv"
+            sources = [{ path = "a_fast.csv" }]
             export_when = { any = ["client"] }
 
             [[tables.fields]]
@@ -3113,7 +3110,7 @@ fn target_validation_outcome_matches_report_backed_error_gate() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
             primary_index = "by_id"
             row_export = { excluded_tags_field = "exclude_tags" }
 
@@ -3134,7 +3131,7 @@ fn target_validation_outcome_matches_report_backed_error_gate() {
 
             [[tables]]
             name = "monsters"
-            source = "monsters.csv"
+            sources = [{ path = "monsters.csv" }]
 
             [[tables.fields]]
             name = "drop_item_id"
@@ -3214,7 +3211,7 @@ fn object_table_validation_uses_single_logical_row_and_field_rules() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -3258,7 +3255,7 @@ fn object_table_validation_rejects_non_singleton_rows() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -3288,7 +3285,7 @@ fn object_table_only_header_required_without_default_fails() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -3338,7 +3335,7 @@ fn object_table_field_type_enum_and_struct_errors_still_apply() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -3463,7 +3460,7 @@ fn object_table_field_validator_still_applies() {
             [[tables]]
             name = "game_config"
             kind = "object"
-            source = "game_config.csv"
+            sources = [{ path = "game_config.csv" }]
 
             [[tables.fields]]
             name = "max_level"
@@ -3493,7 +3490,7 @@ fn target_validation_skips_non_exported_tables_fields_and_rows() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 primary_index = "by_id"
                 row_export = { excluded_tags_field = "exclude_tags" }
 
@@ -3521,7 +3518,7 @@ fn target_validation_skips_non_exported_tables_fields_and_rows() {
 
                 [[tables]]
                 name = "server_only"
-                source = "server_only.csv"
+                sources = [{ path = "server_only.csv" }]
                 export_when = { any = ["server"] }
 
                 [[tables.fields]]
@@ -3564,7 +3561,7 @@ fn range_validator_accepts_values_inside_bounds() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3592,7 +3589,7 @@ fn range_validator_rejects_values_outside_bounds() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3622,7 +3619,7 @@ fn validation_report_preserves_diagnostic_order_for_multiple_range_issues() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3717,7 +3714,7 @@ fn validation_report_collects_multiple_basic_errors_before_failing() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -3776,7 +3773,7 @@ fn validation_report_keeps_warnings_but_error_gate_blocks_result() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3825,7 +3822,7 @@ fn range_validator_rejects_unknown_parameter() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3859,7 +3856,7 @@ fn range_validator_respects_target_field_visibility() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3896,7 +3893,7 @@ fn range_validator_rejects_empty_value_when_disallowed() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -3926,7 +3923,7 @@ fn vector_validator_checks_components_magnitude_and_custom_names() {
         r#"
             [[tables]]
             name = "spawns"
-            source = "spawns.csv"
+            sources = [{ path = "spawns.csv" }]
 
             [[tables.fields]]
             name = "position"
@@ -3964,7 +3961,7 @@ fn vector_validator_checks_magnitude_when_components_pass() {
         r#"
             [[tables]]
             name = "spawns"
-            source = "spawns.csv"
+            sources = [{ path = "spawns.csv" }]
 
             [[tables.fields]]
             name = "position"
@@ -3998,7 +3995,7 @@ fn built_in_validators_use_resolved_defaults_and_expanded_values() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "score"
@@ -4021,7 +4018,7 @@ fn built_in_validators_use_resolved_defaults_and_expanded_values() {
         r#"
             [[tables]]
             name = "spawns"
-            source = "spawns.csv"
+            sources = [{ path = "spawns.csv" }]
 
             [[tables.fields]]
             name = "position"
@@ -4055,7 +4052,7 @@ fn color_validator_checks_alpha_channel_bounds_and_metadata() {
         r#"
             [[tables]]
             name = "themes"
-            source = "themes.csv"
+            sources = [{ path = "themes.csv" }]
 
             [[tables.fields]]
             name = "tint"
@@ -4095,7 +4092,7 @@ fn color_and_vector_validators_reject_unknown_or_invalid_config() {
         r#"
             [[tables]]
             name = "spawns"
-            source = "spawns.csv"
+            sources = [{ path = "spawns.csv" }]
 
             [[tables.fields]]
             name = "position"
@@ -4124,7 +4121,7 @@ fn color_and_vector_validators_reject_unknown_or_invalid_config() {
         r#"
             [[tables]]
             name = "themes"
-            source = "themes.csv"
+            sources = [{ path = "themes.csv" }]
 
             [[tables.fields]]
             name = "tint"
@@ -4160,7 +4157,7 @@ fn range_validator_does_not_panic_on_fractional_int_when_run_directly() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -4199,7 +4196,7 @@ fn warning_range_validator_does_not_fail_validation() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -4243,7 +4240,7 @@ fn range_validator_export_when_filters_validator_itself() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -4287,7 +4284,7 @@ fn range_validator_supports_exclusive_bounds_and_float_values() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "ratio"
@@ -4329,7 +4326,7 @@ fn rejects_non_finite_float_values() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "ratio"
@@ -4362,7 +4359,7 @@ fn range_validator_declared_on_table_reports_scope_error() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "range"
@@ -4400,7 +4397,7 @@ fn regex_validator_accepts_full_match_and_rejects_mismatch() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "key"
@@ -4439,7 +4436,7 @@ fn regex_validator_supports_search_case_insensitive_and_empty_policy() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "path"
@@ -4483,7 +4480,7 @@ fn regex_validator_rejects_invalid_pattern_and_unsupported_field_type() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "key"
@@ -4512,7 +4509,7 @@ fn regex_validator_rejects_invalid_pattern_and_unsupported_field_type() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -4551,7 +4548,7 @@ fn string_length_validator_accepts_and_rejects_unicode_scalar_lengths() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -4588,7 +4585,7 @@ fn string_length_validator_supports_utf8_bytes_exact_trim_and_empty_policy() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "code"
@@ -4624,7 +4621,7 @@ fn string_length_validator_rejects_ambiguous_config_and_unsupported_type() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "name"
@@ -4657,7 +4654,7 @@ fn string_length_validator_rejects_ambiguous_config_and_unsupported_type() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.fields]]
             name = "level"
@@ -4696,7 +4693,7 @@ fn required_when_validator_requires_field_when_leaf_condition_matches() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "required_when"
@@ -4739,7 +4736,7 @@ fn required_when_validator_supports_composite_conditions() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "required_when"
@@ -4789,7 +4786,7 @@ fn required_when_validator_reports_hidden_target_field_when_active() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "required_when"
@@ -4831,7 +4828,7 @@ fn compare_validator_checks_numeric_field_order() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "compare"
@@ -4876,7 +4873,7 @@ fn compare_validator_handles_empty_operands_and_type_errors() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "compare"
@@ -4910,7 +4907,7 @@ fn compare_validator_handles_empty_operands_and_type_errors() {
         r#"
             [[tables]]
             name = "items"
-            source = "items.csv"
+            sources = [{ path = "items.csv" }]
 
             [[tables.validators]]
             kind = "compare"
@@ -4957,7 +4954,7 @@ fn table_group_helper_groups_visible_rows_with_hidden_support_field() {
         r#"
             [[tables]]
             name = "drops"
-            source = "drops.csv"
+            sources = [{ path = "drops.csv" }]
             row_export = { excluded_tags_field = "exclude_tags" }
 
             [[tables.fields]]
@@ -5032,7 +5029,7 @@ fn table_order_helper_stably_sorts_rows_by_scalar_field() {
         r#"
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
 
             [[tables.fields]]
             name = "chapter"
@@ -5102,7 +5099,7 @@ fn sum_validator_checks_grouped_int_totals() {
         r#"
             [[tables]]
             name = "drops"
-            source = "drops.csv"
+            sources = [{ path = "drops.csv" }]
 
             [[tables.validators]]
             kind = "sum"
@@ -5176,7 +5173,7 @@ fn sum_validator_supports_float_epsilon_and_target_row_filter() {
         r#"
             [[tables]]
             name = "rates"
-            source = "rates.csv"
+            sources = [{ path = "rates.csv" }]
             row_export = { excluded_tags_field = "exclude_tags" }
 
             [[tables.validators]]
@@ -5235,7 +5232,7 @@ fn sum_validator_handles_skip_empty_and_config_errors() {
         r#"
             [[tables]]
             name = "drops"
-            source = "drops.csv"
+            sources = [{ path = "drops.csv" }]
 
             [[tables.validators]]
             kind = "sum"
@@ -5263,7 +5260,7 @@ fn sum_validator_handles_skip_empty_and_config_errors() {
         r#"
             [[tables]]
             name = "drops"
-            source = "drops.csv"
+            sources = [{ path = "drops.csv" }]
 
             [[tables.validators]]
             kind = "sum"
@@ -5294,7 +5291,7 @@ fn monotonic_validator_checks_increasing_strict_sequence() {
         r#"
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
 
             [[tables.validators]]
             kind = "monotonic"
@@ -5350,7 +5347,7 @@ fn monotonic_validator_supports_grouped_decreasing_non_strict() {
         r#"
             [[tables]]
             name = "curves"
-            source = "curves.csv"
+            sources = [{ path = "curves.csv" }]
 
             [[tables.validators]]
             kind = "monotonic"
@@ -5406,7 +5403,7 @@ fn monotonic_validator_reports_duplicate_order_key_unless_skipped() {
         r#"
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
 
             [[tables.validators]]
             kind = "monotonic"
@@ -5444,7 +5441,7 @@ fn monotonic_validator_reports_duplicate_order_key_unless_skipped() {
         r#"
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
 
             [[tables.validators]]
             kind = "monotonic"
@@ -5472,7 +5469,7 @@ fn monotonic_validator_respects_target_row_filter() {
         r#"
             [[tables]]
             name = "levels"
-            source = "levels.csv"
+            sources = [{ path = "levels.csv" }]
             row_export = { excluded_tags_field = "exclude_tags" }
 
             [[tables.validators]]
@@ -5536,7 +5533,7 @@ fn typed_unique_fields_and_composite_indexes_keep_first_occurrence_and_target_sc
         r#"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         row_export = { required_tags_field = "tags" }
         [[tables.fields]]
         name = "tags"
@@ -5593,7 +5590,7 @@ fn collects_missing_list_references_across_elements_and_rows() {
         r#"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "id"
         type = "int"
@@ -5604,7 +5601,7 @@ fn collects_missing_list_references_across_elements_and_rows() {
         primary = true
         [[tables]]
         name = "drops"
-        source = "drops.csv"
+        sources = [{ path = "drops.csv" }]
         [[tables.fields]]
         name = "ids"
         type = "int[]"
@@ -5660,7 +5657,7 @@ fn collects_sibling_errors_in_struct_json_and_expanded_cells() {
         type = "int"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "cost"
         type = "Cost"
@@ -5709,7 +5706,7 @@ fn validated_view_keeps_asset_origin_after_completion_and_row_filtering() {
         severity = "warning"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         row_export = { excluded_tags_field = "hide" }
         [[tables.fields]]
         name = "hide"
@@ -5782,7 +5779,7 @@ fn partial_resolution_keeps_independent_cells_but_blocks_generation() {
         r#"
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name = "id"
         type = "int"
@@ -5839,7 +5836,7 @@ fn partial_resolution_keeps_independent_cells_but_blocks_generation() {
 const RECIPE_RULE: &str = r#"
 [[tables]]
 name = "items"
-source = "items.csv"
+sources = [{ path = "items.csv" }]
 primary_index = "by_id"
 row_export = { excluded_tags_field = "hide" }
 [[tables.fields]]
@@ -5932,7 +5929,7 @@ fn nested_field_rules_bind_each_instance_and_respect_ancestor_visibility() {
         export_when={any=["server"]}
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="first"
         type="Bundle"
@@ -6011,7 +6008,7 @@ fn nested_string_rule_checks_default_and_rejects_wrong_scope() {
         pattern="^[A-Z]+$"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="reward"
         type="Reward"
@@ -6045,7 +6042,7 @@ fn owned_normalization_reuses_rows_and_preserves_default_provenance() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 [[tables.fields]]
 name="id"
 type="int"
@@ -6082,7 +6079,7 @@ fn resolved_column_hint_cannot_hide_missing_required_values() {
         r#"
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="b"
         type="int"
@@ -6121,7 +6118,7 @@ fn interval_indexes_validate_filtered_groups_and_boundaries() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[
  {name="lo",type="int",required=true},
  {name="hi",type="int",required=true},
@@ -6159,7 +6156,7 @@ fn dense_span_is_validated_before_export() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[{name="id",type="int",required=true}]
 indexes=[{name="by_id",fields=["id"],storage="dense",unique=true}]
 "#,
@@ -6191,7 +6188,7 @@ fn optional_unique_index_checks_missing_components_before_lua_export() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[{name="code",type="int",required=false},{name="flag",type="bool",required=true}]
 indexes=[{name="by_pair",fields=["code","flag"],unique=true}]
 "#,

@@ -60,7 +60,7 @@ fn export_to_sink_writes_pot_content_directly() {
         r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 row_export = { excluded_tags_field = "excluded_tags" }
 
                 [[tables.fields]]

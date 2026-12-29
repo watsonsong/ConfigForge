@@ -8,7 +8,7 @@ use serde_json::Value;
 
 const SCHEMA: &str = r#"[[tables]]
 name = "items"
-source = "items.csv"
+sources = [{ path = "items.csv" }]
 [[tables.fields]]
 name = "id"
 type = "int"
@@ -64,8 +64,8 @@ fn unknown_project_meta_and_import_keys_produce_located_parse_diagnostics() {
         ("[project]", "root_typo = true\n[project]", "root_typo"),
         ("input = \".\"", "input = '.'\ninpt = '.'", "inpt"),
         (
-            "source = \"items.csv\"",
-            "source = 'items.csv'\npolymorphc = true",
+            "sources = [{ path = \"items.csv\" }]",
+            "sources = [{ path = 'items.csv' }]\npolymorphc = true",
             "polymorphc",
         ),
         ("type = \"int\"", "type = 'int'\nrequird = true", "requird"),

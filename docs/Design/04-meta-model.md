@@ -141,7 +141,7 @@ start_item,初始物品,"{""id"":""1"",""count"":""10""}"
 - 即使 source 只有 header、没有数据行，也必须归一化为一个 empty logical row `{}`，确保 required/default 在单对象上执行。
 - table-level `export/export_when` 和 field-level `export/export_when` 对 ObjectTable 生效；table 可见但所有字段被过滤时导出 `{}`。
 - ObjectTable 当前 不支持 index、primary index、row_export、作为 foreign key target、variant source fragments；可以作为 foreign key source，字段值引用 CollectionTable 的 unique / primary index。
-- ObjectTable 支持 `source = "...csv"` 的兼容单 source 写法，也支持 CSV/XLSX `sources` 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX `override_sources` 按 exact field path patch 已存在字段。
+- ObjectTable 支持 CSV/XLSX `sources` 以互斥 field path split merge 为一个 singleton object，并支持 CSV/XLSX `override_sources` 按 exact field path patch 已存在字段。
 - ObjectTable 当前支持 struct field path 展开和列表元素路径展开；仍不支持独立明细子表或跨格区域式展开。
 
 示例 Meta：
@@ -150,7 +150,7 @@ start_item,初始物品,"{""id"":""1"",""count"":""10""}"
 [[tables]]
 name = "game_config"
 kind = "object"
-source = "game_config.csv"
+sources = [{ path = "game_config.csv" }]
 
 [[tables.fields]]
 name = "max_level"
@@ -309,12 +309,12 @@ export_when = { any = ["client"], all = ["shipping"], none = ["debug"] }
 ```toml
 [[tables]]
 name = "client_ui"
-source = "client_ui.csv"
+sources = [{ path = "client_ui.csv" }]
 export_when = { any = ["client"] }
 
 [[tables]]
 name = "server_drop"
-source = "server_drop.csv"
+sources = [{ path = "server_drop.csv" }]
 export_when = { any = ["server"] }
 ```
 
@@ -323,7 +323,7 @@ export_when = { any = ["server"] }
 ```toml
 [[tables]]
 name = "skill"
-source = "skill.csv"
+sources = [{ path = "skill.csv" }]
 
 [[tables.fields]]
 name = "id"
@@ -358,7 +358,7 @@ CollectionTable 可以声明 `row_export`，由数据列控制某一行是否进
 ```toml
 [[tables]]
 name = "item"
-source = "item.csv"
+sources = [{ path = "item.csv" }]
 
 [tables.row_export]
 required_tags_field = "export_tags"
@@ -783,7 +783,7 @@ foreign_key = { target_table = "items", target_index = "by_id" }
 [[tables]]
 name = "game_rules"
 kind = "object"
-source = "game_rules.csv"
+sources = [{ path = "game_rules.csv" }]
 
 [[tables.fields]]
 name = "default_class_id"

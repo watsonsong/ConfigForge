@@ -1,6 +1,6 @@
 [[tables]]
 name="pools"
-source="pools.csv"
+sources = [{ path = "pools.csv" }]
 primary_index="pk"
 [[tables.fields]]
 name="id"
@@ -29,7 +29,7 @@ unique=true
 
 [[tables]]
 name="entries"
-source="entries.csv"
+sources = [{ path = "entries.csv" }]
 row_export={excluded_tags_field="hide"}
 [[tables.fields]]
 name="hide"

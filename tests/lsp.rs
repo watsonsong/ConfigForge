@@ -608,7 +608,7 @@ asset_kinds:
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields: {id: int, amount: int}
     primary_index: by_id
     indexes:
@@ -621,7 +621,7 @@ extends="Icon"
 [[tables]]
 name="prices"
 kind="collection"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[{name="id",type="int"},{name="amount",type="int"},{name="picture",type="asset",asset_kind="Icon"}]
 foreign_keys=[{name="item",fields=["id"],target_table="items",target_index="by_id"}]
 validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",right="amount"}]
@@ -676,7 +676,7 @@ fields=[{name="value",type="int"}]
 [[tables]]
 name="scores"
 kind="collection"
-source="scores.csv"
+sources = [{ path = "scores.csv" }]
 fields=[
   {name="stats",type="Stats"},
   {name="value",type="int"},
@@ -726,7 +726,7 @@ fn rename_yaml_shorthand_cases_and_fragment_paths() {
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields: {code: int, parent: {type: int, ref: items}}
     indexes: {pk: {fields: [code], unique: true}}
     fragments:
@@ -777,7 +777,7 @@ structs:
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields: {id: int, amount: int, stats: Stats}
     indexes: {pk: {fields: [id], unique: true, primary: true}}
 "#;
@@ -796,7 +796,7 @@ search_paths=["game"]
 [[tables]]
 name="prices"
 kind="collection"
-source="prices.csv"
+sources = [{ path = "prices.csv" }]
 fields=[{name="id",type="int",foreign_key={target_table="items"}},{name="amount",type="int"}]
 foreign_keys=[{name="item",fields=["id"],target_table="items",target_index="pk"}]
 validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",right="amount"}]"#;
@@ -1012,7 +1012,7 @@ fn nested_fields_and_visibility_follow_direct_imports() {
     let body = r#"[[tables]]
 name="items"
 kind="collection"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[{name="stats",type="Stats"},{name="icon",type="asset",asset_kind="Icon"}]
 validators=[{kind="required_when",field="stats.power",when={field="icon",equals="Icon"}}]"#;
     let change = |version, imports: &str| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":format!("imports=[{imports}]\n{body}")}]}});
@@ -1067,12 +1067,12 @@ asset_kinds:
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields: {id: int, icon: {type: asset, asset_kind: Ico}}
     indexes: {pk: {fields: [idd], unique: true}}
   prices:
     kind: collection
-    source: item.csv
+    sources: [{path: item.csv}]
     fields: {idd: int, other: {type: int, ref: item}}
     foreign_keys: [{name: parent, fields: [idd], target_table: items, target_index: pkk}]
     validators: [{kind: cross_table_compare, relation: paren, left: idd, op: "<", right: id}]
@@ -1190,13 +1190,13 @@ fn foreign_key_targets_require_unique_indexes_and_matching_width() {
     let text = r#"[[tables]]
 name="items"
 kind="collection"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 fields=[{name="id",type="int"},{name="region",type="int"}]
 indexes=[{name="pair",fields=["id","region"],unique=true},{name="pk",fields=["id"],unique=true},{name="group",fields=["region"]}]
 [[tables]]
 name="cost"
 kind="collection"
-source="cost.csv"
+sources = [{ path = "cost.csv" }]
 fields=[{name="id",type="int",foreign_key={target_table="items",target_index="pair"}},{name="region",type="int"}]
 foreign_keys=[{name="item",fields=["id","region"],target_table="items",target_index="group"}]"#;
     let messages = exchange(vec![
@@ -1262,7 +1262,7 @@ fn check_foreign_key_types_in_order_and_filter_fixes() {
 tables:
   items:
     kind: collection
-    source: items.csv
+    sources: [{path: items.csv}]
     fields: {id: uint32, code: string, zone: Zone}
     indexes:
       pk: {fields: [id], unique: true, primary: true}
@@ -1276,7 +1276,7 @@ tables:
 [[tables]]
 name="goods"
 kind="collection"
-source="goods.csv"
+sources = [{ path = "goods.csv" }]
 fields=[
  {name="id",type="uint32"},
  {name="zone",type="Zone"},
@@ -1463,7 +1463,7 @@ asset_kinds: {Icon: {search_paths: [game], require_sidecars: ["{path}.meta"]}}
 tables:
   pics:
     kind: collection
-    source: pics.csv
+    sources: [{path: pics.csv}]
     fields:
       id: int
       art: {type: asset, asset_kind: Icon, default: "ui/icon.png"}

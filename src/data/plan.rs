@@ -123,18 +123,6 @@ impl SourceReadPlan {
 
 impl DataSourcePlan {
     pub fn from_table(table: &TableMeta, target_tags: Option<&TargetTags>) -> Result<Vec<Self>> {
-        if table.source.is_some() && !table.sources.is_empty() {
-            return Err(source_plan_error(
-                table,
-                format!(
-                    "table `{}` declares both legacy `source` and `sources`",
-                    table.name
-                ),
-                "legacy `source` plus `sources`",
-                "declare either `source` or `sources`, not both",
-            ));
-        }
-
         if table.kind == TableKind::Collection
             && table.sources.len() > 1
             && !table.is_variant_source_mode()
@@ -166,60 +154,21 @@ impl DataSourcePlan {
 
         let primary_key_fields = primary_key_fields_for_overrides(table)?;
 
-        let mut plans = if !table.sources.is_empty() {
-            table
-                .sources
-                .iter()
-                .map(|source| {
-                    Self::from_source_ref(
-                        table,
-                        source,
-                        SourceRole::Base,
-                        primary_key_fields.clone(),
-                    )
-                })
-                .collect::<Result<Vec<_>>>()?
-        } else {
-            let source = if let Some(source) = &table.source {
-                source
-            } else {
-                return Err(source_plan_error(
-                    table,
-                    format!("table `{}` does not declare a source", table.name),
-                    "<missing>",
-                    "table source path",
-                ));
-            };
-
-            let layout = layout_for_table(table);
-            let data_start_row = if matches!(layout, DataSourceLayout::ObjectKeyValueRows)
-                && source.data_start_row == 3
-            {
-                2
-            } else {
-                source.data_start_row
-            };
-
-            vec![Self {
-                table_name: table.name.clone(),
-                provider: DataProvider::parse(&source.provider).ok_or_else(|| {
-                    unsupported_provider_error(&table.name, &source.path, &source.provider)
-                })?,
-                path: PathBuf::from(&source.path),
-                sheet: source.sheet.clone(),
-                header_row: source.header_row,
-                data_start_row,
-                fragments: Vec::new(),
-                layout,
-                fields: table
-                    .fields
-                    .iter()
-                    .map(|field| field.name.clone())
-                    .collect(),
-                role: SourceRole::Base,
-                primary_key_fields: primary_key_fields.clone(),
-            }]
-        };
+        if table.sources.is_empty() {
+            return Err(source_plan_error(
+                table,
+                format!("table {} does not declare a source", table.name),
+                "<missing>",
+                "table source path",
+            ));
+        }
+        let mut plans = table
+            .sources
+            .iter()
+            .map(|source| {
+                Self::from_source_ref(table, source, SourceRole::Base, primary_key_fields.clone())
+            })
+            .collect::<Result<Vec<_>>>()?;
 
         for source in &table.override_sources {
             if target_tags.is_some_and(|target_tags| !source.export_when.matches(target_tags)) {
@@ -333,7 +282,7 @@ fn source_plan_error(
         .with_domain("data")
         .with_current_value(current_value)
         .with_expected(expected)
-        .with_hint("Check table source / sources / override_sources declarations in Meta."),
+        .with_hint("Check table sources / override_sources declarations in Meta."),
     )
 }
 

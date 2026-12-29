@@ -10,16 +10,6 @@ pub(super) fn validate_source_declaration(
     table: &TableMeta,
     diagnostics: &mut Vec<MetaDiagnostic>,
 ) {
-    if table.source.is_some() && !table.sources.is_empty() {
-        diagnostics.push(MetaDiagnostic::new(
-            MetaDiagnosticCode::InvalidSourceDeclaration,
-            format!(
-                "table `{}` declares both legacy `source` and `sources`; use exactly one source form",
-                table.name
-            ),
-        ));
-    }
-
     if table.kind == TableKind::Collection
         && table.sources.len() > 1
         && !table.is_variant_source_mode()
@@ -58,12 +48,7 @@ pub(super) fn validate_source_declaration(
         ));
     }
 
-    for source in table
-        .source
-        .iter()
-        .chain(table.sources.iter())
-        .chain(table.override_sources.iter())
-    {
+    for source in table.sources.iter().chain(table.override_sources.iter()) {
         if !matches!(source.provider.as_str(), "csv" | "xlsx") {
             diagnostics.push(MetaDiagnostic::new(
                 MetaDiagnosticCode::InvalidSourceDeclaration,

@@ -63,7 +63,7 @@ fn cli_report_formats_respect_write_modes_and_project_output() {
 
                     [[tables]]
                     name = "items"
-                    source = "items.csv"
+                    sources = [{ path = "items.csv" }]
 
                     [[tables.fields]]
                     name = "level"
@@ -131,7 +131,7 @@ fn range_validator_blocks_invalid_data_before_export() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -190,7 +190,7 @@ fn cli_diagnostic_format_json_emits_machine_readable_diagnostics() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -260,7 +260,7 @@ fn duplicate_csv_header_json_diagnostic_has_stable_code_and_source_context() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -324,7 +324,7 @@ fn source_path_escape_json_diagnostic_has_stable_code_and_table_context() {
 
                 [[tables]]
                 name = "items"
-                source = "../outside.csv"
+                sources = [{{ path = "../outside.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -399,7 +399,7 @@ fn asset_missing_json_diagnostic_has_stable_code_and_value_context() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "id"
@@ -480,7 +480,7 @@ fn warning_validator_is_visible_but_does_not_block_export() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -543,7 +543,7 @@ fn cli_report_json_is_written_when_validation_fails() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -617,7 +617,7 @@ fn cli_report_json_is_written_when_validation_succeeds() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -689,7 +689,7 @@ fn build_validation_report_export_writes_html_artifact() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -765,7 +765,7 @@ fn build_validation_report_export_writes_json_artifact_when_validation_fails() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
 
                 [[tables.fields]]
                 name = "level"
@@ -844,7 +844,7 @@ fn cycle_and_struct_issues_block_export_and_identify_source_fields() {
         min=1
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         primary_index="by_id"
         [[tables.fields]]
         name="id"
@@ -908,7 +908,7 @@ fn designer_constraints_keep_list_sources_and_group_context_in_reports() {
         input="."
         [[tables]]
         name="items"
-        source="items.csv"
+        sources = [{ path = "items.csv" }]
         [[tables.fields]]
         name="level"
         type="int"
@@ -1012,7 +1012,7 @@ fn interval_report_preserves_conflicts_and_blocks_invalid_export() {
 input="."
 [[tables]]
 name="events"
-source="events.csv"
+sources = [{ path = "events.csv" }]
 [[tables.fields]]
 name="lo"
 type="int"
@@ -1125,7 +1125,7 @@ fn business_validators_report_both_tables_and_recover_after_csv_fix() {
 input="."
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.fields]]
 name="id"
@@ -1140,7 +1140,7 @@ fields=["id"]
 unique=true
 [[tables]]
 name="shop"
-source="shop.csv"
+sources = [{ path = "shop.csv" }]
 [[tables.fields]]
 name="item_id"
 type="int"
@@ -1257,7 +1257,7 @@ fn p0_reports_use_templates_and_recover_after_fix() {
 input="."
 [[tables]]
 name="goods"
-source="goods.csv"
+sources = [{ path = "goods.csv" }]
 primary_index="by_id"
 [[tables.indexes]]
 name="by_id"
@@ -1360,7 +1360,7 @@ fn p1_group_graph_and_reward_reports_block_then_recover() {
 input="."
 [[tables]]
 name="events"
-source="events.csv"
+sources = [{ path = "events.csv" }]
 [[tables.fields]]
 name="tag"
 type="int"
@@ -1421,7 +1421,7 @@ right="priority"
 op="!="
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pk"
 [[tables.indexes]]
 name="pk"
@@ -1433,7 +1433,7 @@ type="int"
 required=true
 [[tables]]
 name="currencies"
-source="currencies.csv"
+sources = [{ path = "currencies.csv" }]
 primary_index="pk"
 [[tables.indexes]]
 name="pk"
@@ -1541,7 +1541,7 @@ type="string"
 export=false
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="pk"
 [[tables.indexes]]
 name="pk"

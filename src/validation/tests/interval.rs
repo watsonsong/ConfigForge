@@ -9,7 +9,7 @@ fn schema(ty: &str, rules: &str) -> String {
         r#"
 [[tables]]
 name="events"
-source="events.csv"
+sources = [{{ path = "events.csv" }}]
 row_export={{excluded_tags_field="hide"}}
 [[tables.fields]]
 name="hide"

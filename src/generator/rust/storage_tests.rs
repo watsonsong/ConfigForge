@@ -50,7 +50,7 @@ fn storage_aliases_preserve_queries_and_reject_bad_keys() {
         r#"
 [[tables]]
 name="items"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 fields=[
  {name="id",type="int",required=true},
@@ -161,7 +161,7 @@ fn million_row_index_profile() {
             r#"
 [[tables]]
 name="{table}"
-source="{table}.csv"
+sources = [{{ path = "{table}.csv" }}]
 fields=[
  {{name="id",type="int",required=true}},
  {{name="pool",type="int",required=true}},

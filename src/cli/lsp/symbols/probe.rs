@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn replace_only_the_identifier_inside_a_quoted_member_path() {
-        let text = "[[tables]]\nname='items'\nkind='collection'\nsource='items.csv'\nvalidators=[{kind='sum',field='stats.power'}]";
+        let text = "[[tables]]\nname='items'\nkind='collection'\nsources=[{path='items.csv'}]\nvalidators=[{kind='sum',field='stats.power'}]";
         let start = text.find("power").unwrap();
         let probe = probe(Path::new("ConfigForge.toml"), text, start + 2, false).unwrap();
         assert!(probe.member);

@@ -48,7 +48,7 @@ input="."
 [[tables]]
 name="items"
 kind="collection"
-source="items.csv"
+sources = [{ path = "items.csv" }]
 primary_index="by_id"
 [[tables.fields]]
 name="id"

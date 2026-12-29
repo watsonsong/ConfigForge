@@ -95,7 +95,7 @@ fn target_tags_filter_validation_export_and_codegen() {
 
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{{ path = "items.csv" }}]
                 primary_index = "by_id"
                 row_export = {{ excluded_tags_field = "exclude_tags" }}
 
@@ -128,7 +128,7 @@ fn target_tags_filter_validation_export_and_codegen() {
 
                 [[tables]]
                 name = "server_only"
-                source = "server_only.csv"
+                sources = [{{ path = "server_only.csv" }}]
                 export_when = {{ any = ["server"] }}
 
                 [[tables.fields]]

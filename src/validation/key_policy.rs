@@ -155,7 +155,7 @@ mod tests {
             r#"
                 [[tables]]
                 name = "items"
-                source = "items.csv"
+                sources = [{ path = "items.csv" }]
                 primary_index = "by_id"
 
                 [[tables.fields]]

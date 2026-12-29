@@ -34,7 +34,7 @@ fn diagnostic_project(root: &Path, severity: &str, reports: bool) -> PathBuf {
         input = "."
         [[tables]]
         name = "items"
-        source = "items.csv"
+        sources = [{{ path = "items.csv" }}]
         [[tables.fields]]
         name = "level"
         type = "int"
@@ -90,7 +90,7 @@ fn diagnostic_resolution_failure_keeps_warning_and_report_in_serial_and_parallel
         input = "."
         [[tables]]
         name = "effects"
-        source = "effects.csv"
+        sources = [{ path = "effects.csv" }]
         [[tables.fields]]
         name = "tint"
         type = "color"
@@ -304,7 +304,7 @@ fn diagnostic_asset_regex_warning_reaches_cli_and_report() {
 fn diagnostic_imported_duplicate_declarations_have_both_sources() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    let source = "[[tables]]\nname = 'items'\nsource = 'items.csv'\n";
+    let source = "[[tables]]\nname = 'items'\nsources=[{path='items.csv'}]\n";
     fs::write(root.join("a.toml"), source).unwrap();
     fs::write(root.join("b.toml"), source).unwrap();
     let project = root.join("ConfigForge.toml");
@@ -338,7 +338,7 @@ fn diagnostic_duplicate_rows_have_related_cell_and_record_key() {
     let config = fs::read_to_string(&project)
         .unwrap()
         .replace("type = \"int\"", "type = \"int\"\n        unique = true");
-    let config = config.replace("source = \"items.csv\"", "source = \"items.csv\"\n        primary_index = \"by_level\"\n        [[tables.indexes]]\n        name = \"by_level\"\n        fields = [\"level\"]\n        unique = true");
+    let config = config.replace("sources = [{ path = \"items.csv\" }]", "sources = [{ path = \"items.csv\" }]\n        primary_index = \"by_level\"\n        [[tables.indexes]]\n        name = \"by_level\"\n        fields = [\"level\"]\n        unique = true");
     fs::write(&project, config).unwrap();
     fs::write(temp.path().join("items.csv"), "level\n等级\n11\n11\n").unwrap();
     let result = diagnostic_run(&project, &[]);
