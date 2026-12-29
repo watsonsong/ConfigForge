@@ -147,6 +147,7 @@ pub(crate) struct CodeVectorOptions {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CodeIndex {
+    pub order_by: Vec<(CodeField, bool)>,
     pub weight: Option<String>,
     pub name: String,
     pub unique: bool,
@@ -420,7 +421,16 @@ pub(crate) fn build_code_model(
                     if weight.as_ref().is_some_and(|name| !field_index.contains_key(name.as_str())) {
                         continue;
                     }
+                    let Some(order_by) = index_meta.meta.order_by.iter().map(|order| {
+                        field_index.get(order.field()).map(|field| (field.clone(), order.descending()))
+                    }).collect::<Option<Vec<_>>>() else {
+                        continue;
+                    };
+                    for (field, _) in &order_by {
+                        validate_index_key_type(&table_meta.meta.name, &index_meta.meta.name, field)?;
+                    }
                     indexes.push(CodeIndex {
+                        order_by,
                         weight,
                         name: index_meta.meta.name.clone(),
                         unique: index_meta.meta.unique,
@@ -440,6 +450,7 @@ pub(crate) fn build_code_model(
                         validate_index_key_type(&table_meta.meta.name, &synthetic_index_name, field)?;
                         indexes.push(CodeIndex {
                             name: synthetic_index_name,
+                            order_by: Vec::new(),
                             weight: None,
                             unique: true,
                             primary: false,

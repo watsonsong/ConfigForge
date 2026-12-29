@@ -115,6 +115,9 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
             "unique": boolean(),
             "primary": boolean(),
             "ordered": boolean(),
+            "order_by": array(json!({"oneOf":[string(), object(json!({
+                "field":string(), "direction":choices(&["asc","desc"])
+            }), &["field","direction"])]})),
             "kind": choices(&["weighted"]),
             "weight": string()
         }),

@@ -94,6 +94,13 @@ impl<'a> RustNames<'a> {
         self.identifier(&format!("{prefix}_{suffix}"), self.options.naming.function)
     }
 
+    pub(super) fn query_name(&self, index: &CodeIndex, prefix: &str) -> Result<String> {
+        self.identifier(
+            &format!("{prefix}_by_{}", index.name.trim_start_matches("by_")),
+            self.options.naming.function,
+        )
+    }
+
     pub(super) fn weighted_names(&self, index: &CodeIndex) -> Result<[String; 3]> {
         let suffix = index.name.trim_start_matches("by_");
         let method = |prefix: &str| {

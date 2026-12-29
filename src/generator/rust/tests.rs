@@ -758,6 +758,15 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         name="by_id"
         fields=["id"]
         unique=true
+        ordered=true
+        [[tables.indexes]]
+        name="by_sorted"
+        fields=["pool"]
+        order_by=["id"]
+        [[tables.indexes]]
+        name="by_display"
+        fields=["pool"]
+        order_by=["label",{field="id",direction="desc"}]
         [[tables.indexes]]
         name="by_pool"
         kind="weighted"
@@ -768,6 +777,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         [[tables.indexes]]
         name="by_pair"
         fields=["pool","label"]
+        ordered=true
         unique=false
         [[tables]]
         name="excluded"
@@ -816,6 +826,36 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
             assert_eq!(GameData::EMBEDDED_JSON, &[("base", "{}"), ("rewards", "[]")]);
             let row = |id, pool| RewardsRow { id, pool, label:"rare".into() };
             let table = RewardsTable::from_rows(vec![row(3,1),row(1,2),row(2,1)]).unwrap();
+            assert_eq!(table.first_by_id().unwrap().id,1);
+            assert_eq!(table.last_by_id().unwrap().id,3);
+            assert_eq!(table.floor_by_id(2).unwrap().id,2);
+            assert_eq!(table.ceil_by_id(2).unwrap().id,2);
+            assert_eq!(table.prev_by_id(2).unwrap().id,1);
+            assert_eq!(table.next_by_id(2).unwrap().id,3);
+            assert!(table.floor_by_id(0).is_none());
+            assert!(table.ceil_by_id(4).is_none());
+            assert_eq!(table.range_by_id(3,1).len(),0);
+            assert_eq!(table.range_by_id(1,3).map(|r|r.id).collect::<Vec<_>>(),[1,2]);
+            assert_eq!(table.lower_bound_by_pair((1,"rare".into())).len(),3);
+            assert_eq!(table.upper_bound_by_pair((1,"rare".into())).len(),1);
+            assert_eq!(table.floor_by_pair((1,"rare".into())).unwrap().id,2);
+            assert_eq!(table.first_by_sorted(1).unwrap().id,2);
+            assert!(table.last_by_sorted(7).is_none());
+            assert_eq!(table.range_by_sorted(1,1,3).len(),1);
+            assert_eq!(table.find_by_display(1)[0].id,3);
+            assert_eq!(table.next_by_display(1,("rare".into(),3)).unwrap().id,2);
+            assert_eq!(table.random_by_sorted(1,|n|n-1).unwrap().id,3);
+            assert!(table.random_by_sorted(1,|n|n).is_none());
+            assert!(table.random_by_sorted(7,|_|panic!()).is_none());
+            let mut bounds=vec![];
+            let chosen=table.choose_unique_by_pool(1,2,|n|{bounds.push(n);n-1}).unwrap();
+            assert_eq!(bounds,[5,3]);
+            assert_eq!(chosen.iter().map(|r|r.id).collect::<Vec<_>>(),[2,3]);
+            assert!(table.choose_unique_by_pool(1,3,|_|panic!()).is_none());
+            assert!(table.choose_unique_by_pool(1,0,|_|panic!()).unwrap().is_empty());
+            assert!(table.choose_unique_by_pool(1,2,|n|n).is_none());
+            assert_eq!(table.choose_filtered_by_pool(1,|r|r.id!=3,|n|{assert_eq!(n,2);0}).unwrap().id,2);
+            assert!(table.choose_filtered_by_pool(1,|_|false,|_|panic!()).is_none());
             assert_eq!(table.total_weight_by_pool(1), Some(5));
             for (ticket, expected) in [3,3,3,2,2].into_iter().enumerate() {
                 assert_eq!(table.choose_by_pool(1, |n| {assert_eq!(n,5); ticket as i64}).unwrap().id,expected);
@@ -826,7 +866,13 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
             for bad in [0,-1,i64::MAX] {
                 let invalid = RewardsTable::from_rows(vec![row(1,1),row(bad,1)]).unwrap();
                 assert!(invalid.choose_by_pool(1, |_| panic!()).is_none());
+                assert!(invalid.choose_unique_by_pool(1,1, |_| panic!()).is_none());
+                assert_eq!(invalid.choose_filtered_by_pool(1,|r|r.id==1, |_|0).unwrap().id,1);
             }
+            let empty=RewardsTable::from_rows(vec![]).unwrap();
+            assert!(empty.first_by_id().is_none());
+            assert!(empty.prev_by_id(5).is_none());
+            assert_eq!(empty.range_by_id(0,5).len(),0);
             let singleton = RewardsTable::from_rows(vec![row(i64::MAX,1)]).unwrap();
             assert!(singleton.choose_by_pool(1, |n| n-1).is_some());
             let hits = table.iter_by_pool(1);
@@ -877,6 +923,10 @@ fn hidden_weight_omits_the_secondary_index() {
         fields=["pool"]
         kind="weighted"
         weight="chance"
+        [[tables.indexes]]
+        name="by_rank"
+        fields=["pool"]
+        order_by=["chance"]
     "#,
     )
     .unwrap();
@@ -884,7 +934,9 @@ fn hidden_weight_omits_the_secondary_index() {
     input.target_tags = TargetTags::new(["client"]);
     let code = RustCodeGenerator.generate(&input).unwrap();
     assert!(!code[0].content.contains("by_pool"));
+    assert!(!code[0].content.contains("by_rank"));
     input.target_tags = TargetTags::new(["server"]);
     let code = RustCodeGenerator.generate(&input).unwrap();
     assert!(code[0].content.contains("choose_by_pool"));
+    assert!(code[0].content.contains("first_by_rank"));
 }

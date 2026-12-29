@@ -190,6 +190,13 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
 
         let mut storage_symbols = vec![GeneratedSymbol::new("field", "rows", "rows")];
         for index in &table.indexes {
+            if index.ordered {
+                storage_symbols.push(GeneratedSymbol::new(
+                    "sorted index",
+                    &index.name,
+                    format!("sorted_{}", names.index_storage_name(index)?),
+                ));
+            }
             storage_symbols.push(GeneratedSymbol::new(
                 "index storage",
                 &index.name,
@@ -214,6 +221,13 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
             method_symbols.push(GeneratedSymbol::new("method", "row_at", "row_at"));
         }
         for index in &table.indexes {
+            for prefix in super::queries::prefixes(index) {
+                method_symbols.push(GeneratedSymbol::new(
+                    "index query",
+                    &index.name,
+                    names.query_name(index, prefix)?,
+                ));
+            }
             method_symbols.push(GeneratedSymbol::new(
                 "index function",
                 &index.name,

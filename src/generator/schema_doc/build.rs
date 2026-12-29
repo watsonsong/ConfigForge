@@ -356,9 +356,14 @@ fn index_docs(
         .filter_map(|index| {
             let fields_documented = index
                 .meta
-                .weight
-                .as_deref()
-                .is_none_or(|name| visible_fields.contains(name))
+                .order_by
+                .iter()
+                .all(|order| visible_fields.contains(order.field()))
+                && index
+                    .meta
+                    .weight
+                    .as_deref()
+                    .is_none_or(|name| visible_fields.contains(name))
                 && index
                     .fields
                     .iter()

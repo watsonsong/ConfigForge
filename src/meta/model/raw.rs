@@ -600,8 +600,44 @@ pub struct ValidatorMeta {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum IndexOrder {
+    Field(String),
+    Directed {
+        field: String,
+        direction: OrderDirection,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum OrderDirection {
+    Asc,
+    Desc,
+}
+
+impl IndexOrder {
+    pub fn field(&self) -> &str {
+        match self {
+            Self::Field(name) | Self::Directed { field: name, .. } => name,
+        }
+    }
+    pub fn descending(&self) -> bool {
+        matches!(
+            self,
+            Self::Directed {
+                direction: OrderDirection::Desc,
+                ..
+            }
+        )
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct IndexMeta {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order_by: Vec<IndexOrder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -10,7 +10,11 @@
 
 ## 9.9 索引辅助查找函数设计
 
-Rust 加权查询复用非唯一索引的行号桶。生成器为每个加权索引生成私有求和函数，先在克隆的借用迭代器上检查 i64 转换、正值和 checked_add，再按原始行序从票号逐项扣减，首次小于零时返回该行引用。每次查询组内 O(n)，额外空间 O(1)。暂不缓存累计权重，后续根据组大小、抽取频率、加载成本和常驻内存实测决定。
+Rust 加权查询复用非唯一索引的行号桶。生成器为每个加权索引生成私有求和函数，先在克隆的借用迭代器上检查 i64 转换、正值和 checked_add，再按组内行序从票号逐项扣减，首次小于零时返回该行引用。单次无过滤查询组内 O(n)，额外空间 O(1)。暂不缓存累计权重，后续根据组大小、抽取频率、加载成本和常驻内存实测决定。
+
+Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精确访问和外键行号查询。`ordered` 另建全表行号数组，`order_by` 直接排序组内行号。二者都使用稳定排序、借用字段比较和 `partition_point`，降序字段包裹 `Reverse`。枚举按 Rust 派生的 Ord 顺序比较。构建排序 O(n log n)，单个边界定位 O(log n)，遍历另计。组内查询的 n 为组大小。原始 rows 不移动。
+
+等概率抽取通过行号迭代器 nth 定位。过滤抽取收集一次谓词结果，避免有状态谓词在求和和抽取间改变候选。无放回抽取先校验整个组，再从临时引用列表按票号选行并稳定删除，抽 k 行最坏 O(kn)，临时空间 O(n)。两者均复用正权重和 i64 溢出检查，不修改仓库。详见 [Meta 示例](../Design/04-meta-model.md#411-index-与-primary-index)和[编译运行测试](../../src/generator/rust/tests.rs)。
 
 ### 9.9.1 索引来源
 
@@ -69,7 +73,7 @@ for each ordered index:
 
 语言实现要求：
 
-- Rust：unordered index 默认 `HashMap<Key, RowHandle | Vec<RowHandle>>`；ordered index 使用 `Vec<(Key, RowHandle)>` 并通过 `slice::partition_point` / binary search 实现边界查询。只有明确需要在线更新时，后续才考虑 `BTreeMap` option。
+- Rust：unordered index 默认 `HashMap<Key, RowHandle | Vec<RowHandle>>`；ordered index 额外使用 `Vec<usize>` 并通过 `slice::partition_point` / binary search 实现边界查询。只有明确需要在线更新时，后续才考虑 `BTreeMap` option。
 - C++：unordered index 默认 `std::unordered_map<Key, std::size_t | std::vector<std::size_t>>`；ordered index 使用 `std::vector<std::pair<Key, std::size_t>>` + `std::sort` / `std::lower_bound` / `std::upper_bound`。复合 key 必须生成 `operator==`、严格弱序比较（`operator<` 或 comparator）和 hash；未 ordered 的复合 key 仍应走 `std::unordered_map`，不能因为复合 key 缺 hash 而退回 `std::map`。
 - TypeScript：unordered index 默认 `Map<SerializedKey, number | number[]>`；ordered index 使用 `{ key, rowIndex }[]` 排序数组。复合 key exact lookup 可继续使用稳定 key serializer，ordered 比较必须按字段类型逐项比较，不能用 JSON 字符串字典序替代数值比较。
 - non-unique ordered index 的 equal-key row handles 必须保持当前 target visible row 的稳定相对顺序。实现上可以 stable sort，或排序 comparator 在 key 相等时比较原始 row index。

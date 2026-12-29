@@ -35,6 +35,12 @@ pub(super) fn render_table(
             names.index_storage_name(index)?,
             names.rust_index_storage(index)?
         ));
+        if index.ordered {
+            content.raw_fmt(format_args!(
+                "    sorted_{}: Vec<usize>,\n",
+                names.index_storage_name(index)?
+            ));
+        }
     }
     content.raw("}\n\n");
 
@@ -113,6 +119,9 @@ pub(super) fn render_table(
         }
         content.raw("        }\n");
     }
+    for index in &table.indexes {
+        super::queries::build(content, index, names)?;
+    }
     content.raw("        Ok(Self {\n");
     content.raw("            rows,\n");
     for index in &table.indexes {
@@ -120,6 +129,14 @@ pub(super) fn render_table(
             "            {},\n",
             names.index_storage_name(index)?
         ));
+    }
+    for index in &table.indexes {
+        if index.ordered {
+            content.raw_fmt(format_args!(
+                "            sorted_{},\n",
+                names.index_storage_name(index)?
+            ));
+        }
     }
     content.raw("        })\n");
     content.raw("    }\n\n");
@@ -141,6 +158,7 @@ pub(super) fn render_table(
     ));
     for index in &table.indexes {
         render_index_function(content, table, index, names)?;
+        super::queries::render(content, index, names, &names.row_type_name(&table.name)?)?;
         if index.unique {
             render_row_handle_function(content, index, names)?;
         }

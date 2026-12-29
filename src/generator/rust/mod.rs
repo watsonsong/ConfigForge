@@ -22,6 +22,7 @@ use super::{
     RuntimeInterfaceMode, build_code_model, ir::require_non_empty_index_fields,
 };
 
+mod queries;
 mod reader;
 mod repository;
 mod runtime;
@@ -247,7 +248,7 @@ fn render_rust_code(
         push_doc(content, code_enum.desc.as_deref(), "/// ");
         push_derive(
             content,
-            "Debug, Clone, PartialEq, Eq, Hash",
+            "Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash",
             rust_options.derive_serde,
         );
         content.raw_fmt(format_args!(

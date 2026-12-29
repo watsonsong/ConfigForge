@@ -2029,6 +2029,36 @@
         "name": {
           "type": "string"
         },
+        "order_by": {
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ],
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field",
+                  "direction"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
         "ordered": {
           "type": "boolean"
         },

@@ -2799,8 +2799,15 @@ fn structural_diagnostics_are_sorted_across_rules_and_tables() {
 }
 
 #[test]
-fn rejects_invalid_weighted_indexes() {
+fn rejects_invalid_secondary_index_options() {
     for declaration in [
+        r#"order_by=["missing"]"#,
+        r#"order_by=["label","label"]"#,
+        r#"order_by=["id"]"#,
+        r#"order_by=["label"]
+unique=true"#,
+        r#"order_by=["label"]
+ordered=true"#,
         r#"kind="weighted""#,
         r#"weight="id""#,
         r#"kind="weighted"
@@ -2831,7 +2838,13 @@ unique=true"#,
         "#
         ));
         assert!(
-            errors.iter().any(|e| e.message.contains("weight")),
+            errors.iter().any(
+                |e| e.message.contains(if declaration.starts_with("order_by") {
+                    "order_by"
+                } else {
+                    "weight"
+                })
+            ),
             "{declaration}"
         );
     }

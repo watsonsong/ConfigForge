@@ -2783,7 +2783,80 @@ type = &quot;Offense&quot;
 <p>列表可以使用单格 JSON 或带显式下标的展开路径。标量写作 <code>items[0]</code>，结构体写作 <code>rewards[0].item_id</code> 和 <code>rewards[0].count</code>。下标从 0 开始且必须连续。见<a href="#design-4-结构体列表">结构体列表</a>。</p>
 <p>同一层级不要同时提供父级 JSON 和展开子列。已知限制是结构体列表元素内的嵌套结构混写时，展开值可能被忽略，不能依赖校验拦截。</p>
 <h2 id="design-4-411-index-与-primary-index">4.11 Index 与 Primary Index</h2>
-<p>CollectionTable 可定义多个 index。</p>
+<p>CollectionTable 可定义多个 index。普通索引和加权索引均可用 <code>export_when</code> 按目标 Tag 过滤。主索引必须对导出该表的所有目标可见。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+export_when = { any = [&quot;server&quot;] }
+</code></pre>
+<p>加权索引是非唯一二级索引，支持复合分组键。<code>weight</code> 引用本表必填整数字段。目标隐藏分组键或权重字段时，代码生成跳过整个索引。省略 <code>kind</code> 和 <code>weight</code> 保持普通索引行为。</p>
+<p>Rust 保留 <code>find_by_pool</code> 和 <code>iter_by_pool</code>，增加 <code>total_weight_by_pool(pool_id) -&gt; Option&lt;i64&gt;</code> 和 <code>choose_by_pool(pool_id, draw)</code>。其他语言仅提供原有分组查询。调用方提供 <code>FnOnce(i64) -&gt; i64</code>，按传入上界从半开区间 <code>[0, total)</code> 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 <code>None</code>，不调用 draw。合法组即使只有一行也调用一次，越界返回 <code>None</code>。</p>
+<p>Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>random_by_pool(pool_id, draw)</code></td>
+<td>按行等概率抽取，传入 <code>usize</code> 行数，返回 <code>Option&lt;&amp;Row&gt;</code>。即使索引声明了权重，该方法也忽略权重。空组不调用 draw，越界返回 None。</td>
+</tr>
+<tr>
+<td><code>choose_filtered_by_pool(pool_id, keep, draw)</code></td>
+<td>仅加权索引。按组内顺序对每行调用一次谓词，使用保留行的权重抽一次。无候选或保留行权重非法时不调用 draw。</td>
+</tr>
+<tr>
+<td><code>choose_unique_by_pool(pool_id, count, draw)</code></td>
+<td>仅加权索引。返回 <code>Option&lt;Vec&lt;&amp;Row&gt;&gt;</code>，每次用剩余总权重调用 <code>FnMut(i64) -&gt; i64</code>，移除命中行，按抽取顺序返回。按行去重，相同业务值的两行仍可同时命中。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。</td>
+</tr>
+</tbody></table>
+<p><strong>Rust 全表有序查询与组内排序</strong></p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_role_level&quot;
+fields = [&quot;role_type_id&quot;, &quot;level&quot;]
+unique = true
+ordered = true
+
+[[tables.indexes]]
+name = &quot;by_role&quot;
+fields = [&quot;role_type_id&quot;]
+order_by = [&quot;level&quot;]
+</code></pre>
+<p><code>ordered = true</code> 按完整索引键升序查询全表。单列边界传标量，复合边界传元组，如 <code>levels.floor_by_role_level((role, level))</code>。全表查询可能跨职业。若需要限定职业，用 <code>levels.floor_by_role(role, level)</code>，未找到时返回 None。</p>
+<p><code>order_by</code> 适用于不设 <code>ordered = true</code> 的非唯一索引。先按 <code>fields</code> 定位组，再按指定列稳定排序。可混写 <code>order_by = [{ field = &quot;priority&quot;, direction = &quot;desc&quot; }, &quot;id&quot;]</code>，字符串简写为升序，方向可选 <code>asc</code> 或 <code>desc</code>。排序列必须是不同的必填可索引标量，不能重复分组键。目标隐藏排序列时跳过该索引。Rust 的 find、iter 和随机票号映射都遵循组内顺序，同值保持原行序。其他后端目前不执行组内排序，建议用 <code>export_when</code> 限定依赖该顺序的目标。</p>
+<table>
+<thead>
+<tr>
+<th>Rust 方法示例</th>
+<th>按声明的排序顺序解释</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>first_by_role(role)</code>、<code>last_by_role(role)</code></td>
+<td>首行、末行</td>
+</tr>
+<tr>
+<td><code>floor_by_role(role, x)</code>、<code>prev_by_role(role, x)</code></td>
+<td>最后一条键 ≤ x、&lt; x 的行</td>
+</tr>
+<tr>
+<td><code>ceil_by_role(role, x)</code>、<code>next_by_role(role, x)</code></td>
+<td>第一条键 ≥ x、&gt; x 的行</td>
+</tr>
+<tr>
+<td><code>lower_bound_by_role(role, x)</code>、<code>upper_bound_by_role(role, x)</code></td>
+<td>从第一条键 ≥ x、&gt; x 的行开始直到组尾的借用迭代器</td>
+</tr>
+<tr>
+<td><code>range_by_role(role, lo, hi)</code></td>
+<td>半开区间 [lo, hi) 的借用迭代器，反向或相等边界返回空</td>
+</tr>
+</tbody></table>
+<p>单行查询返回 <code>Option&lt;&amp;Row&gt;</code>。组内复合排序的边界也传元组，降序列按反向比较解释上述关系。全表接口去掉分组参数即可，例如 <code>levels.first_by_role_level()</code>。</p>
 <pre><code class="language-toml">[[tables.indexes]]
 name = &quot;by_id&quot;
 fields = [&quot;id&quot;]

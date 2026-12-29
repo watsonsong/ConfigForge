@@ -813,6 +813,43 @@ export_when = { any = ["server"] }
 
 Rust 保留 `find_by_pool` 和 `iter_by_pool`，增加 `total_weight_by_pool(pool_id) -> Option<i64>` 和 `choose_by_pool(pool_id, draw)`。其他语言仅提供原有分组查询。调用方提供 `FnOnce(i64) -> i64`，按传入上界从半开区间 `[0, total)` 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 `None`，不调用 draw。合法组即使只有一行也调用一次，越界返回 `None`。
 
+Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。
+
+| 方法 | 行为 |
+|---|---|
+| `random_by_pool(pool_id, draw)` | 按行等概率抽取，传入 `usize` 行数，返回 `Option<&Row>`。即使索引声明了权重，该方法也忽略权重。空组不调用 draw，越界返回 None。 |
+| `choose_filtered_by_pool(pool_id, keep, draw)` | 仅加权索引。按组内顺序对每行调用一次谓词，使用保留行的权重抽一次。无候选或保留行权重非法时不调用 draw。 |
+| `choose_unique_by_pool(pool_id, count, draw)` | 仅加权索引。返回 `Option<Vec<&Row>>`，每次用剩余总权重调用 `FnMut(i64) -> i64`，移除命中行，按抽取顺序返回。按行去重，相同业务值的两行仍可同时命中。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。 |
+
+**Rust 全表有序查询与组内排序**
+
+```toml
+[[tables.indexes]]
+name = "by_role_level"
+fields = ["role_type_id", "level"]
+unique = true
+ordered = true
+
+[[tables.indexes]]
+name = "by_role"
+fields = ["role_type_id"]
+order_by = ["level"]
+```
+
+`ordered = true` 按完整索引键升序查询全表。单列边界传标量，复合边界传元组，如 `levels.floor_by_role_level((role, level))`。全表查询可能跨职业。若需要限定职业，用 `levels.floor_by_role(role, level)`，未找到时返回 None。
+
+`order_by` 适用于不设 `ordered = true` 的非唯一索引。先按 `fields` 定位组，再按指定列稳定排序。可混写 `order_by = [{ field = "priority", direction = "desc" }, "id"]`，字符串简写为升序，方向可选 `asc` 或 `desc`。排序列必须是不同的必填可索引标量，不能重复分组键。目标隐藏排序列时跳过该索引。Rust 的 find、iter 和随机票号映射都遵循组内顺序，同值保持原行序。其他后端目前不执行组内排序，建议用 `export_when` 限定依赖该顺序的目标。
+
+| Rust 方法示例 | 按声明的排序顺序解释 |
+|---|---|
+| `first_by_role(role)`、`last_by_role(role)` | 首行、末行 |
+| `floor_by_role(role, x)`、`prev_by_role(role, x)` | 最后一条键 ≤ x、< x 的行 |
+| `ceil_by_role(role, x)`、`next_by_role(role, x)` | 第一条键 ≥ x、> x 的行 |
+| `lower_bound_by_role(role, x)`、`upper_bound_by_role(role, x)` | 从第一条键 ≥ x、> x 的行开始直到组尾的借用迭代器 |
+| `range_by_role(role, lo, hi)` | 半开区间 [lo, hi) 的借用迭代器，反向或相等边界返回空 |
+
+单行查询返回 `Option<&Row>`。组内复合排序的边界也传元组，降序列按反向比较解释上述关系。全表接口去掉分组参数即可，例如 `levels.first_by_role_level()`。
+
 ```toml
 [[tables.indexes]]
 name = "by_id"

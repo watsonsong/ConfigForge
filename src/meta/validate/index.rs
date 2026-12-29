@@ -19,6 +19,19 @@ pub(super) fn validate_indexes<'a>(
             &index.export_when,
             diagnostics,
         );
+        let mut columns = BTreeSet::new();
+        for order in &index.order_by {
+            let field = order.field();
+            if index.unique
+                || index.ordered
+                || !columns.insert(field)
+                || index.fields.iter().any(|key| key == field)
+                || !table.field(field).is_some_and(|f| f.required)
+            {
+                diagnostics.push(MetaDiagnostic::new(MetaDiagnosticCode::UnsupportedFeature,
+                    format!("table `{}` index `{}`: order_by requires a non-unique unordered group and distinct required non-key fields, got `{field}`",table.name,index.name)));
+            }
+        }
         let error = match (index.kind.as_deref(), index.weight.as_deref()) {
             (None, None) => None,
             (None, Some(_)) => Some("weight requires kind = `weighted`"),
