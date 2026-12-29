@@ -17,7 +17,7 @@
 
 ## Design HTML 生成
 
-[`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README 与各专题，沿用原有章节锚点。教程从两个奖励入口共用每日额度，讲到药剂数据的双端过滤与配套发布。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
+[`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README、各专题和 Index Cookbook，沿用原有章节锚点。教程从两个奖励入口共用每日额度，讲到药剂数据的双端过滤与配套发布，再用标准工程演示六种索引查询场景。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
 
 在仓库根目录执行：
 
@@ -33,11 +33,17 @@ HTML 页面离线可读，教程可用左右方向键翻页，手册检索框按
 
 ### 维护互动教程
 
-[渲染脚本](../../tools/docs/render-design.mjs)读取[课程 Markdown](../Guides/tutorial/README.md)。每课保持二级标题、稳定的 `<!-- lesson id -->` 注释、一段引入、三至四项有序步骤、引用块小结和一行资料链接。先介绍简单方案及它遇到的具体困难，再引入解决该问题的机制。每步用加粗的短标题开头。调整标题时保留已有 ID。
+[渲染脚本](../../tools/docs/render-design.mjs)依次读取[入门讲义](../Guides/tutorial/README.md)和[索引进阶讲义](../Guides/tutorial/indexes.md)。每课保持二级标题、稳定的 `<!-- lesson id -->` 注释、一段引入、三至四项有序步骤、引用块小结和一行资料链接。第 7～12 课使用[标准工程](../../tests/fixtures/standard_project/)数据，脚本也会内联 [Cookbook](../Guides/index-cookbook.md)。修改样例后同时核对 Rust 运行时测试和离线模拟。
 
-[实验界面](../../tools/docs/tutorial.html)、[交互逻辑](../../tools/docs/design.js)和[样式](../../tools/docs/design.css)随构建内联。新增实验时在模板登记 `#lab-课号` 导航，补充预览状态与重置行为。检查真实规则时对照[目标过滤测试](../../tests/cli_integration/target_filtering.rs)和[外键测试](../../tests/cli_integration/relations.rs)。不从其他仓库读取数据或加载脚本。
+[实验界面](../../tools/docs/tutorial.html)、[入门交互](../../tools/docs/design.js)、[索引实验](../../tools/docs/index-labs.js)和[样式](../../tools/docs/design.css)随构建内联。新增实验时在模板登记 `#lab-课号` 导航，补充预览状态与重置行为。检查真实规则时对照[目标过滤测试](../../tests/cli_integration/target_filtering.rs)和[外键测试](../../tests/cli_integration/relations.rs)。不从其他仓库读取数据或加载脚本。
 
-实验共用本页表单。翻页及往返设计手册时保留改动，刷新或“全部重来”恢复示例。“重置本节”只还原本节负责的输入，后续结果随之更新。新标签页打开单节时，跳过的前置步骤按有效样例处理。前面已试过的错误会暂停后续演练，支持返回修改或在当前页直接修复。暂停是为让初学者沿用同一份数据，不能据此推断单独生成类型也需要通过整份数据校验。
+实验共用本页表单。翻页及往返设计手册时保留改动，刷新或“全部重来”恢复示例。“重置本节”只还原本节负责的输入，后续结果随之更新。新标签页打开单节时，跳过的前置步骤按有效样例处理。第 1～6 课中，前面已试过的错误会暂停相关演练，支持返回修改或在当前页直接修复。暂停是为让初学者沿用同一份数据，不能据此推断单独生成类型也需要通过整份数据校验。
+
+第 7～12 课独立于药剂示例。生成器读取标准工程中双表头、每行一条记录的 CSV。修改数据、讲义、交互或布局后，先重新生成 HTML，再从仓库根运行[浏览器回归测试](../../tools/docs/check-index-labs.mjs)。测试用独立配置启动无头 Chrome，检查两个窗口宽度下的导航、查询、错误与重置。非默认安装可通过环境变量 `CHROME` 指定可执行文件。
+
+```bash
+python3 tools/agent_work.py run -- node tools/docs/check-index-labs.mjs
+```
 
 **写给独自阅读的新人。** 先描述谁想改哪一格、旧做法如何让玩家看到错误结果，再解释为何需要增加一条规则。每个新术语先说它在本例解决的困难。每节小结既要回答开头的问题，也要说明仍有哪些风险，下一节应能接上。上限和编号都属于示例，改值时核对原文、默认画面、故障状态和返回后的结果。操作顺序用编号，独立的目标视图可以任意切换。
 

@@ -91,7 +91,7 @@ TypeScript 约束：
 - `RuntimeDataLoader.open` 同时允许同步值和 `Promise`，生成代码内部统一 `await`。
 - JSON / MessagePack 底层解码由 `RuntimeDataLoader` / `RuntimeDataReader` 实现负责；生成核心代码不绑定 MessagePack npm 包。
 - runtime data shape `{ meta, rows }` 的导航、字段 runtime type guard、primitive 转换、typed rows 构造由生成代码负责；loader 实现不随 Meta 新增表或字段而变化。
-- `preserve_source_order = true` 时公开 `rows()`、`length`、`rowAt(index)`。显式索引使用 `getBy*` 或 `findBy*` 精确查找，`ordered = true` 不生成范围方法。见[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)。
+- `preserve_source_order = true` 时公开 `rows()`、`length`、`rowAt(index)`。显式索引使用 `getBy*` 或 `findBy*` 精确查找，`ordered = true` 不生成范围方法。见[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。
 
 TypeScript `linked_field` 生成规则：
 

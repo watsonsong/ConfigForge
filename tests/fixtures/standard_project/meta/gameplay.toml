@@ -258,6 +258,11 @@ name = "by_type_order"
 fields = ["quest_type", "sort_order"]
 unique = true
 
+[[tables.indexes]]
+name = "by_prerequisite"
+kind = "inverted"
+fields = ["prerequisite_quest_ids"]
+
 [[tables]]
 name = "loot_pools"
 kind = "collection"
@@ -297,7 +302,13 @@ required = true
 name = "item_id"
 type = "int"
 required = true
-foreign_key = { name = "loot_item", target_table = "items", target_index = "by_id", linked_field = "item" }
+foreign_key = { name = "loot_item", target_table = "items", target_index = "by_id", linked_field = "item", reverse_field = "drop_entries" }
+
+[[tables.fields]]
+name = "reward_group"
+type = "int"
+required = true
+desc = "奖励互斥组。池 100 的矿石和木材同组，药草单独成组。"
 
 [[tables.fields]]
 name = "weight"
@@ -329,3 +340,23 @@ primary = true
 name = "by_pool"
 fields = ["pool_id"]
 unique = false
+kind = "weighted"
+weight = "weight"
+storage = "prefix_sum"
+
+[[tables.indexes]]
+name = "by_family"
+fields = ["pool_id"]
+kind = "weighted"
+weight = "weight"
+storage = "prefix_sum"
+distinct_by = ["reward_group"]
+
+[[tables.indexes]]
+name = "by_eligible"
+kind = "interval"
+fields = ["pool_id"]
+start = "min_player_level"
+end = "max_player_level"
+bounds = "closed"
+overlap = "allow"

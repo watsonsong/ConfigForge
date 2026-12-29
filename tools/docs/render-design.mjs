@@ -6,9 +6,12 @@ import { Marked } from 'marked';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const design = path.join(root, 'Documentation/Design');
 const files = ['README.md', ...readdirSync(design).filter(name => name.endsWith('.md') && name !== 'README.md').sort()];
+const cookbook = '../Guides/index-cookbook.md';
+files.splice(files.indexOf('04a-index.md') + 1, 0, cookbook);
 // Derive anchors from chapter numbers so adding 09a does not renumber 10 and later.
 const ids = new Map(files.map(name => {
   if (name === 'README.md') return [name, 'design-0'];
+  if (name === cookbook) return [name, 'design-cookbook'];
   const chapter = /^(\d{2})([a-z]?)-/.exec(name);
   if (!chapter) throw new Error('Expected a numbered Design topic: ' + name);
   return [name, 'design-' + Number(chapter[1]) + chapter[2]];
@@ -37,9 +40,10 @@ for (const name of files) {
       let target = href;
       if (!/^(?:[a-z]+:|\/\/)/i.test(href)) {
         const [file, fragment] = href.split('#');
-        const resolved = path.resolve(design, file || name);
-        const designId = ids.get(path.basename(resolved));
-        if (path.dirname(resolved) === design && designId) {
+        const resolved = path.resolve(path.dirname(path.join(design, name)), file || path.basename(name));
+        const designId = ids.get(path.relative(design, resolved));
+        if (resolved === path.join(design, 'html/index.html') && fragment) target = '#' + fragment;
+        else if (designId) {
           target = `#${designId}${fragment ? `-${decodeURIComponent(fragment)}` : ''}`;
         } else {
           target = `${path.relative(path.join(design, 'html'), resolved).split(path.sep).join('/')}${fragment ? `#${fragment}` : ''}`;
@@ -61,17 +65,18 @@ tour.use({ renderer: {
   link({ href, tokens }) {
     const [file, fragment] = href.split('#');
     const resolved = path.resolve(guide, file);
-    const designId = ids.get(path.basename(resolved));
+    const designId = ids.get(path.relative(design, resolved));
     let target = path.relative(path.join(design, 'html'), resolved).split(path.sep).join('/');
-    if (path.dirname(resolved) === design && designId && !fragment) target = '#' + designId;
+    if (designId) target = '#' + designId + (fragment ? '-' + decodeURIComponent(fragment) : '');
     if (target === 'index.html' && fragment) target = '';
-    return `<a href="${escape(target + (fragment ? '#' + fragment : ''))}">${this.parser.parseInline(tokens)}</a>`;
+    return `<a href="${escape(target + (!designId && fragment ? '#' + fragment : ''))}">${this.parser.parseInline(tokens)}</a>`;
   }
 } });
 const lessons = [];
 const principles = [];
-const guideText = readFileSync(path.join(guide, 'README.md'), 'utf8');
-for (const block of guideText.split(/^## /m).slice(1)) {
+const blocks = ['README.md', 'indexes.md'].flatMap(file =>
+  readFileSync(path.join(guide, file), 'utf8').split(/^## /m).slice(1));
+for (const block of blocks) {
   const [title, tag, lead, list, note, links, extra] = tour.lexer('## ' + block).filter(t => t.type !== 'space');
   const lesson = tag?.raw.trim().match(/^<!-- lesson ([a-z][a-z0-9-]*) -->$/)?.[1];
   if (!lesson || lead?.type !== 'paragraph' || list?.type !== 'list' || note?.type !== 'blockquote'
@@ -87,6 +92,28 @@ const tutorial = template.replace('<!-- lessons -->', () => lessons.join('\n'))
 for (const [, name] of tutorial.matchAll(/id="(lab-[a-z0-9-]+)"/g)) {
   if (!template.includes(`href="#${name}"`)) throw new Error('Lesson missing from navigation: ' + name);
 }
+
+// Standard fixture CSV uses two header rows and one physical line per record.
+function records(name, fields) {
+  const [header, , ...lines] = readFileSync(path.join(root, 'tests/fixtures/standard_project/data', name + '.csv'), 'utf8').trim().split(/\r?\n/);
+  const keys = header.split(',');
+  return lines.map(line => {
+    const cells = [...(line + ',').matchAll(/(?:"((?:[^"]|"")*)"|([^,"]*)),/g)]
+      .map(m => m[1]?.replaceAll('""', '"') ?? m[2]);
+    if (cells.length !== keys.length) throw new Error('Unexpected fixture row in ' + name);
+    return Object.fromEntries(fields.split(' ').map(key => {
+      const value = cells[keys.indexOf(key)];
+      if (value === undefined) throw new Error('Missing column ' + key);
+      return [key, /^\d+$/.test(value) ? Number(value) : value];
+    }));
+  });
+}
+const labData = {
+  items: ['materials', 'weapons', 'armors'].flatMap(name => records(name, 'id name rarity_id price')),
+  levels: records('class_levels', 'class_id level min_exp'),
+  drops: records('loot_pools', 'pool_id entry_id item_id weight min_player_level max_player_level reward_group'),
+  quests: records('quests', 'quest_id title prerequisite_quest_ids required_tags')
+};
 
 const html = `<!doctype html>
 <html lang="zh-CN">
@@ -108,6 +135,8 @@ ${tutorial}
 <main>${sections.join('\n')}</main>
 </div>
 <script>
+const labData = ${JSON.stringify(labData).replaceAll('<', '\\u003c')};
+${asset('index-labs.js')}
 ${asset('design.js')}</script>
 </body>
 </html>

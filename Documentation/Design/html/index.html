@@ -50,7 +50,16 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{gap:24px}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.weights{display:flex;gap:8px;margin-bottom:14px}
+.weights input{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
+.indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}
+.indexLab button:disabled{opacity:.45;cursor:default}
+#comparison>div.hit{background:var(--mint);border-color:var(--teal)}
+#ticketBar{position:relative;display:flex;height:13px;margin:22px 0;border-radius:6px;background:#dd9243}
+#ticketBar span:first-child{background:var(--teal);border-radius:6px 0 0 6px}
+#ticketBar span:last-child{background:#8375bd;border-radius:0 6px 6px 0}
+#ticketBar:after{content:'';position:absolute;left:var(--pin);top:-5px;height:23px;width:3px;background:var(--ink);box-shadow:0 0 0 1px white}
 .steps a{font-size:14px;display:flex;align-items:center;gap:8px;color:var(--muted)}
 .steps b{display:inline-grid;place-items:center;font:600 13px var(--mono);height:28px;width:28px;border-radius:50%;background:#edf2f4}
 .steps [aria-current]{color:var(--teal);font-weight:700}
@@ -194,6 +203,12 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
     <a href="#lab-visibility"><b>04</b> 外键排错</a>
     <a href="#lab-generate"><b>05</b> 生成代码</a>
     <a href="#lab-forgecheck"><b>06</b> 配套发布</a>
+    <a href="#lab-lookup"><b>07</b> 查询入口</a>
+    <a href="#lab-growth"><b>08</b> 经验门槛</a>
+    <a href="#lab-tickets"><b>09</b> 权重票号</a>
+    <a href="#lab-exclusion"><b>10</b> 互斥抽取</a>
+    <a href="#lab-intervals"><b>11</b> 有效区间</a>
+    <a href="#lab-origins"><b>12</b> 反查来源</a>
   </div>
   <div id="lab-bare" class="lesson" hidden><h1>签到和副本都送药剂，为什么每天限领三瓶却能拿到四瓶？</h1><p>节日活动有两个奖励入口。签到送 2 瓶萤光药剂，通关副本再送 2 瓶。策划要求同一账号每天合计最多领 3 瓶，额度不足时只发剩余数量。两个入口都读到了上限 3，测试账号却拿到了 4 瓶。把两处数字搬进同一张表，为什么还会出错？</p>
 <ol>
@@ -243,6 +258,48 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <li><strong>分开生成</strong> 先规划目标路径，检查输出之间是否冲突。两个目标共享来源读取，但各自生成并校验视图。</li>
 <li><strong>暂存产物</strong> 默认模式 temp-commit 先把两端的 v2 放在临时目录，测试同事仍能取到两份 v1。所选目标全部生成成功并通过冲突检查后，才替换正式文件。</li>
 <li><strong>处理失败</strong> 在默认模式下，生成失败就保留旧文件。若在替换时出错，工具依据日志尝试恢复。进程中断后，下次实际构建会先处理恢复。</li>
+</ol>
+</div>
+<div id="lab-lookup" class="lesson" hidden><h1>道具 2001 和掉落条目 1，为什么要用不同的键？</h1><p>第 1～6 课用药剂 101 讲导表。这里换用标准工程的真实编号。背包里有铁矿石 2001，掉落池 100 和 200 又各有自己的第 1 条奖励。只给程序一个编号，能找到哪一行？</p>
+<ol>
+<li><strong>按 ID 找一条</strong> 查 2001，再查不存在的 404。勾选模拟重复 ID，观察唯一性检查为什么必须先于查询。</li>
+<li><strong>按品质找一组</strong> 选品质 2。四行都满足条件，遍历时可直接使用 <code>iter_by_rarity</code>。</li>
+<li><strong>按复合键定位</strong> 固定条目 1，在池 100 和 200 之间切换。完整键同时包含池号和条目号。</li>
+</ol>
+</div>
+<div id="lab-growth" class="lesson" hidden><h1>同样是 350 点经验，为什么战士比游侠高一级？</h1><p>战士的三级门槛是 300，游侠是 400。程序需要先选定职业，再在本职业的经验表中找到已经达到的最高门槛。</p>
+<ol>
+<li><strong>选择职业</strong> 让经验保持 350，依次查看战士、游侠和法师的等级。</li>
+<li><strong>移动门槛</strong> 把游侠经验调到 400。比较 floor 和 ceil，两者都承认正好相等。</li>
+<li><strong>看严格边界</strong> 改选 prev 和 next。它们跳过相等的行，超出已配置范围时没有结果。</li>
+</ol>
+</div>
+<div id="lab-tickets" class="lesson" hidden><h1>票号 50，为什么抽到木材？</h1><p>池 100 有矿石、木材和药草。把权重想成连续票号的张数。第一张票是 0，矿石拿走 50 张票后，下一张已经属于木材。</p>
+<ol>
+<li><strong>检查边界</strong> 依次试 49、50、79、80，观察累计值和命中行。切换线性扣减与前缀和二分，比较查找过程。</li>
+<li><strong>改变比例</strong> 把权重改成 5、3、2。理论概率不变，但项目另有合计 100 的校验。再试试权重 0。</li>
+<li><strong>重复抽取</strong> 选择样本数并运行，比较频率与概率。每次抽完都会放回，样本结果允许波动。</li>
+</ol>
+</div>
+<div id="lab-exclusion" class="lesson" hidden><h1>为什么抽中矿石后，木材也不能再选？</h1><p>策划要送两类奖励。矿石和木材都是制作材料，药草属于另一组。这个规则也适合装备词缀，例如攻击加成只能出现一条。本节重新使用标准权重 50、30、20。</p>
+<ol>
+<li><strong>允许重复</strong> 每一步都选票号 0，连续抽两次。矿石可以重复命中。</li>
+<li><strong>按行移除</strong> 重开后只移除矿石，剩下的 50 张票中前 30 张属于木材。</li>
+<li><strong>按组移除</strong> 改为互斥组，抽中矿石后只剩药草。把需求改成三件，检查抽取前发生了什么。</li>
+</ol>
+</div>
+<div id="lab-intervals" class="lesson" hidden><h1>玩家 23 级，哪个掉落池还有奖励？</h1><p>池 100 的三条奖励都只对 1～20 级开放，池 200 的两条奖励覆盖 5～60 级。只检查起点会漏掉已经过期的奖励。</p>
+<ol>
+<li><strong>先查池 100</strong> 在 20 和 21 之间切换。20 仍可命中三行，21 已经越过全部终点。</li>
+<li><strong>再查池 200</strong> 把等级调到 23，两条奖励都有效。这里允许区间重叠。</li>
+<li><strong>试改声明</strong> 切换为左闭右开，检查终点。再禁止重叠，观察为什么这批数据无法导出。</li>
+</ol>
+</div>
+<div id="lab-origins" class="lesson" hidden><h1>从铁矿石出发，怎样找到它的掉落来源？</h1><p>掉落表里写着道具编号。背包想从道具反查来源，任务界面想找后继任务，商店又只关心某种品质。这三种查询各自使用不同的数据关系。</p>
+<ol>
+<li><strong>沿外键反查</strong> 选择 2001 查看掉落池和条目号。再查 3002，空列表表示这份掉落表中没有它。</li>
+<li><strong>展开前置列表</strong> 查哪些任务把 5001 列为前置。切换客户端和服务端，观察 5002 的可见性。</li>
+<li><strong>限定静态条件</strong> 按价格查普通品质道具。价格 8 的药草仍在道具表中，却不在这个索引里。</li>
 </ol>
 </div>
   <div class="sample">
@@ -300,6 +357,45 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
         <label class="toggle"><input type="checkbox" id="restricted" checked>外观 17 仅服务端可见</label>
         <p>先让客户端能找到 17，再试试引用源表中不存在的 99。</p>
       </div>
+      <div class="indexLab" data-lessons="lookup" hidden>
+        <label>查询方式<select id="lookupKey"><option value="id">唯一 ID</option><option value="rarity">品质分组</option><option value="pool">池号 + 条目 1</option></select></label>
+        <label>道具<select id="itemId"><option value="2001">2001</option><option value="404">404</option></select></label>
+        <label class="toggle"><input type="checkbox" id="duplicate">模拟重复 ID 2001</label>
+        <label>品质<select id="quality"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+        <label>池号<select id="lookupPool"><option value="100">100</option><option value="200">200</option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="growth" hidden>
+        <label>职业<select id="job"><option value="1">战士</option><option value="2">游侠</option><option value="3">法师</option></select></label>
+        <label>累计经验<input type="range" id="xp" min="0" max="550" value="350"></label>
+        <label>查找方式<select id="neighbor"><option value="floor">floor ≤</option><option value="ceil">ceil ≥</option><option value="prev">prev <</option><option value="next">next ></option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="tickets" hidden>
+        <div class="weights"><label>矿石<input type="number" id="weight0" min="1" max="100" value="50"></label><label>木材<input type="number" id="weight1" min="1" max="100" value="30"></label><label>药草<input type="number" id="weight2" min="1" max="100" value="20"></label></div>
+        <label>票号<input type="range" id="ticket" min="0" max="99" value="50"></label>
+        <label>查找过程<select id="strategy"><option value="prefix">前缀和二分</option><option value="linear">线性扣减</option></select></label>
+        <label>样本数<select id="samples"><option value="100">100</option><option value="10000">10000</option><option value="1">1</option></select></label>
+        <button type="button" id="simulate">运行抽样</button>
+      </div>
+      <div class="indexLab" data-lessons="exclusion" hidden>
+        <label>抽取方式<select id="policy"><option value="repeat">允许重复</option><option value="row">按行移除</option><option value="group">按互斥组移除</option></select></label>
+        <label>奖励数量<select id="quantity"><option value="2">2</option><option value="3">3</option></select></label>
+        <label>本轮票号<input type="range" id="drawTicket" min="0" max="99" value="0"></label>
+        <button type="button" id="drawOne">抽一件</button>
+        <button type="button" id="restartDraw">重开</button>
+      </div>
+      <div class="indexLab" data-lessons="intervals" hidden>
+        <label>池号<select id="levelPool"><option value="100">100</option><option value="200">200</option></select></label>
+        <label>玩家等级<input type="range" id="playerLevel" min="0" max="65" value="23"></label>
+        <label>边界<select id="bounds"><option value="closed">闭区间</option><option value="left_closed">左闭右开</option></select></label>
+        <label class="toggle"><input type="checkbox" id="forbid">禁止重叠</label>
+      </div>
+      <div class="indexLab" data-lessons="origins" hidden>
+        <label>关系<select id="relationKind"><option value="reverse">外键反查</option><option value="inverted">前置任务倒排</option><option value="condition">条件索引</option></select></label>
+        <label>道具<select id="sourceItem"><option value="2001">2001</option><option value="3002">3002</option></select></label>
+        <label>前置任务<select id="prerequisite"><option value="5001">5001</option><option value="5003">5003</option></select></label>
+        <label>目标<select id="questTarget"><option value="client">客户端</option><option value="server">服务端</option></select></label>
+        <label>价格<select id="itemPrice"><option value="5">5</option><option value="8">8</option><option value="3">3</option></select></label>
+      </div>
     </form>
     <div id="preview" aria-live="polite">
       <div class="small"><span id="scope"></span><span id="status"></span></div>
@@ -308,6 +404,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
         <strong id="quotaRule"></strong>
         <small id="quotaLedger"></small>
       </div>
+      <div id="ticketBar" hidden></div>
       <div id="comparison"></div>
       <div class="map" data-lessons="forge visibility">
         <div class="entity">
@@ -399,6 +496,36 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 </blockquote>
 <p><a href="#design-6-651-按-target-暂存与差异提交">差异提交与恢复</a> · <a href="#design-6">CLI 写入模式</a> · <a href="../../../tests/cli_integration/multi_target.rs">目标失败回归</a> · <a href="../../../src/artifact/writer.rs">产物写入实现</a></p>
 </div>
+<div class="insight" data-for="lab-lookup" hidden><blockquote>
+<p>主键负责唯一定位。分组索引可以返回多行。切换查询入口只改变访问方式，不会复制道具。</p>
+</blockquote>
+<p><a href="#design-cookbook-07-查一个道具或一组道具">查询实例</a> · <a href="../../../tests/fixtures/standard_project/meta/items.toml">道具声明</a></p>
+</div>
+<div class="insight" data-for="lab-growth" hidden><blockquote>
+<p>当前等级始终按 floor 计算。切换方法只改变查询命中行。全表复合键的相邻行可能属于别的职业。</p>
+</blockquote>
+<p><a href="#design-cookbook-08-用累计经验反查等级">查询实例</a> · <a href="../../../tests/fixtures/standard_project/data/class_levels.csv">职业等级数据</a></p>
+</div>
+<div class="insight" data-for="lab-tickets" hidden><blockquote>
+<p>本实验允许临时调整配置，模拟器会单独显示导表要求。随机数由业务提供，配置决定每个票号属于哪一行。</p>
+</blockquote>
+<p><a href="#design-cookbook-09-按权重分配票号">查询实例</a> · <a href="../../../tests/fixtures/standard_project/data/loot_pools.csv">掉落池数据</a></p>
+</div>
+<div class="insight" data-for="lab-exclusion" hidden><blockquote>
+<p>无放回只影响本次抽取。每次都必须用新的总权重取票，组数不足时返回 None，不消耗随机数。</p>
+</blockquote>
+<p><a href="#design-cookbook-10-抽两件不同类别的奖励">查询实例</a> · <a href="#design-4a-加权互斥组">互斥组规则</a></p>
+</div>
+<div class="insight" data-for="lab-intervals" hidden><blockquote>
+<p>区间匹配先检查起点，再检查终点。只取 floor 可能拿到过期配置。加权单抽需要显式传入等级过滤条件。</p>
+</blockquote>
+<p><a href="#design-cookbook-11-按玩家等级取候选">查询实例</a> · <a href="#design-4a-区间倒排与条件索引">区间规则</a></p>
+</div>
+<div class="insight" data-for="lab-origins" hidden><blockquote>
+<p>反向关联使用已声明的外键，倒排按数组元素查行，where 在建索引时筛选记录。玩家能否领取奖励或接取任务仍由业务判断。</p>
+</blockquote>
+<p><a href="#design-cookbook-12-从道具反查掉落来源">查询实例</a> · <a href="../../../tests/fixtures/standard_project/harness/rust/lib.rs">运行时测试</a></p>
+</div>
 </section>
 
 <div class="layout">
@@ -409,6 +536,8 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <a href="#design-2">02. 执行阶段设计</a>
 <a href="#design-3">03. 配置文件设计</a>
 <a href="#design-4">04. Meta 模型设计</a>
+<a href="#design-4a">04a. Index 索引设计</a>
+<a href="#design-cookbook">Index Cookbook · 六个运行时查询实例</a>
 <a href="#design-5">05. 数据视图与校验设计</a>
 <a href="#design-6">06. 导出与 CLI 设计</a>
 <a href="#design-7">07. 用户手册</a>
@@ -536,7 +665,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <td><a href="#design-5-58-foreign-key-validation">外键语义</a>支持字段、复合键和标量数组引用。生成代码的关联查询见<a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix">后端矩阵</a>。</td>
 </tr>
 <tr>
-<td><a href="#design-4-跨语言索引能力矩阵">跨语言索引能力矩阵</a></td>
+<td><a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a></td>
 <td>Partial</td>
 <td>七个后端均有精确查找。范围端点随语言不同。分组排序、抽样、区间、倒排、条件索引、反向关联和存储优化见 Rust 列。</td>
 </tr>
@@ -2796,328 +2925,15 @@ type = &quot;Offense&quot;
 <p>列表可以使用单格 JSON 或带显式下标的展开路径。标量写作 <code>items[0]</code>，结构体写作 <code>rewards[0].item_id</code> 和 <code>rewards[0].count</code>。下标从 0 开始且必须连续。见<a href="#design-4-结构体列表">结构体列表</a>。</p>
 <p>同一层级不要同时提供父级 JSON 和展开子列。已知限制是结构体列表元素内的嵌套结构混写时，展开值可能被忽略，不能依赖校验拦截。</p>
 <h2 id="design-4-411-index-与-primary-index">4.11 Index 与 Primary Index</h2>
-<p>CollectionTable 可定义多个 index。普通索引和加权索引均可用 <code>export_when</code> 按目标 Tag 过滤。主索引必须对导出该表的所有目标可见。</p>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_pool&quot;
-fields = [&quot;pool_id&quot;]
-kind = &quot;weighted&quot;
-weight = &quot;weight&quot;
-export_when = { any = [&quot;server&quot;] }
-</code></pre>
-<p>加权索引是非唯一二级索引，支持复合分组键。<code>weight</code> 引用本表必填整数字段。目标隐藏分组键或权重字段时，代码生成跳过整个索引。省略 <code>kind</code> 和 <code>weight</code> 保持普通索引行为。</p>
-<p>Rust 保留 <code>find_by_pool</code> 和 <code>iter_by_pool</code>，增加 <code>total_weight_by_pool(pool_id) -&gt; Option&lt;i64&gt;</code> 和 <code>choose_by_pool(pool_id, draw)</code>。其他语言仅提供原有分组查询。调用方提供 <code>FnOnce(i64) -&gt; i64</code>，按传入上界从半开区间 <code>[0, total)</code> 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 <code>None</code>，不调用 draw。合法组即使只有一行也调用一次，越界返回 <code>None</code>。</p>
-<p>Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。</p>
-<table>
-<thead>
-<tr>
-<th>方法</th>
-<th>行为</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>random_by_pool(pool_id, draw)</code></td>
-<td>按行等概率抽取，传入 <code>usize</code> 行数，返回 <code>Option&lt;&amp;Row&gt;</code>。即使索引声明了权重，该方法也忽略权重。空组不调用 draw，越界返回 None。</td>
-</tr>
-<tr>
-<td><code>choose_filtered_by_pool(pool_id, keep, draw)</code></td>
-<td>仅加权索引。按组内顺序对每行调用一次谓词，使用保留行的权重抽一次。无候选或保留行权重非法时不调用 draw。</td>
-</tr>
-<tr>
-<td><code>choose_unique_by_pool(pool_id, count, draw)</code></td>
-<td>仅加权索引。返回 <code>Option&lt;Vec&lt;&amp;Row&gt;&gt;</code>，每次用剩余总权重调用 <code>FnMut(i64) -&gt; i64</code>，移除命中行，按抽取顺序返回。默认按行去重，声明 <code>distinct_by</code> 后按互斥组移除。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。</td>
-</tr>
-</tbody></table>
-<p><strong>Rust 全表有序查询与组内排序</strong></p>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_role_level&quot;
-fields = [&quot;role_type_id&quot;, &quot;level&quot;]
-unique = true
-ordered = true
-
-[[tables.indexes]]
-name = &quot;by_role&quot;
-fields = [&quot;role_type_id&quot;]
-order_by = [&quot;level&quot;]
-</code></pre>
-<p><code>ordered = true</code> 按完整索引键升序查询全表。单列边界传标量，复合边界传元组，如 <code>levels.floor_by_role_level((role, level))</code>。全表查询可能跨职业。若需要限定职业，用 <code>levels.floor_by_role(role, level)</code>，未找到时返回 None。</p>
-<p><code>order_by</code> 适用于不设 <code>ordered = true</code> 的非唯一索引。先按 <code>fields</code> 定位组，再按指定列稳定排序。可混写 <code>order_by = [{ field = &quot;priority&quot;, direction = &quot;desc&quot; }, &quot;id&quot;]</code>，字符串简写为升序，方向可选 <code>asc</code> 或 <code>desc</code>。排序列必须是不同的必填可索引标量，不能重复分组键。目标隐藏排序列时跳过该索引。Rust 的 find、iter 和随机票号映射都遵循组内顺序，同值保持原行序。其他后端目前不执行组内排序，建议用 <code>export_when</code> 限定依赖该顺序的目标。</p>
-<table>
-<thead>
-<tr>
-<th>Rust 方法示例</th>
-<th>按声明的排序顺序解释</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>first_by_role(role)</code>、<code>last_by_role(role)</code></td>
-<td>首行、末行</td>
-</tr>
-<tr>
-<td><code>floor_by_role(role, x)</code>、<code>prev_by_role(role, x)</code></td>
-<td>最后一条键 ≤ x、&lt; x 的行</td>
-</tr>
-<tr>
-<td><code>ceil_by_role(role, x)</code>、<code>next_by_role(role, x)</code></td>
-<td>第一条键 ≥ x、&gt; x 的行</td>
-</tr>
-<tr>
-<td><code>lower_bound_by_role(role, x)</code>、<code>upper_bound_by_role(role, x)</code></td>
-<td>从第一条键 ≥ x、&gt; x 的行开始直到组尾的借用迭代器</td>
-</tr>
-<tr>
-<td><code>range_by_role(role, lo, hi)</code></td>
-<td>半开区间 [lo, hi) 的借用迭代器，反向或相等边界返回空</td>
-</tr>
-</tbody></table>
-<p>单行查询返回 <code>Option&lt;&amp;Row&gt;</code>。组内复合排序的边界也传元组，降序列按反向比较解释上述关系。全表接口去掉分组参数即可，例如 <code>levels.first_by_role_level()</code>。</p>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_id&quot;
-fields = [&quot;id&quot;]
-unique = true
-primary = true
-ordered = false
-desc = &quot;按物品 ID 精确查找。&quot;
-</code></pre>
-<p>规则：</p>
-<ul>
-<li>取消 <code>primary_key</code> 概念。</li>
-<li><code>primary_index = &quot;by_id&quot;</code> 和 index 上 <code>primary = true</code> 都可表达主索引；如果两者同时存在必须一致。</li>
-<li>Primary index 必须是 unique index。</li>
-<li>Foreign key 默认指向目标表 primary index。</li>
-<li>Override source 对 CollectionTable 的行替换依赖 primary index。</li>
-<li><code>ordered = false</code> 是默认值，保留精确查询。Rust 可另用 <code>order_by</code> 指定组内顺序，或用 <code>storage = &quot;dense&quot;</code> 优化整数唯一键。</li>
-<li><code>ordered = true</code> 请求按 <code>fields</code> 的声明顺序做字典序边界查询。TypeScript 和 Lua 只提供精确查询。</li>
-<li>ordered index 的推荐运行时结构是一次构建后排序的数组（<code>Vec&lt;(Key, RowHandle)&gt;</code> / <code>std::vector&lt;std::pair&lt;Key, RowHandle&gt;&gt;</code> / array），而不是红黑树或其它以频繁插入删除为目标的在线结构。ConfigForge 生成数据加载后默认只读，构建阶段一次性 sort 更符合读取多、修改少的场景。</li>
-</ul>
-<p>Index cardinality：</p>
-<ul>
-<li><code>unique = true</code>：一个 key 至多对应一条 record。</li>
-<li><code>unique = false</code>：一个 key 可对应多条 record。</li>
-</ul>
-<p>Index order：</p>
-<ul>
-<li>未声明 <code>ordered</code> 时等价于 <code>ordered = false</code>。</li>
-<li>ordered index 的排序 key 由 <code>fields</code> 顺序定义；复合索引按第一个字段、第二个字段……依次比较，第一阶段只定义升序。若未来需要降序或自定义 collation，应扩展为独立字段（例如 <code>order = [{ field = &quot;level&quot;, direction = &quot;desc&quot; }]</code>），不能改变 <code>fields</code> 的现有含义。</li>
-<li>ordered index 的 exact lookup 语义与 unordered index 相同：unique 返回 0/1 条，non-unique 返回所有同 key rows。对于 non-unique ordered index，同 key rows 应保持当前 target visible row 的稳定相对顺序。</li>
-<li>边界查询的 lower bound 从第一个键 ≥ 输入值的位置开始，upper bound 从第一个键 &gt; 输入值的位置开始。范围查询是否包含上界取决于后端，见<a href="#design-4-跨语言索引能力矩阵">跨语言索引能力矩阵</a>。</li>
-<li>复合 ordered index 的边界 key 第一阶段使用完整 key（例如 <code>by_class_level(class_id, level)</code>）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 <code>range_by_class(class_id)</code>），本质仍由完整 key 的 lower/upper bound 推导。</li>
-</ul>
+<p>CollectionTable 的 <code>[[tables.indexes]]</code> 以 <code>fields</code> 声明键，<code>unique</code> 控制唯一性。<code>primary_index</code> 指向可见的唯一索引，供默认外键和整行覆盖使用。完整配置、键顺序、返回值和抽样规则见 <a href="#design-4a">Index 索引设计</a>，运行示例见 <a href="#design-cookbook">Index Cookbook</a>。</p>
 <h3 id="design-4-跨语言索引能力矩阵">跨语言索引能力矩阵</h3>
-<p>表中列出显式声明的 CollectionTable 索引。标准 C++ 与 Unreal C++ 分列。Lua 指 <code>lua_table</code> 内嵌数据模块。以下按目标可见、字段类型可用、使用默认命名说明。</p>
-<table>
-<thead>
-<tr>
-<th>查询或声明</th>
-<th>Rust</th>
-<th>C++</th>
-<th>Unreal C++</th>
-<th>C#</th>
-<th>Java</th>
-<th>TypeScript</th>
-<th>Lua</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>单列或复合键、主键及唯一精确查询</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-</tr>
-<tr>
-<td>非唯一精确分组</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-<td>支持</td>
-</tr>
-<tr>
-<td><code>ordered</code> 的 lower / upper bound</td>
-<td>后缀迭代器</td>
-<td>行指针</td>
-<td>行指针</td>
-<td>位置</td>
-<td>位置</td>
-<td>仅精确</td>
-<td>仅精确</td>
-</tr>
-<tr>
-<td><code>ordered</code> 的 range</td>
-<td>[lo, hi)</td>
-<td>[lo, hi)</td>
-<td>[lo, hi]</td>
-<td>[lo, hi]</td>
-<td>[lo, hi]</td>
-<td>无</td>
-<td>无</td>
-</tr>
-<tr>
-<td>floor / ceil、prev / next、first / last</td>
-<td>支持</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-</tr>
-<tr>
-<td><code>order_by</code> 组内排序及边界查询</td>
-<td>支持</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-</tr>
-<tr>
-<td>非唯一索引等概率随机</td>
-<td>支持</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-</tr>
-<tr>
-<td><code>weighted</code> 总权重、单抽、过滤、无放回和 <code>distinct_by</code></td>
-<td>支持</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-<td>仅分组</td>
-</tr>
-<tr>
-<td><code>interval</code> 区间、<code>inverted</code> 倒排、非空 <code>where</code></td>
-<td>支持</td>
-<td>跳过</td>
-<td>跳过</td>
-<td>跳过</td>
-<td>跳过</td>
-<td>跳过</td>
-<td>跳过</td>
-</tr>
-<tr>
-<td>外键 <code>reverse_field</code> 反向方法</td>
-<td>支持</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-<td>无</td>
-</tr>
-<tr>
-<td><code>dense</code>、<code>prefix_sum</code> 与相容索引存储复用</td>
-<td>支持</td>
-<td>默认存储</td>
-<td>默认存储</td>
-<td>默认存储</td>
-<td>默认存储</td>
-<td>默认存储</td>
-<td>默认存储</td>
-</tr>
-</tbody></table>
-<ul>
-<li><strong>仅精确 / 仅分组</strong> 表示仍能按完整键取行或行组，不提供该行所述增强。Lua 统一通过 <code>get_&lt;索引名&gt;</code> 返回一行或行数组，未命中为 <code>nil</code>。其他后端一般按唯一性分别生成 get 和 find。</li>
-<li><strong>跳过</strong> 表示整个索引及其查询方法都不生成。该规则优先，例如带非空 <code>where</code> 的 weighted 索引在非 Rust 后端连普通分组也不生成。<strong>默认存储</strong>表示保留原查询接口，导表仍检查 Meta 和数据约束。</li>
-<li>主索引或主键列隐藏会报错。二级索引自身不可见，或键、排序、权重、互斥、过滤、端点任一依赖列隐藏，均跳过该索引。跨端共用 Meta 时，可用 <code>export_when</code> 限定索引目标。</li>
-<li><strong>端点示例</strong>：键为 1、2、3 时，范围参数 (1, 3) 在 Rust 和标准 C++ 返回 1、2，在 Unreal C++、C# 和 Java 返回 1、2、3。请传入 lo ≤ hi。<code>kind = &quot;interval&quot;</code> 的 <code>bounds</code> 只控制点落入区间的规则，不改变 ordered 的范围查询。</li>
-</ul>
-<p>验证见<a href="../../../src/generator/index_tests.rs">六种代码生成器对照</a>和 <a href="../../../src/generator/lua/tests.rs">Lua 导出与执行测试</a>。</p>
+<p><a href="#design-4a-跨语言索引能力矩阵">查看跨语言索引能力矩阵</a></p>
 <h3 id="design-4-rust-索引存储选择">Rust 索引存储选择</h3>
-<p>默认精确查询使用哈希表，默认加权单抽按组内顺序线性扫描。需要优化时给索引增加 <code>storage</code>，查询方法和返回值保持不变。其他语言沿用各自的存储实现。存储选择不改变数据文件内容。</p>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_level&quot;
-fields = [&quot;level&quot;]
-unique = true
-storage = &quot;dense&quot;
-
-[[tables.indexes]]
-name = &quot;by_pool&quot;
-fields = [&quot;pool_id&quot;]
-kind = &quot;weighted&quot;
-weight = &quot;weight&quot;
-storage = &quot;prefix_sum&quot;
-</code></pre>
-<table>
-<thead>
-<tr>
-<th>选择</th>
-<th>适用情况</th>
-<th>成本与限制</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>dense</code></td>
-<td>等级、连续编号等单列必填整数唯一键，可作主键，也可叠加 ordered</td>
-<td>按最小键偏移做 O(1) 查询，每个槽位一个 usize。支持负数、非零起点和少量空洞，空洞与范围外均返回 None。</td>
-</tr>
-<tr>
-<td><code>prefix_sum</code></td>
-<td>反复对同一个静态权重池单抽或读取总权重</td>
-<td>组定位后总权重 O(1)，单抽 O(log n)，n 是组大小。构建前缀和时每份缓存按全表行数额外分配每行 8 字节，含被 where 排除的行。</td>
-</tr>
-</tbody></table>
-<p>稠密索引按当前目标可见行计算跨度 <code>max - min + 1</code>。跨度不能超过行数的 4 倍，也不能超过 16,777,216 个槽位。空表允许加载。导表及 Rust 加载都会检查上限。稀疏 ID 请省略 storage。仅需要访问连续的行序号时可使用 preserve_source_order。</p>
-<p>前缀和保留排序、过滤后的票号映射。空组、非正权重、总权重超出 i64 或票号越界的处理与线性单抽一致。动态过滤和无放回抽取会改变候选集合，仍按当次候选求和。</p>
-<p>同一张表内，键列、唯一性、存储形式、过滤、排序、列表展开和区间配置相同的索引自动复用底层行号，每个名字仍生成各自的方法。普通分组可以和加权分组共用行号。只有权重列也相同的前缀和索引才会共用累计值。详见<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">性能测试方法</a>。</p>
+<p><a href="#design-4a-rust-索引存储选择">查看Rust 索引存储选择</a></p>
 <h3 id="design-4-区间倒排与条件索引">区间、倒排与条件索引</h3>
-<p>以下运行时查询由 Rust 后端生成。其他代码后端跳过 interval、inverted 和带非空 where 的索引，普通 weighted 索引仍保留分组查询。若索引依赖的字段在目标中隐藏，跳过该二级索引。可用 <code>export_when</code> 限定目标。所有示例均使用默认命名。</p>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_level&quot;
-kind = &quot;interval&quot;
-start = &quot;min_level&quot;
-end = &quot;max_level&quot;
-bounds = &quot;closed&quot;
-overlap = &quot;forbid&quot;
-
-[[tables.indexes]]
-name = &quot;by_region_time&quot;
-kind = &quot;interval&quot;
-fields = [&quot;region_id&quot;]
-start = &quot;begin_time&quot;
-end = &quot;end_time&quot;
-bounds = &quot;left_closed&quot;
-overlap = &quot;allow&quot;
-</code></pre>
-<ul>
-<li>省略 <code>fields</code> 时全表共用一组。指定时按字段精确分组，支持复合键。两端必须是同类型必填整数。默认 <code>left_closed</code> 表示左闭右开，<code>closed</code> 包含两端。左闭右开要求起点小于终点，闭区间允许两端相等。</li>
-<li>默认 <code>forbid</code> 禁止组内重叠，导表和 Rust 加载都会检查。调用 <code>drops.match_by_level(23)</code> 返回包含 23 的行，落在空档时为 None。允许空档。</li>
-<li><code>allow</code> 允许重叠，调用 <code>activities.iter_active_by_region_time(region_id, now)</code> 返回所有命中行，按起点升序，同起点保持源行相对顺序。调用方负责时间单位与时区。</li>
-<li>区间和倒排均为非唯一二级索引，不能声明 <code>ordered = true</code> 或非空 <code>order_by</code>。</li>
-</ul>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_tag&quot;
-kind = &quot;inverted&quot;
-fields = [&quot;tags&quot;]
-
-[[tables.indexes]]
-name = &quot;by_sale&quot;
-fields = [&quot;item_type&quot;]
-where = { sellable = true, region = 1 }
-</code></pre>
-<p><code>items.iter_by_tag(tag)</code> 按数组元素查询。只接受一个必填标量键数组，支持整数、布尔、字符串、文本、资源和枚举。单行重复元素只收录一次，空数组不入索引。也可用 <code>find_by_tag</code> 和 <code>random_by_tag</code>。</p>
-<p><code>items.iter_by_sale(item_type)</code> 只返回可售且地区为 1 的配置。<code>where</code> 对必填布尔、整数、字符串、文本和资源列做类型匹配的等值比较，多个条件全部满足才进入索引。整数常量须能用 TOML 的有符号 64 位整数表示，并符合字段取值范围。仅支持非唯一索引。条件应用于该索引的全部查询及区间检查，不改变导出行、其他索引或外键。动态条件请在业务层处理。</p>
+<p><a href="#design-4a-区间倒排与条件索引">查看区间、倒排与条件索引</a></p>
 <h3 id="design-4-加权互斥组">加权互斥组</h3>
-<pre><code class="language-toml">[[tables.indexes]]
-name = &quot;by_pool&quot;
-fields = [&quot;pool_id&quot;]
-kind = &quot;weighted&quot;
-weight = &quot;weight&quot;
-distinct_by = [&quot;affix_group&quot;]
-</code></pre>
-<p><code>affixes.choose_unique_by_pool(pool_id, 2, draw)</code> 先按所有候选行各自的权重抽一行，再移除相同互斥键的所有行。例：攻击类两行权重 2、3，防御类一行权重 4，第一次总权重为 9。命中任一攻击行后，下次上界为 4。若要求抽取 3 行，只有两组，直接返回 None 且不调用 draw。可指定多个不同的必填标量键列，按完整元组分组。此选项只影响无放回抽取，单抽、过滤抽取、总权重保持原义。</p>
+<p><a href="#design-4a-加权互斥组">查看加权互斥组</a></p>
 <h2 id="design-4-412-foreign-key">4.12 Foreign Key</h2>
 <p>外键声明字段值引用另一张表的 unique index。</p>
 <p>单字段外键推荐直接写在字段上，作为便捷语法：</p>
@@ -3197,15 +3013,7 @@ linked_field = &quot;item&quot;
 <li>关系 cache 属于 generated typed object，不写回 runtime data，也不影响 JSON/MessagePack/bin reader。</li>
 </ul>
 <h3 id="design-4-rust-反向关联">Rust 反向关联</h3>
-<p>在商品表的外键中声明目标道具行上的反向方法。</p>
-<pre><code class="language-toml">[[tables.foreign_keys]]
-name = &quot;goods_item&quot;
-fields = [&quot;item_id&quot;]
-target_table = &quot;items&quot;
-linked_field = &quot;item&quot;
-reverse_field = &quot;shop_goods&quot;
-</code></pre>
-<p><code>item.shop_goods(&amp;data)?</code> 返回引用此道具的所有商品行，类型为 <code>Vec&lt;&amp;GoodsRow&gt;</code>（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 <code>reverse_field</code>，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。</p>
+<p><a href="#design-4a-rust-反向关联">查看Rust 反向关联</a></p>
 <h2 id="design-4-413-multi-source-与-override">4.13 Multi-source 与 Override</h2>
 <blockquote>
 <p>实现状态：Stable（CSV/XLSX 的已定义组合规则）。当前版本已支持 fragment variant source mode 这一受限多源能力：polymorphic CollectionTable 可声明多个 CSV/XLSX <code>sources</code>，但至少一个 source 必须声明 <code>fragments</code>；同时已支持 CollectionTable CSV/XLSX <code>override_sources</code> 按 primary index 匹配整行覆盖，并支持 source-level <code>export_when</code> 按 effective target tags 启用。ObjectTable CSV/XLSX multi-source / override 已稳定支持 base split merge + field-path-level override patch。base source <code>export_when</code>、通用 CollectionTable split merge 与远端 provider 仍会在 Meta 校验或 DataLoadPlan 构造阶段报错，避免静默忽略。</p>
@@ -3365,6 +3173,483 @@ items_usable.csv    只提供 id/cooldown
 <p>普通数值默认声明 <code>int</code>，用 <code>range</code> 等校验器表达数量下限和上限。只有无符号属于数据契约时才用 <code>uint</code>。协议编号、位域等有明确位宽的字段可直接选固定位宽类型。零属于无符号类型的合法值。固定选项用枚举，跨表业务身份用外键，不新增 <code>semantic_type</code>。</p>
 <p>自然整数和固定位宽整数分开建模。TypeScript 的自然整数必须落在安全整数范围内，需要精确传递 64 位值时显式写 <code>int64</code> 或 <code>uint64</code>。旧 <code>i64</code> 是 <code>int</code> 的兼容别名。见<a href="#design-13">语言映射</a>。字段、列表元素、默认值和索引使用相同类型约束。修改主键类型时同步更新引用字段并重新生成数据和代码。</p>
 <p>Excel 中长整数应在录入前将单元格设为文本。已由工作簿舍入的数字无法还原。TOML 整数字面量最大为 2⁶³−1，超过它的无符号默认值使用十进制字符串，例如 <code>default = &quot;18446744073709551615&quot;</code>。字段可存储的范围与各校验器的算术范围分别定义，原有 i64 加权求和等规则仍检查溢出。</p>
+</article>
+<article id="design-4a"><p class="source"><a href="../04a-index.md">Markdown 源文档：04a-index.md</a></p><h1 id="design-4a-04a-index-索引设计">04a. Index 索引设计</h1>
+<p>本专题定义 CollectionTable 的查询契约。ObjectTable 只含一个对象。外键声明见 <a href="#design-4-412-foreign-key">Meta 4.12</a>，导表检查见<a href="#design-5-57-index-validation">索引校验</a>。可运行的声明与查询见 <a href="#design-cookbook">Index Cookbook</a>。</p>
+<table>
+<thead>
+<tr>
+<th>要解决的问题</th>
+<th>选择</th>
+<th>注意事项</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>按 ID 或多个字段查一条</td>
+<td><a href="#design-4a-唯一与分组">唯一与分组</a></td>
+<td>唯一键重复会在导表时报错</td>
+</tr>
+<tr>
+<td>按职业查一段成长数据</td>
+<td><a href="#design-4a-有序查询">有序查询</a></td>
+<td>全表键和组内键的查找范围不同</td>
+</tr>
+<tr>
+<td>按票号抽一行或多行</td>
+<td><a href="#design-4a-权重抽取">权重抽取</a>、<a href="#design-4a-加权互斥组">加权互斥组</a></td>
+<td>业务提供随机数</td>
+</tr>
+<tr>
+<td>找包含某个点或元素的行</td>
+<td><a href="#design-4a-区间倒排与条件索引">区间、倒排与条件索引</a></td>
+<td>先区分条件过滤与目标过滤</td>
+</tr>
+<tr>
+<td>从被引用对象找来源</td>
+<td><a href="#design-4a-rust-反向关联">反向关联</a></td>
+<td>需要可见的外键</td>
+</tr>
+<tr>
+<td>多端共用 Meta</td>
+<td><a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a></td>
+<td>检查范围端点和缺省行为</td>
+</tr>
+<tr>
+<td>减少查询开销</td>
+<td><a href="#design-4a-rust-索引存储选择">Rust 索引存储选择</a></td>
+<td>先验证键跨度和抽取频率</td>
+</tr>
+</tbody></table>
+<h2 id="design-4a-唯一与分组">唯一与分组</h2>
+<p><code>fields</code> 按声明顺序组成键。<code>unique = true</code> 最多返回一行，省略时同键可有多行。每张表最多有一个主索引，可同时拥有多个二级索引。<code>export_when</code> 选择生成索引的目标，<code>where</code> 控制目标内哪些行进入该索引。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_id&quot;
+fields = [&quot;id&quot;]
+unique = true
+primary = true
+ordered = false
+desc = &quot;按物品 ID 精确查找。&quot;
+</code></pre>
+<p>规则：</p>
+<ul>
+<li><code>primary_index = &quot;by_id&quot;</code> 和 index 上 <code>primary = true</code> 都可表达主索引；如果两者同时存在必须一致。</li>
+<li>Primary index 必须是 unique index。</li>
+<li>Foreign key 默认指向目标表 primary index。</li>
+<li>Override source 对 CollectionTable 的行替换依赖 primary index。</li>
+<li><code>ordered = false</code> 是默认值，保留精确查询。Rust 可另用 <code>order_by</code> 指定组内顺序，或用 <code>storage = &quot;dense&quot;</code> 优化整数唯一键。</li>
+<li><code>ordered = true</code> 请求按 <code>fields</code> 的声明顺序做字典序边界查询。TypeScript 和 Lua 只提供精确查询。</li>
+<li>ordered index 的推荐运行时结构是一次构建后排序的数组（<code>Vec&lt;(Key, RowHandle)&gt;</code> / <code>std::vector&lt;std::pair&lt;Key, RowHandle&gt;&gt;</code> / array），而不是红黑树或其它以频繁插入删除为目标的在线结构。ConfigForge 生成数据加载后默认只读，构建阶段一次性 sort 更符合读取多、修改少的场景。</li>
+</ul>
+<h2 id="design-4a-有序查询">有序查询</h2>
+<ul>
+<li>未声明 <code>ordered</code> 时等价于 <code>ordered = false</code>。</li>
+<li>ordered index 的排序 key 由 <code>fields</code> 顺序定义；复合索引按第一个字段、第二个字段……依次比较，第一阶段只定义升序。若未来需要降序或自定义 collation，应扩展为独立字段（例如 <code>order = [{ field = &quot;level&quot;, direction = &quot;desc&quot; }]</code>），不能改变 <code>fields</code> 的现有含义。</li>
+<li>ordered index 的 exact lookup 语义与 unordered index 相同：unique 返回 0/1 条，non-unique 返回所有同 key rows。对于 non-unique ordered index，同 key rows 应保持当前 target visible row 的稳定相对顺序。</li>
+<li>边界查询的 lower bound 从第一个键 ≥ 输入值的位置开始，upper bound 从第一个键 &gt; 输入值的位置开始。范围查询是否包含上界取决于后端，见<a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a>。</li>
+<li>复合 ordered index 的边界 key 第一阶段使用完整 key（例如 <code>by_class_level(class_id, level)</code>）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 <code>range_by_class(class_id)</code>），本质仍由完整 key 的 lower/upper bound 推导。</li>
+</ul>
+<h3 id="design-4a-rust-全表有序查询与组内排序">Rust 全表有序查询与组内排序</h3>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_role_level&quot;
+fields = [&quot;role_type_id&quot;, &quot;level&quot;]
+unique = true
+ordered = true
+
+[[tables.indexes]]
+name = &quot;by_role&quot;
+fields = [&quot;role_type_id&quot;]
+order_by = [&quot;level&quot;]
+</code></pre>
+<p><code>ordered = true</code> 按完整索引键升序查询全表。单列边界传标量，复合边界传元组，如 <code>levels.floor_by_role_level((role, level))</code>。全表查询可能跨职业。若需要限定职业，用 <code>levels.floor_by_role(role, level)</code>，未找到时返回 None。</p>
+<p><code>order_by</code> 适用于不设 <code>ordered = true</code> 的非唯一索引。先按 <code>fields</code> 定位组，再按指定列稳定排序。可混写 <code>order_by = [{ field = &quot;priority&quot;, direction = &quot;desc&quot; }, &quot;id&quot;]</code>，字符串简写为升序，方向可选 <code>asc</code> 或 <code>desc</code>。排序列必须是不同的必填可索引标量，不能重复分组键。目标隐藏排序列时跳过该索引。Rust 的 find、iter 和随机票号映射都遵循组内顺序，同值保持原行序。其他后端目前不执行组内排序，建议用 <code>export_when</code> 限定依赖该顺序的目标。</p>
+<table>
+<thead>
+<tr>
+<th>Rust 方法示例</th>
+<th>按声明的排序顺序解释</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>first_by_role(role)</code>、<code>last_by_role(role)</code></td>
+<td>首行、末行</td>
+</tr>
+<tr>
+<td><code>floor_by_role(role, x)</code>、<code>prev_by_role(role, x)</code></td>
+<td>最后一条键 ≤ x、&lt; x 的行</td>
+</tr>
+<tr>
+<td><code>ceil_by_role(role, x)</code>、<code>next_by_role(role, x)</code></td>
+<td>第一条键 ≥ x、&gt; x 的行</td>
+</tr>
+<tr>
+<td><code>lower_bound_by_role(role, x)</code>、<code>upper_bound_by_role(role, x)</code></td>
+<td>从第一条键 ≥ x、&gt; x 的行开始直到组尾的借用迭代器</td>
+</tr>
+<tr>
+<td><code>range_by_role(role, lo, hi)</code></td>
+<td>半开区间 [lo, hi) 的借用迭代器，反向或相等边界返回空</td>
+</tr>
+</tbody></table>
+<p>单行查询返回 <code>Option&lt;&amp;Row&gt;</code>。组内复合排序的边界也传元组，降序列按反向比较解释上述关系。全表接口去掉分组参数即可，例如 <code>levels.first_by_role_level()</code>。</p>
+<h2 id="design-4a-权重抽取">权重抽取</h2>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+export_when = { any = [&quot;server&quot;] }
+</code></pre>
+<p>加权索引是非唯一二级索引，支持复合分组键。<code>weight</code> 引用本表必填整数字段。目标隐藏分组键或权重字段时，代码生成跳过整个索引。省略 <code>kind</code> 和 <code>weight</code> 保持普通索引行为。</p>
+<p>Rust 保留 <code>find_by_pool</code> 和 <code>iter_by_pool</code>，增加 <code>total_weight_by_pool(pool_id) -&gt; Option&lt;i64&gt;</code> 和 <code>choose_by_pool(pool_id, draw)</code>。其他语言仅提供原有分组查询。调用方提供 <code>FnOnce(i64) -&gt; i64</code>，按传入上界从半开区间 <code>[0, total)</code> 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 <code>None</code>，不调用 draw。合法组即使只有一行也调用一次，越界返回 <code>None</code>。</p>
+<p>Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>random_by_pool(pool_id, draw)</code></td>
+<td>按行等概率抽取，传入 <code>usize</code> 行数，返回 <code>Option&lt;&amp;Row&gt;</code>。即使索引声明了权重，该方法也忽略权重。空组不调用 draw，越界返回 None。</td>
+</tr>
+<tr>
+<td><code>choose_filtered_by_pool(pool_id, keep, draw)</code></td>
+<td>仅加权索引。按组内顺序对每行调用一次谓词，使用保留行的权重抽一次。无候选或保留行权重非法时不调用 draw。</td>
+</tr>
+<tr>
+<td><code>choose_unique_by_pool(pool_id, count, draw)</code></td>
+<td>仅加权索引。返回 <code>Option&lt;Vec&lt;&amp;Row&gt;&gt;</code>，每次用剩余总权重调用 <code>FnMut(i64) -&gt; i64</code>，移除命中行，按抽取顺序返回。默认按行去重，声明 <code>distinct_by</code> 后按互斥组移除。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。</td>
+</tr>
+</tbody></table>
+<h2 id="design-4a-区间倒排与条件索引">区间、倒排与条件索引</h2>
+<p>以下运行时查询由 Rust 后端生成。其他代码后端跳过 interval、inverted 和带非空 where 的索引，普通 weighted 索引仍保留分组查询。若索引依赖的字段在目标中隐藏，跳过该二级索引。可用 <code>export_when</code> 限定目标。所有示例均使用默认命名。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_level&quot;
+kind = &quot;interval&quot;
+start = &quot;min_level&quot;
+end = &quot;max_level&quot;
+bounds = &quot;closed&quot;
+overlap = &quot;forbid&quot;
+
+[[tables.indexes]]
+name = &quot;by_region_time&quot;
+kind = &quot;interval&quot;
+fields = [&quot;region_id&quot;]
+start = &quot;begin_time&quot;
+end = &quot;end_time&quot;
+bounds = &quot;left_closed&quot;
+overlap = &quot;allow&quot;
+</code></pre>
+<ul>
+<li>省略 <code>fields</code> 时全表共用一组。指定时按字段精确分组，支持复合键。两端必须是同类型必填整数。默认 <code>left_closed</code> 表示左闭右开，<code>closed</code> 包含两端。左闭右开要求起点小于终点，闭区间允许两端相等。</li>
+<li>默认 <code>forbid</code> 禁止组内重叠，导表和 Rust 加载都会检查。调用 <code>drops.match_by_level(23)</code> 返回包含 23 的行，落在空档时为 None。允许空档。</li>
+<li><code>allow</code> 允许重叠，调用 <code>activities.iter_active_by_region_time(region_id, now)</code> 返回所有命中行，按起点升序，同起点保持源行相对顺序。调用方负责时间单位与时区。</li>
+<li>区间和倒排均为非唯一二级索引，不能声明 <code>ordered = true</code> 或非空 <code>order_by</code>。</li>
+</ul>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_tag&quot;
+kind = &quot;inverted&quot;
+fields = [&quot;tags&quot;]
+
+[[tables.indexes]]
+name = &quot;by_sale&quot;
+fields = [&quot;item_type&quot;]
+where = { sellable = true, region = 1 }
+</code></pre>
+<p><code>items.iter_by_tag(tag)</code> 按数组元素查询。只接受一个必填标量键数组，支持整数、布尔、字符串、文本、资源和枚举。单行重复元素只收录一次，空数组不入索引。也可用 <code>find_by_tag</code> 和 <code>random_by_tag</code>。</p>
+<p><code>items.iter_by_sale(item_type)</code> 只返回可售且地区为 1 的配置。<code>where</code> 对必填布尔、整数、字符串、文本和资源列做类型匹配的等值比较，多个条件全部满足才进入索引。整数常量须能用 TOML 的有符号 64 位整数表示，并符合字段取值范围。仅支持非唯一索引。条件应用于该索引的全部查询及区间检查，不改变导出行、其他索引或外键。动态条件请在业务层处理。</p>
+<h2 id="design-4a-加权互斥组">加权互斥组</h2>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+distinct_by = [&quot;affix_group&quot;]
+</code></pre>
+<p><code>affixes.choose_unique_by_pool(pool_id, 2, draw)</code> 先按所有候选行各自的权重抽一行，再移除相同互斥键的所有行。例：攻击类两行权重 2、3，防御类一行权重 4，第一次总权重为 9。命中任一攻击行后，下次上界为 4。若要求抽取 3 行，只有两组，直接返回 None 且不调用 draw。可指定多个不同的必填标量键列，按完整元组分组。此选项只影响无放回抽取，单抽、过滤抽取、总权重保持原义。</p>
+<h2 id="design-4a-rust-反向关联">Rust 反向关联</h2>
+<p>在商品表的外键中声明目标道具行上的反向方法。</p>
+<pre><code class="language-toml">[[tables.foreign_keys]]
+name = &quot;goods_item&quot;
+fields = [&quot;item_id&quot;]
+target_table = &quot;items&quot;
+linked_field = &quot;item&quot;
+reverse_field = &quot;shop_goods&quot;
+</code></pre>
+<p><code>item.shop_goods(&amp;data)?</code> 返回引用此道具的所有商品行，类型为 <code>Vec&lt;&amp;GoodsRow&gt;</code>（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 <code>reverse_field</code>，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。</p>
+<h2 id="design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</h2>
+<p>表中列出显式声明的 CollectionTable 索引。标准 C++ 与 Unreal C++ 分列。Lua 指 <code>lua_table</code> 内嵌数据模块。以下按目标可见、字段类型可用、使用默认命名说明。</p>
+<table>
+<thead>
+<tr>
+<th>查询或声明</th>
+<th>Rust</th>
+<th>C++</th>
+<th>Unreal C++</th>
+<th>C#</th>
+<th>Java</th>
+<th>TypeScript</th>
+<th>Lua</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>单列或复合键、主键及唯一精确查询</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>非唯一精确分组</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td><code>ordered</code> 的 lower / upper bound</td>
+<td>后缀迭代器</td>
+<td>行指针</td>
+<td>行指针</td>
+<td>位置</td>
+<td>位置</td>
+<td>仅精确</td>
+<td>仅精确</td>
+</tr>
+<tr>
+<td><code>ordered</code> 的 range</td>
+<td>[lo, hi)</td>
+<td>[lo, hi)</td>
+<td>[lo, hi]</td>
+<td>[lo, hi]</td>
+<td>[lo, hi]</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td>floor / ceil、prev / next、first / last</td>
+<td>支持</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>order_by</code> 组内排序及边界查询</td>
+<td>支持</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+</tr>
+<tr>
+<td>非唯一索引等概率随机</td>
+<td>支持</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>weighted</code> 总权重、单抽、过滤、无放回和 <code>distinct_by</code></td>
+<td>支持</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+<td>仅分组</td>
+</tr>
+<tr>
+<td><code>interval</code> 区间、<code>inverted</code> 倒排、非空 <code>where</code></td>
+<td>支持</td>
+<td>跳过</td>
+<td>跳过</td>
+<td>跳过</td>
+<td>跳过</td>
+<td>跳过</td>
+<td>跳过</td>
+</tr>
+<tr>
+<td>外键 <code>reverse_field</code> 反向方法</td>
+<td>支持</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>dense</code>、<code>prefix_sum</code> 与相容索引存储复用</td>
+<td>支持</td>
+<td>默认存储</td>
+<td>默认存储</td>
+<td>默认存储</td>
+<td>默认存储</td>
+<td>默认存储</td>
+<td>默认存储</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>仅精确 / 仅分组</strong> 表示仍能按完整键取行或行组，不提供该行所述增强。Lua 统一通过 <code>get_&lt;索引名&gt;</code> 返回一行或行数组，未命中为 <code>nil</code>。其他后端一般按唯一性分别生成 get 和 find。</li>
+<li><strong>跳过</strong> 表示整个索引及其查询方法都不生成。该规则优先，例如带非空 <code>where</code> 的 weighted 索引在非 Rust 后端连普通分组也不生成。<strong>默认存储</strong>表示保留原查询接口，导表仍检查 Meta 和数据约束。</li>
+<li>主索引或主键列隐藏会报错。二级索引自身不可见，或键、排序、权重、互斥、过滤、端点任一依赖列隐藏，均跳过该索引。跨端共用 Meta 时，可用 <code>export_when</code> 限定索引目标。</li>
+<li><strong>端点示例</strong>：键为 1、2、3 时，范围参数 (1, 3) 在 Rust 和标准 C++ 返回 1、2，在 Unreal C++、C# 和 Java 返回 1、2、3。请传入 lo ≤ hi。<code>kind = &quot;interval&quot;</code> 的 <code>bounds</code> 只控制点落入区间的规则，不改变 ordered 的范围查询。</li>
+</ul>
+<p>验证见<a href="../../../src/generator/index_tests.rs">六种代码生成器对照</a>和 <a href="../../../src/generator/lua/tests.rs">Lua 导出与执行测试</a>。</p>
+<h2 id="design-4a-rust-索引存储选择">Rust 索引存储选择</h2>
+<p>默认精确查询使用哈希表，默认加权单抽按组内顺序线性扫描。需要优化时给索引增加 <code>storage</code>，查询方法和返回值保持不变。其他语言沿用各自的存储实现。存储选择不改变数据文件内容。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_level&quot;
+fields = [&quot;level&quot;]
+unique = true
+storage = &quot;dense&quot;
+
+[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+storage = &quot;prefix_sum&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>选择</th>
+<th>适用情况</th>
+<th>成本与限制</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dense</code></td>
+<td>等级、连续编号等单列必填整数唯一键，可作主键，也可叠加 ordered</td>
+<td>按最小键偏移做 O(1) 查询，每个槽位一个 usize。支持负数、非零起点和少量空洞，空洞与范围外均返回 None。</td>
+</tr>
+<tr>
+<td><code>prefix_sum</code></td>
+<td>反复对同一个静态权重池单抽或读取总权重</td>
+<td>组定位后总权重 O(1)，单抽 O(log n)，n 是组大小。构建前缀和时每份缓存按全表行数额外分配每行 8 字节，含被 where 排除的行。</td>
+</tr>
+</tbody></table>
+<p>稠密索引按当前目标可见行计算跨度 <code>max - min + 1</code>。跨度不能超过行数的 4 倍，也不能超过 16,777,216 个槽位。空表允许加载。导表及 Rust 加载都会检查上限。稀疏 ID 请省略 storage。仅需要访问连续的行序号时可使用 preserve_source_order。</p>
+<p>前缀和保留排序、过滤后的票号映射。空组、非正权重、总权重超出 i64 或票号越界的处理与线性单抽一致。动态过滤和无放回抽取会改变候选集合，仍按当次候选求和。</p>
+<p>同一张表内，键列、唯一性、存储形式、过滤、排序、列表展开和区间配置相同的索引自动复用底层行号，每个名字仍生成各自的方法。普通分组可以和加权分组共用行号。只有权重列也相同的前缀和索引才会共用累计值。详见<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">性能测试方法</a>。</p>
+</article>
+<article id="design-cookbook"><p class="source"><a href="../../Guides/index-cookbook.md">Markdown 源文档：../Guides/index-cookbook.md</a></p><h1 id="design-cookbook-index-cookbook--六个运行时查询实例">Index Cookbook · 六个运行时查询实例</h1>
+<p>用<a href="../../../tests/fixtures/standard_project/ConfigForge.toml">标准工程</a>的默认 client 目标复现第 7～12 课。不要附加 s1 标签，它会覆盖木材的价格。示例中的声明已经放进各表，复制到其他项目时放在对应 <code>[[tables]]</code> 下。Rust 片段假定 <code>data: &amp;impl GameDataAccess</code>，示例用 <code>unwrap()</code> 断言已知记录存在。业务代码需分别处理加载错误和未命中。</p>
+<pre><code class="language-bash">cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
+cargo test --test cli_integration standard_project::standard_project_generated_code_loads_exported_runtime_data
+</code></pre>
+<p>第一条命令生成 <code>out/client_code/rust</code> 下的代码及配套数据。第二条在测试目录内重新构建工程，用真实读取器运行<a href="../../../tests/fixtures/standard_project/harness/rust/lib.rs">查询断言</a>。如需跨端使用，先查<a href="#design-4a-跨语言索引能力矩阵">能力矩阵</a>。</p>
+<h2 id="design-cookbook-07-查一个道具或一组道具">07 查一个道具或一组道具</h2>
+<p><a href="#lab-lookup">动手试第 7 课</a></p>
+<p><a href="../../../tests/fixtures/standard_project/meta/items.toml">道具表</a>把材料、武器和护甲合并。<code>by_id</code> 是唯一主索引；多个道具可以有相同品质，<code>by_rarity</code> 使用非唯一分组。<a href="../../../tests/fixtures/standard_project/meta/gameplay.toml">掉落表</a>里同一条目号可以在不同池中重复，因此使用两个字段作主键。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_rarity&quot;
+fields = [&quot;rarity_id&quot;]
+</code></pre>
+<pre><code class="language-rust">let items = data.items().unwrap();
+let drops = data.loot_pools().unwrap();
+assert_eq!(items.get_by_id(2001).unwrap().price, 5);
+assert_eq!(items.iter_by_rarity(2).len(), 4);
+assert_eq!(drops.get_by_pool_entry(100, 1).unwrap().item_id, 2001);
+assert_eq!(drops.get_by_pool_entry(200, 1).unwrap().item_id, 3001);
+</code></pre>
+<p>需要遍历时用 iter，只有确实需要一个引用列表时才用 find。缺失的唯一键返回 None，空组可以直接遍历。</p>
+<h2 id="design-cookbook-08-用累计经验反查等级">08 用累计经验反查等级</h2>
+<p><a href="#lab-growth">动手试第 8 课</a></p>
+<p><a href="../../../tests/fixtures/standard_project/meta/characters.toml">职业等级表</a>按职业定位，再按最低累计经验排序。额外的唯一索引 <code>by_threshold</code> 防止同职业两级使用相同门槛。<code>classes.by_id</code> 的职业编号为 1、2、3，适合演示 dense 存储。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_class_exp&quot;
+fields = [&quot;class_id&quot;]
+order_by = [&quot;min_exp&quot;]
+</code></pre>
+<pre><code class="language-rust">let levels = data.class_levels().unwrap();
+assert_eq!(levels.floor_by_class_exp(1, 350).unwrap().level, 3);
+assert_eq!(levels.floor_by_class_exp(2, 350).unwrap().level, 2);
+assert_eq!(levels.next_by_class_exp(2, 350).unwrap().min_exp, 400);
+</code></pre>
+<p>游侠距离下一级还差 50。经验恰为 400 时，ceil 仍命中 400，next 已经没有下一条。示例只配置了三级，不能由此推断整款游戏的等级上限。</p>
+<h2 id="design-cookbook-09-按权重分配票号">09 按权重分配票号</h2>
+<p><a href="#lab-tickets">动手试第 9 课</a></p>
+<p><a href="../../../tests/fixtures/standard_project/data/loot_pools.csv">池 100</a>的矿石、木材、药草权重依次为 50、30、20。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+storage = &quot;prefix_sum&quot;
+</code></pre>
+<pre><code class="language-rust">let drops = data.loot_pools().unwrap();
+let hit = drops.choose_by_pool(100, |n| { assert_eq!(n, 100); 50 }).unwrap();
+assert_eq!(hit.item_id, 2002);
+</code></pre>
+<p>票号从 0 开始，50 是木材的第一张票。固定票号只用于测试。业务层应均匀生成 <code>[0, n)</code> 内的整数。改成 5、3、2 后比例不变，但标准工程单独设置了 <code>kind = &quot;sum&quot;</code>、<code>equals = 100</code> 的校验要求，实际改表还需同步调整校验器的 <code>equals</code>。</p>
+<h2 id="design-cookbook-10-抽两件不同类别的奖励">10 抽两件不同类别的奖励</h2>
+<p><a href="#lab-exclusion">动手试第 10 课</a></p>
+<p>在 <code>by_pool</code> 旁另建 <code>by_family</code>，沿用相同键和权重，增加 <code>distinct_by = [&quot;reward_group&quot;]</code>。两个查询共享分组和前缀和。先后两张票都取 0 时，结果如下。</p>
+<pre><code class="language-rust">let drops = data.loot_pools().unwrap();
+let rows = drops.choose_unique_by_pool(100, 2, |_| 0).unwrap();
+let groups = drops.choose_unique_by_family(100, 2, |_| 0).unwrap();
+assert_eq!(rows[1].item_id, 2002);
+assert_eq!(groups[1].item_id, 2003);
+assert!(drops.choose_unique_by_family(100, 3, |_| panic!()).is_none());
+</code></pre>
+<p>矿石、木材同属组 1，药草属组 2。首抽矿石后，按行移除还剩 50 张票，按组移除只剩 20 张。装备系统可把奖励组替换成词缀类别。若只需排除已拥有的道具再抽一次，用 <code>choose_filtered_by_pool(100, |r| r.item_id != 2001, draw)</code>。</p>
+<h2 id="design-cookbook-11-按玩家等级取候选">11 按玩家等级取候选</h2>
+<p><a href="#lab-intervals">动手试第 11 课</a></p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_eligible&quot;
+kind = &quot;interval&quot;
+fields = [&quot;pool_id&quot;]
+start = &quot;min_player_level&quot;
+end = &quot;max_player_level&quot;
+bounds = &quot;closed&quot;
+overlap = &quot;allow&quot;
+</code></pre>
+<pre><code class="language-rust">let drops = data.loot_pools().unwrap();
+assert_eq!(drops.iter_active_by_eligible(100, 20).count(), 3);
+assert_eq!(drops.iter_active_by_eligible(100, 23).count(), 0);
+assert_eq!(drops.iter_active_by_eligible(200, 23).count(), 2);
+</code></pre>
+<p>同池多行可同时有效，使用 allow。若需要按等级抽一件，调用 <code>choose_filtered_by_pool</code> 并传入 <code>|r| r.min_player_level &lt;= level &amp;&amp; level &lt;= r.max_player_level</code>。独立的 <code>by_pool</code> 单抽不会自动套用另一个索引的区间。</p>
+<h2 id="design-cookbook-12-从道具反查掉落来源">12 从道具反查掉落来源</h2>
+<p><a href="#lab-origins">动手试第 12 课</a></p>
+<p>在 <code>loot_pools.item_id</code> 的原外键加入 <code>reverse_field = &quot;drop_entries&quot;</code>。要从一个前置任务查后继任务，在 quests 上展开数组。只看普通品质的某个价格时，给 items 单独建条件索引。</p>
+<pre><code class="language-toml"># quests
+[[tables.indexes]]
+name = &quot;by_prerequisite&quot;
+fields = [&quot;prerequisite_quest_ids&quot;]
+kind = &quot;inverted&quot;
+
+# items
+[[tables.indexes]]
+name = &quot;by_common_price&quot;
+fields = [&quot;price&quot;]
+where = { rarity_id = 2 }
+</code></pre>
+<pre><code class="language-rust">let items = data.items().unwrap();
+let sources = items.get_by_id(2001).unwrap().drop_entries(data).unwrap();
+assert_eq!(sources[0].pool_id, 100);
+assert_eq!(items.iter_by_common_price(8).len(), 0);
+assert_eq!(data.quests().unwrap().iter_by_prerequisite(5001).len(), 2);
+</code></pre>
+<p>价格 8 的药草品质为 3，所以仍可按 ID 查到，却不在普通品质价格索引中。客户端后继任务是 5002 和 5003，服务端过滤掉了 5002。倒排查询只表示直接依赖，是否解锁还需检查玩家状态。</p>
+<p><a href="#lab-lookup">互动教程</a> · <a href="#design-4a">索引设计</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
 </article>
 <article id="design-5"><p class="source"><a href="../05-data-validation.md">Markdown 源文档：05-data-validation.md</a></p><h1 id="design-5-05-数据视图与校验设计">05. 数据视图与校验设计</h1>
 <h2 id="design-5-51-数据视图">5.1 数据视图</h2>
@@ -3615,7 +3900,7 @@ default = 1
 <li>主索引必须唯一。目标隐藏主索引或其键字段时报告可见性错误。隐藏的二级索引不参与当前目标的判重。</li>
 <li><code>primary_index</code> 与 <code>primary = true</code> 一致；</li>
 <li>共享代码生成模型允许整数、布尔、字符串、text、asset、枚举及其复合键。float、颜色、向量、结构体和列表不能直接用作索引键。Rust 倒排索引按标量列表的元素建键。通过数据判重不能替代代码生成时的键类型检查。</li>
-<li>区间索引按目标可见行和 <code>where</code> 过滤后的分组检查端点及重叠，稠密索引检查整数键跨度。导表校验与后端是否生成对应方法分别判断，详见<a href="#design-4-跨语言索引能力矩阵">跨语言索引能力矩阵</a>。</li>
+<li>区间索引按目标可见行和 <code>where</code> 过滤后的分组检查端点及重叠，稠密索引检查整数键跨度。导表校验与后端是否生成对应方法分别判断，详见<a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a>。</li>
 <li><code>preserve_source_order</code> 只能用于 CollectionTable，表示生成代码可暴露当前 target visible rows 的稳定顺序访问；它不创建 index，也不把 source order 当成 foreign key target；</li>
 </ul>
 <h2 id="design-5-58-foreign-key-validation">5.8 Foreign Key Validation</h2>
@@ -9867,6 +10152,225 @@ toast_offset.y,2
 </article></main>
 </div>
 <script>
+const labData = {"items":[{"id":2001,"name":"Iron Ore","rarity_id":2,"price":5},{"id":2002,"name":"Oak Wood","rarity_id":2,"price":3},{"id":2003,"name":"Health Herb","rarity_id":3,"price":8},{"id":3001,"name":"Iron Sword","rarity_id":2,"price":150},{"id":3002,"name":"Hunter Bow","rarity_id":4,"price":180},{"id":3003,"name":"Apprentice Staff","rarity_id":5,"price":220},{"id":4001,"name":"Leather Armor","rarity_id":2,"price":120},{"id":4002,"name":"Iron Armor","rarity_id":4,"price":260},{"id":4003,"name":"Mage Robe","rarity_id":5,"price":180}],"levels":[{"class_id":1,"level":1,"min_exp":0},{"class_id":1,"level":2,"min_exp":100},{"class_id":2,"level":1,"min_exp":0},{"class_id":2,"level":2,"min_exp":150},{"class_id":3,"level":1,"min_exp":0},{"class_id":3,"level":2,"min_exp":200},{"class_id":1,"level":3,"min_exp":300},{"class_id":2,"level":3,"min_exp":400},{"class_id":3,"level":3,"min_exp":500}],"drops":[{"pool_id":100,"entry_id":1,"item_id":2001,"weight":50,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":2,"item_id":2002,"weight":30,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":3,"item_id":2003,"weight":20,"min_player_level":1,"max_player_level":20,"reward_group":2},{"pool_id":200,"entry_id":1,"item_id":3001,"weight":60,"min_player_level":5,"max_player_level":60,"reward_group":3},{"pool_id":200,"entry_id":2,"item_id":4001,"weight":40,"min_player_level":5,"max_player_level":60,"reward_group":4}],"quests":[{"quest_id":5001,"title":"First Steps","prerequisite_quest_ids":"[]","required_tags":""},{"quest_id":5002,"title":"Forest Hunt","prerequisite_quest_ids":"[5001]","required_tags":"client"},{"quest_id":5003,"title":"Arcane Trial","prerequisite_quest_ids":"[5001]","required_tags":""},{"quest_id":5004,"title":"Daily Hunt","prerequisite_quest_ids":"[]","required_tags":"server"}]};
+'use strict';
+const pool100 = labData.drops.filter(r => r.pool_id === 100);
+const valueOfInput = id => byId(id).value;
+const num = id => Number(valueOfInput(id));
+const itemName = id => labData.items.find(r => r.id === id).name;
+const totalWeight = rows => rows.reduce((sum, r) => sum + r.weight, 0);
+let picked = [];
+let frequencies = [];
+
+function resetIndexLab(key) {
+  if (key === 'tickets') frequencies = [];
+  if (key === 'exclusion') picked = [];
+  document.querySelectorAll('.indexLab[data-lessons="' + key + '"] :is(input,select)').forEach(el => {
+    if (el.tagName === 'SELECT') el.selectedIndex = 0;
+    else if (el.type === 'checkbox') el.checked = el.defaultChecked;
+    else {
+      if (el.id === 'ticket' || el.id === 'drawTicket') el.max = totalWeight(pool100) - 1;
+      el.value = el.defaultValue;
+    }
+  });
+}
+
+function renderIndexLab(key) {
+  byId('ticketBar').hidden = true;
+  const render = { lookup, growth, tickets, exclusion, intervals, origins }[key];
+  if (!render) return false;
+  byId('carry').textContent = '标准工程 · 默认目标 client · 各节可独立重置';
+  render();
+  return true;
+}
+
+function displayRows(caption, status, rows, output, explanation, warning = false) {
+  showComparison({ caption, status, rows: rows.map(row => row.slice(0, 3).map(String)),
+    label: warning ? '校验' : '查询', output, explanation, warning });
+  rows.forEach((row, i) => {
+    if (row[3]) byId('comparison').children[i].classList.add('hit');
+  });
+}
+
+function visibleFields(mode, fields) {
+  for (const [id, key] of Object.entries(fields)) byId(id).closest('label').hidden = mode !== key;
+}
+
+function lookup() {
+  const mode = valueOfInput('lookupKey');
+  visibleFields(mode, { itemId: 'id', duplicate: 'id', quality: 'rarity', lookupPool: 'pool' });
+  if (mode === 'pool') {
+    const pool = num('lookupPool');
+    const entries = labData.drops.filter(r => r.entry_id === 1);
+    displayRows('复合主键', '命中 ' + entries.find(r => r.pool_id === pool).item_id,
+      entries.map(r => ['池 ' + r.pool_id, '条目 1', r.item_id, r.pool_id === pool]),
+      'drops.get_by_pool_entry(' + pool + ', 1)', '切换池号后，条目号仍然为 1。');
+    return;
+  }
+  const unique = mode === 'id';
+  const bad = unique && byId('duplicate').checked;
+  const key = num(unique ? 'itemId' : 'quality');
+  const results = labData.items.filter(r => unique ? r.id === key : r.rarity_id === key);
+  const rows = bad ? Array(2).fill(labData.items.find(r => r.id === 2001)) : results;
+  displayRows(unique ? '唯一主键' : '按品质分组', bad ? '重复键' : results.length + ' 行',
+    rows.map(r => [r.id, r.name, '品质 ' + r.rarity_id, !bad]),
+    bad ? 'by_id 冲突 · 2001' : (unique ? 'items.get_by_id(' : 'items.iter_by_rarity(') + key + ')',
+    bad ? '导出前先解决重复键，整个表都不能发布。' : !results.length ? 'None · 没有这条记录。' :
+      unique ? '唯一键最多命中一条。' : '相同品质允许多行，按组遍历。', bad);
+}
+
+function growth() {
+  const job = num('job'), xp = num('xp'), method = valueOfInput('neighbor');
+  const rows = labData.levels.filter(r => r.class_id === job).sort((a,b) => a.min_exp - b.min_exp);
+  const floor = rows.findLast(r => r.min_exp <= xp);
+  const next = rows.find(r => r.min_exp > xp);
+  const hit = { floor, next, ceil: rows.find(r => r.min_exp >= xp), prev: rows.findLast(r => r.min_exp < xp) }[method];
+  displayRows(xp + ' 经验 · 当前 ' + floor.level + ' 级', hit ? method + ' → ' + hit.level + ' 级' : 'None',
+    rows.map(r => [r.level + ' 级', r.min_exp + ' 经验', r === hit ? '命中' : '—', r === hit]),
+    'levels.' + method + '_by_class_exp(' + job + ', ' + xp + ')',
+    next ? '距离下一级还差 ' + (next.min_exp - xp) + ' 经验。' : '已达到本表最后一级。');
+}
+
+// Prefix sums are exclusive upper bounds. Record the comparisons for replay.
+function locateTicket(ends, ticket, trace) {
+  let lo = 0, hi = ends.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    trace?.push(ticket + (ticket < ends[mid] ? ' < ' : ' ≥ ') + ends[mid]);
+    if (ticket < ends[mid]) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+function tickets(sample = false) {
+  const weights = pool100.map((_, i) => num('weight' + i));
+  const invalid = weights.some(w => !Number.isInteger(w) || w < 1 || w > 100);
+  byId('simulate').disabled = byId('ticket').disabled = invalid;
+  if (invalid) return displayRows('池 100', '权重无效', [], '请填写 1～100 的整数',
+    '权重必须为正，本演示将单项上限设为 100。', true);
+  let total = 0;
+  const ends = weights.map(w => total += w);
+  byId('ticket').max = total - 1;
+  const ticket = num('ticket');
+  const trace = [];
+  let hit;
+  if (valueOfInput('strategy') === 'prefix') hit = locateTicket(ends, ticket, trace);
+  else {
+    let rest = ticket;
+    hit = weights.findIndex(w => {
+      if (rest < w) { trace.push(rest + ' < ' + w); return true; }
+      trace.push(rest + ' − ' + w + ' = ' + (rest - w));
+      rest -= w;
+      return false;
+    });
+  }
+  if (sample) {
+    const count = num('samples');
+    const counts = weights.map(() => 0);
+    for (let i = 0; i < count; i++) counts[locateTicket(ends, Math.floor(Math.random() * total))]++;
+    frequencies = counts.map(n => (100 * n / count).toFixed(1) + '%');
+  }
+  const bar = byId('ticketBar');
+  bar.hidden = false;
+  bar.style.setProperty('--pin', (ticket + .5) / total * 100 + '%');
+  bar.replaceChildren(...weights.map(w => {
+    const part = document.createElement('span');
+    part.style.flex = w;
+    return part;
+  }));
+  displayRows('票号 ' + ticket + ' / 总权重 ' + total, '命中 ' + pool100[hit].item_id,
+    pool100.map((r,i) => [r.item_id, '[' + (ends[i-1] || 0) + ', ' + ends[i] + ')',
+      (weights[i] * 100 / total).toFixed(1) + '%' + (frequencies.length ? ' · 实测 ' + frequencies[i] : ''), i === hit]),
+    trace.join(' → '), total === 100 ? '合计 100，符合标准工程校验。' : '可模拟抽取，但标准工程要求权重合计 100，当前不能导出。');
+}
+
+function remaining() {
+  const policy = valueOfInput('policy');
+  return pool100.filter(r => policy === 'repeat' || !picked.some(p =>
+    policy === 'row' ? p === r : p.reward_group === r.reward_group));
+}
+
+function exclusion() {
+  const policy = valueOfInput('policy'), count = num('quantity');
+  const rows = remaining(), total = totalWeight(rows);
+  const insufficient = policy === 'group' && count > new Set(pool100.map(r => r.reward_group)).size;
+  const done = picked.length === count;
+  byId('drawOne').disabled = byId('drawTicket').disabled = insufficient || done;
+  byId('drawTicket').max = Math.max(0, total - 1);
+  const ticket = num('drawTicket');
+  let end = 0;
+  const api = {repeat:'choose_by_pool', row:'choose_unique_by_pool', group:'choose_unique_by_family'}[policy];
+  displayRows('剩余权重 ' + total, insufficient ? 'None · 组数不足' : done ? '抽取完成' : '票号 ' + ticket,
+    pool100.map(r => {
+      const start = end;
+      if (rows.includes(r)) end += r.weight;
+      return [r.item_id, start === end ? '已移除' : '[' + start + ', ' + end + ')', '组 ' + r.reward_group,
+        !insufficient && !done && ticket >= start && ticket < end];
+    }), 'drops.' + api, insufficient ? '只有两组，不消耗随机数。' :
+      '已抽取 ' + (picked.map(r => r.item_id).join(' → ') || '无') + '。每轮按剩余权重重新编号。');
+}
+
+function intervals() {
+  const pool = num('levelPool'), level = num('playerLevel');
+  const closed = valueOfInput('bounds') === 'closed';
+  const rows = labData.drops.filter(r => r.pool_id === pool);
+  const invalid = byId('forbid').checked && rows.some((r,i) => rows.slice(i+1).some(s => {
+    const gap = Math.max(r.min_player_level,s.min_player_level) - Math.min(r.max_player_level,s.max_player_level);
+    return closed ? gap <= 0 : gap < 0;
+  }));
+  const matched = rows.filter(r => level >= r.min_player_level && (closed ? level <= r.max_player_level : level < r.max_player_level));
+  displayRows('池 ' + pool + ' · ' + level + ' 级', invalid ? '区间重叠' : matched.length + ' 行有效',
+    rows.map(r => [r.item_id, '[' + r.min_player_level + ', ' + r.max_player_level + (closed ? ']' : ')'),
+      invalid ? '冲突' : matched.includes(r) ? '有效' : level < r.min_player_level ? '未开始' : '已过期', !invalid && matched.includes(r)]),
+    invalid ? 'overlap = "forbid"' : 'drops.iter_active_by_eligible(' + pool + ', ' + level + ')',
+    invalid ? '同池区间相交，无法导出。' : '仅检查起点会保留 ' + rows.filter(r => level >= r.min_player_level).length + ' 行，还需检查终点。', invalid);
+}
+
+function origins() {
+  const mode = valueOfInput('relationKind');
+  visibleFields(mode, {sourceItem:'reverse', prerequisite:'inverted', questTarget:'inverted', itemPrice:'condition'});
+  if (mode === 'reverse') {
+    const id = num('sourceItem');
+    const rows = labData.drops.filter(r => r.item_id === id);
+    displayRows(itemName(id), rows.length + ' 个来源', rows.map(r => [id, '池 ' + r.pool_id, '条目 ' + r.entry_id, true]),
+      'item.drop_entries(data)?', '查找外键指向道具 ' + id + ' 的掉落记录。空列表表示没有来源。');
+  } else if (mode === 'inverted') {
+    const id = num('prerequisite'), side = valueOfInput('questTarget');
+    byId('carry').textContent = '标准工程 · ' + side;
+    const rows = labData.quests.filter(r => JSON.parse(r.prerequisite_quest_ids).includes(id));
+    const visible = r => !r.required_tags || r.required_tags === side;
+    displayRows('前置 ' + id, rows.filter(visible).length + ' 个后继',
+      rows.map(r => [r.quest_id, r.title, visible(r) ? '命中' : '目标过滤', visible(r)]),
+      'quests.iter_by_prerequisite(' + id + ')', '只查直接后继。5002 要求 client 标签。');
+  } else {
+    const price = num('itemPrice');
+    const rows = labData.items.filter(r => r.price === price);
+    displayRows('价格 ' + price, rows.filter(r => r.rarity_id === 2).length + ' 行命中',
+      rows.map(r => [r.id, r.name, '品质 ' + r.rarity_id, r.rarity_id === 2]),
+      'items.iter_by_common_price(' + price + ')', '这里只收录品质 2，其他同价记录仍保留在原表。');
+  }
+}
+
+function initIndexLabs() {
+  function restart() {
+    picked = [];
+    byId('drawTicket').value = 0;
+  }
+  byId('controls').addEventListener('input', event => {
+    if (event.target.closest('.weights') || event.target.id === 'samples') frequencies = [];
+    if (['policy','quantity'].includes(event.target.id)) restart();
+  }, true);
+  byId('restartDraw').onclick = () => { restart(); preview(); };
+  byId('simulate').onclick = () => tickets(true);
+  byId('drawOne').onclick = () => {
+    let ticket = num('drawTicket');
+    picked.push(remaining().find(r => (ticket -= r.weight) < 0));
+    byId('drawTicket').value = 0;
+    preview();
+  };
+}
+
 'use strict';
 const byId = id => document.getElementById(id);
 const steps = [...document.querySelectorAll('.steps a')];
@@ -9891,6 +10395,7 @@ function cellFailure() {
   return !raw ? 0 : !Number.isInteger(Number(raw)) ? 1 : Number(raw) < 1 ? 2 : 3;
 }
 function resetLesson() {
+  resetIndexLab(active.slice(4));
   switch (active) {
     case 'lab-bare':
       byId('amount').value = '3';
@@ -10095,6 +10600,7 @@ function preview() {
   byId('resetLesson').hidden = paused;
   byId('repair').hidden = !paused;
   byId('repair').textContent = badCell ? '填回 ' + amount() : '修复关联';
+  if (renderIndexLab(active.slice(4))) return;
   if (paused) {
     const missing = byId('fk').value !== '17';
     byId('revisit').href = badCell ? '#lab-types' : '#lab-visibility';
@@ -10119,6 +10625,8 @@ byId('controls').addEventListener('input', event => {
 });
 byId('resetLesson').addEventListener('click', resetLesson);
 byId('resetAll').addEventListener('click', () => {
+  resetIndexLab('tickets');
+  resetIndexLab('exclusion');
   byId('controls').reset();
   byId('correctId').checked = false;
   visited.clear();
@@ -10233,6 +10741,7 @@ window.addEventListener('keydown', event => {
     steps[step + offset].click();
   }
 });
+initIndexLabs();
 window.addEventListener('hashchange', route);
 route();
 </script>

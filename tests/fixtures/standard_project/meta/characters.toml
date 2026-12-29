@@ -53,6 +53,7 @@ extensions = [".png"]
 [[tables.indexes]]
 name = "by_id"
 fields = ["class_id"]
+storage = "dense"
 unique = true
 primary = true
 
@@ -79,6 +80,22 @@ required = true
 name = "level"
 type = "int"
 required = true
+
+[[tables.fields]]
+name = "min_exp"
+type = "int"
+required = true
+desc = "本职业达到该等级所需的最低累计经验。"
+
+[[tables.indexes]]
+name = "by_class_exp"
+fields = ["class_id"]
+order_by = ["min_exp"]
+
+[[tables.indexes]]
+name = "by_threshold"
+fields = ["class_id", "min_exp"]
+unique = true
 
 [[tables.fields]]
 name = "attributes"

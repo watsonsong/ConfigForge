@@ -22,6 +22,7 @@ function cellFailure() {
   return !raw ? 0 : !Number.isInteger(Number(raw)) ? 1 : Number(raw) < 1 ? 2 : 3;
 }
 function resetLesson() {
+  resetIndexLab(active.slice(4));
   switch (active) {
     case 'lab-bare':
       byId('amount').value = '3';
@@ -226,6 +227,7 @@ function preview() {
   byId('resetLesson').hidden = paused;
   byId('repair').hidden = !paused;
   byId('repair').textContent = badCell ? '填回 ' + amount() : '修复关联';
+  if (renderIndexLab(active.slice(4))) return;
   if (paused) {
     const missing = byId('fk').value !== '17';
     byId('revisit').href = badCell ? '#lab-types' : '#lab-visibility';
@@ -250,6 +252,8 @@ byId('controls').addEventListener('input', event => {
 });
 byId('resetLesson').addEventListener('click', resetLesson);
 byId('resetAll').addEventListener('click', () => {
+  resetIndexLab('tickets');
+  resetIndexLab('exclusion');
   byId('controls').reset();
   byId('correctId').checked = false;
   visited.clear();
@@ -364,5 +368,6 @@ window.addEventListener('keydown', event => {
     steps[step + offset].click();
   }
 });
+initIndexLabs();
 window.addEventListener('hashchange', route);
 route();

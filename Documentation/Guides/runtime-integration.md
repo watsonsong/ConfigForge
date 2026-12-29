@@ -1,6 +1,8 @@
 # 客户端与服务端接入
 
-接入索引前先查[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。
+接入索引前先查[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。
+
+[Index Cookbook](index-cookbook.md)逐项给出标准工程的 Rust 查询、输入数据和预期结果。
 
 ## 选择一套可配对的产物
 
@@ -119,7 +121,7 @@ for cost in quest.costs.as_deref().unwrap_or_default() {
 }
 ```
 
-目标表和单列唯一索引需对当前目标可见，成员与索引字段类型需匹配。多列唯一索引见[复合外键查询](#用同一元素的多个成员查询复合索引)。结构体成员的离线反查可用 [refs](../Design/06-export-cli.md#69-反向引用查询)。Rust 表外键的运行时反查可声明 [reverse_field](../Design/04-meta-model.md#rust-反向关联)。
+目标表和单列唯一索引需对当前目标可见，成员与索引字段类型需匹配。多列唯一索引见[复合外键查询](#用同一元素的多个成员查询复合索引)。结构体成员的离线反查可用 [refs](../Design/06-export-cli.md#69-反向引用查询)。Rust 表外键的运行时反查可声明 [reverse_field](../Design/04a-index.md#rust-反向关联)。
 
 ## 按元素类型查询不同的目标表
 

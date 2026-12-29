@@ -2,6 +2,8 @@
 
 已有工程时，先在工程根目录找出 `ConfigForge.toml` 中要交付的目标。第一次使用可以照着[最小工程](../Design/07-user-manual-and-qa.md#71-最小用户工作流)创建 CSV、Meta、工程文件和图标。以下例子使用仓库里的[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)，从仓库根运行。
 
+要按业务场景选择索引，可先看 [Index Cookbook](index-cookbook.md)，再打开[进阶互动实验](../Design/html/index.html#lab-lookup)验证查询边界。
+
 ## 策划改表
 
 1. 查清列名、单位、必填项和外键。已有表文档时先查表名和关联索引。需要重新生成时可运行下方的 `schema_docs` 命令，结果在工程目录的 `out/schema_docs_html/index.html`。此目标只生成文档，不能验证表中数值。

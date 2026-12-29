@@ -1,0 +1,113 @@
+// Exercise the generated offline page with real form, navigation and reset events.
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+function exercise() {
+  const el = id => document.getElementById(id);
+  function expect(id, text) {
+    if (!el(id).textContent.includes(text)) throw Error(id + ' expected ' + text + ', got ' + el(id).textContent);
+  }
+  function go(key) {
+    location.hash = 'lab-' + key;
+    route();
+    if (el('lab-' + key).hidden || document.documentElement.scrollWidth > innerWidth)
+      throw Error('Hidden or overflowing lesson ' + key);
+  }
+  function set(id, value) {
+    el(id).value = value;
+    el(id).dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  go('forgecheck');
+  expect('next', '查询入口');
+  go('lookup');
+  expect('comparison', 'Iron Ore');
+  set('itemId', 404);
+  expect('explain', 'None');
+  el('duplicate').click();
+  expect('status', '重复键');
+  set('lookupKey', 'rarity');
+  expect('status', '4 行');
+  set('lookupKey', 'pool');
+  set('lookupPool', 200);
+  expect('status', '3001');
+  go('growth');
+  expect('scope', '当前 3 级');
+  set('job', 2);
+  expect('explain', '50 经验');
+  set('xp', 400);
+  set('neighbor', 'ceil');
+  expect('status', '3 级');
+  set('neighbor', 'next');
+  expect('status', 'None');
+  go('tickets');
+  for (const strategy of ['prefix', 'linear']) {
+    set('strategy', strategy);
+    for (const [ticket, item] of [[49,2001],[50,2002],[79,2002],[80,2003]]) {
+      set('ticket', ticket);
+      expect('status', String(item));
+    }
+  }
+  [5,3,2].forEach((n,i) => set('weight'+i,n));
+  expect('explain', '不能导出');
+  el('simulate').click();
+  expect('comparison', '实测');
+  set('weight1',0);
+  expect('status','无效');
+  el('resetLesson').click();
+  expect('scope', '票号 50');
+  go('exclusion');
+  for (const [mode,second] of [['repeat',2001],['row',2002],['group',2003]]) {
+    set('policy', mode);
+    el('drawOne').click();
+    el('drawOne').click();
+    expect('explain','2001 → '+second);
+  }
+  set('quantity',3);
+  expect('status','None');
+  if (!el('drawOne').disabled) throw Error('Draw should be blocked');
+  go('intervals');
+  expect('status','0 行');
+  set('playerLevel',20);
+  expect('status','3 行');
+  set('bounds','left_closed');
+  expect('status','0 行');
+  set('levelPool',200);
+  expect('status','2 行');
+  el('forbid').click();
+  expect('status','重叠');
+  go('origins');
+  expect('comparison','池 100');
+  set('sourceItem',3002);
+  expect('status','0 个');
+  set('relationKind','inverted');
+  expect('status','2 个');
+  set('questTarget','server');
+  expect('status','1 个');
+  set('relationKind','condition');
+  set('itemPrice',8);
+  expect('status','0 行');
+  el('resetAll').click();
+  go('exclusion');
+  expect('explain','已抽取 无');
+}
+
+const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
+const browser = process.env.CHROME || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
+const html = readFileSync(new URL('../../Documentation/Design/html/index.html', import.meta.url),'utf8');
+const page = path.join(dir, 'check.html');
+writeFileSync(page, html.replace('</body>', () => `<script>
+try { (${exercise})(); document.body.textContent = 'LABS_OK'; }
+catch(e) { document.body.textContent = 'LABS_FAILED ' + e.stack; }
+</script></body>`));
+for (const width of [1280,390]) {
+  const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
+    '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
+    '--dump-dom',pathToFileURL(page).href], {encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+  if (result.error) throw result.error;
+  if (result.status || !result.stdout.includes('>LABS_OK'))
+    throw Error(result.stdout.slice(-800) + result.stderr.slice(-300));
+  console.log('Index lessons passed at width ' + width);
+}

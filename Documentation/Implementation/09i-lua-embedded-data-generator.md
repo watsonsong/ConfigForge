@@ -272,7 +272,7 @@ return T
 - index 构建在 module require 时执行。优点是 Lua 文件小、row 不复制；缺点是首次 require 有构建成本。后续可提供 `index_build = "literal"` 预生成 index literal。
 - 仅处理目标可见的显式索引。主索引或键列隐藏时报错，二级索引如有隐藏键、排序列、权重列或互斥列则跳过。
 - 在计算嵌套键深度前跳过 interval（含无分组键的情况）、inverted 和带非空 where 的整个索引，不生成错误的全量分组。ordered 保留精确查询，order_by 和 weighted 按源行顺序保留普通分组。dense 与 prefix_sum 不改变 Lua 容器，reverse_field 不生成反向方法。
-- 见[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)和 [Lua 实际导出测试](../../src/generator/lua/tests.rs)。
+- 见[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)和 [Lua 实际导出测试](../../src/generator/lua/tests.rs)。
 
 复合 unique 示例：
 

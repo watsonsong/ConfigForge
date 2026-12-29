@@ -43,7 +43,16 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{gap:24px}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.weights{display:flex;gap:8px;margin-bottom:14px}
+.weights input{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
+.indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}
+.indexLab button:disabled{opacity:.45;cursor:default}
+#comparison>div.hit{background:var(--mint);border-color:var(--teal)}
+#ticketBar{position:relative;display:flex;height:13px;margin:22px 0;border-radius:6px;background:#dd9243}
+#ticketBar span:first-child{background:var(--teal);border-radius:6px 0 0 6px}
+#ticketBar span:last-child{background:#8375bd;border-radius:0 6px 6px 0}
+#ticketBar:after{content:'';position:absolute;left:var(--pin);top:-5px;height:23px;width:3px;background:var(--ink);box-shadow:0 0 0 1px white}
 .steps a{font-size:14px;display:flex;align-items:center;gap:8px;color:var(--muted)}
 .steps b{display:inline-grid;place-items:center;font:600 13px var(--mono);height:28px;width:28px;border-radius:50%;background:#edf2f4}
 .steps [aria-current]{color:var(--teal);font-weight:700}

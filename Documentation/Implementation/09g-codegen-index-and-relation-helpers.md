@@ -23,11 +23,11 @@ Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精
 - dense 在分配前计算整数最小值和最大值。元数据常量统一导表及生成代码的跨度限制。Rust 使用 i128 计算差值，覆盖 i64 和 u64 两端，检查跨度后才转 usize。空槽用 usize::MAX 表示。重复键报错，查询负偏移、过大偏移或空槽返回 None。ordered 仍独立构建有序行号数组。
 - prefix_sum 在组内排序完成后遍历每组。每行最多进入一个加权桶，故可用原始行号访问全表累计值数组，无须第二份键映射。遇到非法权重或 checked_add 失败立即停止该组，末行保留零值，读取总权重与单抽均返回 None。合法组末行即总权重，对行号桶用 partition_point 查找首个累计值严格大于票号的位置。保留原始桶，允许动态过滤排除非法行。
 
-[生成代码测试](../../src/generator/rust/storage_tests.rs)覆盖负起点、空洞、极端整数、跨索引复用与隔离、溢出、逐票对照和百万行基准。[配置契约](../Design/04-meta-model.md#rust-索引存储选择)列出完整限制。
+[生成代码测试](../../src/generator/rust/storage_tests.rs)覆盖负起点、空洞、极端整数、跨索引复用与隔离、溢出、逐票对照和百万行基准。[配置契约](../Design/04a-index.md#rust-索引存储选择)列出完整限制。
 
 ### Rust 二级索引与反向查询
 
-[Meta 契约](../Design/04-meta-model.md#区间倒排与条件索引)定义声明格式和边界。[Rust 生成器](../../src/generator/rust/advanced.rs)在仓库构造时先判定 where，再写入该索引的行号桶。带条件的 ordered 全表排序仅从已接收的桶取行号。同键均来自同一桶，稳定排序保留行序。倒排按元素展开，检查桶末行号去除同一行内重复值，构建成本与数组元素总数线性相关。
+[Meta 契约](../Design/04a-index.md#区间倒排与条件索引)定义声明格式和边界。[Rust 生成器](../../src/generator/rust/advanced.rs)在仓库构造时先判定 where，再写入该索引的行号桶。带条件的 ordered 全表排序仅从已接收的桶取行号。同键均来自同一桶，稳定排序保留行序。倒排按元素展开，检查桶末行号去除同一行内重复值，构建成本与数组元素总数线性相关。
 
 区间按分组键建桶，未分组使用单位键。导表在目标可见视图按转换后的键和端点校验，Rust 加载对排序后的区间再次校验。禁止重叠时二分找到最后一个起点不大于查询值的候选，再核对终点，耗时 O(log n)。允许重叠时二分截取起点满足要求的前缀，再惰性检查终点，最坏 O(n)。n 为组大小。
 
@@ -39,7 +39,7 @@ Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精
 
 显式索引来自 `TableMeta.indexes`，链接后为 `LinkedIndexMeta`。`fields` 定义键列，`unique`、`primary` 和 `ordered` 分别定义基数、主键身份和有序访问。`kind`、`order_by`、`where`、`distinct_by`、区间端点及存储选项的组合限制见[索引声明](../Design/04-meta-model.md#411-index-与-primary-index)。
 
-共享代码模型会为 `FieldMeta.unique = true` 的可见字段补建 `by_<field>`，已有同名索引时不重复生成。Lua 单独遍历显式索引。`IndexMeta.requires_specialized_lookup()` 区分不能退化为普通精确查询的声明，`lookup_dependencies()` 枚举键列以外的依赖。后端能力见[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)。
+共享代码模型会为 `FieldMeta.unique = true` 的可见字段补建 `by_<field>`，已有同名索引时不重复生成。Lua 单独遍历显式索引。`IndexMeta.requires_specialized_lookup()` 区分不能退化为普通精确查询的声明，`lookup_dependencies()` 枚举键列以外的依赖。后端能力见[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。
 
 ### 9.9.2 API 规则
 

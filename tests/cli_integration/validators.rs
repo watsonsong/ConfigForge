@@ -178,14 +178,14 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
         ("quests", ",100,50,", ",-100,50,", "field.range_violation"),
         (
             "class_levels",
-            "1,1,120,40,12,8\n1,2,145,45,16,11",
-            "1,3,145,45,16,11",
+            "1,2,145,45,16,11,100\n",
+            "",
             "CF_VALIDATION_CONTINUOUS",
         ),
         (
             "class_levels",
-            "1,2,145,45,16,11",
-            "1,2,145,45,16,11\n1,3,160,50,20,14",
+            "1,3,175,50,20,14,300",
+            "1,3,175,50,20,14,300\n1,4,210,55,24,17,600",
             "",
         ),
         (

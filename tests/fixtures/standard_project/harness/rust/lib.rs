@@ -263,7 +263,54 @@ fn binary_fixture_loader_from_env() -> FsBinaryRuntimeDataLoader {
     )
 }
 
+// Lessons 7–12 share the same generated API across all three readers.
+fn assert_index_lessons(data: &impl GameDataAccess) {
+    let items = data.items().unwrap();
+    let ids = items.iter_by_rarity(2).map(|row| row.id).collect::<Vec<_>>();
+    assert_eq!(ids, [2001, 2002, 3001, 4001]);
+    assert_eq!(items.iter_by_common_price(5).next().unwrap().id, 2001);
+    assert_eq!(items.iter_by_common_price(8).len(), 0);
+    let levels = data.class_levels().unwrap();
+    assert_eq!(levels.get_by_class_level(1, 2).unwrap().min_exp, 100);
+    assert_eq!(levels.floor_by_class_exp(1, 350).unwrap().level, 3);
+    assert_eq!(levels.floor_by_class_exp(2, 350).unwrap().level, 2);
+    assert_eq!(levels.ceil_by_class_exp(2, 350).unwrap().min_exp, 400);
+    assert_eq!(levels.prev_by_class_exp(2, 400).unwrap().min_exp, 150);
+    assert_eq!(levels.next_by_class_exp(2, 150).unwrap().min_exp, 400);
+    assert_eq!(levels.range_by_class_exp(2, 0, 400).len(), 2);
+    assert!(levels.floor_by_class_exp(99, 350).is_none());
+    let drops = data.loot_pools().unwrap();
+    assert_eq!(drops.total_weight_by_pool(100), Some(100));
+    for ticket in 0..100 {
+        let pick = drops.choose_by_pool(100, |n| { assert_eq!(n, 100); ticket }).unwrap();
+        assert_eq!(pick.item_id, match ticket { 0..=49 => 2001, 50..=79 => 2002, _ => 2003 });
+    }
+    let filtered = drops.choose_filtered_by_pool(100, |r| r.item_id != 2001, |n| {
+        assert_eq!(n, 50);
+        30
+    }).unwrap();
+    assert_eq!(filtered.item_id, 2003);
+    let rows = drops.choose_unique_by_pool(100, 2, |_| 0).unwrap();
+    assert_eq!((rows[0].item_id, rows[1].item_id), (2001, 2002));
+    let mut bounds = Vec::new();
+    let picks = drops.choose_unique_by_family(100, 2, |n| { bounds.push(n); 0 }).unwrap();
+    assert_eq!(bounds, [100, 20]);
+    assert_eq!((picks[0].item_id, picks[1].item_id), (2001, 2003));
+    assert!(drops.choose_unique_by_family(100, 3, |_| panic!()).is_none());
+    assert_eq!(drops.iter_active_by_eligible(100, 20).count(), 3);
+    assert_eq!(drops.iter_active_by_eligible(100, 21).count(), 0);
+    assert_eq!(drops.iter_active_by_eligible(200, 23).count(), 2);
+    let sources = items.get_by_id(2001).unwrap().drop_entries(data).unwrap();
+    assert_eq!(sources.len(), 1);
+    assert!(std::ptr::eq(sources[0], drops.get_by_pool_entry(100, 1).unwrap()));
+    assert!(items.get_by_id(3002).unwrap().drop_entries(data).unwrap().is_empty());
+    let quests = data.quests().unwrap();
+    assert_eq!(quests.iter_by_prerequisite(5001).map(|r| r.quest_id).collect::<Vec<_>>(), [5002, 5003]);
+    assert_eq!(quests.iter_by_prerequisite(5003).len(), 0);
+}
+
 fn assert_standard_data(data: &GameData) {
+    assert_index_lessons(data);
     for id in [5001, 5002] {
         let quest = data.quests.get_by_id(id).expect("quest with costs");
         let costs = quest.costs.as_ref().expect("costs");
@@ -372,6 +419,7 @@ fn assert_standard_data(data: &GameData) {
 }
 
 fn assert_standard_lazy_data(data: &impl GameDataAccess) {
+    assert_index_lessons(data);
     let items = data.items().expect("items table should load lazily");
     let item = items.get_by_id(2001).expect("item id should be indexed");
     assert_eq!(item.price, 5);

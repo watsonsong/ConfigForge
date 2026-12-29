@@ -167,7 +167,7 @@
 | 非唯一索引 | Non-Unique Index | `NonUniqueIndex`, `unique = false` | 一个 key 可以对应多条 record。 |
 | 单字段索引 | Single-Field Index | `SingleFieldIndex` | 一个字段构成 key。 |
 | 复合索引 | Composite Index | `CompositeIndex` | 多个字段构成 key。 |
-| 有序索引 | Ordered Index | `ordered` | 按完整键进行边界查询，端点语义见[跨语言索引能力矩阵](Design/04-meta-model.md#跨语言索引能力矩阵)。 |
+| 有序索引 | Ordered Index | `ordered` | 按完整键进行边界查询，端点语义见[跨语言索引能力矩阵](Design/04a-index.md#跨语言索引能力矩阵)。 |
 | 组内排序 | Group Ordering | `order_by` | 先定位组，再按指定列稳定排序。 |
 | 加权索引 | Weighted Index | `kind = "weighted"` | 每行权重决定其占用的票号数量。 |
 | 互斥组 | Exclusion Group | `distinct_by` | 无放回抽取时，移除与命中行具有相同互斥键的候选。 |

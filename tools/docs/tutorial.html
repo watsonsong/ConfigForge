@@ -20,6 +20,12 @@
     <a href="#lab-visibility"><b>04</b> 外键排错</a>
     <a href="#lab-generate"><b>05</b> 生成代码</a>
     <a href="#lab-forgecheck"><b>06</b> 配套发布</a>
+    <a href="#lab-lookup"><b>07</b> 查询入口</a>
+    <a href="#lab-growth"><b>08</b> 经验门槛</a>
+    <a href="#lab-tickets"><b>09</b> 权重票号</a>
+    <a href="#lab-exclusion"><b>10</b> 互斥抽取</a>
+    <a href="#lab-intervals"><b>11</b> 有效区间</a>
+    <a href="#lab-origins"><b>12</b> 反查来源</a>
   </div>
   <!-- lessons -->
   <div class="sample">
@@ -77,6 +83,45 @@
         <label class="toggle"><input type="checkbox" id="restricted" checked>外观 17 仅服务端可见</label>
         <p>先让客户端能找到 17，再试试引用源表中不存在的 99。</p>
       </div>
+      <div class="indexLab" data-lessons="lookup" hidden>
+        <label>查询方式<select id="lookupKey"><option value="id">唯一 ID</option><option value="rarity">品质分组</option><option value="pool">池号 + 条目 1</option></select></label>
+        <label>道具<select id="itemId"><option value="2001">2001</option><option value="404">404</option></select></label>
+        <label class="toggle"><input type="checkbox" id="duplicate">模拟重复 ID 2001</label>
+        <label>品质<select id="quality"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+        <label>池号<select id="lookupPool"><option value="100">100</option><option value="200">200</option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="growth" hidden>
+        <label>职业<select id="job"><option value="1">战士</option><option value="2">游侠</option><option value="3">法师</option></select></label>
+        <label>累计经验<input type="range" id="xp" min="0" max="550" value="350"></label>
+        <label>查找方式<select id="neighbor"><option value="floor">floor ≤</option><option value="ceil">ceil ≥</option><option value="prev">prev <</option><option value="next">next ></option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="tickets" hidden>
+        <div class="weights"><label>矿石<input type="number" id="weight0" min="1" max="100" value="50"></label><label>木材<input type="number" id="weight1" min="1" max="100" value="30"></label><label>药草<input type="number" id="weight2" min="1" max="100" value="20"></label></div>
+        <label>票号<input type="range" id="ticket" min="0" max="99" value="50"></label>
+        <label>查找过程<select id="strategy"><option value="prefix">前缀和二分</option><option value="linear">线性扣减</option></select></label>
+        <label>样本数<select id="samples"><option value="100">100</option><option value="10000">10000</option><option value="1">1</option></select></label>
+        <button type="button" id="simulate">运行抽样</button>
+      </div>
+      <div class="indexLab" data-lessons="exclusion" hidden>
+        <label>抽取方式<select id="policy"><option value="repeat">允许重复</option><option value="row">按行移除</option><option value="group">按互斥组移除</option></select></label>
+        <label>奖励数量<select id="quantity"><option value="2">2</option><option value="3">3</option></select></label>
+        <label>本轮票号<input type="range" id="drawTicket" min="0" max="99" value="0"></label>
+        <button type="button" id="drawOne">抽一件</button>
+        <button type="button" id="restartDraw">重开</button>
+      </div>
+      <div class="indexLab" data-lessons="intervals" hidden>
+        <label>池号<select id="levelPool"><option value="100">100</option><option value="200">200</option></select></label>
+        <label>玩家等级<input type="range" id="playerLevel" min="0" max="65" value="23"></label>
+        <label>边界<select id="bounds"><option value="closed">闭区间</option><option value="left_closed">左闭右开</option></select></label>
+        <label class="toggle"><input type="checkbox" id="forbid">禁止重叠</label>
+      </div>
+      <div class="indexLab" data-lessons="origins" hidden>
+        <label>关系<select id="relationKind"><option value="reverse">外键反查</option><option value="inverted">前置任务倒排</option><option value="condition">条件索引</option></select></label>
+        <label>道具<select id="sourceItem"><option value="2001">2001</option><option value="3002">3002</option></select></label>
+        <label>前置任务<select id="prerequisite"><option value="5001">5001</option><option value="5003">5003</option></select></label>
+        <label>目标<select id="questTarget"><option value="client">客户端</option><option value="server">服务端</option></select></label>
+        <label>价格<select id="itemPrice"><option value="5">5</option><option value="8">8</option><option value="3">3</option></select></label>
+      </div>
     </form>
     <div id="preview" aria-live="polite">
       <div class="small"><span id="scope"></span><span id="status"></span></div>
@@ -85,6 +130,7 @@
         <strong id="quotaRule"></strong>
         <small id="quotaLedger"></small>
       </div>
+      <div id="ticketBar" hidden></div>
       <div id="comparison"></div>
       <div class="map" data-lessons="forge visibility">
         <div class="entity">

@@ -189,3 +189,12 @@ name = "by_id"
 fields = ["id"]
 unique = true
 primary = true
+
+[[tables.indexes]]
+name = "by_rarity"
+fields = ["rarity_id"]
+
+[[tables.indexes]]
+name = "by_common_price"
+fields = ["price"]
+where = { rarity_id = 2 }

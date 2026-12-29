@@ -784,6 +784,20 @@ fn standard_project_generated_code_loads_exported_runtime_data() {
     let rust_code =
         fs::read_to_string(output_root.join("client_code/rust/reference_game_config.rs"))
             .expect("standard fixture Rust code should be readable");
+    for api in [
+        "floor_by_class_exp",
+        "choose_by_pool",
+        "choose_unique_by_family",
+        "iter_active_by_eligible",
+        "iter_by_prerequisite",
+        "drop_entries",
+        "find_by_common_price",
+    ] {
+        assert!(
+            rust_code.contains(&format!("pub fn {api}")),
+            "missing {api}"
+        );
+    }
     assert!(rust_code.contains("pub fn rows(&self) -> &[CharacterSurnamesRow]"));
     assert!(rust_code.contains("pub fn rows(&self) -> &[CharacterMaleGivenNamesRow]"));
     assert!(rust_code.contains("pub fn rows(&self) -> &[CharacterFemaleGivenNamesRow]"));

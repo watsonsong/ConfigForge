@@ -4,7 +4,7 @@
 
 [多格式前端、直接导入与两仓迁移计划](Implementation/03a-frontends-and-modules.md)（TOML 已支持显式导入、直接可见与文件互引）
 
-从[两个奖励入口共用一份药剂额度](Design/html/index.html#lab-bare)开始，逐步引入共享数据、字段约束、目标视图和代码生成，最后[对比发布失败时的两种结果](Design/html/index.html#lab-forgecheck)。同一页里会保留改动，可以带着自己的数值走完六节，途中修复错误或随时重置。也可读[六节讲义](Guides/tutorial/README.md)或直接查[设计手册](Design/html/index.html#design-0)。
+[入门篇 01～06](Design/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Design/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。两篇均可离线操作，支持逐课重置。另见[入门讲义](Guides/tutorial/README.md)、[进阶讲义](Guides/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Guides/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
 
 | 读者 | 从这里开始 | 深入阅读 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 产品专题
 
-- [概览](Design/01-overview.md) · [流程](Design/02-execution-pipeline.md) · [配置](Design/03-configuration.md) · [Meta](Design/04-meta-model.md) · [校验](Design/05-data-validation.md) · [导出与CLI](Design/06-export-cli.md)
+- [概览](Design/01-overview.md) · [流程](Design/02-execution-pipeline.md) · [配置](Design/03-configuration.md) · [Meta](Design/04-meta-model.md) · [Index](Design/04a-index.md) · [校验](Design/05-data-validation.md) · [导出与CLI](Design/06-export-cli.md)
 - [用户手册](Design/07-user-manual-and-qa.md) · [资源](Design/08-asset-validation-and-manifest.md) · [校验器](Design/09-builtin-validators.md) · [规则扩展](Design/09a-validator-extensions.md) · [配方](Design/09b-validator-recipes.md) · [预期组](Design/09c-expected-groups.md)
 - [报告](Design/10-designer-validation-report.md) · [表文档](Design/11-schema-doc-generator.md) · [QA](Design/12-qa.md) · [引擎映射](Design/13-engine-mappings.md)
 

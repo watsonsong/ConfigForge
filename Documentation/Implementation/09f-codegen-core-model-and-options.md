@@ -171,7 +171,7 @@ Color / Vector 是 CodeModel 中的一等 builtin value type，不应在 IR 层�
 - 渲染语法；
 - 渲染 loader / repository / index API；
 - 根据后端支持范围决定是否公开顺序访问接口。
-- `CodeIndex.ordered` 保留有序访问请求，具体方法与上界语义由后端决定，见[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)。
+- `CodeIndex.ordered` 保留有序访问请求，具体方法与上界语义由后端决定，见[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。
 - 基于带 `linked_field` 的 `CodeForeignKey` 渲染 foreign key relation helper、cache slot 和 `link` / `link_all` API；未声明 `linked_field` 的 FK 只保留关系元数据，不生成访问 helper；
 - 处理 import/include/use。
 
