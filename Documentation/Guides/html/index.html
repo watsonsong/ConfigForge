@@ -632,6 +632,7 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 <ul>
 <li>在 editor 文件夹打开 CFS，悬停查看字段类型。在 by_id 的括号内触发补全，在 State 上按 F2 预览跨文件重命名。确认所有改动前可取消预览。</li>
 <li>单独打开 editor-navigation 文件夹，在 uses.csv 的 42 上按 F12 跳到 Excel 行，Shift+F12 查看引用。改为 49 并保存，执行 <code>ConfigForge: Validate Project Data and Assets</code>。从「问题」定位该单元格，按 Ctrl+. 选择修复值，保存复检。</li>
+<li>在校验通过的 editor-navigation 副本中保存输入并关闭 Excel。在 uses.csv 的 42 上运行 <code>ConfigForge: Rename Data Value</code>，输入 44。核对 links.xlsx 的目标行、两个 bundles 文件中的列表与条件引用，再确认写盘。该命令会复检并在失败时尝试恢复，不能用编辑器撤销。工作表预览中可按 F2 发起同一操作。枚举成员会联动声明，资源引用只能改指已有的有效资源。</li>
 <li>在 Excel 预览中选择补全只会复制建议。核对工作表和单元格后，在原工作簿粘贴并保存。资源变化后执行 <code>ConfigForge: Refresh Data Index</code> 并重新校验。</li>
 <li>只有高亮时，检查用户设置 <code>configforge.languageServer.path</code> 是否指向正确版本。嵌套工程用 <code>configforge.languageServer.projects</code> 指定相对工作区的入口列表。保存后校验可显式启用 <code>configforge.validation.onSave</code>。</li>
 </ul>

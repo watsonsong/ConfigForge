@@ -1696,6 +1696,20 @@ fn data_index_exposes_struct_list_and_discriminator_cases() {
                 && p["value"] == "key"
                 && p["range"]["start"]["line"].is_number())
     );
+    let literals = doc["literals"].as_array().unwrap();
+    assert_eq!(literals.len(), 2);
+    for literal in literals {
+        assert_eq!(literal["type"], "Destination");
+        let r = &literal["range"];
+        let text = std::fs::read_to_string(literal["file"].as_str().unwrap()).unwrap();
+        let line = text
+            .lines()
+            .nth(r["start"]["line"].as_u64().unwrap() as usize)
+            .unwrap();
+        let start = r["start"]["character"].as_u64().unwrap() as usize;
+        let end = r["end"]["character"].as_u64().unwrap() as usize;
+        assert_eq!(literal["value"], &line[start..end]);
+    }
     let shapes = &doc["shapes"];
     assert_eq!(shapes["tables"]["bundles"]["links"]["list"], true);
     assert_eq!(

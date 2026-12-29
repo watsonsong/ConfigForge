@@ -25,9 +25,16 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
         .map_err(crate::ConfigForgeError::MetaValidation)?;
     let resolver = AssetResolver::new(&linked, &project.assets)?;
     let mut declarations = vec![];
+    let mut literals = vec![];
+    let schema_files = &audit.files;
     let mut properties = vec![];
-    for file in audit.files {
-        let module = Module::parse(&file, &fs::read_to_string(&file)?, false);
+    for file in schema_files {
+        let module = Module::parse(file, &fs::read_to_string(file)?, false);
+        for (ty, value, range) in module.schema.enum_literals {
+            if meta.enum_meta(&ty).is_some() {
+                literals.push(json!({"type":ty,"value":value,"file":file,"range":range}));
+            }
+        }
         for site in module.schema.sites {
             if site.declaration
                 && let Space::Field(owner) = site.space
@@ -140,7 +147,7 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
         "{}",
         json!({"schema_version":1,"declarations":declarations,"views":views,
             "descriptions":descriptions,"policies":policies,"shapes":schema::shapes(&meta),
-            "properties":properties})
+            "properties":properties,"literals":literals,"schemaFiles":schema_files})
     );
     Ok(true)
 }

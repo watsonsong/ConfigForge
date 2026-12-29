@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each binding belongs to one project and target. A cell can participate in
 // several independent relationships (for example an enum in a compound key).
-function bind({ declarations, properties = [], descriptions, policies, entry, shapes }, { rows, assets, relations, name }, assetLocation) {
+function bind({ declarations, literals = [], properties = [], descriptions, policies, entry, shapes }, { rows, assets, relations, name }, assetLocation) {
   const groups = new Map(), tables = new Map(), structs = new Map(), enums = new Map();
   function attach(cell, key, declaration = false) {
     const id = JSON.stringify(key);
-    if (!groups.has(id)) groups.set(id, { definitions: new Set(), uses: new Set() });
+    if (!groups.has(id)) groups.set(id, { key, entry, exists: other => groups.has(JSON.stringify(other)), definitions: new Set(), uses: new Set() });
     const group = groups.get(id);
     (declaration ? group.definitions : group.uses).add(cell);
     (cell.groups ??= new Set()).add(group);
     return group;
   }
   for (const p of properties) attach(p, ['property', p.owner, p.value], true);
+  for (const d of literals) attach(d, ['enum', d.type, d.value]);
   for (const d of declarations) {
     attach(d, ['enum', d.type, d.value], true);
     if (!enums.has(d.type)) enums.set(d.type, []);
@@ -55,6 +56,7 @@ function bind({ declarations, properties = [], descriptions, policies, entry, sh
       if (c.kind && Object.hasOwn(assets, c.kind)) {
         c.policy = policies?.[c.kind];
         const catalog = assets[c.kind];
+        c.catalog = catalog;
         c.choices.push(() => Object.keys(catalog));
         if (!Object.hasOwn(catalog, c.value)) continue;
         const file = catalog[c.value];

@@ -213,3 +213,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --all-ta
 ## 时间校验依赖
 
 工具端采用 `time` 0.3.55 的 parsing 和 formatting 功能处理 RFC 3339、日期合法性、时区偏移和 Unix 时间戳范围。比较不依赖宿主机本地时区，无需在生成的游戏运行时引入该依赖。
+
+## VS Code 扩展的工作簿依赖
+
+[扩展清单](../../editors/vscode/package.json)固定 yauzl、yazl 和 sax 版本。前两者读取和重建 ZIP 部件，sax 定位 XML 中的单元格范围，避免重新序列化整张工作表。运行 npm ci 后执行 npm test 和 npm run package。[构建脚本](../../editors/vscode/build.cjs)将运行依赖和许可证声明一并打包，无需用户另装 Excel 自动化组件。

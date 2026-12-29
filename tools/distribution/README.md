@@ -72,7 +72,11 @@ Try changing `Busy` to `Bsy` in the last row of `items.csv`, save, run the comma
 
 Open `editor-navigation` separately. Press F12 on `42` in `uses.csv` to open Links in Excel preview, then Shift+F12 on the key to find references. Ctrl+Space copies a selected suggestion from the read-only preview.
 
+In a clean copy, save all inputs and close Excel. Run `ConfigForge: Rename Data Value` on 42 in uses.csv and enter 44. Check the target and references in both CSV and Excel before confirming. This writes directly to disk without editor Undo.
+
 单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转与悬停。把 `uses.csv` 的 42 改为 49，保存并校验，按 Ctrl+. 选择目标键。Excel 只读视图提供复制修复值的操作。
+
+在校验通过的示例副本中保存输入并关闭 Excel。在 uses.csv 的 42 上运行 `ConfigForge: Rename Data Value`，输入 44，核对 CSV 和工作簿中的目标键与引用再确认。该命令直接写盘，无法通过编辑器撤销。
 
 Try `bundles.csv` and the Bundles preview of `bundles.xlsx`. Follow a single ID in the links array. In recipients, try F12 on the key name and then on its value.
 

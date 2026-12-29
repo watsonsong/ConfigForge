@@ -918,7 +918,13 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 保存工程后，在受信任的本地工作区运行命令 `ConfigForge: Validate Project Data and Assets`。扩展使用配套 CLI 按目标读取 CSV 和 Excel 数据，检查字段类型、取值范围、外键及资源引用。资源默认值和数据行按 `require_existing`、`case_sensitive` 和 `require_sidecars` 检查文件、目录大小写和配套文件。这个过程不会生成导出产物。可设置 `"configforge.validation.onSave": true` 在保存配置或 CSV 后复检，默认关闭。单独修改资源文件后请重新运行命令。
 
-在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 可以选择枚举成员、目标键或可用资源进行替换。Excel 问题优先定位到只读工作表中的单元格，缺少位置或索引时显示在工程入口。扩展不会改写工作簿、创建配套文件或重命名磁盘文件。
+在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 可以选择枚举成员、目标键或可用资源进行替换。Excel 问题优先定位到只读工作表中的单元格，缺少位置或索引时显示在工程入口。快速修复不会改写工作簿、创建配套文件或重命名磁盘文件。
+
+**数据值重命名**需要在受信任的本地工作区使用配套 CLI。保存输入并关闭 Excel，在 CSV 或工作表预览的值上运行 `ConfigForge: Rename Data Value`。工作表中可直接按 F2。CSV 的 F2 提供纯文本改动预览，涉及工作簿时请使用上述命令。可在 editor-navigation 示例副本中把 uses.csv 的 42 改为 44，核对预览中的文件和位置再确认。
+
+- 枚举成员连同声明、已索引的默认值和条件标签一起更新。外键连同目标键和匹配引用一起更新，涵盖列表、条件分支和嵌套 JSON。同值的其他表键保持原样。
+- 资源引用可批量改指另一个符合所有相关规则的已有资源。磁盘上的资源和配套文件保持原样。
+- 命令直接写盘并复检，失败时尝试恢复原文件。编辑器撤销不适用，请先备份。工程已有错误、绑定有歧义或命中公式、富文本等不支持的单元格时停止。
 
 **数据行导航与补全**　在受信任的本地工作区打开示例包中的 `editor-navigation` 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。
 

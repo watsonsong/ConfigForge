@@ -160,3 +160,35 @@ assert.deepEqual(suggestions(parts.find(c => c.field === 'data[2].kind'),
   'CF_VALIDATION_FOREIGN_KEY'), ['1', '2']);
 const unknown = parse('data', '[{"kind":1,"staet":"Busy"}]').find(c => c.value === 'staet');
 assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state']);
+
+{
+  const { replaceSheet } = require('./workbook.cjs');
+  const shared = '<c r="B3" t="s"><v>0</v></c>';
+  const xml = '<worksheet><row><c r="A3" s="4" t="s"><v>0</v></c>' + shared +
+    '<c r="C3"><f>1+1</f><v>2</v></c><c r="D3" t="inlineStr"><is><r><t>Busy</t></r></is></c></row></worksheet>';
+  const change = { row: 3, column: 1, before: 'Busy', after: 'A&B' };
+  const output = replaceSheet(xml, [change], ['Busy']);
+  assert(output.includes('s="4" t="inlineStr"') && output.includes('A&amp;B') && output.includes(shared));
+  assert.throws(() => replaceSheet(xml, [change], ['Ready']), /changed/);
+  for (const column of [3, 4]) assert.throws(() => replaceSheet(xml, [{ ...change, column }], []), /unsupported/);
+}
+
+{
+  const { expand, resolve } = require('./rename-files.cjs');
+  const index = { files: new Map() };
+  function view(name, table) {
+    const def = { value: '2', scalar: 'uint32', location: { uri: 'shared', range: 1 } };
+    const use = { ...def, location: { uri: name, range: 2 } };
+    const group = { key: ['key', table, ['id'], ['2'], 0], entry: 'project',
+      definitions: new Set([def]), uses: new Set([use]), exists: () => false };
+    def.groups = use.groups = new Set([group]);
+    index.files.set(name, [def, use]);
+    return use;
+  }
+  const a = view('a', 'items');
+  view('b', 'items');
+  assert.equal(resolve(expand(index, [a]), '3').cells.length, 3);
+  assert.throws(() => resolve([a], '4294967296'), /outside/);
+  view('c', 'links');
+  assert.throws(() => resolve(expand(index, [a]), '3'), /conflicting/);
+}

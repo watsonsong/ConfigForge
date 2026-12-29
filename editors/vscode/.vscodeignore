@@ -12,3 +12,6 @@ navigation.cjs
 project.cjs
 cell-help.cjs
 elements.cjs
+workbook.cjs
+data-rename.cjs
+rename-files.cjs

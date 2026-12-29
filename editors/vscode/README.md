@@ -44,7 +44,11 @@ Asset fields require `asset_kind`. Quick Fix can insert a visible kind or remove
 
 Save your project and run `ConfigForge: Validate Project Data and Assets` in a trusted local workspace. The matching CLI checks CSV and Excel rows per target, including types, ranges, foreign keys and asset references. Asset defaults and data use the configured file existence, case and sidecar rules. No exports are written. Set `"configforge.validation.onSave": true` to recheck after saving a schema or CSV file. This is off by default. Rerun the command after changing assets on disk.
 
-Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset reference with a unique verified spelling or correct an unambiguous CSV enum typo. Excel diagnostics point to the cell in the read-only preview, falling back to the project entry when the index or coordinates are unavailable. The extension never edits workbooks, renames files or creates sidecars.
+Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset reference with a unique verified spelling or correct an unambiguous CSV enum typo. Excel diagnostics point to the cell in the read-only preview, falling back to the project entry when the index or coordinates are unavailable. Quick Fix never edits workbooks, renames files or creates sidecars.
+
+**Rename data values** in a trusted local workspace with the matching CLI. Save inputs and close Excel first. On a CSV value or an Excel preview value, run `ConfigForge: Rename Data Value` (F2 in the sheet). Try changing 42 to 44 in uses.csv in a copy of editor-navigation. Check the affected files and positions before confirming. The command writes to disk, validates and attempts to restore originals on failure. Editor Undo cannot reverse this operation. Keep a backup. CSV F2 offers native preview for text-only edits.
+
+Enum members include their declaration, indexed defaults and branch labels. Key edits include the target and matching references, including list elements and conditional references inside JSON. Asset references can be redirected to another existing valid asset. Asset files stay in place. Ambiguous bindings, existing project errors and unsupported cells such as formulas or rich text block the command.
 
 **Data navigation and completion** works in trusted local workspaces with the matching CLI. Open the `editor-navigation` example folder. Indexing starts on demand and does not require validation on save.
 

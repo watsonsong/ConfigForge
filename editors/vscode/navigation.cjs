@@ -14,6 +14,7 @@ const fromRange = ({ start, end }) => new vscode.Range(start.line, start.charact
 async function prepare(snapshot, root, index) {
   // Bindings and live CSV offsets belong to this revision only.
   const project = structuredClone(snapshot);
+  if (!project.schemaFiles || !project.literals) index.incomplete = true;
   const files = new Map();
   const local = new Map();
   async function allowed(file) {
@@ -23,9 +24,10 @@ async function prepare(snapshot, root, index) {
     }
     return local.get(file);
   }
-  for (const d of [...project.declarations, ...(project.properties || [])]) {
+  for (const d of [...project.declarations, ...(project.literals || []), ...(project.properties || [])]) {
     if (await allowed(d.file)) index.add(d, vscode.Uri.file(d.file), fromRange(d.range));
   }
+  for (const file of project.schemaFiles || []) index.inputs.add(file);
   const assets = new Map();
   for (const view of project.views) {
     for (const row of view.rows) for (const c of row.cells) {
@@ -39,7 +41,8 @@ async function prepare(snapshot, root, index) {
   }
   for (const [id, { uri, entries }] of files) {
     const file = entries[0].file;
-    if (!await allowed(file)) continue;
+    index.inputs.add(file);
+    if (!await allowed(file)) { index.incomplete = true; continue; }
     let text;
     if (uri.scheme === scheme) {
       text = sheetText(entries);
@@ -104,7 +107,7 @@ async function prepare(snapshot, root, index) {
 
 function makeIndex() {
   return {
-    sheets: new Map(), files: new Map(),
+    inputs: new Set(), sheets: new Map(), files: new Map(),
     add(cell, uri, range) {
       cell.location = new vscode.Location(uri, range);
       const id = uri.toString();
@@ -113,6 +116,9 @@ function makeIndex() {
     }
   };
 }
+
+exports.prepare = prepare;
+exports.makeIndex = makeIndex;
 
 function locations(selected, references, includeDeclaration) {
   const found = new Map();
@@ -149,16 +155,18 @@ exports.install = context => {
   async function read(folder, signal) {
     const root = await fs.realpath(folder.uri.fsPath);
     const snapshots = [];
+    let incomplete = false;
     for (const entry of await projects(folder)) {
       if (signal.aborted) break;
       try {
         const project = await invoke(folder, entry, signal, '--index-data');
         snapshots.push({ ...project, entry });
       } catch (error) {
+        incomplete = true;
         if (!signal.aborted) console.warn('ConfigForge data index', entry, error.message);
       }
     }
-    return { root, snapshots };
+    return { root, snapshots, incomplete };
   }
   function load(folder) {
     if (!folder || folder.uri.scheme !== 'file' || !vscode.workspace.isTrusted ||
@@ -171,8 +179,9 @@ exports.install = context => {
     const state = cache.get(key);
     const revision = state.revision;
     state.task ??= (async () => {
-      const { root, snapshots } = await state.saved;
+      const { root, snapshots, incomplete } = await state.saved;
       const index = makeIndex();
+      index.incomplete = incomplete;
       for (const snapshot of snapshots) {
         if (state.controller.signal.aborted || revision !== state.revision) return;
         await prepare(snapshot, root, index);
@@ -197,6 +206,7 @@ exports.install = context => {
     if (token?.isCancellationRequested || version !== doc.version || !index) return [];
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
+  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme });
   require('./cell-help.cjs').install(context, data, select, async doc => {
     const index = await load(folderOf(doc.uri));
     return index?.files.get(doc.uri.toString()) || [];

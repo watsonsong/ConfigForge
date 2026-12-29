@@ -116,6 +116,7 @@ function elements(c, table, shapes) {
       result.push({ ...c, field, member, scope, owner, many: spec.element,
         type: spec.type, kind: spec.kind, scalar: spec.scalar, description: spec.description,
         value: node.value, start: offsets[node.start], end: offsets[node.end],
+        rawCell: c.value, rawStart: node.start, rawEnd: node.end,
         nested: true, string: node.string, csvQuoted: c.quoted, quoted: false });
     }
   }

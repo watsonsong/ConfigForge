@@ -42,6 +42,7 @@ pub(super) struct Index {
     pub assets: HashMap<String, crate::meta::AssetKindMeta>,
     pub paths: Vec<crate::AssetSearchPathConfig>,
     pub asset_fields: Vec<AssetField>,
+    pub enum_literals: Vec<(String, String, Range)>,
     pub sites: Vec<Site>,
     pub descriptions: HashMap<(Space, String), String>,
     pub inheritance: Vec<(Range, String)>,
@@ -199,9 +200,14 @@ impl Index {
                         .map(move |f| (format!("{key}/fragments/{}", f.name), &f.fields)),
                 )
             }));
+        let mut field_types = HashMap::new();
         for (owner, fields) in groups {
             for field in fields {
                 result.keys.field(&owner, field, pos);
+                field_types.insert(
+                    format!("{owner}/fields/{}", field.name),
+                    field.field_type.as_str(),
+                );
                 if (field.is_asset_scalar() || field.asset_kind.is_some())
                     && let Some(range) = pos.range(
                         &format!("{owner}/fields/{}/type", field.name),
@@ -274,6 +280,28 @@ impl Index {
             .iter()
             .map(|s| (s.key.as_str(), s.value.as_str()))
             .collect();
+        // Only typed defaults and discriminator cases are enum-member uses.
+        for scalar in scalars {
+            let key = scalar.key.as_str();
+            let field = if let Some(prefix) = key.strip_suffix("/default") {
+                field_types.get(prefix)
+            } else if let Some((prefix, tail)) = key.rsplit_once("/cases/")
+                && tail.ends_with("/value")
+                && let Some(tag) = values.get(format!("{prefix}/discriminator").as_str())
+                && let Some((owner, _)) = scope(prefix)
+            {
+                field_types.get(&format!("{owner}/fields/{tag}"))
+            } else {
+                None
+            };
+            if let Some(ty) = field
+                && let Some(range) = pos.locate(&scalar.at, &scalar.value, false)
+            {
+                result
+                    .enum_literals
+                    .push((ty.to_string(), scalar.value.clone(), range));
+            }
+        }
         let mut targets = result.implicit.clone();
         for s in scalars {
             if let Some(prefix) = s.key.strip_suffix("/target_table")

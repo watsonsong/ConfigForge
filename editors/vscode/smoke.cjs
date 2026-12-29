@@ -409,9 +409,86 @@ async function checkImports() {
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
+async function checkRename() {
+  const path = require('node:path');
+  const fs = require('node:fs/promises');
+  const { invoke } = require('./project.cjs');
+  const { makeIndex, prepare } = require('./navigation.cjs');
+  const { run } = require('./data-rename.cjs');
+  const folder = vscode.workspace.workspaceFolders[0];
+  const root = await fs.realpath(folder.uri.fsPath);
+  assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), 'editor'));
+  const entry = path.join(root, 'ConfigForge.cfs');
+  await fs.appendFile(entry, '\nenum Local { North, South }\ncollection local {\n source csv("local.csv");\n id: uint32;\n mode: Local;\n primary unique index pk(id);\n}\n');
+  const local = path.join(root, 'local.csv');
+  await fs.writeFile(local, 'id,mode\n,\n1,North\n');
+  async function load() {
+    const index = makeIndex();
+    await prepare({ ...await invoke(folder, entry, undefined, '--index-data'), entry }, root, index);
+    return index;
+  }
+  let index = await load();
+  function cell(table, field, value) {
+    const c = [...index.files.values()].flat().find(c => c.table === table && c.field === field && c.value === value);
+    assert(c, [table, field, value].join(' '));
+    return c;
+  }
+  const read = file => fs.readFile(path.join(root, file), 'utf8');
+  const yes = async () => true;
+  const snapshot = () => Promise.all([...index.inputs].map(file => fs.readFile(file)));
+  const original = await snapshot();
+  const key = [cell('bundles', 'payload.recipients[1].key', '42')];
+  await assert.rejects(run(folder, index, key, '43', yes), /already exists/);
+  assert.equal(await run(folder, index, key, '44', async detail => {
+    assert(detail.includes('links.xlsx') && detail.includes('uses.csv'));
+    return false;
+  }), false);
+  assert.deepEqual(await snapshot(), original);
+  await assert.rejects(run(folder, index, key, '44', async () => {
+    await fs.appendFile(local, '\n');
+    return true;
+  }), /changed during preview/);
+  await fs.writeFile(local, 'id,mode\n,\n1,North\n');
+  assert.deepEqual(await snapshot(), original);
+  await assert.rejects(run(folder, index, [cell('items', 'id', '2')], '101', yes), /validation failed/);
+  assert.deepEqual(await snapshot(), original);
+  async function rename(c, next) {
+    assert(await run(folder, index, [c], next, yes));
+    index = await load();
+  }
+  await rename(key[0], '44');
+  assert((await read('uses.csv')).includes('"44"'));
+  cell('links', 'id', '44');
+  await rename(cell('bundles', 'payload.recipients[1].state', 'Busy'), 'Occupied');
+  assert((await read('Types.yaml')).includes('Occupied'));
+  cell('items', 'state', 'Occupied');
+  await rename(cell('sheet_bundles', 'payload.recipients[0].kind', 'Item'), 'Product');
+  assert((await read('ConfigForge.cfs')).includes('value = Product'));
+  const icon = cell('uses', 'icon', 'Star.svg');
+  await assert.rejects(run(folder, index, [icon], 'Sun.svg', yes), /existing asset/);
+  await rename(icon, 'Moon.svg');
+  for (const table of ['bundles', 'sheet_bundles']) {
+    const i = table === 'bundles' ? 0 : 1;
+    cell(table, 'links[' + i + ']', '44');
+    cell(table, 'links[' + (1-i) + ']', '43');
+    cell(table, 'payload.recipients[0].key', '2');
+    cell(table, 'payload.recipients[0].kind', 'Product');
+    cell(table, 'payload.recipients[1].key', i ? '43' : '44');
+    cell(table, 'payload.recipients[' + (1-i) + '].state', 'Occupied');
+    cell(table, 'payload.recipients[' + (1-i) + '].icon', 'Moon.svg');
+  }
+  const doc = await vscode.workspace.openTextDocument(local);
+  await vscode.window.showTextDocument(doc);
+  const edits = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
+    doc.uri, new vscode.Position(2, 3), 'West');
+  assert.equal(edits.get(doc.uri)[0].newText, 'West');
+  assert.equal(edits.get(vscode.Uri.file(entry))[0].newText, 'West');
+}
+
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
+  if (process.env.CFS_TEST_RENAME) await checkRename();
+  else if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
   else if (process.env.CFS_TEST_ERRORS) await checkDataErrors();
   else if (process.env.CFS_TEST_DATA) await checkNavigation();
   else if (process.env.CFS_TEST_PROJECT) {

@@ -46,6 +46,11 @@
         "command": "configforge.assetReferences",
         "title": "ConfigForge: Find Asset References",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.renameData",
+        "title": "ConfigForge: Rename Data Value",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "languages": [
@@ -120,12 +125,24 @@
           "command": "configforge.openSheet",
           "when": "isWorkspaceTrusted && resourceExtname =~ /\\.xls[xm]$/i"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "configforge.renameData",
+          "when": "isWorkspaceTrusted && (resourceScheme == configforge-sheet || resourceExtname == .csv)",
+          "group": "1_modification"
+        }
       ]
     },
     "keybindings": [
       {
         "command": "configforge.copyCellValue",
         "key": "ctrl+space",
+        "when": "editorTextFocus && resourceScheme == configforge-sheet && isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.renameData",
+        "key": "f2",
         "when": "editorTextFocus && resourceScheme == configforge-sheet && isWorkspaceTrusted"
       }
     ]
@@ -135,7 +152,10 @@
     "esbuild": "0.28.2",
     "vscode-languageclient": "9.0.1",
     "vscode-oniguruma": "2.0.1",
-    "vscode-textmate": "9.4.1"
+    "vscode-textmate": "9.4.1",
+    "sax": "2.0.1",
+    "yauzl": "3.4.0",
+    "yazl": "2.5.1"
   },
   "main": "./dist/extension.cjs",
   "capabilities": {
