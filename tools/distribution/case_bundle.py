@@ -19,11 +19,29 @@ def copy_standard(project):
         shutil.copytree(FIXTURE / folder, project / folder)
 
 
+def copy_reader(language, target):
+    target.mkdir()
+    files = {
+        "csharp": ("ConfigForgeCSharpHarness.csproj", "Program.cs"),
+        "cpp": ("CMakeLists.txt", "runtime_check.cpp", "reference_game_i18n.hpp"),
+    }[language]
+    for name in files:
+        shutil.copyfile(FIXTURE / "harness" / language / name, target / name)
+    if language == "csharp":
+        for reader in ("json_reader", "system_text_json_reader", "messagepack_reader", "binary_reader"):
+            for source in (ROOT / "runtime/csharp" / reader).glob("*.cs"):
+                shutil.copyfile(source, target / source.name)
+    else:
+        shutil.copytree(ROOT / "runtime/cpp/binary_reader/include", target / "include")
+
+
 def copy_cases(destination):
     destination.mkdir(parents=True)
     for src in CASES.iterdir():
         if src.suffix in (".rs", ".py", ".toml", ".json", ".md"):
             shutil.copyfile(src, destination / src.name)
+    for language in ("csharp", "cpp"):
+        copy_reader(language, destination / language)
     for crate in ("reader_core", "serde_json_reader"):
         source = ROOT / "runtime/rust" / crate
         target = destination / "runtime" / crate

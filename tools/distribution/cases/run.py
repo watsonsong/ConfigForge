@@ -15,11 +15,43 @@ STANDARD = HERE.parent / "standard" if PACKAGED else HERE.parents[2] / "tests/fi
 RUNTIME = HERE / "runtime" if PACKAGED else HERE.parents[2] / "runtime/rust"
 
 
+def run_reader(name, work, binary):
+    def run(*args, **kwargs):
+        subprocess.run(args, cwd=work, check=True, **kwargs)
+
+    run(binary, "--project", "ConfigForge.toml", "--target", "client")
+    project = work / "reader"
+    if PACKAGED:
+        shutil.copytree(HERE / name, project)
+    else:
+        import sys
+        sys.path.insert(0, str(HERE.parent))
+        from case_bundle import copy_reader
+        copy_reader(name, project)
+
+    data = work.resolve() / "out/client_data"
+    if name == "csharp":
+        shutil.copyfile(work / "out/client_code/csharp/reference_game_config.cs",
+                        project / "ReferenceGameConfig.cs")
+        run("dotnet", "run", "--project", "reader",
+            env=dict(os.environ, DATA_DIR=str(data / "json"), MSGPACK_DATA_DIR=str(data / "msgpack"),
+                     BIN_DATA_DIR=str(data / "binary")))
+    else:
+        run("cmake", "-S", "reader", "-B", "build")
+        run("cmake", "--build", "build", "--config", "Release")
+        run("ctest", "-C", "Release", "--output-on-failure", "--test-dir", "build",
+            env=dict(os.environ, DATA_DIR=str(data / "binary"),
+                     I18N_MO=str(work.resolve() / "i18n/zh_CN/reference_game_config.mo")))
+    print(f"PASS {name}", flush=True)
+
+
 def exercise(name, work, binary):
-    case = CASES[name]
     for folder in ("Content", "data", "meta", "i18n"):
         shutil.copytree(STANDARD / folder, work / folder)
     shutil.copyfile(STANDARD / "ConfigForge.toml", work / "ConfigForge.toml")
+    if name in ("csharp", "cpp"):
+        return run_reader(name, work, binary)
+    case = CASES[name]
     for src, dst in [("Play.toml", "Play.toml"), ("PlayCargo.toml", "Cargo.toml"),
                      ("main.rs", "main.rs"), (name + ".rs", "example.rs")]:
         shutil.copyfile(HERE / src, work / dst)
@@ -68,13 +100,16 @@ def exercise(name, work, binary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=[*CASES, "all"])
+    parser.add_argument("case", choices=[*CASES, "all", "csharp", "cpp"])
     parser.add_argument("--cli", default="config-forge")
-    parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated Rust/JSON")
+    parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated code and data")
     args = parser.parse_args()
     binary = shutil.which(args.cli)
-    if not binary or not shutil.which("cargo"):
-        parser.error("Install config-forge and Rust 1.85+ with Cargo, or specify --cli PATH")
+    if not binary:
+        parser.error("Install config-forge or specify --cli PATH")
+    for tool in {"csharp": ["dotnet"], "cpp": ["cmake", "ctest"]}.get(args.case, ["cargo"]):
+        if not shutil.which(tool):
+            parser.error(f"Missing {tool} on PATH. See cases/README.md for prerequisites")
     with tempfile.TemporaryDirectory(dir=os.getenv("AGENT_WORK")) as tmp:
         root = args.output or Path(tmp)
         if args.output:
@@ -82,8 +117,9 @@ def main():
             root.mkdir(parents=True, exist_ok=False)
         os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "target"))
         for name in CASES if args.case == "all" else [args.case]:
-            work = root / name
-            work.mkdir()
+            work = root if name in ("csharp", "cpp") else root / name
+            if work != root:
+                work.mkdir()
             exercise(name, work, str(Path(binary).resolve()))
 
 

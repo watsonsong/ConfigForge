@@ -1,5 +1,7 @@
 # ConfigForge · Game systems / 游戏系统
 
+## Rust
+
 Run from the directory containing cases/ and standard/. Install Python 3.9+, Rust 1.85+ with Cargo and the matching config-forge executable on PATH. Cargo may need network access on first use to fetch serde_json and its dependencies.
 
 在 cases 与 standard 的上一级目录执行。安装 Python 3.9+、带 Cargo 的 Rust 1.85+ 和同版本 ConfigForge CLI。第一次运行可能需要联网下载 Rust 依赖。Windows 可把 python3 换成 py -3。
@@ -19,3 +21,16 @@ Pick one command, or run all five with `python3 cases/run.py all`. Use a new out
 Inside each saved project, inspect Play.toml, ConfigForge.toml, meta/, data/, failure.json, out/client/game.rs, out/client/json/ and example.rs. The targets case also exports out/server/. Run `cargo run` inside the saved project to repeat the runtime checks (add `--features dual` for targets). To regenerate after editing, run `config-forge --project Play.toml --target play_client` first (append `--target play_server` for targets).
 
 打开保留的项目，查看 failure.json 和生成的 out/client/game.rs。修改表后先重新导出再运行断言。双端项目需同时导出两个目标，运行时加 --features dual。背包、抽取和任务进度逻辑在 example.rs 中，生成代码负责读取和查询。
+
+## C# and C++ / 独立读取器
+
+Run either command from the same directory with Python 3.9+ and a matching CLI. The C# example requires the .NET 8 SDK. The C++ example requires CMake 3.20+ with CTest and a C++17 compiler. Neither requires Rust. The `all` option runs only the five Rust scenarios.
+
+同一目录下任选一条命令。使用 Python 3.9+ 和同版 CLI，另装 .NET 8 SDK 或 CMake 3.20+、CTest 和 C++17 编译器。两个入口均无需 Rust。`all` 仍只执行五个 Rust 案例。
+
+```sh
+python3 cases/run.py csharp --output demo-csharp
+python3 cases/run.py cpp --output demo-cpp
+```
+
+Expect `PASS csharp` or `PASS cpp`. Inspect `demo-csharp/reader/Program.cs` or `demo-cpp/reader/runtime_check.cpp`. Both readers load item 2001 through quest 5001. 两个示例都从任务 5001 的第一笔消耗查到道具 2001。
