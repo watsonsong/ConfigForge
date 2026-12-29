@@ -107,6 +107,11 @@ def main():
     binary = shutil.which(args.cli)
     if not binary:
         parser.error("Install config-forge or specify --cli PATH")
+    if PACKAGED:
+        version = json.loads((HERE.parent / "examples.json").read_text(encoding="utf-8"))["version"]
+        actual = subprocess.check_output([binary, "--version"], text=True).strip()
+        if actual != f"config-forge {version}":
+            parser.error(f"Examples require config-forge {version}, found {actual}. Use --cli PATH")
     for tool in {"csharp": ["dotnet"], "cpp": ["cmake", "ctest"]}.get(args.case, ["cargo"]):
         if not shutil.which(tool):
             parser.error(f"Missing {tool} on PATH. See cases/README.md for prerequisites")

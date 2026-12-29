@@ -16,6 +16,7 @@ root = Path(__file__).resolve().parents[2]
 os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
+from case_bundle import SHARED, FULL_ONLY
 
 class Page(HTMLParser):
     def __init__(self, file):
@@ -42,7 +43,7 @@ class Page(HTMLParser):
             self.languages[attrs["hreflang"]] = attrs["href"]
 
 
-def check_site(folder):
+def check_site(folder, version):
     site = "https://watsonsong.github.io/ConfigForge/"
     pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
              for f in folder.rglob("index.html")}
@@ -63,6 +64,33 @@ def check_site(folder):
         assert any(row[2] == "CF_DATA_INVALID_FOREIGN_KEY" for row in rows)
     with ZipFile(folder / "game-systems.zip") as archive:
         assert archive.testzip() is None
+        manifest = json.loads(archive.read("examples.json"))
+        assert manifest["version"] == version and manifest["package"] == "game-systems"
+        assert manifest["projects"] == list(SHARED)
+        for entry in [*manifest["projects"], "cases/read_sword.py"]:
+            assert archive.getinfo(entry).file_size
+        for lang in ("en", "zh-CN"):
+            quick = site + lang + "/quick-start/"
+            assert any(urljoin(quick, link) == site + "game-systems.zip" for link in pages[quick].links)
+            assert any(link.endswith("/releases/tag/v" + version) for link in pages[quick].links)
+            for chapter in ("quick-start", "runtime", "cli"):
+                text = (folder / lang / chapter / "index.html").read_text(encoding="utf8")
+                assert "/releases/latest" not in text
+            prefix = "EN-" if lang == "en" else ""
+            wiki = folder.parent / "wiki"
+            editing = (wiki / (prefix + "Editing.md")).read_text(encoding="utf8")
+            assert "config-forge refs --project standard/ConfigForge.toml --target client --table items --key 2001" in editing
+            intro = (wiki / (prefix + "Quick-Start.md")).read_text(encoding="utf8")
+            for attack in ("15", "16"):
+                assert "python3 cases/read_sword.py " + attack in intro
+            assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in intro
+        cli = (folder.parent / "wiki/EN-CLI.md").read_text(encoding="utf8")
+        assert "standard/ConfigForge.toml" in cli and not any(entry in cli for entry in FULL_ONLY)
+        config = (folder.parent / "wiki/EN-Configuration.md").read_text(encoding="utf8")
+        for entry, args in FULL_ONLY.items():
+            assert " ".join(["config-forge", "--project", entry, *args]) in config.splitlines()
+            assert entry not in archive.namelist()
+        assert "full examples archive" in config
         for path in ("csharp/Program.cs", "cpp/runtime_check.cpp", "cpp/CMakeLists.txt"):
             assert archive.getinfo("cases/" + path).file_size
         for lang in ("en", "zh-CN"):
@@ -97,6 +125,10 @@ def check_site(folder):
 with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     tmp = Path(work)
     version = "1.2.3"
+    bundle_docs(tmp, "dev-123456789abc")
+    dev = (tmp / "index.html").read_text(encoding="utf8")
+    assert "/actions/" in dev and "/blob/123456789abc/" in dev
+    assert "/releases/latest" not in dev and "game-systems.zip" not in dev
     bundle_docs(tmp, version)
     check_manual(tmp, version)
     manual = tmp / "index.html"
@@ -105,7 +137,10 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     command = ["node", "tools/docs/render-design.mjs", "--check", "--public"]
     subprocess.run(command, env=env, check=True)
     assert (public / "pages/index.html").read_bytes() == manual.read_bytes()
-    check_site(public / "pages")
+    released = manual.read_text(encoding="utf8")
+    assert "game-systems.zip" not in released and "/releases/latest" not in released
+    assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in released
+    check_site(public / "pages", version)
     env["DOCS_VERSION"] = "1.2.4"
     rejected = subprocess.run(command, env=env, capture_output=True)
     assert rejected.returncode and b"differs from tagged manual" in rejected.stderr

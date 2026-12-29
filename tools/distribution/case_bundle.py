@@ -1,10 +1,15 @@
 """Assemble the same examples for Pages and the release ZIP."""
+import json
 import os
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from sword import copy_sword
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/standard_project"
@@ -49,11 +54,94 @@ def copy_cases(destination):
         shutil.copyfile(source / "Cargo.toml", target / "Cargo.toml")
 
 
+# Fixed argument vectors only. Documentation is checked against these, never executed.
+SWORD = "sword/ConfigForge.cfs"
+SHARED = {
+    SWORD: ["--target", "client"],
+    "standard/ConfigForge.toml": ["--target", "client", "--dry-run"],
+}
+FULL_ONLY = {
+    "yaml/ConfigForge.yaml": ["--all-targets", "--dry-run"],
+    "editor/ConfigForge.cfs": ["--all-targets", "--dry-run"],
+}
+
+
+def prepare_examples(root):
+    copy_sword(root / "sword")
+    copy_standard(root / "standard")
+    copy_cases(root / "cases")
+
+
+def projects(full):
+    return {**SHARED, **FULL_ONLY} if full else SHARED
+
+
+def write_manifest(root, version, full=False):
+    manifest = {"version": version, "package": "examples" if full else "game-systems",
+                "cwd": ".", "projects": list(projects(full)),
+                "readers": ["cases/read_sword.py", "cases/run.py"]}
+    (root / "examples.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def check_examples(root, binary, version, full=False):
+    manifest = json.loads((root / "examples.json").read_text(encoding="utf-8"))
+    actual = subprocess.check_output([binary, "--version"], cwd=root, text=True).strip()
+    if manifest["version"] != version or actual != f"config-forge {version}":
+        raise ValueError(f"Expected CLI and examples {version}, found {actual} and {manifest['version']}")
+    guide = (ROOT / "docs/Manual/README.md").read_text(encoding="utf-8").splitlines()
+    entries = projects(full)
+    if manifest["projects"] != list(entries) or manifest["cwd"] != ".":
+        raise ValueError("Unexpected project list or working directory in examples.json")
+    for reader in manifest["readers"]:
+        if not (root / reader).is_file():
+            raise ValueError(f"Missing packaged reader: {reader}")
+    commands = {entry: ["--project", entry, *args] for entry, args in entries.items()}
+    for args in commands.values():
+        if " ".join(["config-forge", *args]) not in guide:
+            raise ValueError(f"Quick Start command missing for {args}")
+        subprocess.run([binary, *args], cwd=root, check=True, stdout=subprocess.DEVNULL)
+
+    csv = root / "sword/items.csv"
+    original = csv.read_bytes()
+    build = [binary, *commands[SWORD]]
+
+    def read(attack, success=True):
+        command = ["cases/read_sword.py", str(attack)]
+        if "python3 " + " ".join(command) not in guide:
+            raise ValueError("Missing sword reader command")
+        result = subprocess.run([sys.executable, *command], cwd=root, capture_output=True)
+        if success:
+            if result.returncode or b"PASS sword" not in result.stdout:
+                raise ValueError(result.stderr)
+        elif result.returncode == 0 or b"Expected attack" not in result.stderr:
+            raise ValueError("The reader must detect stale sword data")
+
+    read(15)
+    read(16, success=False)
+    try:
+        csv.write_bytes(original.replace(b",15", b",150"))
+        bad = subprocess.run(build, cwd=root, capture_output=True)
+        if bad.returncode != 1 or b"field.range_violation" not in bad.stderr:
+            raise ValueError(f"Expected invalid attack to fail: {bad.stderr}")
+        csv.write_bytes(original.replace(b",15", b",16"))
+        subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)
+        read(16)
+    finally:
+        csv.write_bytes(original)
+    subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)
+    read(15)
+    print(f"PASS {manifest['package']} {version} - sword 15 -> invalid 150 -> 16 -> 15")
+
+
 def bundle(output):
     with tempfile.TemporaryDirectory(dir=os.getenv("AGENT_WORK")) as tmp:
         root = Path(tmp)
-        copy_standard(root / "standard")
-        copy_cases(root / "cases")
+        prepare_examples(root)
+        version = os.getenv("DOCS_VERSION") or os.getenv("CONFIG_FORGE_VERSION")
+        if not version:
+            cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+            version = re.search(r'^version = "([^"]+)"', cargo, re.M)[1]
+        write_manifest(root, version)
         shutil.copyfile(ROOT / "LICENSE", root / "LICENSE")
         with ZipFile(output, "w", ZIP_DEFLATED) as archive:
             for file in sorted(root.rglob("*")):

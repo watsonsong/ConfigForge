@@ -1,5 +1,16 @@
 # ConfigForge · Game systems / 游戏系统
 
+Match `config-forge --version` to `version` in `examples.json`. Run from the directory containing that file. 核对 CLI 与 `examples.json` 的版本，在该文件所在目录运行。
+
+## Sword / 铁剑
+
+Export the sword, then read item 1001 with Python 3.9+. 用 CLI 导出，再读回攻击力。运行其他语言示例无需先导出铁剑。
+
+```sh
+config-forge --project sword/ConfigForge.cfs --target client
+python3 cases/read_sword.py 15
+```
+
 ## Rust
 
 Run from the directory containing cases/ and standard/. Install Python 3.9+, Rust 1.85+ with Cargo and the matching config-forge executable on PATH. Cargo may need network access on first use to fetch serde_json and its dependencies.

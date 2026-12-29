@@ -2,7 +2,7 @@
 
 ## Quick-Start | Export your first sword with ConfigForge DSL
 
-{{swordPath}}
+{{runtimeDownload}} for the sword and runtime readers. For editor projects, get the full examples archive from the {{fullRelease}}. Compare `config-forge --version` with `version` in `examples.json`. For development builds use the CLI and examples from one CI run. Run commands beside `examples.json`.
 
 Install the CLI from a platform archive, add it to PATH and run `config-forge --version`. Create a sword directory with two UTF-8 files or use sword/ from the matching examples archive. No editor extension is required.
 
@@ -21,6 +21,20 @@ Run from the parent of sword/. Row two holds data immediately after the header.
 {{swordBuild}}
 
 Check `sword/out/items.json` for ID 1001 and `"attack": "15"` in rows. Change 15 to 150 and retry. Expect `field.range_violation` on row 2. Restore 15 and rerun. Add `--dry-run` to check without writing. Reload the output in your game.
+
+### Read back the exported sword
+
+Use Python 3.9+ from the examples root. If you created `sword/` by hand, copy `cases/` beside it. After a successful export, run this check.
+
+{{readSword}}
+
+Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16** in `sword/items.csv`, repeat the export and check its exit status. Then run the next command.
+
+{{readChanged}}
+
+The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
+
+Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [load generated code in C#, C++ or Rust](https://watsonsong.github.io/ConfigForge/en/runtime/). The sword exports JSON only. The next project adds related tables and generated readers.
 
 ## DSL | ConfigForge DSL syntax reference
 
@@ -82,7 +96,7 @@ Remove the last flag from the second command to generate JSON data and TypeScrip
 
 ## Editing | Find dependencies before changing an ID
 
-Open the examples folder. Generate the data dictionary, inspect direct references to class 1, then check the client export.
+From either examples root, generate the data dictionary, inspect direct references to Iron Ore (item 2001), then check the client export. Look for starter items, loot pool entries and both quest costs.
 
 {{editing}}
 
@@ -94,7 +108,13 @@ The file extension selects the parser. Use an explicit project path for YAML and
 
 {{checks}}
 
-Compare `yaml/ConfigForge.yaml` with `editor/ConfigForge.cfs`. In the YAML example change the second item ID to 101. The second check should report a range violation. Restore 2 and check again. The CFS project uses its own copy of the CSV.
+For these two optional checks use only the **full examples archive** from the {{fullRelease}}. Run each command beside `examples.json`.
+
+{{yamlCheck}}
+
+{{editorCheck}}
+
+Compare `yaml/ConfigForge.yaml` with `editor/ConfigForge.cfs`. In the YAML example change the second item ID to 101. The YAML check should report a range violation. Restore 2 and check again. The CFS project uses its own copy of the CSV.
 
 {{cfs}}
 
@@ -128,6 +148,10 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 ## Runtime | Load matching runtime data and code
 
 {{runtimeDownload}} or open the examples from your release. Run one example from the directory containing `cases/` and `standard/`. Install Python 3.9+ and the matching ConfigForge CLI. Append `--cli PATH` if it is outside your PATH. Choose a new output directory on each run or omit `--output` to discard the copy after the test.
+
+### From one item to related tables
+
+You can start here. Match `config-forge --version` to `examples.json`. Keep the sword output unchanged. These commands build separate copies of the standard game. C# and C++ resolve item **2001**, Iron Ore, through quest 5001. Rust looks it up by ID. Changing sword 1001 has no effect on these checks.
 
 ### C# with JSON, MessagePack and binary files
 
@@ -230,7 +254,7 @@ Dense storage depends on the span between IDs. Compare that span with the number
 
 ## CLI | Preview and export safely
 
-Run these checks from the examples directory. A dry run reads and validates data and plans the outputs without writing artifacts.
+Run this check from the root of either examples archive. A dry run reads and validates data and plans the outputs without writing artifacts.
 
 {{checks}}
 

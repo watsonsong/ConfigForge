@@ -181,3 +181,9 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 [案例配置](../../tools/docs/game-cases.mjs) 选择数据与默认输入，[互动组件](../../tools/docs/case.js) 和样式由离线首页及双语分章共用。经验门槛、区间、票号和互斥组查询复用[查询函数](../../tools/docs/queries.js)。浏览器抽取使用随机票号，验收检查重算权重和互斥关系。Rust 案例使用固定票号复现。基准表下方的测试环境和方法采用 14px 次级说明样式，始终显示测量边界。
 
 运行时接入的 C# 和 C++ 示例共用标准工程 harness。更新断言时检查 `tools/docs/reference.mjs` 的代码摘录，运行命令只在中文运行时手册维护，英文由 `guides.mjs` 提取。`check-cases.py` 还需要 .NET 8 SDK、CMake 3.20+、CTest 和 C++17 编译器。新增读取器文件时核对 `copy_reader`，避免把本地构建目录打入下载包。
+
+### 示例包与版本验收
+
+[共用打包与解压检查](../../tools/distribution/case_bundle.py)用 `SHARED` 和 `FULL_ONLY` 区分两种包。新增入口时提供固定参数，在快速开始按可用包分开写代码块。英文直接提取这些代码块。铁剑文件来自快速开始，读取脚本随 `cases/` 分发。`check-cases.py` 运行网页包的预检、铁剑读回、版本错配检查和七个独立入口。完整发行包在 `package.py --examples` 中执行同一组基础检查和发行版专属预检。
+
+正式版从 `DOCS_VERSION` 获取标签版本，CI 的 `CONFIG_FORGE_VERSION` 应同时用于编译 CLI 和生成示例包。本地未指定时读取 Cargo 包版本。[离线手册版本处理](../../tools/distribution/edition.py)同时用于平台包和 Pages 首页。`check-public.py` 验证同版本手册逐字节一致、稳定版下载链接、开发版构建入口及中英文命令。更新后先生成 `docs:build` 和 `docs:public`，再运行各项检查。

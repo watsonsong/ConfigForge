@@ -49,6 +49,16 @@ assert.deepEqual(references(binary), JSON.parse(readFileSync(new URL('references
 const rules = run(['validators','list']).trim().split(/\r?\n/).map(line => line.split(/\s+/)[0]);
 assert.deepEqual([...inventory.rules].sort(), rules.sort(), 'Missing public validator');
 const published = readFileSync(path.join(root,'docs/Manual/html/index.html'),'utf8');
+// Table sources follow the project schema. Translation validators also use
+// "source" for a language code, so check file declarations specifically.
+if (!schema.definitions.table.properties.source) {
+  const fileSource = /^\s*source\s*=\s*(?:"[^"]+\.(?:csv|xlsx)"|\{[^}]*\bpath\s*=)/im;
+  for (const [name, section] of [['03-configuration.md','Design'], ['04-meta-model.md','Design'],
+    ['editing.md','Manual'], ['first-project.md','Manual'], ['13-engine-mappings.md','Design']]) {
+    for (const token of tokens(name,section).filter(t => t.type === 'code' && t.lang === 'toml'))
+      assert(!fileSource.test(token.text), name + ': use sources for table files');
+  }
+}
 const options = [...actual, ...expected, ...rules, ...ids];
 for (const key of options) assert(published.includes(key), 'Missing from published manual: ' + key);
 const coverage = {buildOptions:actual, subcommands:expected, validators:rules, exportIdentifiers:ids,

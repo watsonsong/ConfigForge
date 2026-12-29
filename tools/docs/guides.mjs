@@ -32,7 +32,12 @@ export function guides(pages, labData, site) {
   }
   const snippets = {
     unityExport: engineExport('unity_csharp'), unrealExport: engineExport('unreal_cpp'),
-    runtimeDownload: '[Download the standard project and examples](' + site + 'game-systems.zip)',
+    fullRelease: '[matching release](https://github.com/watsonsong/ConfigForge/releases/latest)',
+    readSword: fence('sh', code('Quick-Start','sh','cases/read_sword.py 15')),
+    readChanged: fence('sh', code('Quick-Start','sh','cases/read_sword.py 16')),
+    yamlCheck: fence('sh', code('Quick-Start','sh','yaml/ConfigForge.yaml')),
+    editorCheck: fence('sh', code('Quick-Start','sh','editor/ConfigForge.cfs')),
+    runtimeDownload: '[Download the sword and runtime examples](' + site + 'game-systems.zip)',
     ...Object.fromEntries(['csharp', 'cpp'].flatMap(lang => [
       [lang + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + lang))],
       [lang + 'Read', fence(lang, code('Runtime', lang, 'GameData'))]
@@ -91,7 +96,7 @@ export function guides(pages, labData, site) {
       const [title, intro, explanation] = scenario[en ? 'en':'zh'];
       const dir = 'demo-' + id + '/' + id;
       const body = [intro, en ? '## Run independently' : '## 独立运行',
-        '[' + (en ? 'Download the complete project and examples' : '下载完整工程和案例') + '](' + site + 'game-systems.zip) (ZIP)',
+        '[' + (en ? 'Download the game examples' : '下载标准工程和案例') + '](' + site + 'game-systems.zip) (ZIP)',
         en ? 'Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.' :
           '安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。',
         fence('sh', 'python3 cases/run.py ' + id + ' --output demo-' + id),

@@ -231,6 +231,11 @@ h3:target{background:#fff1b6}
 .measureNote div{display:grid;grid-template-columns:5em 1fr;gap:6px;margin:4px 0}
 .measureNote b{font-weight:600;color:#405d70}
 @media(max-width:520px){.measureNote div{display:block}.measureNote b{margin-right:10px}}
+
+.proofLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:1px;border:1px solid #cee4e2;border-radius:14px;overflow:hidden;background:#cee4e2;margin:18px 0}
+.proofLinks a{padding:18px 20px;background:#f6fbfa;color:#314e60;text-decoration:none;font-size:15px;line-height:1.6}
+.proofLinks strong{display:block;margin-bottom:4px;color:#056e68;font-size:18px}
+.proofLinks a:hover,.proofLinks a:focus-visible{background:#e2f6ef;outline-offset:-3px}
 @media screen{.landing .layout{display:none}}
 @media print{#home{display:none}}
 #home{scroll-margin-top:68px;background:radial-gradient(ellipse 60% 530px at 82% 8%,#dcf6ef,transparent),linear-gradient(#f6fafa,#fff 620px)}
@@ -296,12 +301,10 @@ h3:target{background:#fff1b6}
 .cases button[aria-pressed=true]{background:#075e5a;color:white;border-color:#075e5a}
 .cases span{display:block;margin-top:5px;font-size:14px;font-weight:400}
 @media(max-width:540px){.cases button{flex-basis:40%;padding:10px 12px;font-size:15px}.cases span{display:none}}
-.impact,.workflow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.impact{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .impact{background:var(--mint);padding:16px;border-radius:10px}
 .impact output{font-weight:750;color:#095d56;margin-left:auto}
 .impact select{max-width:100%;border:1px solid #96c6bd;border-radius:6px;background:white;padding:6px}
-.workflow a{flex:1 1 240px;padding:16px;align-self:stretch;border:1px solid var(--rule);border-radius:10px;color:var(--ink)}
-.workflow b{display:block;color:var(--teal);margin-bottom:8px}
 #home table{font-size:16px}
 #home td:first-child{width:66%}
 #home td:not(:first-child){font-family:var(--mono);white-space:nowrap}
@@ -810,7 +813,7 @@ h3:target{background:#fff1b6}
       <small>CONFIGFORGE　/　游戏配置工具</small>
       <a class="language" lang="en" href="https://watsonsong.github.io/ConfigForge/en/">English ↗</a>
       <h1>从一张表，<br>到<span>游戏里的数据</span></h1>
-      <p>用 Excel 或 CSV 改表，导出前自动校验。用 ConfigForge DSL 定义一次结构，就能为客户端和服务端生成数据和类型安全的访问代码。</p>
+      <p>用 ConfigForge DSL 定义一张表，分别生成客户端和服务端的数据与访问代码。试着隐藏外观 17，看看哪个目标会报错。</p>
       <div class="actions">
         <a href="#lab-sword">试改一张表 →</a>
         <a href="#design-0">快速开始</a>
@@ -834,6 +837,7 @@ h3:target{background:#fff1b6}
       <a href="#lab-visibility" id="studyLink">检查引用为什么失效 →</a>
     </div>
   </div>
+  <section class="proof"><div class="proofLinks"><a href="#editing"><strong>3 张表 · 4 处引用 ↗</strong>删掉铁矿石前，查到受影响的 CSV 行。</a><a href="#design-9b"><strong>34 种内置校验器 ↗</strong>导出前检查失效引用和掉落权重总和。</a><a href="#runtime"><strong>14 种导出类型 ↗</strong>用生成的 C# 或 C++ 代码查出任务消耗。</a></div></section>
   <section class="explore"><h2>用 ConfigForge DSL 定义铁剑</h2><p>在 ConfigForge.cfs 中把攻击力限制在 <strong>1 到 99</strong>，用唯一索引防止道具编号重复。</p><pre class="cfs"><code class="language-cfs"><span class="cfs-storage">collection</span> <span class="cfs-entity">items</span> {
     <span class="cfs-keyword">source</span> <span class="cfs-support">csv</span>(<span class="cfs-string">"items.csv"</span>);
     <span class="cfs-variable">id</span>: <span class="cfs-support">uint32</span>;
@@ -842,7 +846,8 @@ h3:target{background:#fff1b6}
     <span class="cfs-storage">primary</span> <span class="cfs-storage">unique</span> <span class="cfs-storage">index</span> <span class="cfs-entity">by_id</span>(id);
 }</code></pre>
 <p>安装 VS Code 的 ConfigForge 扩展，在 by_id(id) 的 id 上按 <kbd>F12</kbd> 跳到字段定义，按 <kbd>Shift+F12</kbd> 查找引用。</p>
-    <a href="#design-0-用-cfs-导出一把铁剑">导出铁剑 →</a>　<a href="#dsl">DSL 语法 →</a>　<a href="#first-project-在-vs-code-中修复一处数据错误">安装扩展与配置编辑器 →</a>
+    <a href="#design-0-用-cfs-导出一把铁剑">导出铁剑 →</a>　<a href="#design-0-读回刚刚导出的铁剑">读回攻击力 →</a>　<a href="#runtime">运行游戏代码 →</a>
+    <p><a href="#dsl">DSL 语法 →</a>　<a href="#first-project-在-vs-code-中修复一处数据错误">安装扩展与配置编辑器 →</a></p>
   </section>
   <section class="explore">
     <small>WORKFLOW　/　从改表到交付</small>
@@ -857,11 +862,7 @@ h3:target{background:#fff1b6}
       <p>在示例包根目录执行。结果只包含客户端直接引用。</p>
       <pre><code class="language-sh" id="refCommand"></code></pre>
     </details>
-    <div class="workflow">
-      <a href="#design-9b"><b>01　检查数据</b>检查范围、权重总和、列表重复和关系环。</a>
-      <a href="#design-6"><b>02　导出数据和代码</b>按目标生成 JSON、二进制数据和多语言读取代码。</a>
-      <a href="#design-10"><b>03　定位错误</b>把校验结果交给策划，按来源坐标修正原表。</a>
-    </div>
+    <p>展开表名可查看字段和源文件行号。切换道具对比引用范围，再用 <a href="#editing">改表指南</a> 核对其他目标。</p>
   </section>
   <section class="explore">
     <small>BENCHMARK　/　标准负载</small>
@@ -1023,8 +1024,10 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <td>docs.zip 解压后打开 index.html</td>
 </tr>
 </tbody></table>
+<h3 id="design-0-选对示例包">选对示例包</h3>
+<p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载入门与运行时示例</a>即可从铁剑学到读取游戏数据。<a href="https://github.com/watsonsong/ConfigForge/releases/latest">完整发行版</a>的 <code>examples.zip</code> 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 <code>examples.json</code> 所在目录执行命令。核对其中的 <code>version</code> 与 <code>config-forge --version</code>，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。</p>
 <h2 id="design-0-用-cfs-导出一把铁剑">用 CFS 导出一把铁剑</h2>
-<p>只需 CLI。在空目录下新建 <code>sword/</code>，把下列两个 UTF-8 文件放进去。使用同版 examples 包时已有这个目录。命令都在 <strong>sword 的上一级</strong> 执行。</p>
+<p>只需 CLI。在空目录下新建 <code>sword/</code>，把下列两个 UTF-8 文件放进去。两种示例包都已包含这个目录。命令都在 <strong>sword 的上一级</strong> 执行。</p>
 <p><strong>sword/items.csv</strong></p>
 <pre class="syntax"><code class="language-csv">id<span class="hljs-punctuation">,</span>name<span class="hljs-punctuation">,</span>attack
 <span class="hljs-number">1001</span><span class="hljs-punctuation">,</span>Iron Sword<span class="hljs-punctuation">,</span><span class="hljs-number">15</span></code></pre>
@@ -1055,22 +1058,29 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <li>把 CSV 的 15 改为 150，保存并重跑。应提示 <code>field.range_violation</code>，定位到第 2 行的 attack。上次成功的文件仍可能存在，以本次退出状态为准。</li>
 <li>改回 15，重新导出。给命令追加 <code>--dry-run</code> 可只做预检。游戏需要重新加载数据才会生效。</li>
 </ol>
-<p>接下来可查 <a href="#dsl">DSL 语法</a>，或<a href="#lab-bare">学习两个奖励入口如何共用额度</a>。要验证生成代码与游戏逻辑，见<a href="#runtime">运行时接入</a>。</p>
+<h2 id="design-0-读回刚刚导出的铁剑">读回刚刚导出的铁剑</h2>
+<p>上一步只需要 CLI。要验证读取，准备 Python 3.9+，在示例包根目录执行。手动建表的读者可将包里的 <code>cases/</code> 复制到 <code>sword/</code> 旁边。Windows 可用 <code>py -3</code> 代替 <code>python3</code>。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 15</code></pre>
+<p>看到 <code>PASS sword · Iron Sword · id=1001 · attack=15</code> 后，把 <code>sword/items.csv</code> 的攻击力改成 <strong>16</strong>，重新执行上面的导出命令。确认退出成功，再运行下方检查。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 16</code></pre>
+<p>参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。</p>
 <h2 id="design-0-下一步">下一步</h2>
 <ul>
+<li><strong>在游戏中读取</strong>　铁剑只导出 JSON。进入<a href="#runtime">运行时接入</a>，在同一个示例包里选择 C#、C++ 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。</li>
 <li><strong>继续建模</strong>　<a href="#dsl-类型与字段">用枚举和结构描述道具</a>，再<a href="#dsl-表片段与索引">给掉落表添加外键和权重索引</a>。</li>
 <li><strong>边写边查</strong>　<a href="#first-project-在-vs-code-中修复一处数据错误">配置 VS Code</a>，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。</li>
 <li><strong>接入已有工程</strong>　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。</li>
 </ul>
 <h2 id="design-0-五分钟跑通三个入口">五分钟跑通三个入口</h2>
 <p>以下是已有工程的可选对照练习。新建 CFS 工程可跳过。</p>
-<p>示例使用相对路径。只安装 CLI 即可运行，以下三条命令都应成功退出，不写出产物。</p>
-<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--dry-run</span>
-<span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> yaml/ConfigForge.yaml <span class="hljs-attr">--all-targets</span> <span class="hljs-attr">--dry-run</span>
-<span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> editor/ConfigForge.cfs <span class="hljs-attr">--all-targets</span> <span class="hljs-attr">--dry-run</span></code></pre>
+<p>两种示例包都能在根目录预检标准工程。预检成功时不会写出产物。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--dry-run</span></code></pre>
+<p>以下两条仅适用于<strong>完整发行版 examples</strong>。在同版完整包根目录分别执行，检查 YAML 和编辑器工程。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> yaml/ConfigForge.yaml <span class="hljs-attr">--all-targets</span> <span class="hljs-attr">--dry-run</span></code></pre>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> editor/ConfigForge.cfs <span class="hljs-attr">--all-targets</span> <span class="hljs-attr">--dry-run</span></code></pre>
 <ol>
 <li><strong>TOML</strong> 打开 standard/ConfigForge.toml，跟随 imports 查看 meta/items.toml。找到表的字段和索引，再对照 data 中的 CSV。用 <code>config-forge schema project</code> 获取项目 Schema。希望自己建表时照着<a href="#first-project-最小用户工作流">最小工程</a>创建。</li>
-<li><strong>YAML</strong> 打开 yaml/ConfigForge.yaml。在 tables → items → fields 下查看 id 的范围和 state 的类型。把 yaml/items.csv 的第二个编号改为 101，重跑第二条命令，应定位到 id 越界。恢复为 2 再预检。YAML 名称用映射键表示，编辑器关联 <code>config-forge schema yaml-project</code> 的输出。</li>
+<li><strong>YAML</strong> 打开 yaml/ConfigForge.yaml。在 tables → items → fields 下查看 id 的范围和 state 的类型。把 yaml/items.csv 的第二个编号改为 101，重跑 YAML 预检命令，应定位到 id 越界。恢复为 2 再预检。YAML 名称用映射键表示，编辑器关联 <code>config-forge schema yaml-project</code> 的输出。</li>
 <li><strong>CFS</strong> 打开 editor/ConfigForge.cfs。对照 <code>id: uint32 @range(1, 100);</code> 和 YAML 的范围声明。两个工程分别导入各自的 Types.yaml，同一行 CSV 在两个独立目录中各有一份。改其中一份不会修改另一份。详见<a href="#design-3-文件导入与可见性">跨格式导入</a>。</li>
 </ol>
 <p>只有 TOML 默认入口可省略。项目片段按文件后缀选择语法。在多个文件中共享枚举时，让使用它的文件直接导入定义。单独的 Meta 可用 <code>schema meta</code> 或 <code>schema yaml-meta</code>。CFS 用语言服务和 CLI 校验。</p>
@@ -1355,11 +1365,11 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <ol>
 <li>查清列名、单位、必填项和外键。已有表文档时先查表名和关联索引。需要重新生成时可运行下方的 <code>schema_docs</code> 命令，结果在工程目录的 <code>out/schema_docs_html/index.html</code>。此目标只生成文档，不能验证表中数值。</li>
 <li>按<a href="#first-project-用户常见任务">常见操作</a>修改数据或字段。使用 <a href="#first-project-使用-xlsx-工作簿">XLSX</a> 时确认工作表名、数据起始行和公式缓存。</li>
-<li>改动或删除主索引值前，先用 <code>refs</code> 查询当前目标中的直接引用。例子查询职业 1。若有多个交付目标，分别查询，隐藏记录不会出现在当前目标的结果中。</li>
+<li>改动或删除主索引值前，先用 <code>refs</code> 查询当前目标中的直接引用。例子查询铁矿石 2001，检查初始道具、掉落池和任务消耗，核对任务记录的来源行。若有多个交付目标，分别查询，隐藏记录不会出现在当前目标的结果中。</li>
 <li>对包含数据任务的目标运行预览。出现问题时按下表排查，再用相同目标和标签复验。</li>
 </ol>
 <pre class="syntax"><code class="language-bash"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> schema_docs
-<span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--table</span> classes <span class="hljs-attr">--key</span> 1
+<span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--table</span> items <span class="hljs-attr">--key</span> 2001
 <span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--dry-run</span></code></pre>
 <h2 id="editing-填写结构体列表">填写结构体列表</h2>
 <p>掉落表可按多个成员去重、逐列表核对权重合计，修改道具前也可以反查引用，见<a href="#design-9b-掉落组合与权重">掉落组合与权重</a>。</p>
@@ -9308,7 +9318,9 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 <p>Lua 表沿用自然有符号整数的数字输出，32 位整数输出数字，<code>uint</code>、<code>int64</code>、<code>uint64</code> 输出十进制字符串以避免浮点截断。读取无损 64 位值时应使用支持相应范围的整数库。</p>
 </article>
 <article id="runtime"><h1 id="runtime-客户端与服务端接入">客户端与服务端接入</h1>
-<p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载完整标准工程与示例</a>，或使用发行版 examples。在 <code>cases/</code> 和 <code>standard/</code> 所在目录执行。准备 Python 3.9+，将同版本 <code>config-forge</code> 加入 PATH，或在命令末尾加 <code>--cli 路径</code>。每次用新的输出目录，省略 <code>--output</code> 可临时运行。任选一种语言即可。</p>
+<p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载入门与运行时示例</a>，或使用发行版 examples。在 <code>cases/</code> 和 <code>standard/</code> 所在目录执行。准备 Python 3.9+，将同版本 <code>config-forge</code> 加入 PATH，或在命令末尾加 <code>--cli 路径</code>。每次用新的输出目录，省略 <code>--output</code> 可临时运行。任选一种语言即可。</p>
+<h3 id="runtime-从单表到关联查询">从单表到关联查询</h3>
+<p>可直接从这里开始。先核对 <code>examples.json</code> 的版本与 <code>config-forge --version</code>。若刚完成<a href="#design-0-读回刚刚导出的铁剑">铁剑读回</a>，保留 <code>sword/</code> 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 <strong>2001 铁矿石</strong>。C# 和 C++ 从任务 5001 的首项消耗查到它，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。</p>
 <h2 id="runtime-c-读取三种格式">C# 读取三种格式</h2>
 <p>安装 .NET 8 SDK。运行器导出 <code>client</code>，将生成的 <code>reference_game_config.cs</code> 与读取器一起编译，执行<a href="https://github.com/watsonsong/ConfigForge/blob/main/tests/fixtures/standard_project/harness/csharp/Program.cs">标准工程的 Program.cs</a>。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py csharp <span class="hljs-attr">--output</span> demo-csharp</code></pre>

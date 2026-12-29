@@ -8,12 +8,12 @@
 
 1. 查清列名、单位、必填项和外键。已有表文档时先查表名和关联索引。需要重新生成时可运行下方的 `schema_docs` 命令，结果在工程目录的 `out/schema_docs_html/index.html`。此目标只生成文档，不能验证表中数值。
 2. 按[常见操作](first-project.md#用户常见任务)修改数据或字段。使用 [XLSX](first-project.md#使用-xlsx-工作簿) 时确认工作表名、数据起始行和公式缓存。
-3. 改动或删除主索引值前，先用 `refs` 查询当前目标中的直接引用。例子查询职业 1。若有多个交付目标，分别查询，隐藏记录不会出现在当前目标的结果中。
+3. 改动或删除主索引值前，先用 `refs` 查询当前目标中的直接引用。例子查询铁矿石 2001，检查初始道具、掉落池和任务消耗，核对任务记录的来源行。若有多个交付目标，分别查询，隐藏记录不会出现在当前目标的结果中。
 4. 对包含数据任务的目标运行预览。出现问题时按下表排查，再用相同目标和标签复验。
 
 ```bash
 cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target schema_docs
-cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table items --key 2001
 cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
 ```
 

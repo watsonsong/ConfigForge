@@ -16,9 +16,13 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 | 交给 Agent 操作 | skill.zip 或平台包的 skills/config-forge |
 | 只阅读手册 | docs.zip 解压后打开 index.html |
 
+### 选对示例包
+
+[下载入门与运行时示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)即可从铁剑学到读取游戏数据。[完整发行版](https://github.com/watsonsong/ConfigForge/releases/latest)的 `examples.zip` 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
+
 ## 用 CFS 导出一把铁剑
 
-只需 CLI。在空目录下新建 `sword/`，把下列两个 UTF-8 文件放进去。使用同版 examples 包时已有这个目录。命令都在 **sword 的上一级** 执行。
+只需 CLI。在空目录下新建 `sword/`，把下列两个 UTF-8 文件放进去。两种示例包都已包含这个目录。命令都在 **sword 的上一级** 执行。
 
 **sword/items.csv**
 
@@ -62,10 +66,25 @@ config-forge --project sword/ConfigForge.cfs --target client
 2. 把 CSV 的 15 改为 150，保存并重跑。应提示 `field.range_violation`，定位到第 2 行的 attack。上次成功的文件仍可能存在，以本次退出状态为准。
 3. 改回 15，重新导出。给命令追加 `--dry-run` 可只做预检。游戏需要重新加载数据才会生效。
 
-接下来可查 [DSL 语法](dsl.md)，或[学习两个奖励入口如何共用额度](html/index.html#lab-bare)。要验证生成代码与游戏逻辑，见[运行时接入](runtime-integration.md)。
+## 读回刚刚导出的铁剑
+
+上一步只需要 CLI。要验证读取，准备 Python 3.9+，在示例包根目录执行。手动建表的读者可将包里的 `cases/` 复制到 `sword/` 旁边。Windows 可用 `py -3` 代替 `python3`。
+
+```sh
+python3 cases/read_sword.py 15
+```
+
+看到 `PASS sword · Iron Sword · id=1001 · attack=15` 后，把 `sword/items.csv` 的攻击力改成 **16**，重新执行上面的导出命令。确认退出成功，再运行下方检查。
+
+```sh
+python3 cases/read_sword.py 16
+```
+
+参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。
 
 ## 下一步
 
+- **在游戏中读取**　铁剑只导出 JSON。进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++ 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
 - **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
 - **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误)，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。
 - **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。
@@ -74,16 +93,24 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 以下是已有工程的可选对照练习。新建 CFS 工程可跳过。
 
-示例使用相对路径。只安装 CLI 即可运行，以下三条命令都应成功退出，不写出产物。
+两种示例包都能在根目录预检标准工程。预检成功时不会写出产物。
 
 ```sh
 config-forge --project standard/ConfigForge.toml --target client --dry-run
+```
+
+以下两条仅适用于**完整发行版 examples**。在同版完整包根目录分别执行，检查 YAML 和编辑器工程。
+
+```sh
 config-forge --project yaml/ConfigForge.yaml --all-targets --dry-run
+```
+
+```sh
 config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 ```
 
 1. **TOML** 打开 standard/ConfigForge.toml，跟随 imports 查看 meta/items.toml。找到表的字段和索引，再对照 data 中的 CSV。用 `config-forge schema project` 获取项目 Schema。希望自己建表时照着[最小工程](first-project.md#最小用户工作流)创建。
-2. **YAML** 打开 yaml/ConfigForge.yaml。在 tables → items → fields 下查看 id 的范围和 state 的类型。把 yaml/items.csv 的第二个编号改为 101，重跑第二条命令，应定位到 id 越界。恢复为 2 再预检。YAML 名称用映射键表示，编辑器关联 `config-forge schema yaml-project` 的输出。
+2. **YAML** 打开 yaml/ConfigForge.yaml。在 tables → items → fields 下查看 id 的范围和 state 的类型。把 yaml/items.csv 的第二个编号改为 101，重跑 YAML 预检命令，应定位到 id 越界。恢复为 2 再预检。YAML 名称用映射键表示，编辑器关联 `config-forge schema yaml-project` 的输出。
 3. **CFS** 打开 editor/ConfigForge.cfs。对照 `id: uint32 @range(1, 100);` 和 YAML 的范围声明。两个工程分别导入各自的 Types.yaml，同一行 CSV 在两个独立目录中各有一份。改其中一份不会修改另一份。详见[跨格式导入](../Design/03-configuration.md#文件导入与可见性)。
 
 只有 TOML 默认入口可省略。项目片段按文件后缀选择语法。在多个文件中共享枚举时，让使用它的文件直接导入定义。单独的 Meta 可用 `schema meta` 或 `schema yaml-meta`。CFS 用语言服务和 CLI 校验。

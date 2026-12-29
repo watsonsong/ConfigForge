@@ -71,6 +71,10 @@ jobs:
           npm run docs:check
       - name: Check version parity and Wiki ownership
         run: python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
+      - name: Match the preview, CLI and examples to the distribution build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "CONFIG_FORGE_VERSION=${VERSION:-dev-${GITHUB_SHA:0:12}}" >> "$GITHUB_ENV"
       - name: Build public documentation preview
         run: npm run docs:public --prefix tools/docs
         env:
@@ -98,7 +102,7 @@ jobs:
         run: cargo test --locked
       - name: Check documented CLI and manual examples
         run: npm run docs:cli --prefix tools/docs
-      - name: Run the five downloadable game examples
+      - name: Check packaged commands, sword readback and seven runtime examples
         run: python3 tools/agent_work.py run -- python3 tools/docs/check-cases.py
       - name: Check standalone Rust runtime crates
         shell: bash

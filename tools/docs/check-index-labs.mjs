@@ -38,6 +38,11 @@ function exercise() {
       if (!el('result').textContent || !el('caseLink').href.endsWith('/' + button.dataset.case + '/') ||
           document.documentElement.scrollWidth > innerWidth) throw Error('Offline preview: ' + button.dataset.case);
     }
+    const links = [...el('home').querySelectorAll('.proofLinks a')];
+    if (links.length !== 3 || links.some(link => !el(link.hash.slice(1))) ||
+        !links[0].textContent.includes('4 处引用') || links[2].hash !== '#runtime')
+      throw Error('Missing product evidence or runtime link');
+    expect('design-0','cases/read_sword.py 16');
     expect('incoming','4 处直接引用');
     expect('incoming','3 张表');
     const refs = el('refGroups');

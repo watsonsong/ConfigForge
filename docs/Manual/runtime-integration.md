@@ -1,6 +1,10 @@
 # 客户端与服务端接入
 
-[下载完整标准工程与示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)，或使用发行版 examples。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
+[下载入门与运行时示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)，或使用发行版 examples。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
+
+### 从单表到关联查询
+
+可直接从这里开始。先核对 `examples.json` 的版本与 `config-forge --version`。若刚完成[铁剑读回](README.md#读回刚刚导出的铁剑)，保留 `sword/` 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 **2001 铁矿石**。C# 和 C++ 从任务 5001 的首项消耗查到它，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。
 
 ## C# 读取三种格式
 

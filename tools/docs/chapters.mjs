@@ -1,6 +1,6 @@
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
 import { editorIntro, caseSettings, caseView } from './game-cases.mjs';
-import { evidence } from './reference.mjs';
+import { evidence, highlights } from './reference.mjs';
 import { Marked } from 'marked';
 import { readFileSync } from 'node:fs';
 import { guides } from './guides.mjs';
@@ -123,6 +123,7 @@ ${alternate}
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>
 ${!key ? `<div class="buttons"><a href="${base + url(lang,'Quick-Start')}">${en?'Quick start':'快速开始'} →</a><a href="${base}#lab-sword">${lab}</a></div>` : ''}
 ${headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
+${key ? '' : highlights(en, labData, page => base + url(lang, page))}
 ${article}
 ${key ? '' : evidence(en)}
 <footer><a href="${repo}/releases/latest">${en?'Download CLI and examples':'下载 CLI 和示例'}</a> · <a href="${repo}">GitHub</a></footer></main>

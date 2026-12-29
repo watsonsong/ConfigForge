@@ -14,8 +14,8 @@ import tempfile
 import tomllib
 import zipfile
 
-from sword import copy_sword
-from case_bundle import copy_cases, copy_standard
+from edition import pin_manual
+from case_bundle import check_examples, prepare_examples, write_manifest
 
 
 def archive(directory, destination, fmt):
@@ -76,10 +76,7 @@ def check_schemas(binary, root):
 
 def bundle_docs(root, version):
     manual = Path("docs/Manual/html/index.html").read_text(encoding="utf-8")
-    manual = manual.replace("开发版 · 本地预览", f"ConfigForge {version}")
-    for kind in ("blob", "tree"):
-        prefix = f"https://github.com/watsonsong/ConfigForge/{kind}/"
-        manual = manual.replace(prefix + "main/", prefix + f"v{version}/")
+    manual = pin_manual(manual, version)
     (root / "index.html").write_text(manual, encoding="utf-8", newline="\n")
 
 
@@ -139,9 +136,8 @@ def check_skill(folder, binary):
 
 def examples(work, destination, version, binary, guide):
     root = work / f"config-forge-{version}-examples"
-    copy_sword(root / "sword")
-    copy_standard(root / "standard")
-    copy_cases(root / "cases")
+    prepare_examples(root)
+    write_manifest(root, version, full=True)
     shutil.copy("tools/distribution/README.md", root)
     shutil.copy("LICENSE", root)
     shutil.copytree("schemas", root / "schemas")
@@ -162,7 +158,15 @@ def examples(work, destination, version, binary, guide):
     unpacked = archive(root, destination, "zip")
     check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
-    check_commands(binary, Path("docs/Manual/README.md"), unpacked)
+    check_examples(unpacked, binary, version, full=True)
+    guide_lines = Path("docs/Manual/README.md").read_text(encoding="utf-8").splitlines()
+    for command in (["refs", "--project", "standard/ConfigForge.toml", "--target", "client",
+                     "--table", "classes", "--key", "1"],
+                    ["--project", "standard/ConfigForge.toml", "--target", "client", "--dry-run"]):
+        args = [*command, "--diagnostic-format", "json"]
+        if " ".join(["config-forge", *args]) not in guide_lines:
+            raise ValueError(f"Missing manual command: {args}")
+        subprocess.run([binary, *args], cwd=unpacked, check=True, stdout=subprocess.DEVNULL)
     sword = json.loads((unpacked / "sword/out/items.json").read_text(encoding="utf-8"))
     if sword["rows"] != [{"id": "1001", "name": "Iron Sword", "attack": "15"}]:
         raise ValueError("Unexpected result for the Quick Start sword")

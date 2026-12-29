@@ -116,6 +116,21 @@ export function userSource(name, source) {
   return '# ' + title + '\n\n' + body + '\n';
 }
 
+export function highlights(en, data, href) {
+  const hits = data.incoming['2001'];
+  const tables = new Set(hits.map(hit => hit.table)).size;
+  const cards = [
+    ['Editing', en ? `${hits.length} references in ${tables} tables` : `${tables} 张表 · ${hits.length} 处引用`,
+      en ? 'Trace Iron Ore to the affected CSV rows before deleting it.' : '删掉铁矿石前，查到受影响的 CSV 行。'],
+    ['Validation-Recipes', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
+      en ? 'Catch bad references and incorrect weight totals before export.' : '导出前检查失效引用和掉落权重总和。'],
+    ['Runtime', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
+      en ? 'Resolve a quest cost in C# or C++ with generated readers.' : '用生成的 C# 或 C++ 代码查出任务消耗。']
+  ];
+  return '<div class="proofLinks">' + cards.map(([key,title,body]) =>
+    `<a href="${href(key)}"><strong>${title} ↗</strong>${body}</a>`).join('') + '</div>';
+}
+
 export function evidence(en) {
   const bench = JSON.parse(read('tools/docs/benchmark.json'));
   const median = values => {
