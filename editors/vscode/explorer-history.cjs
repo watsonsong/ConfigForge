@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 const { transact } = require('./asset-transaction.cjs');
-const { createHash } = require('node:crypto');
+const model = require('./history-model.cjs');
 const assets = require('./asset-rename.cjs');
 const { readLocal } = require('./rename-files.cjs');
-
-// Only retain exact file bytes, identities and a digest of the verified
-// bindings. A navigation index holds document objects and must not be cached here.
-function bindings(index) {
-  const rows = [];
-  for (const cells of index.files.values()) for (const c of cells) {
-    if (c.assetGroup) rows.push(JSON.stringify([assets.address(c), c.value, c.assetGroup.key[1]]));
-  }
-  const hash = createHash('sha256');
-  for (const row of rows.sort()) hash.update(row);
-  return hash.digest('hex');
-}
 
 function eventKey(files, reverse = false) {
   return JSON.stringify(files.map(({ oldUri, newUri }) => {
@@ -23,71 +11,90 @@ function eventKey(files, reverse = false) {
   }).sort());
 }
 
-// The native undo stack can span different workspace folders. Limit the
-// process-wide byte cost, and match only the current step in each folder.
+// Each root has an independent cursor. The extension host shares a single
+// quota, so evict the oldest remaining operation across all roots.
 function history(maxBytes = 64 * 1024 * 1024, maxSteps = 24) {
-  let steps = [];
+  const roots = new Map();
+  const policy = { bytes: maxBytes, steps: maxSteps, age: Infinity };
+  let sequence = 0;
+
   function clear(root) {
-    steps = root ? steps.filter(s => s.root !== root) : [];
+    if (root) roots.delete(root);
+    else roots.clear();
   }
+
+  function discard(step) {
+    const current = roots.get(step.root);
+    if (!current) return;
+    const next = model.trim(current, policy, Date.now(), new Set([step.id]));
+    if (next.steps.length) roots.set(step.root, next);
+    else clear(step.root);
+  }
+
   function push(step) {
-    steps = steps.filter(s => s.root !== step.root || !s.undone);
-    const size = step.files.reduce((n, f) => n + f.before.length + f.after.length, 0);
-    if (size > maxBytes) {
+    if (step.size > maxBytes) {
       clear(step.root);
       return false;
     }
-    let total = steps.reduce((n, s) => n + s.size, size);
-    while (steps.length && (steps.length >= maxSteps || total > maxBytes)) total -= steps.shift().size;
-    steps.push({ ...step, size, undone: false });
-    return true;
+    const current = roots.get(step.root) || model.empty();
+    roots.set(step.root, model.append(current, { ...step, sequence: ++sequence }, policy));
+    for (;;) {
+      const steps = [...roots.values()].flatMap(h => h.steps);
+      if (steps.length <= maxSteps && steps.reduce((n, s) => n + s.size, 0) <= maxBytes) return true;
+      discard(steps.reduce((a, b) => a.sequence < b.sequence ? a : b));
+    }
   }
+
   function find(root, id) {
-    const local = steps.filter(s => s.root === root);
-    const undo = local.filter(s => !s.undone).at(-1);
-    const redo = local.find(s => s.undone);
-    if (undo?.backward === id) return undo;
-    if (redo?.forward === id) return redo;
+    return model.select(roots.get(root), (step, undo) => (undo ? step.backward : step.forward) === id);
   }
-  return { push, find, clear };
-}
 
-function record(events, state, files, verified) {
-  const { root, plan, index } = state;
-  return {
-    root, inputs: index.inputs, entries: plan.entries,
-    forward: eventKey(events), backward: eventKey(events, true),
-    moves: plan.moves.map(({ from, to, native, directory, caseOnly, original }) =>
-      ({ from, to, native, directory, caseOnly, original })),
-    files: files.map(({ file, before, after }) => ({ file, before, after })),
-    previous: bindings(index), next: bindings(verified)
-  };
-}
-
-async function replay(step, check, validate) {
-  const undo = !step.undone;
-  const moves = step.moves.map(m => undo ? { ...m, from: m.to, to: m.from } : { ...m });
-  const remaining = moves.filter(m => !m.native);
-  await check(moves);
-  await assets.inspect(step.root, step, remaining);
-  const files = [];
-  for (const snapshot of step.files) {
-    const current = await readLocal(step.root, snapshot.file);
-    if (current.file !== snapshot.file || !current.before.equals(undo ? snapshot.after : snapshot.before)) {
-      throw Error('File changed since Explorer sync: ' + snapshot.file);
-    }
-    files.push({ ...current, after: undo ? snapshot.before : snapshot.after });
+  function commit(selection, verified) {
+    const { root } = selection.step;
+    roots.set(root, model.advance(roots.get(root), selection, verified));
   }
-  await check(moves);
-  await assets.inspect(step.root, step, remaining);
-  await transact({ files, moves, async verify() {
+
+  async function replay(selection, check, validate) {
+    const { step, moves } = selection;
+    const remaining = moves.filter(m => !m.native);
     await check(moves);
-    const index = await validate();
-    if (index.incomplete || bindings(index) !== (undo ? step.previous : step.next)) {
-      throw Error('Restored references no longer match their verified bindings.');
+    await assets.inspect(step.root, step, remaining);
+    const files = [];
+    try {
+      model.checkPayload(step);
+      for (const table of step.tables) files.push(await readLocal(step.root, table.file));
+      model.restore(selection, files, step.data);
+    } catch (error) {
+      if (error instanceof model.Damage) discard(step);
+      throw error;
     }
-  } });
-  step.undone = undo;
+    await check(moves);
+    await assets.inspect(step.root, step, remaining);
+    await transact({
+      files, moves,
+      async verify() {
+        await check(moves);
+        return validate();
+      },
+      async publish(verified, confirm) {
+        await confirm();
+        commit(selection, verified);
+      }
+    });
+  }
+
+  function record(events, state, files, verified) {
+    const { root, plan, index } = state;
+    const size = model.byteLength(files);
+    if (size > maxBytes) return push({ root, size });
+    const moves = plan.moves.map(({ from, to, native, directory, caseOnly, original }) =>
+      ({ from, to, native, directory, caseOnly, original }));
+    const { step, data } = model.capture(index, verified, moves, files);
+    return push({ ...step, data, root, inputs: index.inputs, entries: plan.entries,
+      forward: eventKey(events), backward: eventKey(events, true) });
+  }
+
+  return { push, find, clear, record, replay, commit };
 }
 
-module.exports = { bindings, history, eventKey, record, replay };
+module.exports = { history, eventKey };

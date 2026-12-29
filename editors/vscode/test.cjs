@@ -248,19 +248,21 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   const moves = [{ oldUri: 'A', newUri: 'B' }, { oldUri: 'C', newUri: 'D' }];
   assert.equal(eventKey(moves), eventKey([...moves].reverse()));
   assert.equal(eventKey(moves, true), eventKey(moves.map(m => ({ oldUri: m.newUri, newUri: m.oldUri }))));
-  const step = (root, id, n = 1) => ({ root, forward: '+' + id, backward: '-' + id,
-    files: [{ before: Buffer.alloc(n), after: Buffer.alloc(n) }] });
+  const model = require('./history-model.cjs');
+  const verified = { files: new Map() };
+  const step = (root, id, n = 1) => ({ root, id, forward: '+' + id, backward: '-' + id,
+    size: n * 2, moves: [], before: model.bindings(verified), after: model.bindings(verified) });
   const log = history(6, 3);
   assert(log.push(step('a', 1)));
   assert(log.push(step('b', 1)));
   assert(log.push(step('a', 2)));
   assert(!log.find('a', '-1'));
-  log.find('a', '-2').undone = true;
+  log.commit(log.find('a', '-2'), verified);
   assert(log.find('a', '-1') && log.find('a', '+2') && log.find('b', '-1'));
   log.push(step('a', 3));
   assert(!log.find('a', '+2'));
   log.push(step('a', 4, 2));
-  log.find('a', '-4').undone = true;
+  log.commit(log.find('a', '-4'), verified);
   assert(log.find('a', '-3') && !log.find('b', '-1'));
   assert(!log.push(step('a', 5, 4)));
   assert(!log.find('a', '-3') && !log.find('a', '+4'));
@@ -268,12 +270,30 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   small.push(step('a', 1));
   small.push(step('b', 2));
   assert(!small.find('a', '-1'));
+  const stale = small.find('b', '-2');
   small.clear();
   assert(!small.find('b', '-2'));
+  assert.throws(() => small.commit(stale, verified), /changed during replay/);
+
+  // Global pressure can remove a root's first pending redo. Never offer
+  // a later redo whose predecessor is no longer reachable.
+  const limited = history(100, 2);
+  limited.push(step('a', 1));
+  limited.push(step('a', 2));
+  const top = limited.find('a', '-2');
+  assert.throws(() => limited.commit(top, { incomplete: true }), /Restored references/);
+  limited.commit(top, verified);
+  assert.throws(() => limited.commit(top, verified), /changed during replay/);
+  limited.commit(limited.find('a', '-1'), verified);
+  limited.push(step('b', 1));
+  assert(!limited.find('a', '+1') && !limited.find('a', '+2'));
+  assert(limited.find('b', '-1'));
 }
 
 {
-  const { append, select } = require('./workspace-history.cjs');
+  const { select } = require('./workspace-history.cjs');
+  const model = require('./history-model.cjs');
+  const append = (history, step) => model.append(history, step, require('./history-store.cjs').defaults);
   const item = n => ({ size: 1, moves: [{ from: 'old' + n, to: 'new' + n, native: true }] });
   let history = { steps: [], cursor: 0 };
   for (let i = 0; i < 25; i++) history = append(history, item(i));
@@ -289,6 +309,25 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   assert.equal(append(history, { size: 64 * 1024 * 1024 + 1 }).cursor, 0);
 }
 
+{
+  const model = require('./history-model.cjs');
+  const index = { files: new Map() };
+  const files = ['a.csv', 'b.xlsx'].map(file => ({ file, before: Buffer.from('before'), after: Buffer.from('after') }));
+  const { step, data } = model.capture(index, index, [{ from: 'old', to: 'new' }], files);
+  const targets = files.map(f => ({ file: f.file, before: f.after }));
+  targets[1].before = Buffer.from('modified');
+  assert.throws(() => model.restore({ step, undo: true }, targets, data), /Table changed/);
+  assert(targets.every(t => t.after === undefined));
+  const duplicate = { ...step, tables: [step.tables[0], step.tables[0]] };
+  assert.throws(() => model.restore({ step: duplicate, undo: true }, targets, data), model.Damage);
+  targets[1].before = files[1].after;
+  model.restore({ step, undo: true }, targets.reverse(), data);
+  assert(targets.every(t => t.after.equals(Buffer.from('before'))));
+  const selection = model.select({ steps: [step], cursor: 0 }, () => true);
+  selection.moves[0].from = 'inspected';
+  assert.equal(step.moves[0].from, 'old');
+}
+
 async function checkWorkspaceHistory() {
   const path = require('node:path');
   const crypto = require('node:crypto');
@@ -301,7 +340,7 @@ async function checkWorkspaceHistory() {
   assert.deepEqual(vault.limits({ get: () => -1 }), vault.defaults);
   const now = Date.now();
   const steps = [0, 1, 2, 3].map(id => ({ id, created: now, size: 1 }));
-  const clip = (cursor, invalid) => vault.trim({ steps, cursor }, policy, now, new Set(invalid));
+  const clip = (cursor, invalid) => require('./history-model.cjs').trim({ steps, cursor }, policy, now, new Set(invalid));
   assert.deepEqual(clip(2, [1]), { cursor: 0, steps: steps.slice(2) });
   assert.deepEqual(clip(2, [2]), { cursor: 2, steps: steps.slice(0, 2) });
   assert.deepEqual(clip(0), { cursor: 0, steps: steps.slice(0, 3) });
@@ -318,7 +357,7 @@ async function checkWorkspaceHistory() {
       secrets: { get: k => keys.get(k), store: (k, v) => keys.set(k, v) } };
     fs.mkdirSync(dir);
     const id = crypto.randomUUID(), bytes = Buffer.from('private table contents');
-    const step = { id, size: bytes.length, hash: crypto.createHash('sha256').update(bytes).digest('hex'),
+    const step = { id, moves: [], size: bytes.length, hash: crypto.createHash('sha256').update(bytes).digest('hex'),
       tables: [{ file: 'table', before: 7, after: bytes.length - 7 }] };
     fs.writeFileSync(path.join(dir, id), bytes);
     fs.writeFileSync(file, JSON.stringify({ history: { cursor: 1, steps: [step] } }));
@@ -347,6 +386,8 @@ async function checkWorkspaceHistory() {
     const current = { file: 'table', before: bytes.subarray(7) };
     await history.restore(peer, { step: migrated, undo: true }, [current]);
     assert(current.after.equals(bytes.subarray(0, 7)));
+    const invalid = { ...migrated, tables: [{ ...migrated.tables[0], after: bytes.length }] };
+    await assert.rejects(history.restore(peer, { step: invalid, undo: true }, [current]), /payload/);
     const name = vault.secretName(state), original = keys.get(name);
     keys.delete(name);
     await assert.rejects(vault.load(peer), /Missing/);

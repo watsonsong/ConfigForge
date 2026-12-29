@@ -920,6 +920,13 @@ async function checkExplorer() {
       await fs.stat(physical(moon)).then(() => true, () => false) &&
       await fs.stat(physical(star) + '.meta').then(() => true, () => false) &&
       await fs.stat(physical(moon) + '.meta').then(() => true, () => false), 'Missing native sync: ' + star + ', ' + moon);
+    // References are visible before verification and cursor publication.
+    // The fixture stores every table at the root. Wait for transaction
+    // cleanup before issuing a second native move or undo.
+    if (process.env.CFS_TEST_UNDO) {
+      await eventually(async () => !(await fs.readdir(root)).some(name =>
+        name.includes('.configforge-') && name.endsWith('.bak')), 'Explorer transaction did not finish');
+    }
     const index = await reindex(folder, [entry]);
     const cells = [...index.files.values()].flat();
     function bound(table, field, value) {

@@ -137,10 +137,68 @@ async function rollback(root) {
   assert.equal(await fs.readFile(from, 'utf8'), 'identity');
 }
 
+async function replayRecovery(root) {
+  const model = require('./history-model.cjs');
+  const shared = require('./workspace-history.cjs');
+  const session = require('./explorer-history.cjs').history();
+  const file = path.join(root, 'replay.xlsx');
+  const files = [{ file, before: Buffer.from([0, 1]), after: Buffer.from([255, 0, 2]) }];
+  const index = { files: new Map(), inputs: new Set([file]) };
+  const plan = { entries: [], moves: [] };
+  const events = [{ oldUri: 'from', newUri: 'to' }];
+  const key = require('./explorer-history.cjs').eventKey(events, true);
+  const record = () => session.record(events, { index, root, plan }, files, index);
+  const check = async () => {};
+  await fs.writeFile(file, files[0].after);
+  record();
+  const undo = session.find(root, key);
+  await assert.rejects(session.replay(undo, check, async () => {
+    assert.deepEqual(await fs.readFile(file), files[0].before);
+    return { ...index, incomplete: true };
+  }), /Restored references/);
+  assert.deepEqual(await fs.readFile(file), files[0].after);
+  assert.equal(session.find(root, key).step, undo.step);
+  // A workspace reset while awaiting the verifier must roll back the write
+  // and must not recreate a cleared journal.
+  await assert.rejects(session.replay(undo, check, async () => {
+    session.clear(root);
+    return index;
+  }), /changed during replay/);
+  assert.deepEqual(await fs.readFile(file), files[0].after);
+  assert(!session.find(root, key));
+  record();
+  const corrupt = session.find(root, key);
+  corrupt.step.data[0] ^= 1;
+  await assert.rejects(session.replay(corrupt, check, async () => index), model.Damage);
+  assert(!session.find(root, key));
+  assert.deepEqual(await fs.readFile(file), files[0].after);
+
+  const state = { file: path.join(root, 'group.json'), secret: require('node:crypto').randomBytes(32),
+    policy: require('./history-store.cjs').defaults };
+  let records;
+  const publish = async next => { records = next; };
+  await shared.commit(state, undefined, { index, plan, files }, index, publish);
+  const replay = shared.select(records, 'undo');
+  await assert.rejects(shared.commit(state, records, { replay }, index, async () => {
+    throw Error('publish failed');
+  }), /publish failed/);
+  assert.equal(records.cursor, 1);
+  await shared.commit(state, records, { replay }, index, publish);
+  assert.equal(records.cursor, 0);
+  await assert.rejects(shared.commit(state, records, { replay }, index, publish), /changed during replay/);
+  const redo = shared.select(records, 'redo');
+  const targets = [{ file, before: files[0].before }];
+  await shared.restore(state, redo, targets);
+  assert.deepEqual(targets[0].after, files[0].after);
+  await shared.commit(state, records, { replay: redo }, index, publish);
+  assert.equal(records.cursor, 1);
+}
+
 async function main() {
   const root = await fs.realpath(await fs.mkdtemp(path.join(process.env.AGENT_WORK || require('node:os').tmpdir(), 'cf-regression-')));
   try {
     await rollback(root);
+    await replayRecovery(root);
     await navigation(root);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 }

@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createCipheriv, createDecipheriv, randomBytes, randomUUID } = require('node:crypto');
 
+class InvalidPayload extends Error {}
+
 const magic = Buffer.from('CFH2');
 const overhead = magic.length + 12 + 16;
 const day = 86400000;
@@ -17,27 +19,6 @@ function limits(settings) {
   }
   return { steps: value('MaxSteps', 24, 128), bytes: value('MaxMiB', 64, 256) * 1024 * 1024,
     age: value('RetentionDays', 30, 365) * day };
-}
-
-// Keep only a contiguous range reachable from the current cursor. Removing
-// an undo step cuts off all earlier undos, and vice versa for redo.
-function trim(history, policy = defaults, now = Date.now(), invalid = new Set()) {
-  const { cursor, steps } = history;
-  if (!Array.isArray(steps) || !Number.isInteger(cursor) || cursor < 0 || cursor > steps.length ||
-      steps.length > 129) throw Error('Invalid workspace history cursor.');
-  let first = 0, end = steps.length;
-  for (const [i, step] of steps.entries()) {
-    if (invalid.has(step.id) || !Number.isSafeInteger(step.size) || step.size < 0 ||
-        !Number.isSafeInteger(step.created) || step.created <= now - policy.age) {
-      if (i < cursor) first = i + 1;
-      else end = Math.min(end, i);
-    }
-  }
-  let bytes = steps.slice(first, end).reduce((sum, s) => sum + s.size, 0);
-  while (end - first > policy.steps || bytes > policy.bytes) {
-    bytes -= cursor - first >= end - cursor ? steps[first++].size : steps[--end].size;
-  }
-  return { cursor: cursor - first, steps: steps.slice(first, end) };
 }
 
 const secretName = state => 'workspace-history-v2.' + group(state);
@@ -69,12 +50,12 @@ function seal(state, purpose, data) {
 }
 
 function open(state, purpose, data) {
-  if (data.length < overhead || !data.subarray(0, 4).equals(magic)) throw Error('Invalid workspace history format.');
+  if (data.length < overhead || !data.subarray(0, 4).equals(magic)) throw new InvalidPayload('Invalid workspace history format.');
   const decipher = createDecipheriv('aes-256-gcm', state.secret, data.subarray(4, 16), { authTagLength: 16 });
   decipher.setAAD(Buffer.from(JSON.stringify(['CFH2', group(state), purpose])));
   decipher.setAuthTag(data.subarray(-16));
   try { return Buffer.concat([decipher.update(data.subarray(16, -16)), decipher.final()]); }
-  catch { throw Error('Workspace history authentication failed. Check the profile and history files.'); }
+  catch { throw new InvalidPayload('Workspace history authentication failed. Check the profile and history files.'); }
 }
 
 async function read(file, max) {
@@ -145,4 +126,4 @@ async function sweep(state) {
   }
 }
 
-module.exports = { defaults, limits, trim, uuid, overhead, seal, open, load, save, sweep, secretName };
+module.exports = { InvalidPayload, defaults, limits, uuid, overhead, seal, open, load, save, sweep, secretName };

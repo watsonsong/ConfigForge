@@ -8,7 +8,7 @@ const { prepare } = require('./rename-files.cjs');
 const { config, inside, projects } = require('./project.cjs');
 
 const mode = (folder, external = false) => config(folder).get(external ? 'assets.externalSync' : 'assets.explorerSync', 'prompt');
-const { eventKey: key, history, record, replay } = require('./explorer-history.cjs');
+const { eventKey: key, history } = require('./explorer-history.cjs');
 const { planBatch, checkNative } = require('./asset-plan.cjs');
 
 exports.install = (context, api) => {
@@ -78,6 +78,7 @@ exports.install = (context, api) => {
     }
     if (plan.crossVolume || Array.isArray(root)) await state.recheck();
     await check();
+    let recorded;
     const verified = await transact({
       files, moves: plan.moves,
       guard: state.guard && (() => state.guard(plan.moves)),
@@ -96,11 +97,14 @@ exports.install = (context, api) => {
         if (!state.replay) assets.verify(plan, result);
         return result;
       },
-      publish: state.checkpoint && ((result, confirm) =>
-        state.checkpoint(result, confirm, { plan, index, files, replay: state.replay }))
+      async publish(result, confirm) {
+        if (state.checkpoint) return state.checkpoint(result, confirm, { plan, index, files, replay: state.replay });
+        await confirm();
+        recorded = journal.record(events, state, files, result);
+      }
     });
     if (plan.external) for (const dir of state.scope.roots) journal.clear(dir);
-    else if (!journal.push(record(events, state, files, verified))) {
+    else if (!recorded) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
       return;
     }
@@ -131,20 +135,21 @@ exports.install = (context, api) => {
         if (error) throw error;
         // Undo and redo may send only the completed event. Never infer a
         // history action from a filesystem watcher or a normal will/did pair.
-        const step = !job && journal.find(await fs.realpath(folder.uri.fsPath), key(files));
-        if (!state && !step) continue;
+        const selection = !job && journal.find(await fs.realpath(folder.uri.fsPath), key(files));
+        if (!state && !selection) continue;
         if (api.busy()) throw Error('Another asset operation is running.');
         api.lock(true);
         acquired = true;
         if (state) await after(folder, state, files);
         else {
+          const { step } = selection;
           const entries = new Set(await projects(folder));
           if ([...step.entries].some(e => !entries.has(e))) throw Error('Project entries changed.');
-          await replay(step, moves => checkFiles(folder, moves), async () => {
+          await journal.replay(selection, moves => checkFiles(folder, moves), async () => {
             for (const entry of step.entries) await validate(folder, entry);
             return reindex(folder, step.entries);
           });
-          vscode.window.showInformationMessage('ConfigForge synchronized Explorer ' + (step.undone ? 'Undo.' : 'Redo.'));
+          vscode.window.showInformationMessage('ConfigForge synchronized Explorer ' + (selection.undo ? 'Undo.' : 'Redo.'));
         }
       } catch (e) {
         console.warn('ConfigForge Explorer sync:', e.message);

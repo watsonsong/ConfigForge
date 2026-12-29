@@ -32,3 +32,4 @@ asset-transaction.cjs
 asset-snapshot.cjs
 asset-scan.cjs
 index-cache.cjs
+history-model.cjs
