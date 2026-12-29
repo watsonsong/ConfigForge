@@ -48,9 +48,11 @@ async function check() {
   typo.replace(doc.uri, range, 'Stte');
   assert(await vscode.workspace.applyEdit(typo));
   await eventually(() => diagnostics().length > 0, 'Expected unknown type');
-  const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
-    doc.uri, range, 'quickfix');
-  assert(actions.some(action => action.title.includes('Stte') && action.title.includes('State')));
+  await eventually(async () => {
+    const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+      doc.uri, range, 'quickfix');
+    return actions.some(action => action.title.includes('Stte') && action.title.includes('State'));
+  }, 'Missing State quick fix');
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
@@ -164,8 +166,8 @@ async function checkDataErrors() {
   assert(items.getText().includes('2,Busy'));
   assert(await items.save() && await uses.save());
   await vscode.commands.executeCommand('configforge.validateProject');
-  assert(!errors(uses).length && !errors(items).length);
-  assert.equal(errors(sheet).length, 3);
+  await eventually(() => !errors(uses).length && !errors(items).length && errors(sheet).length === 3,
+    'Expected only the three Excel diagnostics after CSV repairs');
   console.log('CFS extension cell repair test passed');
 }
 
@@ -655,8 +657,21 @@ async function checkExplorer() {
   const read = name => fs.readFile(path.join(root, name), 'utf8');
   const exists = name => fs.stat(file(name)).then(() => true, () => false);
   const settings = config(folder);
-  await settings.update('assets.explorerSync', 'always', vscode.ConfigurationTarget.Global);
-  await eventually(() => config(folder).get('assets.explorerSync') === 'always', 'Missing Explorer setting');
+  const external = process.env.CFS_TEST_EXTERNAL;
+  const setting = external ? 'assets.externalSync' : 'assets.explorerSync';
+  const sync = () => vscode.commands.executeCommand('configforge.syncExternalAssets');
+  if (external === 'resume') {
+    await eventually(async () => (await read('uses.csv')).includes('Night.svg') && await exists('Night.svg.meta'), 'Missing offline sync');
+    assert.deepEqual((await invoke(folder, entry, undefined, '--check-project')).diagnostics, []);
+    console.log('CFS extension offline sync passed');
+    return;
+  }
+  await settings.update(setting, 'always', vscode.ConfigurationTarget.Global);
+  await eventually(() => config(folder).get(setting) === 'always', 'Missing Explorer setting');
+  if (external === 'seed') {
+    assert(await sync());
+    return;
+  }
   await fs.mkdir(file('Icons'));
   await fs.mkdir(file('Textures'));
   await fs.writeFile(file('Icons.meta'), 'identity');
@@ -673,6 +688,10 @@ async function checkExplorer() {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(control));
   }
   async function native(...moves) {
+    if (external) {
+      for (const [from, to] of moves) await fs.rename(file(from), file(to));
+      return;
+    }
     const edit = new vscode.WorkspaceEdit();
     if (process.env.CFS_TEST_UNDO) edit.insert(control, new vscode.Position(0, 0), 'test ');
     for (const [from, to] of moves) edit.renameFile(uri(from), uri(to));
@@ -705,9 +724,16 @@ async function checkExplorer() {
   async function capture(star, moon, metadata) {
     await checkRefs(star, moon);
     assert.equal(await read('art/' + metadata), 'identity');
+    if (external) assert(await sync());
     states.push({ star, moon, metadata, bytes: await snapshot() });
   }
   await capture('Star.svg', 'Moon.svg', 'Icons.meta');
+  if (external) {
+    await native(['Star.svg', 'star.svg']);
+    await capture('star.svg', 'Moon.svg', 'Icons.meta');
+    await native(['star.svg', 'Star.svg']);
+    await capture('Star.svg', 'Moon.svg', 'Icons.meta');
+  }
   await native(['Star.svg', 'Nova.svg']);
   await capture('Nova.svg', 'Moon.svg', 'Icons.meta');
   await native(['Nova.svg', 'Icons/Nova.svg'], ['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
@@ -747,8 +773,20 @@ async function checkExplorer() {
     return;
   }
   const saved = await snapshot();
+  if (external) {
+    // Identical bytes at a new path are insufficient proof of a move.
+    const parked = path.join(root, 'parked.svg');
+    await fs.rename(file('Star.svg'), parked);
+    await fs.copyFile(parked, file('Copy.svg'));
+    assert.equal(await sync(), false);
+    assert(await exists('Star.svg.meta') && !await exists('Copy.svg.meta'));
+    assert.deepEqual(await snapshot(), saved);
+    await fs.rename(parked, file('Star.svg'));
+    assert(await sync());
+  }
   await fs.writeFile(file('Blocked.svg.meta'), 'existing');
   await native(['Star.svg', 'Blocked.svg']);
+  if (external) assert.equal(await sync(), false);
   assert(await exists('Blocked.svg') && await exists('Star.svg.meta'));
   assert.equal(await read('art/Blocked.svg.meta'), 'existing');
   assert.deepEqual(await snapshot(), saved);
@@ -759,24 +797,26 @@ async function checkExplorer() {
   // A failed post-check must restore ConfigForge's edits without reversing
   // the user's own operation. A new inode confirms the rollback ran.
   const inode = () => fs.stat(path.join(root, 'uses.csv')).then(s => s.ino);
+  if (external) assert(await sync());
   const original = await inode();
   await native(['Star.svg', 'Rejected.svg']);
   await eventually(async () => await inode() !== original && await exists('Star.svg.meta') &&
-    !await exists('Rejected.svg.meta') && (await read('uses.csv')).includes('Star.svg'), 'Missing rollback');
+    !await exists('Rejected.svg.meta') && (await snapshot()).every((bytes, i) => bytes.equals(saved[i])), 'Missing rollback');
   assert(await exists('Rejected.svg'));
   assert.deepEqual(await snapshot(), saved);
   await fs.rename(file('Rejected.svg'), file('Star.svg'));
-  await settings.update('assets.explorerSync', 'never', vscode.ConfigurationTarget.Global);
-  await eventually(() => config(folder).get('assets.explorerSync') === 'never', 'Missing disabled setting');
+  await settings.update(setting, 'never', vscode.ConfigurationTarget.Global);
+  await eventually(() => config(folder).get(setting) === 'never', 'Missing disabled setting');
   await native(['Star.svg', 'Disabled.svg']);
+  if (external) assert.equal(await sync(), false);
   assert(await exists('Disabled.svg') && await exists('Star.svg.meta'));
   assert.deepEqual(await snapshot(), saved);
-  console.log('CFS extension Explorer sync passed');
+  console.log(external ? 'CFS extension external sync passed' : 'CFS extension Explorer sync passed');
 }
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_EXPLORER) await checkExplorer();
+  if (process.env.CFS_TEST_EXPLORER || process.env.CFS_TEST_EXTERNAL) await checkExplorer();
   else if (process.env.CFS_TEST_RENAME) await checkRename();
   else if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
   else if (process.env.CFS_TEST_ERRORS) await checkDataErrors();

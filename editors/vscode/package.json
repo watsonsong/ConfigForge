@@ -66,6 +66,11 @@
         "command": "configforge.renameAssetDirectory",
         "title": "ConfigForge: Rename Asset Directory",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.syncExternalAssets",
+        "title": "ConfigForge: Check External Asset Moves",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "languages": [
@@ -133,6 +138,17 @@
           ],
           "default": "prompt",
           "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written to disk. Matching Explorer Undo and Redo can restore them during this session."
+        },
+        "configforge.assets.externalSync": {
+          "type": "string",
+          "scope": "machine",
+          "enum": [
+            "prompt",
+            "always",
+            "never"
+          ],
+          "default": "prompt",
+          "description": "Detect external moves of indexed local assets using the last verified workspace snapshot. Prompt before updating sidecars and CSV/Excel references, automatically save them, or disable monitoring."
         }
       }
     },

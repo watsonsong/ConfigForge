@@ -930,7 +930,9 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 **移动资源或重命名目录**时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 `ConfigForge: Move Asset File and Sidecars` 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 `Icons/Star.svg`。再右键 Icons，运行 `ConfigForge: Rename Asset Directory`，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。
 
-**直接在 VS Code 资源管理器操作**也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 `configforge.assets.explorerSync` 默认为 `prompt`，可改成 `always` 自动写盘或 `never` 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。外部文件管理器、终端和复制操作不触发此联动。
+**直接在 VS Code 资源管理器操作**也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 `configforge.assets.explorerSync` 默认为 `prompt`，可改成 `always` 自动写盘或 `never` 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。
+
+**在 VS Code 外移动资源**前，在受信任的本地工作区保存输入、关闭 Excel，运行 `ConfigForge: Check External Asset Moves` 确认已有有效快照。在 Finder、文件管理器或终端移动或改名后，扩展会在收到文件事件、窗口重新获得焦点或重开工作区时检查变化。漏报时可再运行同一命令。核对预览后确认，扩展会补移配套文件，并更新 CSV 和 Excel 的引用，包括列表、条件分支和嵌套 JSON。用户设置 `configforge.assets.externalSync` 默认为 `prompt`，`always` 自动写盘，`never` 关闭检查。仅匹配同一文件系统、工作区内配置的资源根下身份可确认的移动。复制、删除、跨卷或同时修改工程输入时无法可靠推断。请保留备份，外部移动没有资源管理器撤销记录。
 
 原生移动联动成功后，保持焦点在资源管理器，使用「撤销」或「重做」即可同步恢复配套文件和 CSV、Excel 引用，包括列表、条件分支及嵌套 JSON。请等上一步同步完成再继续。会话内最多保留 24 步，文件快照合计最多 64 MiB。重载窗口会清空历史。数据已被修改或目标被占用时，扩展停止恢复，请先反向操作恢复资源位置并处理冲突。
 

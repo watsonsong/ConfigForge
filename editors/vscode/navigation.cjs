@@ -12,7 +12,7 @@ const data = [csv, { scheme }];
 const sheetUri = (file, sheet) => vscode.Uri.file(file).with({ scheme, query: sheet });
 const fromRange = ({ start, end }) => new vscode.Range(start.line, start.character, end.line, end.character);
 
-async function prepare(snapshot, root, index, diskOnly = false) {
+async function prepare(snapshot, root, index, diskOnly = false, previous) {
   // Bindings and live CSV offsets belong to this revision only.
   const project = structuredClone(snapshot);
   if (!project.schemaFiles || !project.literals) index.incomplete = true;
@@ -97,6 +97,10 @@ async function prepare(snapshot, root, index, diskOnly = false) {
       row.cells = row.cells.flatMap(c => c.parts ?? (c.location ? [c] : []));
       for (const c of row.cells) {
         const catalog = c.kind && view.assets[c.kind];
+        if (previous && catalog && !c.property) {
+          const old = previous.get(require('./external-assets.cjs').binding(c));
+          if (old) Object.defineProperty(catalog, c.value, { value: old, configurable: true, enumerable: true });
+        }
         if (!catalog || !Object.hasOwn(catalog, c.value)) continue;
         const file = catalog[c.value];
         if (!assets.has(file) && await allowed(file)) {
@@ -122,12 +126,12 @@ function makeIndex() {
   };
 }
 
-async function reindex(folder, entries) {
+async function reindex(folder, entries, previous) {
   const root = await fs.realpath(folder.uri.fsPath);
   const index = makeIndex();
   for (const entry of entries) {
     const project = await invoke(folder, entry, undefined, '--index-data');
-    await prepare({ ...project, entry }, root, index, true);
+    await prepare({ ...project, entry }, root, index, true, previous);
   }
   return index;
 }

@@ -19,3 +19,5 @@ asset-rename.cjs
 asset-paths.cjs
 explorer-sync.cjs
 explorer-history.cjs
+external-sync.cjs
+external-assets.cjs

@@ -6,7 +6,7 @@ const assets = require('./asset-rename.cjs');
 const { prepare, apply } = require('./rename-files.cjs');
 const { config, inside, projects } = require('./project.cjs');
 
-const mode = folder => config(folder).get('assets.explorerSync', 'prompt');
+const mode = (folder, external = false) => config(folder).get(external ? 'assets.externalSync' : 'assets.explorerSync', 'prompt');
 const { eventKey: key, history, record, replay } = require('./explorer-history.cjs');
 const exists = async file => {
   try { await fs.lstat(file); return true; }
@@ -15,7 +15,7 @@ const exists = async file => {
 
 // VS Code reports a directory once. Its descendants have already travelled
 // with it by the time onDidRenameFiles fires.
-async function planBatch(index, pairs) {
+async function planBatch(index, pairs, external = false) {
   const owners = new Map(), paths = new Set(), changes = new Map();
   for (const cells of index.files.values()) for (const c of cells) {
     const asset = c.assetGroup?.key[1];
@@ -42,7 +42,7 @@ async function planBatch(index, pairs) {
     }
   }
   if (!changes.size) return;
-  const plan = assets.planChanges(index, [...changes.values()]);
+  const plan = assets.planChanges(index, [...changes.values()], external);
   // A directory may have a sibling metadata file, e.g. Icons.meta.
   // Only follow an existing sibling with a declared suffix.
   for (const change of changes.values()) {
@@ -55,7 +55,7 @@ async function planBatch(index, pairs) {
     }
     for (const suffix of suffixes) {
       const from = change.from + suffix;
-      if (!await exists(from)) continue;
+      if (!pairs.has(from) && !await exists(from)) continue;
       if (owners.has(from)) throw Error('Directory sidecar is independently referenced.');
       plan.moves.push({ from, to: change.to + suffix });
     }
@@ -72,7 +72,7 @@ async function planBatch(index, pairs) {
       }
     }
   }
-  return { ...plan, explorer: true };
+  return { ...plan, explorer: true, external };
 }
 
 async function checkNative(moves) {
@@ -112,9 +112,9 @@ exports.install = (context, api) => {
     return { root, index, plan, revision };
   }
 
-  async function checkFiles(folder, moves) {
+  async function checkFiles(folder, moves, external = false) {
     clean(folder);
-    if (mode(folder) === 'never' || !config(folder).get('languageServer.enabled', true)) throw Error('Explorer sync disabled.');
+    if (mode(folder, external) === 'never' || !config(folder).get('languageServer.enabled', true)) throw Error('Explorer sync disabled.');
     if (vscode.workspace.textDocuments.some(d => d.isDirty && moves.some(m =>
       inside(m.from, d.fileName) || inside(m.to, d.fileName)))) throw Error('Unsaved asset or sidecar.');
     await checkNative(moves);
@@ -124,18 +124,21 @@ exports.install = (context, api) => {
     const { root, index, plan, revision } = state;
     const remaining = plan.moves.filter(m => !m.native);
     async function check() {
-      await checkFiles(folder, plan.moves);
+      if (state.valid && !state.valid()) throw Error('Workspace changed during external sync.');
+      await checkFiles(folder, plan.moves, plan.external);
       if (revision !== await fingerprint(root, index)) throw Error('Project inputs changed.');
       await assets.inspect(root, index, remaining);
     }
     await check();
     const files = await prepare(root, plan);
-    if (mode(folder) !== 'always') {
+    if (mode(folder, plan.external) !== 'always') {
       const detail = summary(plan, undefined, files, root);
       const choice = await vscode.window.showWarningMessage(
-        'VS Code moved the asset. Save related changes to disk? Close Excel first.',
-        { modal: true, detail: detail + '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.' },
+        plan.external ? 'External asset move detected. Save related changes to disk? Close Excel first.' :
+          'VS Code moved the asset. Save related changes to disk? Close Excel first.',
+        { modal: true, detail: detail + (plan.external ? '\n\nExternal moves have no Explorer Undo. Keep a backup.' : '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.') },
         'Update references and sidecars');
+      if (!choice && plan.external) return false;
       if (!choice) throw Error('Update skipped.');
     }
     await check();
@@ -143,14 +146,16 @@ exports.install = (context, api) => {
     await apply(files, () => assets.moveAndCheck(remaining, async () => {
       await checkNative(plan.moves);
       for (const entry of plan.entries) await validate(folder, entry);
-      verified = await reindex(folder, plan.entries);
+      verified = await reindex(folder, state.entries || plan.entries);
       assets.verify(plan, verified);
     }));
-    if (!journal.push(record(events, state, files, verified))) {
+    if (plan.external) journal.clear(root);
+    else if (!journal.push(record(events, state, files, verified))) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
       return;
     }
     vscode.window.showInformationMessage('ConfigForge updated ' + plan.cells.length + ' references and ' + remaining.length + ' related files.');
+    return verified;
   }
 
   function byFolder(event) {
@@ -200,6 +205,7 @@ exports.install = (context, api) => {
     }
   }
 
+  const external = require('./external-sync.cjs').install(context, { ...api, planBatch, after });
   context.subscriptions.push(
     vscode.workspace.onWillRenameFiles(event => {
       if (!vscode.workspace.isTrusted) return;
@@ -218,6 +224,7 @@ exports.install = (context, api) => {
     }),
     vscode.workspace.onDidRenameFiles(event => {
       if (!vscode.workspace.isTrusted) return;
+      external.native(event.files);
       const id = key(event.files), job = pending.get(id);
       pending.delete(id);
       clearTimeout(job?.timer);
@@ -230,5 +237,6 @@ exports.install = (context, api) => {
       }
     }),
     { dispose() { for (const job of pending.values()) clearTimeout(job.timer); pending.clear(); journal.clear(); } });
+  return external;
 };
 exports.planBatch = planBatch;

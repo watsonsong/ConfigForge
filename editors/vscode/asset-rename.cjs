@@ -50,7 +50,7 @@ function planRename(index, asset, name, { directory = false, folder } = {}) {
 
 // Merge all selected assets before patching. Multiple references in one
 // JSON cell must be written together, using offsets in the original string.
-function planChanges(index, changes) {
+function planChanges(index, changes, external = false) {
   const edits = new Map(), expected = new Map(), entries = new Set();
   const key = c => JSON.stringify([c.file, c.sheet, c.row, c.column, c.rawStart, c.rawEnd]);
   const others = [], filenames = new Set(), moves = new Map();
@@ -88,7 +88,7 @@ function planChanges(index, changes) {
     filenames.add(path.basename(from));
     const replacement = !change.directory && path.dirname(from) === path.dirname(to)
       ? spelling(c.value, from, path.basename(to)) : relocate(c.value, c.policy, from, to);
-    if (Object.hasOwn(c.catalog, replacement) && c.catalog[replacement] !== from) {
+    if (Object.hasOwn(c.catalog, replacement) && c.catalog[replacement] !== from && !(external && c.catalog[replacement] === to)) {
       throw Error('Another asset already resolves as ' + replacement);
     }
     if (edits.has(key(c)) && edits.get(key(c)).replacement !== replacement) throw Error('Conflicting target spellings.');
