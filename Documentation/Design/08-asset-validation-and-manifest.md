@@ -87,7 +87,9 @@ export_when = { any = ["client"] }
 | `required` / `default` | 继续遵守普通 scalar 的 missing/default/required 规则。optional empty 不校验存在性，也不进入 manifest。 |
 | `export_when` | 字段不可见时不校验、不导出、不进入 manifest。 |
 
-Meta 的标量 list 可表达 `asset[]` / `list<asset>`，但 asset resolver/completion/manifest 的完整列表集成尚未提供；当前本专题契约针对 scalar asset，不把通用 list parse 等同于逐元素资源处理。
+声明了 `asset_kind` 的 `asset[]` 和 `list<asset>` 按元素解析、校验并提取清单引用，位置使用 `icons[0]` 等路径。结构体列表中的资源字段同样按具体下标处理。没有声明资源类型的列表不能参与按资源文件绑定的重命名。
+
+VS Code 的 `ConfigForge: Rename Asset File and Sidecars` 限定为已索引且有引用的本地资源，在原目录保留扩展名。支持以 `{path}` 开头并追加固定后缀的必需配套文件。未声明的同名文件、其他工程、未索引的数据、任意字符串和资源文件内部内容不在改写范围内。资源引用保留原来的目录和扩展名省略方式，不能安全推导新写法时停止。参见[数据值重命名](../Implementation/16-editor-language-service.md#数据值重命名)。
 
 ### Project Config：search paths
 

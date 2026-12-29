@@ -74,7 +74,9 @@ impl Workspace {
                         .is_some_and(|(range, _)| intersects(*range)))
                 .then_some(doc)
             });
-            if field.ty != "asset" {
+            if field.ty != "asset"
+                && crate::meta::list_element_type_name(&field.ty) != Some("asset")
+            {
                 let mut finding = Finding::new(
                     field.range,
                     format!(

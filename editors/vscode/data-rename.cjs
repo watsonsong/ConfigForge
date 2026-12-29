@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { invoke, inputs, inside } = require('./project.cjs');
 const { expand, resolve, prepare, apply } = require('./rename-files.cjs');
+const assets = require('./asset-rename.cjs');
 const command = 'configforge.renameData';
 
 function selected(index, doc, pos) {
@@ -37,6 +38,7 @@ async function validate(folder, entry) {
 
 function summary(plan, next, files, root) {
   const lines = [plan.value + ' → ' + next, ''];
+  for (const m of plan.moves || []) lines.push(path.relative(root, m.from) + ' → ' + path.relative(root, m.to));
   for (const f of files) {
     lines.push(path.relative(root, f.file) + ' · ' + f.cells.length);
     for (const c of f.cells.slice(0, 8)) {
@@ -64,10 +66,76 @@ async function run(folder, index, selection, next, confirm) {
   return true;
 }
 
+async function runAsset(folder, index, asset, name, confirm, reindex) {
+  clean(folder);
+  if (index.incomplete) throw Error('The project index is incomplete.');
+  const plan = assets.planRename(index, asset, name);
+  const root = await fs.realpath(folder.uri.fsPath);
+  async function checkFiles() {
+    clean(folder);
+    if (vscode.workspace.textDocuments.some(doc => doc.isDirty &&
+        plan.moves.some(m => m.from === doc.fileName || m.to === doc.fileName))) {
+      throw Error('Save the asset and sidecars first.');
+    }
+    await assets.inspect(root, index, plan.moves);
+  }
+  await checkFiles();
+  const before = await fingerprint(root, index);
+  for (const entry of plan.entries) await validate(folder, entry);
+  const files = await prepare(root, plan, name);
+  if (!await confirm(summary(plan, name, files, root))) return false;
+  await checkFiles();
+  if (before !== await fingerprint(root, index)) throw Error('Inputs changed during preview.');
+  await apply(files, () => assets.moveAndCheck(plan.moves, async () => {
+    for (const entry of plan.entries) await validate(folder, entry);
+    assets.verify(plan, await reindex(folder, plan.entries));
+  }));
+  return true;
+}
+
+exports.runAsset = runAsset;
 exports.run = run;
-exports.install = (context, { data, folderOf, load, refresh, reset, scheme }) => {
+exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex }) => {
   let busy = false;
   context.subscriptions.push(
+    vscode.commands.registerCommand('configforge.renameAsset', async uri => {
+      const editor = vscode.window.activeTextEditor;
+      const file = uri || editor?.document.uri;
+      if (busy || !file) return;
+      const folder = folderOf(file);
+      busy = true;
+      try {
+        clean(folder);
+        const index = await refresh(folder);
+        if (!index || index.incomplete) throw Error('A complete project index is required.');
+        const selection = editor && file.toString() === editor.document.uri.toString()
+          ? selected(index, editor.document, editor.selection.active) : [];
+        const asset = assets.source(index, file.fsPath, selection);
+        const name = await vscode.window.showInputBox({
+          title: 'ConfigForge · Rename asset and required sidecars',
+          value: path.basename(asset), valueSelection: [0, path.parse(asset).name.length],
+          prompt: 'New asset filename including the existing extension',
+          validateInput: value => {
+            try { assets.newName(asset, value); } catch (e) { return e.message; }
+          }
+        });
+        if (!name) return;
+        const fresh = await refresh(folder);
+        if (!fresh) throw Error('Project changed. Retry the rename.');
+        const done = await runAsset(folder, fresh, asset, name, async detail => {
+          const choice = await vscode.window.showWarningMessage(
+            'Rename these files and save references directly to disk? Close Excel first.',
+            { modal: true, detail: detail + '\n\nEditor Undo does not apply. Keep a backup.' }, 'Rename files');
+          return choice === 'Rename files';
+        }, reindex);
+        if (done) vscode.window.showInformationMessage('ConfigForge renamed the asset and verified the updated references.');
+      } catch (e) {
+        vscode.window.showErrorMessage('ConfigForge asset rename stopped. ' + e.message);
+      } finally {
+        busy = false;
+        reset();
+      }
+    }),
     vscode.commands.registerCommand(command, async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor || busy) return;

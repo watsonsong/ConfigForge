@@ -153,11 +153,13 @@ fn validate_asset_field_options(
             ),
         ));
     }
-    if !field.is_asset_scalar() {
+    if !field.is_asset_scalar()
+        && crate::meta::list_element_type_name(&field.field_type) != Some("asset")
+    {
         diagnostics.push(MetaDiagnostic::new(
             MetaDiagnosticCode::InvalidAssetKindDeclaration,
             format!(
-                "{owner} field `{}` declares `asset_kind`, but only type `asset` fields may use it",
+                "{owner} field `{}` declares `asset_kind`, but only `asset` and asset list fields may use it",
                 field.name
             ),
         ));

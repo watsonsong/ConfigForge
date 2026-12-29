@@ -1680,6 +1680,25 @@ collection items {
     let assets = view["assets"]["Icon"].as_object().unwrap();
     assert!(assets.contains_key("Icon.png") && assets.contains_key("New.png"));
     assert!(!assets.contains_key("Bad.png"));
+
+    let schema = fs::read_to_string(&entry)
+        .unwrap()
+        .replace("art: asset ", "art: asset[] ");
+    fs::write(&entry, schema).unwrap();
+    fs::write(
+        root.join("items.csv"),
+        "id,state,color,art,parent\n,,,,\n1,Busy,Blue,\"[\"\"Icon.png\"\",\"\"Bad.png\"\"]\",1\n",
+    )
+    .unwrap();
+    let issues = check_saved_project(&entry, 1);
+    assert!(
+        issues
+            .iter()
+            .any(|d| d.to_string().contains("Bad.png.meta") && d.to_string().contains("art[1]")),
+        "{issues:?}"
+    );
+    fs::write(root.join("art/Bad.png.meta"), []).unwrap();
+    assert!(check_saved_project(&entry, 0).is_empty());
 }
 
 #[test]

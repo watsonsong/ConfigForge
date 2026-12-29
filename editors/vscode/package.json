@@ -51,6 +51,11 @@
         "command": "configforge.renameData",
         "title": "ConfigForge: Rename Data Value",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.renameAsset",
+        "title": "ConfigForge: Rename Asset File and Sidecars",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "languages": [
@@ -124,11 +129,20 @@
         {
           "command": "configforge.openSheet",
           "when": "isWorkspaceTrusted && resourceExtname =~ /\\.xls[xm]$/i"
+        },
+        {
+          "command": "configforge.renameAsset",
+          "when": "isWorkspaceTrusted && resourceScheme == file && !explorerResourceIsFolder"
         }
       ],
       "editor/context": [
         {
           "command": "configforge.renameData",
+          "when": "isWorkspaceTrusted && (resourceScheme == configforge-sheet || resourceExtname == .csv)",
+          "group": "1_modification"
+        },
+        {
+          "command": "configforge.renameAsset",
           "when": "isWorkspaceTrusted && (resourceScheme == configforge-sheet || resourceExtname == .csv)",
           "group": "1_modification"
         }

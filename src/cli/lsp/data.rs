@@ -133,6 +133,21 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
                                 catalog.insert(value.clone(), r.resolved_filesystem_path);
                             }
                         }
+                        if let Some(field) = f
+                            && (crate::meta::list_element_type_name(&field.field_type).is_some()
+                                || meta.struct_meta(&field.field_type).is_some())
+                            && let Ok(nested) = serde_json::from_str(value)
+                        {
+                            nested_assets(&meta, field, &nested, &mut |kind, raw| {
+                                if let Some(catalog) = assets.get_mut(kind)
+                                    && !catalog.contains_key(raw)
+                                    && let Ok(r) = resolver.resolve_for_target(kind, raw, &tags)
+                                    && r.resolved_filesystem_path.is_file()
+                                {
+                                    catalog.insert(raw.to_owned(), r.resolved_filesystem_path);
+                                }
+                            });
+                        }
                         cells.push(json!({"field":field,"value":value,"type":ty,"kind":kind,
                             "file":input.join(&source.source_path),"sheet":source.source_sheet,
                             "row":source.source_row_number,"column":source.source_column_number}));
@@ -150,6 +165,39 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
             "properties":properties,"literals":literals,"schemaFiles":schema_files})
     );
     Ok(true)
+}
+
+// Resolve actual nested spellings even when the bounded completion catalog
+// omitted the file or listed it with a different extension policy.
+fn nested_assets(
+    meta: &crate::meta::MetaModel,
+    field: &crate::meta::FieldMeta,
+    value: &serde_json::Value,
+    visit: &mut impl FnMut(&str, &str),
+) {
+    let ty = field.foreign_key_scalar_type_name();
+    let mut element = |value: &serde_json::Value| {
+        if let Some(kind) = field.asset_kind.as_deref()
+            && let Some(raw) = value.as_str().filter(|s| !s.is_empty())
+        {
+            visit(kind, raw);
+        } else if let Some(shape) = meta.struct_meta(ty)
+            && let Some(object) = value.as_object()
+        {
+            for member in &shape.fields {
+                if let Some(child) = object.get(&member.name) {
+                    nested_assets(meta, member, child, visit);
+                }
+            }
+        }
+    };
+    if crate::meta::list_element_type_name(&field.field_type).is_some() {
+        if let Some(items) = value.as_array() {
+            items.iter().for_each(element);
+        }
+    } else {
+        element(value);
+    }
 }
 
 // Bound directory traversal and resolve every spelling through the actual target rules.

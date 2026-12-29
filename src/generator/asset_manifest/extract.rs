@@ -7,7 +7,7 @@ use crate::{
     asset::asset_field_paths,
     data::{DataTable, ExportTableView},
     meta::TargetTags,
-    validation::key_policy::{raw_record_key_or_row_fallback, resolved_path_value},
+    validation::key_policy::raw_record_key_or_row_fallback,
 };
 
 use super::{AssetManifestEntry, AssetReferenceEntry, options::AssetManifestOptions};
@@ -33,9 +33,7 @@ pub(super) fn extract_table_asset_references(
                 let Some(kind) = &field.meta.asset_kind else {
                     continue;
                 };
-                let Some(value) = resolved_path_value(Some(row), &field_path)
-                    .and_then(|value| value.scalar_export_string())
-                else {
+                let Some(value) = crate::data::resolved_string(row, &field_path) else {
                     continue;
                 };
                 let path = value.trim();

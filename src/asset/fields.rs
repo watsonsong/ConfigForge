@@ -43,11 +43,17 @@ fn collect_fields<'a, 'meta>(
         };
         match &field.linked_field {
             LinkedField::Struct(value) => collect_fields(&value.fields, &path, target_tags, paths),
-            LinkedField::List(ty) => {
-                if let LinkedField::Struct(st) = ty.as_ref() {
-                    collect_fields(&st.fields, &format!("{path}[]"), target_tags, paths);
+            LinkedField::List(ty) => match ty.as_ref() {
+                LinkedField::Struct(st) => {
+                    collect_fields(&st.fields, &format!("{path}[]"), target_tags, paths)
                 }
-            }
+                LinkedField::Primitive(PrimitiveFieldType::Asset)
+                    if field.meta.asset_kind.is_some() =>
+                {
+                    paths.push((format!("{path}[]"), field))
+                }
+                _ => {}
+            },
             LinkedField::Primitive(PrimitiveFieldType::Asset) => paths.push((path, field)),
             _ => {}
         }
@@ -70,6 +76,10 @@ mod tests {
             [[structs.fields]]
             name = "icon"
             type = "asset"
+            asset_kind = "icon"
+            [[structs.fields]]
+            name = "icons"
+            type = "asset[]"
             asset_kind = "icon"
             [[structs.fields]]
             name = "hidden"
@@ -100,11 +110,16 @@ mod tests {
             paths(None),
             [
                 "visual.icon",
+                "visual.icons[]",
                 "visual.hidden",
                 "server.icon",
+                "server.icons[]",
                 "server.hidden"
             ]
         );
-        assert_eq!(paths(Some(&TargetTags::new(["client"]))), ["visual.icon"]);
+        assert_eq!(
+            paths(Some(&TargetTags::new(["client"]))),
+            ["visual.icon", "visual.icons[]"]
+        );
     }
 }

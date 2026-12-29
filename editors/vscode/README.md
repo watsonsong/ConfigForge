@@ -50,6 +50,8 @@ Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset 
 
 Enum members include their declaration, indexed defaults and branch labels. Key edits include the target and matching references, including list elements and conditional references inside JSON. Asset references can be redirected to another existing valid asset. Asset files stay in place. Ambiguous bindings, existing project errors and unsupported cells such as formulas or rich text block the command.
 
+**Rename a file and its sidecars** with `ConfigForge: Rename Asset File and Sidecars`. In a copy of editor-navigation, right-click art/Star.svg or Star.svg.meta in Explorer, or place the cursor on Star.svg in CSV or the Excel preview. Enter Comet.svg and review the paths and references. Save your work and close Excel first. The command renames the indexed file and required suffix sidecars such as `{path}.meta`, keeping the directory and extension. It updates typed CSV and Excel references, including lists and nested JSON, then reopens the data and verifies each binding. It refuses collisions or ambiguous bindings and attempts rollback on failure. Keep a backup. Editor Undo does not apply.
+
 **Data navigation and completion** works in trusted local workspaces with the matching CLI. Open the `editor-navigation` example folder. Indexing starts on demand and does not require validation on save.
 
 - Hover over a CSV or Excel value for field descriptions, source coordinates, enum members, target rows or asset paths and sidecar rules. Semantic colors depend on your theme.

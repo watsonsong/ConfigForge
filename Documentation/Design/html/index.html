@@ -2155,6 +2155,7 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <li>资源引用可批量改指另一个符合所有相关规则的已有资源。磁盘上的资源和配套文件保持原样。</li>
 <li>命令直接写盘并复检，失败时尝试恢复原文件。编辑器撤销不适用，请先备份。工程已有错误、绑定有歧义或命中公式、富文本等不支持的单元格时停止。</li>
 </ul>
+<p><strong>资源文件改名</strong>使用 <code>ConfigForge: Rename Asset File and Sidecars</code>。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 <code>{path}.meta</code> 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。</p>
 <p><strong>数据行导航与补全</strong>　在受信任的本地工作区打开示例包中的 <code>editor-navigation</code> 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。</p>
 <ul>
 <li>在 CSV 或 Excel 只读视图中悬停，可查看表、字段、目标、源行列、枚举说明、外键目标行或资源路径与配套文件要求。枚举、外键、资源使用不同的语义令牌，实际颜色由 VS Code 主题决定。</li>
@@ -5904,7 +5905,8 @@ export_when = { any = [&quot;client&quot;] }
 <td>字段不可见时不校验、不导出、不进入 manifest。</td>
 </tr>
 </tbody></table>
-<p>Meta 的标量 list 可表达 <code>asset[]</code> / <code>list&lt;asset&gt;</code>，但 asset resolver/completion/manifest 的完整列表集成尚未提供；当前本专题契约针对 scalar asset，不把通用 list parse 等同于逐元素资源处理。</p>
+<p>声明了 <code>asset_kind</code> 的 <code>asset[]</code> 和 <code>list&lt;asset&gt;</code> 按元素解析、校验并提取清单引用，位置使用 <code>icons[0]</code> 等路径。结构体列表中的资源字段同样按具体下标处理。没有声明资源类型的列表不能参与按资源文件绑定的重命名。</p>
+<p>VS Code 的 <code>ConfigForge: Rename Asset File and Sidecars</code> 限定为已索引且有引用的本地资源，在原目录保留扩展名。支持以 <code>{path}</code> 开头并追加固定后缀的必需配套文件。未声明的同名文件、其他工程、未索引的数据、任意字符串和资源文件内部内容不在改写范围内。资源引用保留原来的目录和扩展名省略方式，不能安全推导新写法时停止。参见<a href="../../Implementation/16-editor-language-service.md#数据值重命名">数据值重命名</a>。</p>
 <h3 id="design-8-project-configsearch-paths">Project Config：search paths</h3>
 <p>Project Config 只放环境相关的搜索路径和默认策略。推荐使用 <code>[[assets.search_paths]]</code>，而不是单个 <code>assets.root</code>：</p>
 <pre><code class="language-toml">[assets]

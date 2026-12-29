@@ -1224,7 +1224,7 @@ fn rejects_asset_kind_on_non_asset_fields() {
         diagnostic.code == MetaDiagnosticCode::InvalidAssetKindDeclaration
             && diagnostic
                 .message
-                .contains("only type `asset` fields may use it")
+                .contains("only `asset` and asset list fields may use it")
     }));
 }
 

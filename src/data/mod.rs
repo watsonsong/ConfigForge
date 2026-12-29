@@ -5,8 +5,12 @@ mod cell_sources;
 pub use cell_sources::CellSourceRow;
 mod csv;
 mod export_view;
+#[cfg(test)]
+pub(crate) use export_view::resolved_path_value_mut;
 pub use export_view::{ExportTableView, TypedExportView, VisibleRow};
-pub(crate) use export_view::{element_paths, resolved_path_value, resolved_path_value_mut};
+pub(crate) use export_view::{
+    element_paths, resolved_path_value, resolved_string, resolved_string_mut,
+};
 mod loader;
 pub(crate) use loader::resolve_source_path;
 mod model;

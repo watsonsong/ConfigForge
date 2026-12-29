@@ -477,10 +477,84 @@ async function checkRename() {
     cell(table, 'payload.recipients[' + (1-i) + '].state', 'Occupied');
     cell(table, 'payload.recipients[' + (1-i) + '].icon', 'Moon.svg');
   }
+  const { runAsset } = require('./data-rename.cjs');
+  const { source } = require('./asset-rename.cjs');
+  const { reindex } = require('./navigation.cjs');
+  const art = name => path.join(root, 'art', name);
+  const asset = art('Moon.svg');
+  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
+  await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
+  const { rewrite } = require('./workbook.cjs');
+  const book = path.join(root, 'bundles.xlsx');
+  const raw = cell('sheet_bundles', 'payload.recipients[0].icon', 'Moon.svg').rawCell;
+  const payload = JSON.parse(raw);
+  payload.icons = ['Moon.svg', 'Star.svg', 'Moon.svg'];
+  await fs.writeFile(entry, (await read('ConfigForge.cfs')).replace('struct Bundle {',
+    'struct Bundle {\n    icons: asset[] @asset_kind(Icon);'));
+  await fs.writeFile(book, await rewrite(await fs.readFile(book), [
+    { sheet: 'Bundles', row: 3, column: 3, before: raw, after: JSON.stringify(payload) }
+  ]));
+  index = await load();
+  assert.equal(source(index, asset + '.meta', []), asset);
+  assert.equal(source(index, '', [cell('gallery', 'icons[2]', 'Moon.svg')]), asset);
+  const saved = await snapshot();
+  const pair = file => Promise.all([fs.readFile(file), fs.readFile(file + '.meta')]);
+  const contents = await pair(asset);
+  const move = (name, confirm = yes, check = reindex) => runAsset(folder, index, asset, name, confirm, check);
+  await assert.rejects(move('../Escape.svg'), /filename/);
+  await assert.rejects(move('Star.svg'), /already/);
+  await fs.writeFile(art('Blocked.svg.meta'), 'reserved');
+  await assert.rejects(move('Blocked.svg'), /already exists/);
+  assert.equal(await read('art/Blocked.svg.meta'), 'reserved');
+  assert.equal(await move('Orbit.svg', async detail => {
+    for (const word of ['Orbit.svg.meta', 'gallery.csv', 'bundles.xlsx', 'bundles.csv', 'uses.csv', 'links.xlsx']) {
+      assert(detail.includes(word), word);
+    }
+    return false;
+  }), false);
+  await assert.rejects(move('Orbit.svg', async () => {
+    await fs.appendFile(asset + '.meta', 'changed externally');
+    return true;
+  }), /changed during preview/);
+  await fs.writeFile(asset + '.meta', contents[1]);
+  assert.deepEqual(await snapshot(), saved);
+  await assert.rejects(move('Orbit.svg', yes, async () => {
+    assert.deepEqual(await pair(art('Orbit.svg')), contents);
+    return makeIndex();
+  }), /did not resolve/);
+  assert.deepEqual(await snapshot(), saved);
+  assert.deepEqual(await pair(asset), contents);
+  assert(await move('Orbit.svg'));
+  assert.deepEqual(await pair(art('Orbit.svg')), contents);
+  await assert.rejects(fs.stat(asset), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(asset + '.meta'), { code: 'ENOENT' });
+  index = await load();
+  cell('gallery', 'icons[0]', 'Orbit.svg');
+  cell('gallery', 'icons[1]', 'Star.svg');
+  cell('gallery', 'icons[2]', 'Orbit.svg');
+  cell('sheet_bundles', 'payload.icons[0]', 'Orbit.svg');
+  cell('sheet_bundles', 'payload.icons[1]', 'Star.svg');
+  cell('sheet_bundles', 'payload.icons[2]', 'Orbit.svg');
+  for (const table of ['bundles', 'sheet_bundles']) for (const i of [0, 1]) {
+    cell(table, 'payload.recipients[' + i + '].icon', 'Orbit.svg');
+  }
+  assert(await runAsset(folder, index, art('Orbit.svg'), 'orbit.svg', yes, reindex));
+  assert((await fs.readdir(art(''))).includes('orbit.svg.meta'));
+  assert((await read('uses.csv')).includes('orbit.svg'));
   const doc = await vscode.workspace.openTextDocument(local);
   await vscode.window.showTextDocument(doc);
-  const edits = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
-    doc.uri, new vscode.Position(2, 3), 'West');
+  // Disk writes above can still be delivering file watcher invalidations.
+  let edits;
+  await eventually(async () => {
+    try {
+      edits = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
+        doc.uri, new vscode.Position(2, 3), 'West');
+      return !!edits;
+    } catch (error) {
+      if (error.message !== 'No result.') throw error;
+      return false;
+    }
+  }, 'Missing text rename after asset index refresh');
   assert.equal(edits.get(doc.uri)[0].newText, 'West');
   assert.equal(edits.get(vscode.Uri.file(entry))[0].newText, 'West');
 }

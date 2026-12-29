@@ -7,7 +7,7 @@ use crate::{
     ConfigForgeError, Result,
     data::{
         CellSourceInfo, DataResolver, DataSet, DataTable, DataValue, ResolvedRow, ResolvedTable,
-        ResolvedValue, ValueSourceTrace,
+        ResolvedValue, ScalarValue, ValueSourceTrace, source_path::parse_list_element_path,
     },
     diagnostic::{DiagnosticLocation, code::CF_DATA_SOURCE_SCHEMA_INVALID},
     meta::{LinkedMetaModel, LinkedTableMeta, TargetTags},
@@ -529,4 +529,39 @@ pub(crate) fn resolved_path_value_mut<'a>(
         name = next;
     }
     (!name.contains('[')).then_some(value)
+}
+
+// Array elements have their own raw spelling but no ResolvedValue wrapper.
+// Always use the resolved string, including after canonicalization.
+pub(crate) fn resolved_string<'a>(row: &'a ResolvedRow, path: &str) -> Option<&'a str> {
+    let value = if let Some((parent, index)) = parse_list_element_path(path) {
+        let DataValue::Array(items) = &resolved_path_value(Some(row), parent)?.value else {
+            return None;
+        };
+        &items.get(index)?.value
+    } else {
+        &resolved_path_value(Some(row), path)?.value
+    };
+    match value {
+        DataValue::Scalar(ScalarValue::String(text)) => Some(text),
+        _ => None,
+    }
+}
+
+pub(crate) fn resolved_string_mut<'a>(
+    row: &'a mut ResolvedRow,
+    path: &str,
+) -> Option<&'a mut String> {
+    let value = if let Some((parent, index)) = parse_list_element_path(path) {
+        let DataValue::Array(items) = &mut resolved_path_value_mut(row, parent)?.value else {
+            return None;
+        };
+        &mut items.get_mut(index)?.value
+    } else {
+        &mut resolved_path_value_mut(row, path)?.value
+    };
+    match value {
+        DataValue::Scalar(ScalarValue::String(text)) => Some(text),
+        _ => None,
+    }
 }

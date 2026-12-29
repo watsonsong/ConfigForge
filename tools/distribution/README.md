@@ -74,9 +74,13 @@ Open `editor-navigation` separately. Press F12 on `42` in `uses.csv` to open Lin
 
 In a clean copy, save all inputs and close Excel. Run `ConfigForge: Rename Data Value` on 42 in uses.csv and enter 44. Check the target and references in both CSV and Excel before confirming. This writes directly to disk without editor Undo.
 
+**Rename a file and its sidecars** with `ConfigForge: Rename Asset File and Sidecars`. In a copy of editor-navigation, right-click art/Star.svg or Star.svg.meta in Explorer, or place the cursor on Star.svg in CSV or the Excel preview. Enter Comet.svg and review the paths and references. Save your work and close Excel first. The command renames the indexed file and required suffix sidecars such as `{path}.meta`, keeping the directory and extension. It updates typed CSV and Excel references, including lists and nested JSON, then reopens the data and verifies each binding. It refuses collisions or ambiguous bindings and attempts rollback on failure. Keep a backup. Editor Undo does not apply.
+
 单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转与悬停。把 `uses.csv` 的 42 改为 49，保存并校验，按 Ctrl+. 选择目标键。Excel 只读视图提供复制修复值的操作。
 
 在校验通过的示例副本中保存输入并关闭 Excel。在 uses.csv 的 42 上运行 `ConfigForge: Rename Data Value`，输入 44，核对 CSV 和工作簿中的目标键与引用再确认。该命令直接写盘，无法通过编辑器撤销。
+
+**资源文件改名**使用 `ConfigForge: Rename Asset File and Sidecars`。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 `{path}.meta` 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。
 
 Try `bundles.csv` and the Bundles preview of `bundles.xlsx`. Follow a single ID in the links array. In recipients, try F12 on the key name and then on its value.
 

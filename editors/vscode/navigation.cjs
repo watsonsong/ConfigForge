@@ -11,7 +11,7 @@ const data = [csv, { scheme }];
 const sheetUri = (file, sheet) => vscode.Uri.file(file).with({ scheme, query: sheet });
 const fromRange = ({ start, end }) => new vscode.Range(start.line, start.character, end.line, end.character);
 
-async function prepare(snapshot, root, index) {
+async function prepare(snapshot, root, index, diskOnly = false) {
   // Bindings and live CSV offsets belong to this revision only.
   const project = structuredClone(snapshot);
   if (!project.schemaFiles || !project.literals) index.incomplete = true;
@@ -49,7 +49,7 @@ async function prepare(snapshot, root, index) {
       index.sheets.set(id, { uri, text, file, sheet: entries[0].sheet });
     } else {
       if (!/\.csv$/i.test(file)) continue;
-      const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === id);
+      const doc = diskOnly ? undefined : vscode.workspace.textDocuments.find(d => d.uri.toString() === id);
       text = doc?.getText() ?? (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, '');
       const key = c => c.row + ',' + c.column;
       const wanted = new Set(entries.map(key));
@@ -117,6 +117,17 @@ function makeIndex() {
   };
 }
 
+async function reindex(folder, entries) {
+  const root = await fs.realpath(folder.uri.fsPath);
+  const index = makeIndex();
+  for (const entry of entries) {
+    const project = await invoke(folder, entry, undefined, '--index-data');
+    await prepare({ ...project, entry }, root, index, true);
+  }
+  return index;
+}
+
+exports.reindex = reindex;
 exports.prepare = prepare;
 exports.makeIndex = makeIndex;
 
@@ -206,7 +217,7 @@ exports.install = context => {
     if (token?.isCancellationRequested || version !== doc.version || !index) return [];
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
-  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme });
+  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex });
   require('./cell-help.cjs').install(context, data, select, async doc => {
     const index = await load(folderOf(doc.uri));
     return index?.files.get(doc.uri.toString()) || [];

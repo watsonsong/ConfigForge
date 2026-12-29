@@ -110,7 +110,8 @@ function workbookCells(cells, next) {
       sheet: c.sheet, row: c.row, column: c.column, before: c.rawCell ?? c.value, patches: []
     });
     const item = changes.get(key);
-    const insert = c.nested ? insertElement(c, next) : next;
+    const value = c.replacement ?? next;
+    const insert = c.nested ? insertElement(c, value) : value;
     if (!insert || /^[=+@]/.test(insert)) throw Error('Invalid Excel value.');
     item.patches.push({ start: c.rawStart ?? 0, end: c.rawEnd ?? c.value.length, insert });
   }
@@ -124,13 +125,14 @@ function textPatches(text, cells, next) {
   return cells.map(c => {
     const { range } = c.location;
     const start = offset(range.start), end = offset(range.end);
-    let insert = next;
+    const value = c.replacement ?? next;
+    let insert = value;
     if (c.nested) {
-      insert = insertElement(c, next);
+      insert = insertElement(c, value);
       if (!c.csvQuoted && /[",]/.test(insert)) throw Error('Quote the CSV cell before renaming.');
     } else if (c.field) {
-      insert = replacement(c, c.value, next);
-      if (!insert && /^-\d+$/.test(next)) insert = c.quoted ? '"' + next + '"' : next;
+      insert = replacement(c, c.value, value);
+      if (!insert && /^-\d+$/.test(value)) insert = c.quoted ? '"' + value + '"' : value;
     }
     const raw = text.slice(start, end);
     const current = c.nested ? (c.csvQuoted ? raw.replaceAll('""', '"') : raw)

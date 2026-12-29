@@ -4,15 +4,13 @@
 use crate::{
     ConfigForgeError,
     asset::{AssetResolutionCache, AssetResolver, asset_field_paths},
-    data::{DataRow, DataTable, DataValue, ResolvedRow, ScalarValue, resolved_path_value_mut},
+    data::{DataRow, DataTable, ResolvedRow},
     diagnostic::{DiagnosticLocation, code},
     meta::{AssetsConfig, LinkedField, LinkedFieldMeta, LinkedMetaModel, TargetTags},
 };
 
 use super::{
-    ExportTableView, ValidationIssue, ValidationReport,
-    diagnostic::error_issues_from_result,
-    key_policy::{resolved_path_value, scalar_export_value},
+    ExportTableView, ValidationIssue, ValidationReport, diagnostic::error_issues_from_result,
 };
 
 pub(super) fn validate_assets(
@@ -86,10 +84,10 @@ fn validate_table_assets(
                     report,
                 ) && let Some(value) = resolved_row
                     .as_deref_mut()
-                    .and_then(|row| resolved_path_value_mut(row, &field_path))
+                    .and_then(|row| crate::data::resolved_string_mut(row, &field_path))
                 {
                     // Preserve the original source trace and the normalized cells used by keys.
-                    value.value = DataValue::Scalar(ScalarValue::String(canonical));
+                    *value = canonical;
                 }
             }
         }
@@ -120,17 +118,22 @@ fn validate_asset_field_path(
     field: &LinkedFieldMeta<'_>,
     report: &mut ValidationReport,
 ) -> Option<String> {
+    let element = match &field.linked_field {
+        LinkedField::List(ty) => ty.as_ref(),
+        ty => ty,
+    };
     if !matches!(
-        field.linked_field,
+        element,
         LinkedField::Primitive(crate::meta::PrimitiveFieldType::Asset)
     ) {
         return None;
     }
     let asset_kind = field.meta.asset_kind.as_deref()?;
-    let value = scalar_export_value(
-        resolved_path_value(resolved_row, field_path),
-        raw_cell(row, field_path),
-    );
+    let value = resolved_row
+        .and_then(|r| crate::data::resolved_string(r, field_path))
+        .or_else(|| raw_cell(row, field_path))
+        .unwrap_or_default()
+        .to_owned();
     if value.trim().is_empty() {
         return None;
     }
