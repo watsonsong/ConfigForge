@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Saved cell coordinates and bindings for the VS Code data providers.
-use super::symbols::Module;
+mod schema;
+use super::{members::Space, symbols::Module};
 use crate::{
     AssetResolver, DataLoader, FrontendRegistry, ProjectConfig, ProjectLoader, SourceReadPlan,
     TargetTags,
@@ -24,8 +25,18 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
         .map_err(crate::ConfigForgeError::MetaValidation)?;
     let resolver = AssetResolver::new(&linked, &project.assets)?;
     let mut declarations = vec![];
+    let mut properties = vec![];
     for file in audit.files {
         let module = Module::parse(&file, &fs::read_to_string(&file)?, false);
+        for site in module.schema.sites {
+            if site.declaration
+                && let Space::Field(owner) = site.space
+                && let Some(name) = owner.strip_prefix("structs/")
+                && let Some(range) = site.range
+            {
+                properties.push(json!({"owner":name,"value":site.name,"file":file,"range":range}));
+            }
+        }
         for (ty, value, range) in module.enum_values {
             let description = meta
                 .enum_meta(&ty)
@@ -68,45 +79,7 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     let mut views = vec![];
     if let Some(input) = &project.project.input {
         for (name, tags) in targets {
-            let mut relations = vec![];
-            for table in &meta.tables {
-                let mut add = |fields: &[&str], name: &str, index: Option<&str>| {
-                    let Some(target) = meta.table(name) else {
-                        return;
-                    };
-                    let key = match index {
-                        Some(i) => target.index(i),
-                        None => target.primary_index(),
-                    };
-                    if let Some(key) = key
-                        && key.filter.is_empty()
-                        && fields.len() == key.fields.len()
-                    {
-                        relations.push(json!({"table":table.name,"fields":fields,
-                            "target":name,"keys":key.fields}));
-                    }
-                };
-                for key in table.resolved_foreign_keys() {
-                    if key.export_when.matches(&tags) {
-                        add(&key.fields, key.target_table, key.target_index);
-                    }
-                }
-                for f in &table.fields {
-                    for rule in &f.validators {
-                        if rule.kind == "foreign_key"
-                            && rule.export_when.matches(&tags)
-                            && let Some(name) =
-                                rule.params.get("target_table").and_then(|v| v.as_str())
-                        {
-                            add(
-                                &[&f.name],
-                                name,
-                                rule.params.get("target_index").and_then(|v| v.as_str()),
-                            );
-                        }
-                    }
-                }
-            }
+            let relations = schema::relations(&meta, &tags);
             let plan = SourceReadPlan::from_tables(
                 meta.tables.iter().filter(|t| t.is_exported_for(&tags)),
                 Some(&tags),
@@ -114,6 +87,13 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
             let data = DataLoader::new(input).read_sources(&plan)?.into_data_set();
             let mut rows = vec![];
             let mut assets = BTreeMap::new();
+            for f in meta.structs.iter().flat_map(|s| &s.fields) {
+                if let Some(kind) = f.asset_kind.as_deref() {
+                    assets
+                        .entry(kind)
+                        .or_insert_with(|| catalog(&project, &resolver, kind, &tags));
+                }
+            }
             for table in &data.tables {
                 let Some(schema) = meta.table(&table.name) else {
                     continue;
@@ -159,7 +139,8 @@ pub(in crate::cli) fn index_data(path: &Path, registry: &FrontendRegistry) -> an
     println!(
         "{}",
         json!({"schema_version":1,"declarations":declarations,"views":views,
-            "descriptions":descriptions,"policies":policies})
+            "descriptions":descriptions,"policies":policies,"shapes":schema::shapes(&meta),
+            "properties":properties})
     );
     Ok(true)
 }

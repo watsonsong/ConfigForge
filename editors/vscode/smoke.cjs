@@ -133,7 +133,7 @@ async function checkDataErrors() {
   const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
   const open = name => vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, name));
   const uses = await open('uses.csv'), items = await open('items.csv');
-  await vscode.commands.executeCommand('configforge.openSheet');
+  await vscode.commands.executeCommand('configforge.openSheet', vscode.Uri.joinPath(root, 'links.xlsx'));
   const sheet = vscode.window.activeTextEditor.document;
   assert.equal(sheet.uri.scheme, 'configforge-sheet');
   const errors = doc => vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === 'ConfigForge Data');
@@ -169,6 +169,68 @@ async function checkDataErrors() {
   console.log('CFS extension cell repair test passed');
 }
 
+async function checkElements(root, links) {
+  const csv = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'bundles.csv'));
+  await vscode.commands.executeCommand('configforge.openSheet', vscode.Uri.joinPath(root, 'bundles.xlsx'));
+  const sheet = vscode.window.activeTextEditor.document;
+  assert.equal(sheet.uri.query, 'Bundles');
+  const query = (cmd, doc, offset) => vscode.commands.executeCommand('vscode.execute' + cmd + 'Provider',
+    doc.uri, doc.positionAt(offset));
+  for (const doc of [csv, sheet]) {
+    const text = doc.getText();
+    const first = text.indexOf('[') + 1;
+    const item = text.indexOf(':2') + 1;
+    const link = text.indexOf(':4') + 1;
+    for (const at of [first, first + 3, link]) {
+      const defs = await query('Definition', doc, at);
+      assert.equal(defs.length, 1);
+      assert.equal(defs[0].uri.toString(), links.uri.toString());
+      assert.equal(links.getText(defs[0].range), text.slice(at, at + 2));
+    }
+    const [def] = await query('Definition', doc, item);
+    assert(def.uri.fsPath.endsWith('items.csv'));
+    const options = async at => (await query('CompletionItem', doc, at)).items.map(i => i.label);
+    assert.deepEqual(await options(item), ['2']);
+    assert.deepEqual((await options(link)).sort(), ['42', '43']);
+    assert.deepEqual((await options(first)).sort(), ['42', '43']);
+    const [property] = await query('Definition', doc, text.indexOf('key'));
+    assert(property.uri.fsPath.endsWith('ConfigForge.cfs'));
+    const schema = await vscode.workspace.openTextDocument(property.uri);
+    assert.equal(schema.getText(property.range), 'key');
+    const uses = await query('Reference', schema, schema.offsetAt(property.range.start));
+    assert(uses.some(r => r.uri.toString() === csv.uri.toString() && csv.getText(r.range) === 'key'));
+    assert(uses.some(r => r.uri.toString() === sheet.uri.toString() && sheet.getText(r.range) === 'key'));
+    assert((await options(text.indexOf('key'))).includes('key'));
+    const [asset] = await query('Definition', doc, text.indexOf('Moon.svg'));
+    assert(asset.uri.fsPath.endsWith('Moon.svg'));
+    assert((await options(text.indexOf('Moon.svg'))).includes('Star.svg'));
+    const [state] = await query('Definition', doc, text.indexOf('Busy'));
+    assert(state.uri.fsPath.endsWith('Types.yaml'));
+    assert((await options(text.indexOf('Busy'))).includes('Ready'));
+    const refs = await query('Reference', doc, first);
+    assert(refs.some(r => r.uri.toString() === csv.uri.toString() && csv.getText(r.range) === text.slice(first, first + 2)));
+    assert(refs.some(r => r.uri.toString() === sheet.uri.toString() && sheet.getText(r.range) === text.slice(first, first + 2)));
+  }
+  await vscode.window.showTextDocument(csv);
+  const text = csv.getText();
+  const pos = text.indexOf('Item');
+  const change = new vscode.WorkspaceEdit();
+  change.replace(csv.uri, new vscode.Range(csv.positionAt(pos), csv.positionAt(pos + 4)), 'Link');
+  assert(await vscode.workspace.applyEdit(change));
+  const at = text.indexOf(':2') + 1;
+  const defs = await query('Definition', csv, at);
+  assert.equal(defs.length, 0);
+  const items = (await query('CompletionItem', csv, at)).items;
+  assert.deepEqual(items.map(i => i.label).sort(), ['42', '43']);
+  const fix = items.find(i => i.label === '43');
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(csv.uri, fix.range.replacing || fix.range, fix.insertText);
+  assert(await vscode.workspace.applyEdit(edit));
+  assert.equal(csv.getText(), text.replace('Item', 'Link').replace(':2', ':43'));
+  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+  console.log('CFS extension nested navigation passed');
+}
+
 async function checkNavigation() {
   const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
   const open = name => vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, name));
@@ -187,6 +249,7 @@ async function checkNavigation() {
   assert.equal(link?.uri.scheme, 'configforge-sheet');
   const sheet = await vscode.workspace.openTextDocument(link.uri);
   assert.equal(sheet.getText(link.range), '42');
+  await checkElements(root, sheet);
   await checkCellHelp(uses, [['42', 'interface', 'Foreign key'], ['Star.svg', 'namespace', 'Sidecars']]);
   await checkCellHelp(items, [['Busy', 'enumMember', 'Enum State']]);
   await checkCellHelp(sheet, [['42', 'interface', 'Target key'], ['Busy', 'enumMember', 'Enum State'],
@@ -209,7 +272,7 @@ async function checkNavigation() {
   const pos = sheet.positionAt(sheet.getText().indexOf('item_id=2') + 'item_id='.length);
   const foreign = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', sheet.uri, pos);
   assert(foreign.some(r => r.uri.fsPath.endsWith('items.csv') && items.getText(r.range) === '2'));
-  await vscode.commands.executeCommand('configforge.openSheet');
+  await vscode.commands.executeCommand('configforge.openSheet', vscode.Uri.joinPath(root, 'links.xlsx'));
   assert.equal(vscode.window.activeTextEditor.document.uri.toString(), sheet.uri.toString());
   await vscode.window.showTextDocument(uses);
   const edit = new vscode.WorkspaceEdit();

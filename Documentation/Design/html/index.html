@@ -2156,7 +2156,10 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <li>在 <code>uses.csv</code> 的 <code>42</code> 上按 F12，跳到 <code>links.xlsx</code> 的 Links 工作表。对目标键按 Shift+F12 可反查引用。在 CSV 单元格中按 Ctrl+Space，补全会保留原有引号。复合外键会用其他已填键列筛选候选。</li>
 <li>运行 <code>ConfigForge: Open Excel Data Sheet</code> 打开只读工作表。行首为源行号，各单元格显示列号、字段名和值。在 <code>item_id=2</code> 的值上按 F12 可跳回 CSV。在值上按 Ctrl+Space 或运行 <code>ConfigForge: Copy Cell Completion</code>，选择候选并复制，再粘贴到 Excel。</li>
 <li>在 <code>Busy</code> 上按 F12 定位 YAML 枚举成员，从成员可反查 CSV 和 Excel 数据。资源值跳到实际文件，也可在资源管理器右键选择 <code>ConfigForge: Find Asset References</code>。示例中 <code>Sun.svg</code> 缺少配套文件，不进入补全列表。</li>
-<li>索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 <code>ConfigForge: Refresh Data Index</code>。当前支持标量枚举、直接资源引用和无过滤条件的索引外键，按键列文本匹配。列表内元素、条件分支和嵌套 JSON 不提供逐项导航。</li>
+<li>索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 <code>ConfigForge: Refresh Data Index</code>。</li>
+<li>在 <code>bundles.csv</code> 或 <code>bundles.xlsx</code> 的 Bundles 预览中，对 <code>links</code> 数组里的单个编号按 F12，或在目标键上按 Shift+F12 反查每个出现位置。对 <code>payload.recipients</code> 内的 <code>key</code> 属性名按 F12 可跳到结构体字段，对它的值按 F12 则按同一元素的 <code>kind</code> 跳到 items 或 links。试着在 CSV 把 Item 改成 Link，再在对应编号按 Ctrl+Space，候选表随未保存内容切换。</li>
+<li>JSON 对象属性名、枚举成员、资源路径和外键值均支持按位置补全。在空对象 <code>{}</code> 中选择属性会插入带 <code>null</code> 占位值的成员。Excel 只读视图复制所选片段，粘贴时只替换对应部分。</li>
+<li>外键按无过滤条件的索引键列文本匹配。未知分支不猜测目标。JSON 必须能按 Schema 辨认结构，重复属性或缺失括号时请先修正单元格。</li>
 </ul>
 <p>在 CFS 文件使用「格式化文档」统一缩进和空格。在 <code>[configforge-cfs]</code> 中设置 <code>&quot;editor.semanticHighlighting.enabled&quot;: false</code> 可保留基础染色。</p>
 <p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
@@ -5420,7 +5423,7 @@ config-forge schema yaml-meta &gt; configforge-yaml-meta.schema.json
 <pre><code class="language-sh">config-forge lsp --check-project ConfigForge.toml
 </code></pre>
 <p>该命令读取导入文件和实际数据，按目标执行校验，检查资源默认值和数据行，不运行导出器。标准输出为单个 JSON 对象，<code>schema_version</code> 为 1，<code>diagnostics</code> 为诊断数组。检查完成且无错误时退出码为 0，有校验错误时为 1。此模式与 <code>--stdio</code> 互斥。</p>
-<p><code>config-forge lsp --index-data ConfigForge.cfs</code> 为数据导航生成一次性 JSON 索引，与另外两种模式互斥。输出包含 <code>schema_version</code>（1）、枚举成员声明 <code>declarations</code> 及按目标分组的 <code>views</code>。每组包含行与单元格 <code>rows</code>、外键列映射 <code>relations</code> 和资源候选 <code>assets</code>。该命令直接读取已保存的数据和资源目录，输出含单元格内容和本机路径，请仅在可信工程中运行，避免公开索引。</p>
+<p><code>config-forge lsp --index-data ConfigForge.cfs</code> 为数据导航生成一次性 JSON 索引，与另外两种模式互斥。输出包含 <code>schema_version</code>（1）、枚举成员声明 <code>declarations</code>、结构体字段位置 <code>properties</code>、表与结构体字段类型 <code>shapes</code> 及按目标分组的 <code>views</code>。每组包含行与单元格 <code>rows</code>、外键列映射 <code>relations</code> 和资源候选 <code>assets</code>。该命令直接读取已保存的数据和资源目录，输出含单元格内容和本机路径，请仅在可信工程中运行，避免公开索引。</p>
 <h2 id="design-6-67-退出码">6.7 退出码</h2>
 <table>
 <thead>

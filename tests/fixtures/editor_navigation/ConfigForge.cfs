@@ -44,3 +44,35 @@ collection uses {
     icon: asset @asset_kind(Icon);
     primary unique index pk(id);
 }
+
+enum Destination { Item, Link }
+
+struct Recipient {
+    kind: Destination @required(true);
+    key: uint32 @validate(foreign_key(discriminator = kind, cases = [
+        { value = Item, target_table = items },
+        { value = Link, target_table = links }
+    ]));
+    state: State;
+    icon: asset @asset_kind(Icon);
+}
+
+struct Bundle {
+    recipients: Recipient[];
+}
+
+collection bundles {
+    source csv("bundles.csv");
+    id: uint32;
+    links: uint32[] @foreign_key({target_table = links});
+    payload: Bundle;
+    primary unique index pk(id);
+}
+
+collection sheet_bundles {
+    source xlsx("bundles.xlsx", "Bundles");
+    id: uint32;
+    links: uint32[] @foreign_key({target_table = links});
+    payload: Bundle;
+    primary unique index pk(id);
+}

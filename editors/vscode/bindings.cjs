@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Each binding belongs to one project and target. A cell can participate in
 // several independent relationships (for example an enum in a compound key).
-function bind({ declarations, descriptions, policies, entry }, { rows, assets, relations, name }, assetLocation) {
-  const groups = new Map(), tables = new Map(), enums = new Map();
+function bind({ declarations, properties = [], descriptions, policies, entry, shapes }, { rows, assets, relations, name }, assetLocation) {
+  const groups = new Map(), tables = new Map(), structs = new Map(), enums = new Map();
   function attach(cell, key, declaration = false) {
     const id = JSON.stringify(key);
     if (!groups.has(id)) groups.set(id, { definitions: new Set(), uses: new Set() });
@@ -11,6 +11,7 @@ function bind({ declarations, descriptions, policies, entry }, { rows, assets, r
     (cell.groups ??= new Set()).add(group);
     return group;
   }
+  for (const p of properties) attach(p, ['property', p.owner, p.value], true);
   for (const d of declarations) {
     attach(d, ['enum', d.type, d.value], true);
     if (!enums.has(d.type)) enums.set(d.type, []);
@@ -18,13 +19,33 @@ function bind({ declarations, descriptions, policies, entry }, { rows, assets, r
   }
   for (const row of rows) {
     if (!tables.has(row.table)) tables.set(row.table, []);
-    const fields = new Map(row.cells.map(c => [c.field, c]));
+    const fields = new Map(), scopes = new Map();
     tables.get(row.table).push(fields);
     for (const c of row.cells) {
+      if (c.property) {
+        attach(c, ['property', c.owner, c.value]);
+        c.choices = [c.available];
+        continue;
+      }
+      // A sibling lookup is local to one occurrence, including its list index.
+      let siblings = fields;
+      if (c.owner) {
+        if (!scopes.has(c.scope)) {
+          scopes.set(c.scope, new Map());
+          if (!structs.has(c.owner)) structs.set(c.owner, []);
+          structs.get(c.owner).push(scopes.get(c.scope));
+        }
+        siblings = scopes.get(c.scope);
+      }
+      const member = c.member || c.field;
+      if (c.many) {
+        if (!siblings.has(member)) siblings.set(member, []);
+        if (Array.isArray(siblings.get(member))) siblings.get(member).push(c);
+      } else siblings.set(member, c);
       c.table = row.table;
       c.target = name;
       c.entry = entry;
-      c.description = descriptions?.[row.table]?.[c.field];
+      c.description ??= descriptions?.[row.table]?.[c.field];
       c.choices = [];
       if (c.type) {
         c.enumGroup = attach(c, ['enum', c.type, c.value]);
@@ -44,7 +65,7 @@ function bind({ declarations, descriptions, policies, entry }, { rows, assets, r
       }
     }
   }
-  for (const { table, fields, target, keys } of relations) {
+  for (const { table, struct, fields, target, keys, when } of relations) {
     const targets = tables.get(target) || [];
     const connect = (row, names, definition) => {
       const tuple = names.map(name => row.get(name)?.value);
@@ -64,12 +85,33 @@ function bind({ declarations, descriptions, policies, entry }, { rows, assets, r
             }
           }
         }
-        (c.foreign ??= []).push({ target, keys, tuple, column: i, group, candidates });
+        (c.foreign ??= []).push({ target, keys, tuple, column: i, group, candidates, when });
         c.choices.push(candidates);
       });
     };
     for (const row of targets) connect(row, keys, true);
-    for (const row of tables.get(table) || []) connect(row, fields, false);
+    const sources = struct ? structs.get(struct) : tables.get(table);
+    const schema = struct ? shapes?.structs[struct] : shapes?.tables[table];
+    for (const source of sources || []) {
+      if (when) {
+        const tag = source.get(when.field);
+        if (tag && !tag.type) {
+          if (!tag.branches) {
+            tag.branches = new Set();
+            tag.choices.push(() => tag.branches);
+          }
+          tag.branches.add(when.value);
+        }
+        const actual = tag?.value || schema?.[when.field]?.default;
+        if (actual !== when.value) continue;
+      }
+      const list = source.get(fields[0]);
+      if (fields.length === 1 && Array.isArray(list)) {
+        for (const item of list) connect(new Map([[fields[0], item]]), fields, false);
+      } else if (fields.every(f => !Array.isArray(source.get(f)))) {
+        connect(source, fields, false);
+      }
+    }
   }
 }
 

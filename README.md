@@ -91,7 +91,10 @@ Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset 
 - Press F12 on `42` in `uses.csv` to open the target row in `links.xlsx`. Use Shift+F12 on the target key to find uses. Ctrl+Space in a CSV cell preserves quotes and filters compound key candidates by the other filled columns.
 - Run `ConfigForge: Open Excel Data Sheet` for a read-only view with physical row and column numbers. Press F12 on the value of `item_id=2` to return to CSV. Ctrl+Space or `ConfigForge: Copy Cell Completion` copies the selected suggestion for pasting into Excel.
 - Follow `Busy` to its YAML enum member or find references from that member. Follow `Star.svg` to the file or right-click the file in Explorer and choose `ConfigForge: Find Asset References`. The example excludes `Sun.svg` from completion because its sidecar is missing.
-- Existing CSV cell edits are reflected before saving. Save schema and structural changes first. Run `ConfigForge: Refresh Data Index` after changing asset files. Navigation uses scalar enum values, direct asset references and exact text matches on unfiltered foreign key columns. List elements, conditional branches and nested JSON are outside this scope.
+- Existing CSV cell edits are reflected before saving. Save schema and structural changes first. Run `ConfigForge: Refresh Data Index` after changing asset files.
+- In `bundles.csv` or the Bundles preview of `bundles.xlsx`, follow one ID in the `links` array with F12. Shift+F12 on its target key finds individual occurrences. In `payload.recipients`, F12 on a `key` property name opens the struct field. F12 on its value follows the sibling `kind` to items or links. Change Item to Link in CSV and press Ctrl+Space on the ID to see the new target candidates before saving.
+- Complete JSON properties, enum members, asset paths and foreign keys at the cursor. In an empty object `{}`, a property completion inserts a `null` placeholder. Excel preview copies only the selected fragment.
+- Foreign keys use exact text matches on unfiltered index columns. Unknown branches have no inferred target. Fix duplicate properties or missing delimiters before navigating a malformed JSON cell.
 
 Use **Format Document** in CFS. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.
 

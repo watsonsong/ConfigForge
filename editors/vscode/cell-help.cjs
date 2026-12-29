@@ -21,6 +21,7 @@ function describe(cell) {
     }
   }
   for (const key of cell.foreign || []) {
+    if (key.when) lines.push(key.when.field + ' = ' + key.when.value);
     lines.push('Foreign key → ' + key.target + '.' + key.keys[key.column] +
       ' (' + key.tuple.join(', ') + ')');
     const targets = key.group?.definitions;

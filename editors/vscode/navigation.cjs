@@ -3,6 +3,7 @@ const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const { projects, inside, invoke, position, config } = require('./project.cjs');
 const { cells, replacement } = require('./records.cjs');
+const { elements, insertElement } = require('./elements.cjs');
 const { bind, sheetText } = require('./bindings.cjs');
 const scheme = 'configforge-sheet';
 const csv = { scheme: 'file', pattern: '**/*.{csv,CSV}' };
@@ -22,7 +23,7 @@ async function prepare(snapshot, root, index) {
     }
     return local.get(file);
   }
-  for (const d of project.declarations) {
+  for (const d of [...project.declarations, ...(project.properties || [])]) {
     if (await allowed(d.file)) index.add(d, vscode.Uri.file(d.file), fromRange(d.range));
   }
   const assets = new Map();
@@ -31,15 +32,9 @@ async function prepare(snapshot, root, index) {
       const uri = c.sheet ? sheetUri(c.file, c.sheet) : vscode.Uri.file(c.file);
       if (!files.has(uri.toString())) files.set(uri.toString(), { uri, entries: [] });
       files.get(uri.toString()).entries.push(c);
-      const catalog = c.kind && view.assets[c.kind];
-      if (catalog && Object.hasOwn(catalog, c.value)) {
-        const file = catalog[c.value];
-        if (!assets.has(file) && await allowed(file)) {
-          const asset = {};
-          index.add(asset, vscode.Uri.file(file), new vscode.Range(0, 0, 0, 0));
-          assets.set(file, asset);
-        }
-      }
+      c.table = row.table;
+      c.entry = project.entry;
+      c.target = view.name;
     }
   }
   for (const [id, { uri, entries }] of files) {
@@ -76,11 +71,33 @@ async function prepare(snapshot, root, index) {
     }
     const at = position(text);
     for (const c of entries) {
-      if (c.start !== undefined) index.add(c, uri, new vscode.Range(at(c.start), at(c.end)));
+      if (c.start === undefined) continue;
+      const parts = elements(c, c.table, project.shapes);
+      for (const part of parts) {
+        index.add(part, uri, new vscode.Range(at(part.start), at(part.end)));
+        if (part.nested && !c.sheet && !c.quoted) part.container = new vscode.Range(at(c.start), at(c.end));
+      }
+      if (!c.location) {
+        // Keep a separate physical anchor for whole-cell diagnostics.
+        index.add({ ...c, kind: null, type: null, anchor: true }, uri, new vscode.Range(at(c.start), at(c.end)));
+        c.parts = parts;
+      }
     }
   }
   for (const view of project.views) {
-    for (const row of view.rows) row.cells = row.cells.filter(c => c.location);
+    for (const row of view.rows) {
+      row.cells = row.cells.flatMap(c => c.parts ?? (c.location ? [c] : []));
+      for (const c of row.cells) {
+        const catalog = c.kind && view.assets[c.kind];
+        if (!catalog || !Object.hasOwn(catalog, c.value)) continue;
+        const file = catalog[c.value];
+        if (!assets.has(file) && await allowed(file)) {
+          const asset = {};
+          index.add(asset, vscode.Uri.file(file), new vscode.Range(0, 0, 0, 0));
+          assets.set(file, asset);
+        }
+      }
+    }
     bind(project, view, file => assets.get(file));
   }
 }
@@ -229,7 +246,11 @@ exports.install = context => {
       const values = choices(await select(editor.document, editor.selection.active));
       if (!values.size) return vscode.window.showInformationMessage('No ConfigForge completions for this cell.');
       const value = await vscode.window.showQuickPick([...values.keys()], { placeHolder: 'Copy a ConfigForge value' });
-      if (value) await vscode.env.clipboard.writeText(value);
+      if (value) {
+        const cell = values.get(value);
+        const insert = cell.nested ? insertElement(cell, value) : value;
+        if (insert) await vscode.env.clipboard.writeText(insert);
+      }
     }),
     vscode.languages.registerDefinitionProvider(data, {
       async provideDefinition(doc, pos, token) {
@@ -248,19 +269,25 @@ exports.install = context => {
         for (const [value, cell] of choices(await select(doc, pos, token))) {
           const range = cell.location.range;
           if (!range.isSingleLine) continue;
-          const insert = doc.uri.scheme === scheme ? value : replacement(cell, cell.value, value);
+          const insert = cell.nested ? insertElement(cell, value)
+            : doc.uri.scheme === scheme ? value : replacement(cell, cell.value, value);
           if (!insert) continue;
-          const kind = cell.kind ? 'File' : cell.type ? 'EnumMember' : 'Reference';
+          const kind = cell.property ? 'Property' : cell.kind ? 'File' : cell.type ? 'EnumMember' : 'Reference';
           const item = new vscode.CompletionItem(value, vscode.CompletionItemKind[kind]);
-          item.detail = 'ConfigForge · ' + (cell.type || cell.kind || cell.field);
+          item.detail = 'ConfigForge · ' + (cell.type || cell.kind || cell.owner || cell.field);
           item.range = range;
           item.insertText = insert;
-          item.filterText = insert;
+          if (cell.container && /[",]/.test(insert)) {
+            item.additionalTextEdits = [vscode.TextEdit.insert(cell.container.start, '"'),
+              vscode.TextEdit.insert(cell.container.end, '"')];
+            item.insertText = insert.replaceAll('"', '""');
+          }
+          item.filterText = cell.nested ? value : insert;
           items.push(item);
         }
         return items;
       }
-    }, ',', '"', '/'));
+    }, ',', '"', '/', '[', ':', '{'));
   // Explicit validation may follow an external edit before its watcher event.
   // Refresh just this root so candidate values match the new diagnostics.
   async function refresh(folder) {

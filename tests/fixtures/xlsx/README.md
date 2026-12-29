@@ -16,4 +16,4 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 
 `struct-list.xlsx` 的“消耗”工作表使用同一列表的 JSON 和展开列两种写法，分别在第 3 行和第 5 行验证元素路径、工作表、来源列和导出一致性。
 
-`editor-errors.xlsx` 用于 VS Code 宿主测试，Links 第三行包含错误的外键、枚举与资源引用。生成脚本同时维护正常示例 `../editor_navigation/links.xlsx`。
+`editor-errors.xlsx` 用于 VS Code 宿主测试，Links 第三行包含错误的外键、枚举与资源引用。生成脚本同时维护正常示例 `../editor_navigation/links.xlsx` 和嵌套数据示例 `../editor_navigation/bundles.xlsx`。

@@ -1567,6 +1567,20 @@ fn index_toml_keys_and_enum_values() {
     let doc = data_index(std::path::Path::new(
         "tests/fixtures/standard_project/ConfigForge.toml",
     ));
+    assert_eq!(
+        doc["shapes"]["structs"]["QuestCost"]["origin_kind"]["default"],
+        "1"
+    );
+    assert!(
+        doc["views"][0]["relations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["struct"] == "QuestCost"
+                && r["when"]["value"] == "2"
+                && r["target"] == "loot_pools"
+                && r["fields"] == json!(["origin_id", "origin_step"]))
+    );
     assert!(doc["descriptions"]["items"]["rarity_id"].is_string());
     assert!(
         doc["declarations"]
@@ -1666,4 +1680,44 @@ collection items {
     let assets = view["assets"]["Icon"].as_object().unwrap();
     assert!(assets.contains_key("Icon.png") && assets.contains_key("New.png"));
     assert!(!assets.contains_key("Bad.png"));
+}
+
+#[test]
+fn data_index_exposes_struct_list_and_discriminator_cases() {
+    let doc = data_index(std::path::Path::new(
+        "tests/fixtures/editor_navigation/ConfigForge.cfs",
+    ));
+    assert!(
+        doc["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["owner"] == "Recipient"
+                && p["value"] == "key"
+                && p["range"]["start"]["line"].is_number())
+    );
+    let shapes = &doc["shapes"];
+    assert_eq!(shapes["tables"]["bundles"]["links"]["list"], true);
+    assert_eq!(
+        shapes["structs"]["Bundle"]["recipients"]["struct"],
+        "Recipient"
+    );
+    assert_eq!(shapes["structs"]["Recipient"]["state"]["type"], "State");
+    assert_eq!(shapes["structs"]["Recipient"]["icon"]["kind"], "Icon");
+    let view = &doc["views"][0];
+    let relations = view["relations"].as_array().unwrap();
+    for (value, target) in [("Item", "items"), ("Link", "links")] {
+        assert!(relations.contains(
+            &json!({"struct":"Recipient","fields":["key"],"target":target,
+            "keys":["id"],"when":{"field":"kind","value":value}})
+        ));
+    }
+    assert!(view["rows"].as_array().unwrap().iter().any(|r| {
+        r["table"] == "sheet_bundles"
+            && r["cells"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["sheet"] == "Bundles" && c["value"] == "[43,42]")
+    }));
 }

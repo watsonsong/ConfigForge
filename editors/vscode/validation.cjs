@@ -33,7 +33,7 @@ async function collect(folder, entry, issues, groups, index) {
     if (index && local && (csv || workbook)) {
       const sources = csv ? [uri] : [...index.sheets.values()].filter(s => s.file === file).map(s => s.uri);
       for (const src of sources) for (const c of index.files.get(src.toString()) || []) {
-        if (c.entry !== entry) continue;
+        if (c.entry !== entry || c.nested) continue;
         indexed.set(address(c.target, c.table, c.sheet, c.row, c.column), c);
       }
     }

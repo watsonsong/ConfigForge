@@ -1,0 +1,3 @@
+id,links,payload
+,,
+1,"[42,43]","{""recipients"":[{""kind"":""Item"",""key"":2,""state"":""Ready"",""icon"":""Moon.svg""},{""kind"":""Link"",""key"":42,""state"":""Busy"",""icon"":""Star.svg""}]}"

@@ -75,6 +75,14 @@ VS Code 客户端 → `config-forge lsp --stdio` → 打开文档与磁盘文件
 
 [宿主测试](../../editors/vscode/smoke.cjs)设置 `CFS_TEST_DATA=1`，以 [editor_navigation](../../tests/fixtures/editor_navigation/ConfigForge.cfs) 临时副本作为 `CFS_TEST_PROJECT` 和工作区根，验证双向跳转、反查、资源候选、引号保留及未保存编辑。工作簿由 `node tests/fixtures/xlsx/generate.mjs` 生成。
 
+### 列表元素、条件外键和嵌套 JSON
+
+[索引元数据](../../src/cli/lsp/data/schema.rs)记录表字段、结构体成员、列表元素类型、判别默认值和位置。按目标收集表与结构体的外键、字段校验器和条件分支。每个分支携带同级判别字段、匹配值、目标表和索引列。客户端只在当前对象内查找兄弟字段，区分同一行中不同的列表元素；只有当前分支提供跳转和候选。复合键按列顺序匹配，补全时用其他已填列缩小范围。相同编号在不同分支可指向不同表。
+
+[元素位置](../../editors/vscode/elements.cjs)以 JSON 字符串内部、数值或属性名为范围，保留 64 位整数原文。按源文本记录 UTF-16 偏移，换算 CSV 双引号和 Excel 预览的换行、制表符转义。支持 Schema 声明的 JSON 数组、嵌套结构体及展开列，例如 `costs[1].scope_id`。不搜索普通字符串内容。超过 64 层或有重复属性的单元格不建立元素绑定。原始单元格范围保留给校验诊断。
+
+JSON 属性名关联结构体声明，值使用所在字段的枚举、外键或资源规则。补全只替换当前片段，按 JSON 与 CSV 两层格式转义；在未加引号的数组中插入字符串时补齐 CSV 外层引号。空对象可插入属性和 null 占位。已有属性名不会作为另一个属性的候选。索引结构来自磁盘，CSV 当前内容决定元素和分支，Excel 使用只读预览。测试见[范围与分支用例](../../editors/vscode/test.cjs)和[双向导航宿主测试](../../editors/vscode/smoke.cjs)。
+
 ### 数据单元格的悬停、语义染色与修复
 
 [单元格提示](../../editors/vscode/cell-help.cjs)与导航共用绑定。索引按工程携带字段说明、枚举成员说明和继承后的资源规则。悬停文本转义 Markdown，展示声明、目标行、资源位置或已有校验诊断。枚举使用 enumMember，键列使用 interface，资源使用 namespace，目标键附加 declaration。同一位置只发一个令牌，优先显示枚举或资源的类型。CSV 外围引号不染色，多行令牌按 UTF-16 位置拆行。

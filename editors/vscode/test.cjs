@@ -92,3 +92,57 @@ assert.deepEqual(suggestions({ type: 'State', value: 'Bsy', enumValues: ['Ready'
   'CF_DATA_INVALID_TYPE', 'Busy'), ['Busy', 'Ready']);
 assert.deepEqual(suggestions({ kind: 'Icon', choices: [() => ['=cmd', 'foo\nx', 'Icon.svg']] },
   'CF_DATA_INVALID_ASSET_REF'), ['Icon.svg']);
+
+const { elements, insertElement } = require('./elements.cjs');
+const shapes = {
+  tables: { source: { data: { scalar: 'Part', struct: 'Part', list: true },
+    ids: { scalar: 'uint64', list: true }, modes: { scalar: 'Mode', list: true, type: 'Mode' } } },
+  structs: { Part: {
+    kind: { scalar: 'int', default: '1' }, id: { scalar: 'uint64' },
+    state: { scalar: 'Mode', type: 'Mode' }, art: { scalar: 'asset', kind: 'Icon' }
+  } }
+};
+const parse = (field, value, extra) => elements({ start: 0, field, value, ...extra }, 'source', shapes);
+const nested = '[{"kind":1,"id":7,"state":"B\\u0075sy","art":"🌟.svg"},\n' +
+  '{"kind":2,"id":7},{"kind":3,"id":7},{"id":7}]';
+const encoded = '"' + nested.replaceAll('"', '""') + '"';
+const parts = parse('data', nested, { quoted: true });
+const stateCell = parts.find(c => c.type === 'Mode');
+assert.equal(stateCell.value, 'Busy');
+assert.equal(encoded.slice(stateCell.start, stateCell.end), 'B\\u0075sy');
+const iconCell = parts.find(c => c.kind === 'Icon');
+assert.equal(encoded.slice(iconCell.start, iconCell.end), '🌟.svg');
+const escaped = insertElement(iconCell, 'a,"雪".svg');
+const edited = encoded.slice(0, iconCell.start) + escaped + encoded.slice(iconCell.end);
+assert.equal(JSON.parse(cells(edited, new Set(['1,1'])).get('1,1').value)[0].art, 'a,"雪".svg');
+const projected = parse('data', nested, { sheet: 'Rows' });
+const last = projected.at(-1);
+assert.equal(nested.replaceAll('\n', '\\n').slice(last.start, last.end), '7');
+const relations = ['a', 'b'].map((target, i) => ({ struct: 'Part', fields: ['id'],
+  target, keys: ['id'], when: { field: 'kind', value: String(i + 1) } }));
+const expanded = [...parse('data[1].kind', '2'), ...parse('data[1].id', '7')];
+const otherKey = makeRow('b', { id: '7' });
+const firstKey = makeRow('a', { id: '7' });
+bind({ shapes, declarations: [] }, { relations, assets: {}, rows: [
+  firstKey, otherKey, makeRow('a', { id: '8' }), makeRow('b', { id: '9' }),
+  { table: 'source', cells: parts }, { table: 'source', cells: expanded }
+] });
+const ids = parts.filter(c => c.member === 'id');
+assert.deepEqual(ids.map(c => c.foreign?.[0].target), ['a', 'b', undefined, 'a']);
+assert.deepEqual([...ids[0].choices[0]()], ['7', '8']);
+assert.deepEqual([...ids[1].choices[0]()], ['7', '9']);
+assert.deepEqual([...ids[1].foreign[0].group.uses], [ids[1], expanded[1]]);
+assert(!ids[0].foreign[0].group.uses.has(ids[1]));
+assert.deepEqual(parse('ids', '[9007199254740993,9007199254740993]').map(c => [c.value, c.start]),
+  [['9007199254740993', 1], ['9007199254740993', 18]]);
+assert.equal(insertElement(parse('modes', '[]')[0], 'Ready'), '"Ready"');
+assert.equal(parse('data', '[{"id":7,"id":9}]').length, 0);
+assert(!parse('data', '[{"unknown":"Busy"}]').some(c => c.value === 'Busy'));
+assert.equal(parse('ids', '[broken]').length, 0);
+
+const fieldKey = parts.find(c => c.property && c.value === 'state');
+assert.equal(encoded.slice(fieldKey.start, fieldKey.end), 'state');
+assert.deepEqual(fieldKey.available(), ['state']);
+const slot = parse('data', '[{}]')[0];
+assert(slot.slot);
+assert.equal(insertElement(slot, 'state'), '"state": null');

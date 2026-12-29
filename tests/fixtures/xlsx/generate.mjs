@@ -99,3 +99,10 @@ workbook('editor-errors.xlsx', [['Links', [
   row(3, value('A3', 42), value('B3', 9), text('C3', 'Bsy'), text('D3', 'Str.svg')),
   row(4, value('A4', 43), value('B4', 2), text('C4', 'Ready'), text('D4', 'Moon.svg')),
 ]]]);
+workbook('../editor_navigation/bundles.xlsx', [['Bundles', [
+  row(1, text('A1', 'id'), text('B1', 'links'), text('C1', 'payload')),
+  row(3, value('A3', 2), text('B3', '[43,42]'), text('C3', JSON.stringify({ recipients: [
+    { kind: 'Item', key: 2, state: 'Busy', icon: 'Star.svg' },
+    { kind: 'Link', key: 43, state: 'Ready', icon: 'Moon.svg' }
+  ] }))),
+]]]);

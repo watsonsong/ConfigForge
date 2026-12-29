@@ -91,7 +91,10 @@ path = "schemas/configforge-project.schema.json"
 - 在 `uses.csv` 的 `42` 上按 F12，跳到 `links.xlsx` 的 Links 工作表。对目标键按 Shift+F12 可反查引用。在 CSV 单元格中按 Ctrl+Space，补全会保留原有引号。复合外键会用其他已填键列筛选候选。
 - 运行 `ConfigForge: Open Excel Data Sheet` 打开只读工作表。行首为源行号，各单元格显示列号、字段名和值。在 `item_id=2` 的值上按 F12 可跳回 CSV。在值上按 Ctrl+Space 或运行 `ConfigForge: Copy Cell Completion`，选择候选并复制，再粘贴到 Excel。
 - 在 `Busy` 上按 F12 定位 YAML 枚举成员，从成员可反查 CSV 和 Excel 数据。资源值跳到实际文件，也可在资源管理器右键选择 `ConfigForge: Find Asset References`。示例中 `Sun.svg` 缺少配套文件，不进入补全列表。
-- 索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 `ConfigForge: Refresh Data Index`。当前支持标量枚举、直接资源引用和无过滤条件的索引外键，按键列文本匹配。列表内元素、条件分支和嵌套 JSON 不提供逐项导航。
+- 索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 `ConfigForge: Refresh Data Index`。
+- 在 `bundles.csv` 或 `bundles.xlsx` 的 Bundles 预览中，对 `links` 数组里的单个编号按 F12，或在目标键上按 Shift+F12 反查每个出现位置。对 `payload.recipients` 内的 `key` 属性名按 F12 可跳到结构体字段，对它的值按 F12 则按同一元素的 `kind` 跳到 items 或 links。试着在 CSV 把 Item 改成 Link，再在对应编号按 Ctrl+Space，候选表随未保存内容切换。
+- JSON 对象属性名、枚举成员、资源路径和外键值均支持按位置补全。在空对象 `{}` 中选择属性会插入带 `null` 占位值的成员。Excel 只读视图复制所选片段，粘贴时只替换对应部分。
+- 外键按无过滤条件的索引键列文本匹配。未知分支不猜测目标。JSON 必须能按 Schema 辨认结构，重复属性或缺失括号时请先修正单元格。
 
 在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 

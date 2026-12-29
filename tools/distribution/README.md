@@ -65,6 +65,10 @@ Open `editor-navigation` separately. Press F12 on `42` in `uses.csv` to open Lin
 
 单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转与悬停。把 `uses.csv` 的 42 改为 49，保存并校验，按 Ctrl+. 选择目标键。Excel 只读视图提供复制修复值的操作。
 
+Try `bundles.csv` and the Bundles preview of `bundles.xlsx`. Follow a single ID in the links array. In recipients, try F12 on the key name and then on its value.
+
+在 `bundles.csv` 和 `bundles.xlsx` 的 Bundles 预览里对单个列表编号按 F12。比较 recipients 中 key 属性名和属性值的跳转结果，修改同一元素的 kind 后再试用补全。
+
 ## Index walkthrough / 索引示例
 
 ```sh
