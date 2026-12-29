@@ -10,16 +10,28 @@ export function finder(rows, glossary) {
   });
   const codes = new Set(entries.filter(e=>e.page==='errors').map(e=>e.part)
     .filter(p=>/^(cf_|[a-z_]+\.)/.test(p)));
+  const flags = new Set(entries.filter(e=>e.page==='cli' && /^--[\w-]+$/.test(e.part)).map(e=>e.part));
   const tasks = [
+    [/vs\s*code|vsix/, /安装|扩展|插件|跳转|补全|高亮|install|extension|go to definition/, 'first-project', /在 vs code 中修复|install the vs code/],
+    [/excel|xlsx|工作簿/, /公式|没更新|未更新|旧|缓存|重算|formula|cache|stale|recalculat/, 'first-project', /使用 xlsx|read an xlsx/],
+    [/并发|线程|并行|workers?|threads?|parallelism/, /调|设置|几|多少|how|limit|set/, 'cli', /^--jobs$/],
+    [/串行|serially|single thread/, /./, 'cli', /^--serial$/],
+    [/保护|覆盖|写盘|overwrite|overwriting|protect/, /文件|输出|旧|写盘|files?|output/, 'cli', /^--write-mode$/],
+    [/报告|report/, /路径|位置|保存|存到|path|save|location/, 'cli', /^--report-output$/],
+    [/报告|report/, /标题|title/, 'cli', /^--report-title$/],
+    [/限制|隔离|restrict|sandbox|isolate/, /输入|inputs?/, 'cli', /^--isolate-inputs$/],
+    [/限制|隔离|restrict|sandbox|isolate/, /导入|imports?/, 'cli', /^--restrict-imports$/],
+    [/json/, /诊断|stderr|diagnostic/, 'cli', /^--diagnostic-format$/],
+    [/耗时|trace|timing/, /任务|tasks?/, 'cli', /^--trace-tasks$/],
     [/删|改名|影响|依赖|引用|反查|delet|remov|renam|referr|referenc|depend|used by|uses?\b/, /道具|物品|哪些表|谁在|item|\bore\b|ref[s]?\b|表引用/, 'editing', /策划改表/],
     [/空|漏|缺|没有|为零|未配置|missing|empty|zero|no (rows|entries)/, /池|组|分组|pool|group/, 'group-coverage', /启用掉落池|find a pool/],
     [/权重|概率|weights?|probabilit/, /合计|总和|100|超|不对|total|sum|wrong|mismatch/, 'validators', /break a loot pool|\bsum\b|求和/],
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
-    [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
+    [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /^--dry-run$/],
     [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
     [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
-    [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
+    [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|filter rows and fields/],
     [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],
     [/外键|foreign key|关联/, /找不到|不存在|失效|missing|invalid|not found/, 'errors', /^cf_validation_foreign_key$/],
   ];
@@ -27,6 +39,8 @@ export function finder(rows, glossary) {
     const q = normalize(raw);
     if (!q) return [];
     const pasted = new Set((q.match(/\b(?:cf_[a-z\d_]+|[a-z_]+\.[a-z\d_]+)\b/g)||[]).filter(code=>codes.has(code)));
+    const requested = new Set([...q.matchAll(/(?:^|[^\w-])(--[a-z][a-z0-9-]*)/g)]
+      .map(match=>match[1]).filter(flag=>flags.has(flag)));
     const task = tasks.find(([a,b]) => a.test(q) && b.test(q));
     const language = q.match(/c\+\+|c#|csharp|\bcpp\b|typescript|\bts\b|\blua\b|\bjava\b|\brust\b/)?.[0];
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
@@ -37,6 +51,7 @@ export function finder(rows, glossary) {
       let rank;
       if (page==='errors' && pasted.has(part)) rank = -4;
       else if (pasted.size) continue;
+      else if (page==='cli' && requested.has(part)) rank = -3;
       else if (part === q || title === q && !part) rank = -3;
       else if (lang && page==='runtime' && (part===lang || part.startsWith(lang+' ') || lang==='c++' && part.startsWith('c++17'))) rank = -2;
       else if (task && page===task[2]) rank = task[3].test(part) ? -2 : !part ? -1 : undefined;

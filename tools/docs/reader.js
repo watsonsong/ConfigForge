@@ -188,7 +188,7 @@
     const section = h.tagName !== 'H1';
     const id = section ? h.id : article?.id;
     const title = h.textContent;
-    if (section && (article?.dataset.page || canonical).endsWith('/errors/') && h.tagName === 'H3') {
+    if (section && ((article?.dataset.page || canonical).endsWith('/errors/') || title.startsWith('--')) && h.tagName === 'H3') {
       const anchor = document.createElement('a');
       anchor.href = '#' + h.id;
       anchor.textContent = title;
@@ -220,7 +220,12 @@
       pending = false;
       const selected = document.getElementById(hashId());
       const threshold = local ? 100 : 140;
-      if (selected && Math.abs(selected.getBoundingClientRect().top) < threshold) return translate(selected);
+      // Near the end of a chapter the browser cannot scroll the anchor to the top.
+      if (selected) {
+        const top = selected.getBoundingClientRect().top;
+        const bottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+        if (Math.abs(top) < threshold || (bottom && top >= 0 && top < innerHeight)) return translate(selected);
+      }
       if (!visible) refresh();
       let lo = 0, hi = visible.length;
       while (lo < hi) {
@@ -260,7 +265,7 @@
   });
   function search() {
     const q = input.value.trim().toLowerCase();
-    const words = q.split(/\s+/);
+    const words = q.split(/[\s=]+/).filter(Boolean);
     results.replaceChildren();
     results.scrollTop = 0;
     if (!q) {

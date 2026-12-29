@@ -1,16 +1,37 @@
+import { buildFlags } from './cli-reference.mjs';
 import assert from 'node:assert/strict';
 import { diagnostics } from './diagnostics.mjs';
 import { searchIndex } from './reader.mjs';
 
 // Use real chapter rows so a renamed heading cannot silently lose its rank.
 export function checkSearch(rows,lang) {
-  const find = searchIndex(rows);
+  let count = 0;
+  const lookup = searchIndex(rows);
+  const find = q => { count++; return lookup(q); };
   const start = performance.now();
   for (const {code} of diagnostics) {
     for (const query of [code, 'items.csv:3 ['+code+'] check item_id']) {
       assert.equal(find(query)[0]?.row[2],code,lang+' '+query);
     }
   }
+  for (const {flag,usage} of buildFlags) {
+    for (const q of [flag,...(usage.includes('<') ? [flag+'=value',flag+' value'] : [])]) {
+      assert.equal(find(q)[0]?.row[0],lang+'/cli/#'+flag,lang+' '+q);
+    }
+  }
+  assert.equal(find('items.csv:3 CF_VALIDATION_FOREIGN_KEY --jobs 2')[0]?.row[2],'CF_VALIDATION_FOREIGN_KEY');
+  for (const [cn,en,part] of [
+    ['改完表游戏里还是旧数据','Game still shows old data',/读回|Read back/],
+    ['怎么安装 VS Code 插件','How do I install the VS Code extension?',/在 VS Code 中修复|Install the VS Code/],
+    ['Excel 公式没更新','Excel formula results are stale',/使用 XLSX|Read an XLSX/],
+    ['客户端隐藏字段','Filter rows on the client',/ExportView 过滤规则|Filter rows and fields/],
+    ['怎么设置并发线程数','How many workers can I use?',/^--jobs$/],
+    ['如何保护旧文件','How do I prevent overwriting files?',/^--write-mode$/],
+    ['报告保存到哪个路径','Where can I save the report?',/^--report-output$/],
+    ['怎么限制导入','Restrict imports',/^--restrict-imports$/],
+    ['如何隔离输入','Isolate inputs',/^--isolate-inputs$/],
+    ['只校验不写文件','Validate without writing files',/^--dry-run$/]
+  ]) for (const q of [cn,en]) assert(find(q).slice(0,3).some(hit=>part.test(hit.row[2])),lang+' '+q);
   const tasks = [
     ['删道具影响哪些表','editing'],['Which tables reference an item?', 'editing'],
     ['空池漏检','group-coverage'],['Why was an empty pool missed?', 'group-coverage'],
@@ -20,5 +41,5 @@ export function checkSearch(rows,lang) {
     ['客户端隐藏','target-validation'],['外键不存在','errors']
   ];
   for (const [query,page] of tasks) assert(find(query).slice(0,3).some(hit=>hit.row[0].startsWith(lang+'/'+page+'/')),lang+' '+query);
-  console.log(lang+' search, '+rows.length+' entries, '+(performance.now()-start).toFixed(1)+' ms for '+(diagnostics.length*2+tasks.length)+' queries');
+  console.log(lang+' search, '+rows.length+' entries, '+(performance.now()-start).toFixed(1)+' ms for '+count+' queries');
 }

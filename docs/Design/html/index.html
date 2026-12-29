@@ -965,7 +965,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p>本地实现复用术语表、诊断注册表和中英文分章内容。常用问法按任务组合关键词，精确错误码和粘贴日志中的已知错误码优先。搜索在浏览器本地执行，后退恢复查询和列表位置。标题旁的链接按钮只复制线上地址，单文件不暴露本机路径。相同锚点及明确配对的小节直接切换语言，其他位置回到对应章节。离线保留中文实验和英文讲义，英文交互控件由 Pages 分章提供。</p>
 <p>README 面向首次访问者。中英文首屏共用快速开始的铁剑示例，演示 DSL 范围约束、错误定位、JSON 与 Lua 模块生成、游戏按主键查询。导出种类、校验器数量和构建实测与首页同源，区分单行示例和批量测试。读者再按改表、分组校验、错误定位、运行时接入跳转至相应章节。编辑器细节收起，避免挡住源码试用入口。检查范围及基线见<a href="../../Tech/documentation-maintenance.md#搜索错误码与复制">文档维护指南</a>。</p>
 <h3 id="design-0-第七阶段--从公开入口到可验证的游戏数据">第七阶段 · 从公开入口到可验证的游戏数据</h3>
-<p><strong>7.1、7.2 已在本地实施，公开部署待验证。7.3、7.4 为后续建议。</strong> 评估基于 <code>cae6b39</code> 的 README、本地 Pages 与 Wiki 生成物、离线手册和匿名访问抽查。线上状态以发布时复测为准。继续复用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">现有生成和发布流程</a>。不增加独立教程副本。</p>
+<p><strong>7.1 至 7.3 已在本地实施，公开部署待验证。7.4 为后续建议。</strong> 评估基于 <code>cae6b39</code> 的 README、本地 Pages 与 Wiki 生成物、离线手册和匿名访问抽查。线上状态以发布时复测为准。继续复用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">现有生成和发布流程</a>。不增加独立教程副本。</p>
 <table>
 <thead>
 <tr>
@@ -1011,12 +1011,13 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li><strong>验收</strong>　桌面与窄屏分别从两种语言入口进入铁剑，再任选一个标准工程案例。禁用网络打开单文件，五个案例均能查到配置、预期错误、修复和运行结果。已有同版工具、示例与依赖时可在本地复跑。保留原有外部分享地址。</li>
 </ul>
 <h4 id="design-0-73--p1-让两种语言都能查到准确操作">7.3 · P1 让两种语言都能查到准确操作</h4>
-<p>以 <code>target/documentation-coverage.json</code> 中的 15 个构建选项逐一查询 Pages 索引，英文有 8 个没有结果，包括 <code>--jobs</code> 和 <code>--write-mode</code>。中文 <code>--jobs</code> 及 <code>--report-output</code> 首项落在错误字典。30 对分章中有 17 对没有显式小节配对，部分英文页只有章级摘要。先看读者能否完成任务，避免以翻译字数衡量覆盖。</p>
+<p>改进前，以 <code>target/documentation-coverage.json</code> 中的 15 个构建选项逐一查询 Pages 索引，英文有 8 个没有结果，包括 <code>--jobs</code> 和 <code>--write-mode</code>。中文 <code>--jobs</code> 及 <code>--report-output</code> 首项落在错误字典。30 对分章中有 17 对没有显式小节配对，部分英文页只有章级摘要。先看读者能否完成任务，避免以翻译字数衡量覆盖。</p>
 <ul>
 <li>从 CLI 帮助和现有选项表生成双语选项索引，复用参数含义、默认行为和示例。先补写盘保护、并发、报告、目标可见性和输入限制。精确选项先到定义，真实报错仍优先到错误码。不同标题按任务标识配对，明确没有对应小节时的回退。</li>
 <li>扩充<a href="../../../tools/docs/check-search.mjs">固定查询集</a>，加入“改完表游戏里还是旧数据”“怎么安装 VS Code 插件”“Excel 公式没更新”及对应英文问题。答案尚缺时先补正文。复用本地检索，不引入在线服务。</li>
 <li><strong>验收</strong>　中英文 Pages 和离线检索中，当前 CLI 的全部构建选项首项命中定义，常见问法前三项到达可操作小节。逐项保留诊断注册表的精确和粘贴查询测试。跨语言切换后可直接看到对应命令或步骤。</li>
 </ul>
+<p>本地实现见<a href="../../../tools/docs/cli-reference.mjs">参数参考生成器</a>。中英文共用构建选项表和铁剑命令，英文说明取自 CLI 字段注释。参数名同时作为检索和双语切换的定位依据。已配对 VS Code、Excel、目标过滤、退出码及五个案例的运行、修复、导出和读回步骤。没有等价小节时回到对应语言章节开头。</p>
 <h4 id="design-0-74--p1-缩短-wiki-查阅路径并复测分享体验">7.4 · P1 缩短 Wiki 查阅路径并复测分享体验</h4>
 <p>Wiki 共用侧栏以中文为主，英文读者主要靠 Home-en。参数页超过千行，CLI、数据模型、校验器等长页定位成本较高。Pages 分章已有规范地址和语言互链，可直接复用。</p>
 <ul>
@@ -11152,16 +11153,28 @@ route();
   });
   const codes = new Set(entries.filter(e=>e.page==='errors').map(e=>e.part)
     .filter(p=>/^(cf_|[a-z_]+\.)/.test(p)));
+  const flags = new Set(entries.filter(e=>e.page==='cli' && /^--[\w-]+$/.test(e.part)).map(e=>e.part));
   const tasks = [
+    [/vs\s*code|vsix/, /安装|扩展|插件|跳转|补全|高亮|install|extension|go to definition/, 'first-project', /在 vs code 中修复|install the vs code/],
+    [/excel|xlsx|工作簿/, /公式|没更新|未更新|旧|缓存|重算|formula|cache|stale|recalculat/, 'first-project', /使用 xlsx|read an xlsx/],
+    [/并发|线程|并行|workers?|threads?|parallelism/, /调|设置|几|多少|how|limit|set/, 'cli', /^--jobs$/],
+    [/串行|serially|single thread/, /./, 'cli', /^--serial$/],
+    [/保护|覆盖|写盘|overwrite|overwriting|protect/, /文件|输出|旧|写盘|files?|output/, 'cli', /^--write-mode$/],
+    [/报告|report/, /路径|位置|保存|存到|path|save|location/, 'cli', /^--report-output$/],
+    [/报告|report/, /标题|title/, 'cli', /^--report-title$/],
+    [/限制|隔离|restrict|sandbox|isolate/, /输入|inputs?/, 'cli', /^--isolate-inputs$/],
+    [/限制|隔离|restrict|sandbox|isolate/, /导入|imports?/, 'cli', /^--restrict-imports$/],
+    [/json/, /诊断|stderr|diagnostic/, 'cli', /^--diagnostic-format$/],
+    [/耗时|trace|timing/, /任务|tasks?/, 'cli', /^--trace-tasks$/],
     [/删|改名|影响|依赖|引用|反查|delet|remov|renam|referr|referenc|depend|used by|uses?\b/, /道具|物品|哪些表|谁在|item|\bore\b|ref[s]?\b|表引用/, 'editing', /策划改表/],
     [/空|漏|缺|没有|为零|未配置|missing|empty|zero|no (rows|entries)/, /池|组|分组|pool|group/, 'group-coverage', /启用掉落池|find a pool/],
     [/权重|概率|weights?|probabilit/, /合计|总和|100|超|不对|total|sum|wrong|mismatch/, 'validators', /break a loot pool|\bsum\b|求和/],
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
-    [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
+    [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /^--dry-run$/],
     [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
     [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
-    [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
+    [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|filter rows and fields/],
     [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],
     [/外键|foreign key|关联/, /找不到|不存在|失效|missing|invalid|not found/, 'errors', /^cf_validation_foreign_key$/],
   ];
@@ -11169,6 +11182,8 @@ route();
     const q = normalize(raw);
     if (!q) return [];
     const pasted = new Set((q.match(/\b(?:cf_[a-z\d_]+|[a-z_]+\.[a-z\d_]+)\b/g)||[]).filter(code=>codes.has(code)));
+    const requested = new Set([...q.matchAll(/(?:^|[^\w-])(--[a-z][a-z0-9-]*)/g)]
+      .map(match=>match[1]).filter(flag=>flags.has(flag)));
     const task = tasks.find(([a,b]) => a.test(q) && b.test(q));
     const language = q.match(/c\+\+|c#|csharp|\bcpp\b|typescript|\bts\b|\blua\b|\bjava\b|\brust\b/)?.[0];
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
@@ -11179,6 +11194,7 @@ route();
       let rank;
       if (page==='errors' && pasted.has(part)) rank = -4;
       else if (pasted.size) continue;
+      else if (page==='cli' && requested.has(part)) rank = -3;
       else if (part === q || title === q && !part) rank = -3;
       else if (lang && page==='runtime' && (part===lang || part.startsWith(lang+' ') || lang==='c++' && part.startsWith('c++17'))) rank = -2;
       else if (task && page===task[2]) rank = task[3].test(part) ? -2 : !part ? -1 : undefined;
@@ -11383,7 +11399,7 @@ route();
     const section = h.tagName !== 'H1';
     const id = section ? h.id : article?.id;
     const title = h.textContent;
-    if (section && (article?.dataset.page || canonical).endsWith('/errors/') && h.tagName === 'H3') {
+    if (section && ((article?.dataset.page || canonical).endsWith('/errors/') || title.startsWith('--')) && h.tagName === 'H3') {
       const anchor = document.createElement('a');
       anchor.href = '#' + h.id;
       anchor.textContent = title;
@@ -11415,7 +11431,12 @@ route();
       pending = false;
       const selected = document.getElementById(hashId());
       const threshold = local ? 100 : 140;
-      if (selected && Math.abs(selected.getBoundingClientRect().top) < threshold) return translate(selected);
+      // Near the end of a chapter the browser cannot scroll the anchor to the top.
+      if (selected) {
+        const top = selected.getBoundingClientRect().top;
+        const bottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+        if (Math.abs(top) < threshold || (bottom && top >= 0 && top < innerHeight)) return translate(selected);
+      }
       if (!visible) refresh();
       let lo = 0, hi = visible.length;
       while (lo < hi) {
@@ -11455,7 +11476,7 @@ route();
   });
   function search() {
     const q = input.value.trim().toLowerCase();
-    const words = q.split(/\s+/);
+    const words = q.split(/[\s=]+/).filter(Boolean);
     results.replaceChildren();
     results.scrollTop = 0;
     if (!q) {

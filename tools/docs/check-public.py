@@ -23,6 +23,7 @@ class Page(HTMLParser):
     def __init__(self, file):
         super().__init__()
         self.article, self.shares = None, []
+        self.peers = {}
         self.ids, self.links, self.languages = set(), [], {}
         self.canonical = self.description = self.language = None
         self.feed(file.read_text(encoding="utf8"))
@@ -43,6 +44,8 @@ class Page(HTMLParser):
         if "id" in attrs:
             assert attrs["id"] not in self.ids, attrs["id"]
             self.ids.add(attrs["id"])
+            if "data-peer" in attrs:
+                self.peers[attrs["id"]] = attrs["data-peer"]
         if tag == "a":
             if "href" in attrs:
                 self.links.append(attrs["href"])
@@ -140,6 +143,9 @@ def check_site(folder, version):
             assert set(page.languages) == {"zh-CN", "en"}
             for lang, other in page.languages.items():
                 assert pages[other].language == lang and pages[other].languages == page.languages
+                if lang != page.language:
+                    for anchor, peer in page.peers.items():
+                        assert pages[other].peers.get(peer) == anchor, (url, anchor, other, peer)
         for link in page.links:
             dest, part = urldefrag(urljoin(url, link))
             if dest.startswith(site) and dest != site + "game-systems.zip":

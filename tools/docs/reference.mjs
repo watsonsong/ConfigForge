@@ -1,3 +1,4 @@
+import { expandOptions } from './cli-reference.mjs';
 import { dictionary } from './diagnostics.mjs';
 import { readFileSync } from 'node:fs';
 import { Marked } from 'marked';
@@ -141,7 +142,9 @@ export function userSource(name, source) {
     .replace('## 10.3 入口设计','## 10.3 如何生成报告')
     .replace('## 11.3 Export Task 设计','## 11.3 如何配置文档导出');
   if (name.startsWith('03-')) body = source.slice(source.indexOf('## 文件导入'),source.indexOf('## 文档导航')) + body;
-  if (name.startsWith('06-')) body = body
+  if (name.startsWith('06-')) body = expandOptions(body)
+    .replace(/^参数：$/m, '### 构建参数')
+    .replace(/^执行行为：$/m, '### 构建执行顺序')
     .replace(/推荐语言 API 草案：[^]*?(?=#### 6\.2\.1\.2)/, '')
     .replace(/### 6\.2\.2 [^]*?(?=## 6\.3 )/, '')
     .replace(/### 验收场景[^]*?(?=## 6\.9 )/, '');

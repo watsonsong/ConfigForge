@@ -1,6 +1,14 @@
 // Pair only known equivalents. Identical anchors (including diagnostics and
 // schema definitions) are paired directly. Unmatched sections use the chapter.
 const equivalents = {
+  ...Object.fromEntries(['Loot','Inventory','Targets','Quests','Leveling'].map(key=>[key,[
+    ['独立运行','Run independently'],['复现与修复','Reproduce and fix'],
+    ['导出配置','Export configuration'],['验证生成代码','Verify generated code']
+  ]])),
+  CLI: [['构建参数','Build options'],['6.7 ','Exit codes']],
+  'First-Project': [['在 VS Code 中','Install the VS Code'],['使用 XLSX','Read an XLSX'],
+    ['1. 编写数据表','Data/items.csv'],['2. 编写 Meta','Meta/items.toml'],['3. 编写 Project Config','ConfigForge.toml']],
+  'Target-Validation': [['5.2 ExportView','Filter rows and fields']],
   Runtime: [
     ...['C#','C++','TypeScript','Lua','Java','Rust'].map(lang => [lang, lang]),
     ['选择一套','Pick a target'], ['按条件选择','Follow a composite']

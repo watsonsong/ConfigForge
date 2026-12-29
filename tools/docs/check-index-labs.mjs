@@ -1,3 +1,4 @@
+import { buildFlags } from './cli-reference.mjs';
 // Exercise the generated offline page with real form, navigation and reset events.
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -356,7 +357,7 @@ function exerciseCase() {
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-async function exerciseReader(edition) {
+async function exerciseReader(edition, flags) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
   if (edition==='Manual' || edition.endsWith('/quick-start')) {
@@ -409,6 +410,10 @@ async function exerciseReader(edition) {
   if (!query('@range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
   if (query('no_such_code_6578')) throw Error('Stale hits');
   if (edition !== 'Design') {
+    for (const flag of flags) {
+      const expected = local ? '#design-6-'+flag : '#'+flag;
+      if (query(flag)?.hash !== expected) throw Error('Option lookup '+flag+' '+query(flag)?.hash);
+    }
     if (!query('floor_by_class_exp')) throw Error('Reader example lookup');
     for (const [phrase,page] of [['删道具影响哪些表','editing'],['Why was an empty pool missed?','group-coverage'],['空池漏检','group-coverage'],['客户端隐藏','target-validation'],['--dry-run','cli']]) {
       const result = query(phrase);
@@ -441,6 +446,9 @@ async function exerciseReader(edition) {
     if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-fieldrange_violation') throw Error('Language switch');
     pick('.findDocs').click();
     if (query('Which tables reference an item?')?.hash !== '#en-editing') throw Error('English search');
+    for (const flag of flags) {
+      if (query(flag)?.hash !== '#en-cli-'+flag) throw Error('English option lookup '+flag);
+    }
     const first = query('item');
     const list = dialog.querySelector('.finderResults');
     list.scrollTop = 120;
@@ -451,9 +459,34 @@ async function exerciseReader(edition) {
     if (!dialog.open || dialog.querySelector('input').value !== 'item' || !oldTop || list.scrollTop !== oldTop)
       throw Error('Search history '+dialog.open+' '+oldTop+' '+list.scrollTop);
     dialog.close();
+    for (const id of ['design-6---jobs','en-cli---jobs']) {
+      location.hash = id;
+      window.dispatchEvent(new Event('hashchange'));
+      if (peer.hash !== (id.startsWith('en')?'#design-6---jobs':'#en-cli---jobs')) throw Error('CLI peer '+peer.hash);
+    }
     location.hash = 'lab-growth';
     window.dispatchEvent(new Event('hashchange'));
     if (peer.hash !== '#en-index-tutorial') throw Error('Index lesson peer '+peer.hash);
+  } else if (edition.endsWith('/cli')) {
+    for (const flag of flags) {
+      location.hash = flag;
+      window.dispatchEvent(new Event('hashchange'));
+      if (pick('header a[lang]').hash !== '#'+flag) throw Error('CLI peer '+flag);
+    }
+    const last = document.getElementById('--diagnostic-format');
+    last.scrollIntoView();
+    // Headless virtual time may end before a second paint. Flush the scroll
+    // handler synchronously so the assertion tests its actual selection.
+    const frame = window.requestAnimationFrame;
+    try {
+      window.requestAnimationFrame = callback => callback(performance.now());
+      window.dispatchEvent(new Event('scroll'));
+    } finally {
+      window.requestAnimationFrame = frame;
+    }
+    if (pick('header a[lang]').hash !== '#'+last.id) throw Error('Scrolled CLI peer');
+    document.getElementById('--jobs').querySelector('.shareTopic').click();
+    if (!copied.endsWith('/'+edition+'/#--jobs')) throw Error('CLI share '+copied);
   } else if (edition.endsWith('/runtime')) {
     const java = [...document.querySelectorAll('h2,h3')].find(h=>h.textContent.startsWith('Java'));
     location.hash = java.id;
@@ -463,20 +496,25 @@ async function exerciseReader(edition) {
   }
 }
 
-const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/quick-start','zh-CN/quick-start','en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
+const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/cli','zh-CN/cli','en/quick-start','zh-CN/quick-start','en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
   writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
 writeFileSync(path.join(dir, 'guides.css'), readFileSync(new URL('guides.css', site)));
 writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
-for (const edition of process.argv.includes('--manual-only') ? ['Manual'] : ['Design', 'Manual', ...cases]) {
+const editions = process.argv.includes('--manual-only') ? ['Manual'] :
+  process.argv.includes('--cli-only') ? ['Manual', ...cases.filter(name=>name.endsWith('/cli'))] :
+  ['Design', 'Manual', ...cases];
+const start = process.argv.find(arg=>arg.startsWith('--from='))?.slice(7) || editions[0];
+if (!editions.includes(start)) throw Error('Unknown edition '+start);
+const selected = editions.slice(editions.indexOf(start));
+for (const edition of selected) {
   const isCase = cases.includes(edition);
   const source = isCase ? new URL(edition + '/index.html', site) :
     new URL(`../../docs/${edition}/html/index.html`, import.meta.url);
   const html = readFileSync(source, 'utf8').replace(/(?:\.\.\/)+(guides\.css|reader\.js|configforge-icon\.svg)/g, '$1')
     .replace(/data-base="[^"]*"/, 'data-base="./"');
-  const page = path.join(dir, 'check.html');
-  writeFileSync(path.join(dir, 'exercise.html'), html.replace('</body>', () => `<script>
+  writeFileSync(path.join(dir, selected.indexOf(edition)+'.html'), html.replace('</body>', () => `<script>
   (async () => {try {
     if (innerWidth !== Number(location.search.slice(1))) throw Error('Unexpected viewport ' + innerWidth);
     if (${!isCase || !edition.includes('/')}) {
@@ -487,32 +525,45 @@ for (const edition of process.argv.includes('--manual-only') ? ['Manual'] : ['De
     if (${isCase}) {
       if (${!edition.includes('/')} && !document.querySelector('form.swordDemo')) throw Error('No sword preview');
       await (${exerciseLesson})();
-      if (${edition !== 'en/modeling' && !edition.endsWith('/runtime') && !edition.endsWith('/quick-start')}) (${exerciseCase})();
+      if (${edition !== 'en/modeling' && !edition.endsWith('/cli') && !edition.endsWith('/runtime') && !edition.endsWith('/quick-start')}) (${exerciseCase})();
     } else (${exercise})();
-    await (${exerciseReader})(${JSON.stringify(edition)});
+    await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))});
     parent.postMessage('LABS_OK', '*');
   } catch(e) { parent.postMessage('LABS_FAILED ' + e.stack, '*'); }})();
   </script></body>`));
-  // Chrome creates a private SingletonSocket directory under TMPDIR. The CI
-  // job path plus Chrome's suffix exceeds Linux's 108-byte sun_path buffer.
-  // Keep the profile and page in AGENT_WORK and shorten only Chrome's TMPDIR.
-  const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
-  for (const width of [1280,390]) {
-    // Desktop Chrome can clamp --window-size to a platform minimum.
-    writeFileSync(page, `<!doctype html><body><script>
-      window.onmessage = e => { document.body.textContent = e.data; };
-      </script><iframe width="${width}" height="900" src="exercise.html?${width}"></iframe>`);
-    const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
-      '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
-      '--virtual-time-budget=3000','--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
-    if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
-      const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
-      throw Error([
-        'Chrome failed at width ' + width + ' (' + reason + ')',
-        result.stderr?.slice(0, 4096),
-        result.stdout?.slice(-800),
-      ].join('\n'));
+}
+
+// Run one browser per viewport. Replace the iframe between chapters to isolate
+// history, focus and globals without repeatedly starting and stopping Chrome.
+const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
+for (const width of [1280,390]) {
+  const page = path.join(dir, 'check.html');
+  writeFileSync(page, `<!doctype html><body><script>
+    const editions = ${JSON.stringify(selected)};
+    let index = 0, frame;
+    function next() {
+      frame = document.createElement('iframe');
+      frame.width = ${width};
+      frame.height = 900;
+      frame.src = index + '.html?${width}';
+      document.body.replaceChildren(editions[index], frame);
     }
-    console.log(edition + ' passed at width ' + width);
+    window.onmessage = e => {
+      if (e.source !== frame.contentWindow) return;
+      if (e.data !== 'LABS_OK') document.body.textContent = editions[index] + ' ' + e.data;
+      else if (++index === editions.length) document.body.textContent = 'LABS_OK';
+      else next();
+    };
+    next();
+  </script>`);
+  const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
+    '--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'profile-'+width),
+    '--window-size='+width+',900','--virtual-time-budget='+3000*selected.length,
+    '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:90000,maxBuffer:8*1024*1024});
+  if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK</body>')) {
+    const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
+    throw Error(['Chrome failed at width '+width+' ('+reason+')', result.stderr?.slice(-1400),
+      result.stdout?.slice(-800)].join('\n'));
   }
+  console.log(selected.length + ' editions passed at width ' + width);
 }

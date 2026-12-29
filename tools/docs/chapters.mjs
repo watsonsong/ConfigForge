@@ -73,7 +73,8 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const body = !key ? directory : cases.has(key) ? cases.get(key)[lang].body :
         en ? entries.get(key).body : rewrite(entry).replace(/^# .*\n/, '');
       if (key && (en || cases.has(key))) {
-        const wikiBody = body.replace(/<!-- preview \w+ -->/g, '');
+        const wikiBody = body.replaceAll('](#', '](' + wiki + (en ? 'EN-' : '') + key + '#')
+          .replace(/<!-- preview \w+ -->/g, '');
         output.set((en ? 'EN-' : '') + key, '# ' + title + '\n\n' + wikiBody + '\n');
       }
       const relative = url(lang, key);

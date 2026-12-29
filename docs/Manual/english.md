@@ -102,6 +102,16 @@ Place a real PNG at `assets/icons/iron_sword.png`. The shipping target excludes 
 
 Remove the last flag from the second command to generate JSON data and TypeScript access code.
 
+### Install the VS Code extension
+
+Use the full examples archive. In Extensions, choose **Install from VSIX** and select `configforge-cfs.vsix`. Open the extracted `editor/` folder as a trusted workspace and open `ConfigForge.cfs`. Press F12 on `id` in `by_id(id)`. If only highlighting works, set `configforge.languageServer.path` to the absolute path of the matching CLI.
+
+### Read an XLSX workbook
+
+{{workbook}}
+
+This example uses the sheet named `物品`. Keep the field names in row 1 and start data in row 3. Save identifiers with leading zeros as text. ConfigForge reads cached formula results. Recalculate and save the workbook in Excel before rebuilding. Check the selected sheet and original row if the value still looks stale.
+
 ## Editing | Find dependencies before changing an ID
 
 From either examples root, generate the data dictionary, inspect direct references to Iron Ore (item 2001), then check the client export. Look for starter items, loot pool entries and both quest costs.
@@ -330,6 +340,12 @@ To write the standard client artifacts, run the following command. Check the exi
 
 Use `config-forge --help` for the options of your installed version. A project environment check with `doctor` does not replace row validation.
 
+{{buildOptions}}
+
+### Exit codes
+
+Check the exit code before reading files. Zero indicates success, including warnings. Code 1 covers build and report option errors. Code 2 indicates argument parsing failed, for example on a missing required option.
+
 ## Tutorial | From a spreadsheet to two game targets
 
 {{swordPath}}
@@ -421,6 +437,8 @@ In the separate [first project](https://watsonsong.github.io/ConfigForge/en/firs
 {{meta}}
 
 ## Target-Validation | Validate the client and server views
+
+### Filter rows and fields by target
 
 A target selects the tags used for filtering. Check table, row and field visibility before checking a reference. If a client item references a skin only the server exports, the item cannot resolve that skin on the client even though both source rows exist. Correct the visibility or the ID and preview both targets again.
 

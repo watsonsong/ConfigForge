@@ -1,3 +1,4 @@
+import { buildFlags, examples } from './cli-reference.mjs';
 import { landingCfs, swordCsv, swordCommand } from './game-cases.mjs';
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
@@ -5,7 +6,7 @@ import { landingCfs, swordCsv, swordCommand } from './game-cases.mjs';
 import { references } from './references.mjs';
 import { inventory, reference } from './reference.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,10 +20,11 @@ const tokens = (name, section = 'Design') => markdown.lexer(readFileSync(path.jo
 const run = (args, cwd = root) => execFileSync(binary, args, { cwd, encoding: 'utf8' });
 
 const cli = tokens('06-export-cli.md');
-const table = cli.find(token => token.type === 'table' && token.rows.some(row => row[0].text.includes('--all-targets')));
-assert(table, 'Design 06: missing build option table');
-const documented = table.rows.map(row => row[0].text.match(/--[\w-]+/)?.[0]);
-const actual = [...run(['--help']).matchAll(/^[ \t]+(?:-\w, )?(--[\w-]+)/gm)]
+const documented = buildFlags.map(row=>row.flag);
+const help = run(['--help']);
+for (const {en,flag} of buildFlags)
+  assert(help.replace(/\s+/g,' ').includes(en.replace(/\.$/,'')), 'Help differs for '+flag);
+const actual = [...help.matchAll(/^[ \t]+(?:-\w, )?(--[\w-]+)/gm)]
   .map(match => match[1]).filter(option => !['--help', '--version'].includes(option));
 assert.deepEqual(documented.sort(), actual.sort(), 'Design 06: build flags differ from --help');
 const subcommands = new Set();
@@ -100,6 +102,11 @@ try {
       const data = JSON.parse(readFileSync(path.join(landing,'out/items.json'),'utf8'));
       assert.deepEqual(data.rows,[{id:'1001',name:'Iron Sword',attack:'15'}]);
     }
+  }
+  for (const [flag,argv] of examples) {
+    const result = spawnSync(binary,argv,{cwd:temp,encoding:'utf8'});
+    assert.equal(result.status,0,flag+' '+result.stderr);
+    if (flag==='--diagnostic-format') assert.equal(JSON.parse(result.stderr).status,'success');
   }
   const blocks = tokens('dsl.md','Manual').filter(t => t.type === 'code' && t.lang === 'cfs');
   const snippet = prefix => blocks.find(t => t.text.startsWith(prefix)).text;
