@@ -76,7 +76,9 @@ Rename supports enums, structs, fields, tables, indexes, foreign key names, asse
 
 Hover over `id` in `by_id(id)` for its type and description. Change it to `idd` and use **Quick Fix** to restore the field name. In loaded CFS, YAML and TOML files, hover also shows table fields, index columns, foreign key targets and asset settings. Semantic colors depend on the theme.
 
-The Problems panel flags unresolved names, duplicate declarations and ambiguous references. Suggestions respect scope. A direct import is offered when there is one conflict-free source and the proposed insertion parses. Explicit foreign key targets must be unique or primary. For ordinary field and table foreign keys, the column count must also match. Check the meaning of a suggested replacement index before accepting it. Use the CLI for type and data validation.
+The Problems panel flags unresolved names, duplicate declarations and ambiguous references. Suggestions respect scope. A direct import is offered when there is one conflict-free source and the proposed insertion parses. Omitting `target_index` selects the primary index. Index suggestions respect uniqueness, column order, arity and key types. Ordinary foreign keys compare primitive types exactly, using the element type for a list source. Enums must resolve to the same declaration. The `@ref` and YAML `ref` shorthands use the validator’s integer compatibility rules. Review the data range and other uses before applying a source type change.
+
+Asset fields require `asset_kind`. Quick Fix can insert a visible kind or remove a forbidden extension from a default reference. The editor checks inheritance cycles, path traversal, mount prefixes and extension policy. For unambiguous relative references it also checks name, prefix and pattern rules. Run the CLI to check data rows, target-specific rules, existence, case and sidecar files.
 
 Use **Format Document** in CFS. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.
 

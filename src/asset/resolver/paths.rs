@@ -9,6 +9,84 @@ use crate::meta::{AssetExtensionPolicy, AssetInputKind, AssetPathStyle};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+impl EffectiveAssetKind {
+    /// Check a schema literal without enumerating or probing filesystem candidates.
+    pub(crate) fn check_literal(&self, raw: &str, mounts: &[&str]) -> Result<()> {
+        let input = strip_asset_wrappers(raw.trim(), &self.strip_wrappers);
+        let mounted = match self.path_style {
+            AssetPathStyle::Relative => None,
+            AssetPathStyle::Mounted => Some(input.as_str()),
+            AssetPathStyle::MountedObject => match split_mounted_object(&input, self) {
+                Some((package, _)) => Some(package),
+                None if self.allow_auto_complete => None,
+                None => {
+                    return Err(asset_kind_error(
+                        self,
+                        format!(
+                            "asset kind `{}` requires a mounted object reference",
+                            self.name
+                        ),
+                        raw,
+                        "mounted object reference",
+                        "Use a package and object name.",
+                    ));
+                }
+            },
+        };
+        let relative = if let Some(path) = mounted {
+            let Some(rest) = mounts
+                .iter()
+                .find_map(|mount| strip_mount_prefix(path, mount))
+            else {
+                return Err(asset_kind_error(
+                    self,
+                    format!(
+                        "asset kind `{}` input `{raw}` does not match any configured mount",
+                        self.name
+                    ),
+                    raw,
+                    "configured mount",
+                    "Check the mount prefix.",
+                ));
+            };
+            rest
+        } else {
+            input.as_str()
+        };
+        let path = asset_relative_path(relative)?;
+        let candidates = candidate_relative_paths(self, &path)?;
+        // A filesystem lookup is needed to choose among several expansions.
+        // Only check naming and prefix rules for an unambiguous logical path.
+        let [candidate] = candidates.as_slice() else {
+            return Ok(());
+        };
+        if self.path_style != AssetPathStyle::Relative || self.base_dirs.len() > 1 {
+            return Ok(());
+        }
+        let relative = if let Some(base) = self.base_dirs.first() {
+            asset_relative_path(base)?.join(candidate)
+        } else {
+            candidate.clone()
+        };
+        let logical_ref = path_to_asset_string(&relative);
+        let reference = ResolvedAssetRef {
+            raw_input: raw.to_owned(),
+            canonical_export_ref: logical_ref.clone(),
+            logical_ref,
+            search_path_id: String::new(),
+            search_path_relative_path: relative,
+            resolved_filesystem_path: PathBuf::new(),
+            object_name: None,
+            completion_applied: false,
+        };
+        super::rules::Patterns::new(std::iter::once(self)).validate_logical(
+            self,
+            &reference,
+            &crate::meta::TargetTags::empty(),
+        )
+    }
+}
+
 impl AssetResolver {
     pub(super) fn resolve_with_kind(
         &self,

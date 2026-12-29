@@ -94,6 +94,58 @@ impl AssetResolver {
             }
         }
 
+        self.patterns
+            .validate_logical(kind, resolved, target_tags)?;
+
+        let case_sensitive = kind.case_sensitive.or(self.case_sensitive).unwrap_or(false);
+        if case_sensitive && resolved.resolved_filesystem_path.exists() {
+            validate_case_sensitive_path(&resolved.resolved_filesystem_path)?;
+        }
+
+        Ok(())
+    }
+}
+
+fn sidecar_path_from_template(template: &str, resolved: &ResolvedAssetRef) -> PathBuf {
+    if template == "{path}" {
+        return resolved.resolved_filesystem_path.clone();
+    }
+    if let Some(suffix) = template.strip_prefix("{path}") {
+        return PathBuf::from(format!(
+            "{}{}",
+            resolved.resolved_filesystem_path.display(),
+            suffix
+        ));
+    }
+    PathBuf::from(template.replace(
+        "{path}",
+        &resolved.resolved_filesystem_path.display().to_string(),
+    ))
+}
+
+fn asset_rule_name(resolved: &ResolvedAssetRef) -> String {
+    resolved
+        .object_name
+        .clone()
+        .unwrap_or_else(|| asset_stem(resolved))
+}
+
+fn asset_stem(resolved: &ResolvedAssetRef) -> String {
+    resolved
+        .search_path_relative_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+impl Patterns {
+    pub(super) fn validate_logical(
+        &self,
+        kind: &EffectiveAssetKind,
+        resolved: &ResolvedAssetRef,
+        target_tags: &TargetTags,
+    ) -> Result<()> {
         let name = asset_rule_name(resolved);
         if !kind.name_prefixes.is_empty()
             && !kind
@@ -198,49 +250,9 @@ impl AssetResolver {
             self.validate_allow_patterns(kind, resolved)?;
         }
 
-        let case_sensitive = kind.case_sensitive.or(self.case_sensitive).unwrap_or(false);
-        if case_sensitive && resolved.resolved_filesystem_path.exists() {
-            validate_case_sensitive_path(&resolved.resolved_filesystem_path)?;
-        }
-
         Ok(())
     }
-}
 
-fn sidecar_path_from_template(template: &str, resolved: &ResolvedAssetRef) -> PathBuf {
-    if template == "{path}" {
-        return resolved.resolved_filesystem_path.clone();
-    }
-    if let Some(suffix) = template.strip_prefix("{path}") {
-        return PathBuf::from(format!(
-            "{}{}",
-            resolved.resolved_filesystem_path.display(),
-            suffix
-        ));
-    }
-    PathBuf::from(template.replace(
-        "{path}",
-        &resolved.resolved_filesystem_path.display().to_string(),
-    ))
-}
-
-fn asset_rule_name(resolved: &ResolvedAssetRef) -> String {
-    resolved
-        .object_name
-        .clone()
-        .unwrap_or_else(|| asset_stem(resolved))
-}
-
-fn asset_stem(resolved: &ResolvedAssetRef) -> String {
-    resolved
-        .search_path_relative_path
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .to_owned()
-}
-
-impl AssetResolver {
     fn validate_simple_patterns(
         &self,
         kind: &EffectiveAssetKind,
@@ -248,7 +260,7 @@ impl AssetResolver {
     ) -> Result<()> {
         self.validate_allow_patterns(kind, resolved)?;
         for pattern in &kind.deny_patterns {
-            let regex = self.patterns.get(pattern).map_err(|source| {
+            let regex = self.get(pattern).map_err(|source| {
                 asset_kind_error(
                     kind,
                     format!(
@@ -286,7 +298,7 @@ impl AssetResolver {
             return Ok(());
         }
         for pattern in &kind.allow_patterns {
-            let regex = self.patterns.get(pattern).map_err(|source| {
+            let regex = self.get(pattern).map_err(|source| {
                 asset_kind_error(
                     kind,
                     format!(
@@ -314,7 +326,9 @@ impl AssetResolver {
             "Move or rename the asset so it matches an allow pattern.",
         ))
     }
+}
 
+impl AssetResolver {
     pub(super) fn validate_regex_rules(
         &self,
         kind: &EffectiveAssetKind,

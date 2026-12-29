@@ -26,15 +26,22 @@ pub(super) struct Site {
     pub declaration: bool,
 }
 
-struct IndexShape {
-    unique: bool,
-    width: usize,
+mod keys;
+pub(super) struct AssetField {
+    pub name: String,
+    pub ty: String,
+    pub range: Range,
+    pub kind: Option<String>,
+    pub literal: Option<(Range, String)>,
 }
 
+pub(super) use keys::Problem;
 #[derive(Default)]
 pub(super) struct Index {
-    shapes: HashMap<(String, String), IndexShape>,
-    targets: HashMap<Range, Option<usize>>,
+    keys: keys::Keys,
+    pub assets: HashMap<String, crate::meta::AssetKindMeta>,
+    pub paths: Vec<crate::AssetSearchPathConfig>,
+    pub asset_fields: Vec<AssetField>,
     pub sites: Vec<Site>,
     pub descriptions: HashMap<(Space, String), String>,
     pub inheritance: Vec<(Range, String)>,
@@ -46,31 +53,28 @@ pub(super) struct Index {
 type Values<'a> = HashMap<&'a str, &'a str>;
 
 impl Index {
-    // Only explicit target_index sites are constrained here. The CLI resolves
-    // default indexes, discriminator cases and type compatibility.
     pub fn target_error(
         &self,
         range: Range,
         owner: &Self,
         space: &Space,
         name: &str,
-    ) -> Option<&'static str> {
-        let Space::Index(table) = space else {
-            return None;
-        };
-        let width = self.targets.get(&range)?;
-        let shape = owner.shapes.get(&(table.clone(), name.to_owned()))?;
-        if !shape.unique {
-            Some("Non-unique foreign key target")
-        } else if width.is_some_and(|w| w != shape.width) {
-            Some("Foreign key column count mismatch for")
-        } else {
-            None
-        }
+        same_enum: impl Fn(&str) -> bool,
+    ) -> Option<Problem> {
+        self.keys.check(range, &owner.keys, space, name, same_enum)
     }
 
     pub fn build(pos: &Positions<'_>, config: &ProjectConfig, scalars: &[Scalar]) -> Self {
-        let mut result = Self::default();
+        let mut result = Self {
+            keys: keys::Keys::new(config),
+            assets: config
+                .asset_kinds
+                .iter()
+                .map(|a| (a.name.clone(), a.clone()))
+                .collect(),
+            paths: config.assets.search_paths.clone(),
+            ..Self::default()
+        };
         for path in &config.assets.search_paths {
             result.descriptions.insert(
                 (Space::SearchPath, path.name.clone()),
@@ -147,13 +151,6 @@ impl Index {
             ));
             declare(Space::Table, &key, &table.name, info, table.desc.as_deref());
             for index in &table.indexes {
-                result.shapes.insert(
-                    (table.name.clone(), index.name.clone()),
-                    IndexShape {
-                        unique: index.unique || index.primary,
-                        width: index.fields.len(),
-                    },
-                );
                 declare(
                     Space::Index(table.name.clone()),
                     &format!("{key}/indexes/{}", index.name),
@@ -185,6 +182,11 @@ impl Index {
                 );
             }
         }
+        let defaults = scalars
+            .iter()
+            .filter(|s| s.key.ends_with("/default"))
+            .map(|s| (s.key.as_str(), s))
+            .collect::<HashMap<_, _>>();
         let groups = config
             .structs
             .iter()
@@ -199,6 +201,25 @@ impl Index {
             }));
         for (owner, fields) in groups {
             for field in fields {
+                result.keys.field(&owner, field, pos);
+                if (field.is_asset_scalar() || field.asset_kind.is_some())
+                    && let Some(range) = pos.range(
+                        &format!("{owner}/fields/{}/type", field.name),
+                        &field.field_type,
+                        0,
+                    )
+                {
+                    let literal = defaults
+                        .get(format!("{owner}/fields/{}/default", field.name).as_str())
+                        .and_then(|s| Some((pos.locate(&s.at, &s.value, false)?, s.value.clone())));
+                    result.asset_fields.push(AssetField {
+                        name: field.name.clone(),
+                        ty: field.field_type.clone(),
+                        range,
+                        kind: field.asset_kind.clone(),
+                        literal,
+                    });
+                }
                 let name = &field.name;
                 declare(
                     Space::Field(owner.clone()),
@@ -304,24 +325,11 @@ impl Index {
                     .insert((space.clone(), s.value.clone()), text);
             }
             let range = pos.locate(&s.at, &s.value, false);
-            if let Some(range) = range
-                && matches!(space, Space::Index(_))
-                && let Some(prefix) = s.key.strip_suffix("/target_index")
+            if let Some(r) = range
+                && matches!(space, Space::Table | Space::Index(_))
+                && (s.key.ends_with("/target_table") || s.key.ends_with("/target_index"))
             {
-                let width = if prefix.ends_with("/foreign_key") {
-                    Some(1)
-                } else if prefix.contains("/foreign_keys/") && !prefix.contains("/cases/") {
-                    Some(
-                        (0..)
-                            .take_while(|i| {
-                                values.contains_key(format!("{prefix}/fields/{i}").as_str())
-                            })
-                            .count(),
-                    )
-                } else {
-                    None
-                };
-                result.targets.insert(range, width);
+                result.keys.reference(r, &s.key, &values);
             }
             if let Some(r) = range
                 && let Some(child) = s

@@ -72,7 +72,7 @@ pub(super) fn effective_asset_kind(
 }
 
 impl EffectiveAssetKind {
-    fn from_raw(raw: &AssetKindMeta) -> Self {
+    pub(crate) fn from_raw(raw: &AssetKindMeta) -> Self {
         Self {
             name: raw.name.clone(),
             extends: raw.extends.clone(),
@@ -105,7 +105,7 @@ impl EffectiveAssetKind {
         }
     }
 
-    fn apply_child(&mut self, child: &AssetKindMeta) {
+    pub(crate) fn apply_child(&mut self, child: &AssetKindMeta) {
         self.name = child.name.clone();
         self.extends = child.extends.clone();
         if !child.search_paths.is_empty() {

@@ -94,6 +94,23 @@ async function checkImports() {
   assert(fix && fix.edit && await vscode.workspace.applyEdit(fix.edit));
   await eventually(() => fieldErrors().length === 0, 'Stale index diagnostic');
   assert.equal(main.getText(tokenRange), 'id');
+  const sample = new vscode.WorkspaceEdit();
+  sample.insert(main.uri, main.positionAt(main.getText().length),
+    '\nasset_kind Icon {}\nstruct Art { icon: asset; item: string @ref(items); }\n');
+  assert(await vscode.workspace.applyEdit(sample));
+  const errors = () => vscode.languages.getDiagnostics(main.uri).filter(d => d.source === 'ConfigForge');
+  for (const [issue, title] of [['requires asset_kind', 'Use asset kind Icon'],
+    ['Incompatible foreign key', 'Change source field type to uint32']]) {
+    await eventually(() => errors().some(d => d.message.includes(issue)), 'Missing ' + issue);
+    const problem = errors().find(d => d.message.includes(issue));
+    const choices = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+      main.uri, problem.range, 'quickfix');
+    const choice = choices.find(a => a.title === title);
+    assert(choice?.edit && await vscode.workspace.applyEdit(choice.edit), title);
+    await eventually(() => !errors().some(d => d.message.includes(issue)), 'Stale ' + issue);
+  }
+  await eventually(() => errors().length === 0, 'Unexpected schema diagnostic');
+  assert(main.getText().includes('item: uint32 @ref(items)'));
   const types = await vscode.workspace.openTextDocument(yaml);
   await vscode.window.showTextDocument(types);
   const change = new vscode.WorkspaceEdit();

@@ -113,6 +113,9 @@ impl Workspace {
         let mut items = vec![];
         for (name, binding) in graph.declarations(self, uri, &site.space, None) {
             if binding.is_none_or(|(owner, _)| {
+                if !matches!(site.space, Space::Index(_)) {
+                    return false;
+                }
                 let target = if owner == uri {
                     &probe.module
                 } else {
@@ -121,7 +124,9 @@ impl Workspace {
                 probe
                     .module
                     .schema
-                    .target_error(range, &target.schema, &site.space, &name)
+                    .target_error(range, &target.schema, &site.space, &name, |ty| {
+                        self.same_enum(uri, owner, ty)
+                    })
                     .is_some()
             }) || extending.is_some_and(|(_, child)| child == &name)
             {

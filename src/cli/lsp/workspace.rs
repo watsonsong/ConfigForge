@@ -369,11 +369,14 @@ impl Workspace {
                     report(u.range, format!("{reason} type '{}'", u.name));
                 }
             }
+            for finding in self.asset_checks(uri, None) {
+                report(finding.range, finding.message);
+            }
             for check in self.member_checks(uri, None) {
-                if let Some(reason) = check.issue {
+                if let Some(reason) = &check.issue {
                     report(
                         check.range,
-                        format!("{reason} {} '{}'", check.label(), check.name),
+                        format!("{} {} '{}'", reason.message, check.label(), check.name),
                     );
                 }
             }

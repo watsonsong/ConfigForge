@@ -196,9 +196,21 @@ impl Workspace {
                     offer(format!("Import {name} from {import}"), range, text);
                 }
             };
+        for finding in self.asset_checks(uri, Some((doc, selection))) {
+            if intersects(finding.range) {
+                for (title, range, text) in finding.fixes {
+                    offer(title, range, text)
+                }
+            }
+        }
         for check in self.member_checks(uri, Some(selection)) {
             if check.unresolved && matches!(check.space, Space::Table | Space::Asset) {
                 suggest_import(&check.space, &check.name, &mut offer);
+            }
+            if check.suggestions.is_empty()
+                && let Some((range, ty)) = check.issue.and_then(|i| i.change)
+            {
+                offer(format!("Change source field type to {ty}"), range, ty);
             }
             for replacement in check.suggestions {
                 offer(

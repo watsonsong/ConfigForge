@@ -12,7 +12,7 @@ pub(in crate::cli::lsp::workspace) struct Checked {
     pub range: Range,
     pub declaration: bool,
     pub unresolved: bool,
-    pub issue: Option<&'static str>,
+    pub issue: Option<crate::cli::lsp::members::Problem>,
     pub suggestions: Vec<String>,
 }
 
@@ -31,6 +31,14 @@ impl Checked {
 }
 
 impl Workspace {
+    pub(super) fn same_enum(&self, source: &Uri, target: &Uri, ty: &str) -> bool {
+        let (Some((a, x)), Some((b, y))) = (self.resolve(source, ty), self.resolve(target, ty))
+        else {
+            return false;
+        };
+        a == b && x.kind == lsp_types::SymbolKind::ENUM && y.kind == lsp_types::SymbolKind::ENUM
+    }
+
     // Tokens, diagnostics and edits must agree on the same binding. Resolve
     // candidates once per namespace, and rank spellings only for code actions.
     pub(in crate::cli::lsp::workspace) fn member_checks(
@@ -72,15 +80,19 @@ impl Workspace {
                 .find(|(r, _)| *r == range)
                 .map(|(_, child)| child);
             let target_error = |owner: &Uri, name: &str| {
-                module
-                    .schema
-                    .target_error(range, &self.modules[owner].schema, &site.space, name)
+                module.schema.target_error(
+                    range,
+                    &self.modules[owner].schema,
+                    &site.space,
+                    name,
+                    |ty| self.same_enum(uri, owner, ty),
+                )
             };
             let issue = match bound {
-                _ if extending == Some(&site.name) => Some("Self-referencing"),
+                _ if extending == Some(&site.name) => Some("Self-referencing".into()),
                 Some(Some((owner, _))) => target_error(owner, &site.name),
-                Some(None) if site.declaration => Some("Duplicate"),
-                Some(None) => Some("Ambiguous"),
+                Some(None) if site.declaration => Some("Duplicate".into()),
+                Some(None) => Some("Ambiguous".into()),
                 None if site.declaration => None,
                 // Fragment prefixes lead to a field scope, but are not fields.
                 None if matches!(&site.space,Space::Field(key) if graph.children.contains_key(&(key.clone(),site.name.clone()))) =>
@@ -98,9 +110,9 @@ impl Workspace {
                     continue;
                 }
                 None if matches!(site.space, Space::Table | Space::Asset) => {
-                    Some("Unknown or not directly imported")
+                    Some("Unknown or not directly imported".into())
                 }
-                None => Some("Unknown"),
+                None => Some("Unknown".into()),
             };
             let mut suggestions = vec![];
             let invalid_index = matches!(site.space, Space::Index(_))
@@ -108,8 +120,10 @@ impl Workspace {
                 && issue.is_some();
             if selection.is_some() && !site.declaration && (bound.is_none() || invalid_index) {
                 for (name, candidate) in names.iter() {
-                    if candidate.is_some_and(|(owner, _)| target_error(owner, name).is_none())
-                        && Some(name) != extending
+                    if candidate.is_some_and(|(owner, _)| {
+                        !matches!(site.space, Space::Index(_))
+                            || target_error(owner, name).is_none()
+                    }) && Some(name) != extending
                         && (invalid_index || similar(&site.name, name))
                         && crate::frontend::cfs_identifier(name)
                     {

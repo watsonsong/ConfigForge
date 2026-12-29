@@ -779,7 +779,7 @@ tables:
     kind: collection
     source: items.csv
     fields: {id: int, amount: int, stats: Stats}
-    indexes: {pk: {fields: [id], unique: true}}
+    indexes: {pk: {fields: [id], unique: true, primary: true}}
 "#;
     let goods = r#"import "Model.yaml";
 collection goods {
@@ -1228,4 +1228,213 @@ foreign_keys=[{name="item",fields=["id","region"],target_table="items",target_in
                 .any(|f| f["title"] == format!("Change {old} to {new}"))
         );
     }
+}
+
+fn apply_suggestion(text: &str, action: &Value) -> String {
+    let edit = &action["edit"]["documentChanges"][0]["edits"][0];
+    let index = |position: &Value| {
+        let line = position["line"].as_u64().unwrap() as usize;
+        let col = position["character"].as_u64().unwrap() as usize;
+        let start = text
+            .split_inclusive('\n')
+            .take(line)
+            .map(str::len)
+            .sum::<usize>();
+        let chars = text[start..].encode_utf16().take(col).collect::<Vec<_>>();
+        start + String::from_utf16(&chars).unwrap().len()
+    };
+    let mut fixed = text.to_owned();
+    fixed.replace_range(
+        index(&edit["range"]["start"])..index(&edit["range"]["end"]),
+        edit["newText"].as_str().unwrap(),
+    );
+    fixed
+}
+
+#[test]
+fn check_foreign_key_types_in_order_and_filter_fixes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.toml"));
+    std::fs::write(
+        root.join("Items.yaml"),
+        r#"enums: {Zone: [West], Team: [Red]}
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields: {id: uint32, code: string, zone: Zone}
+    indexes:
+      pk: {fields: [id], unique: true, primary: true}
+      by_code: {fields: [code], unique: true}
+      pair: {fields: [id, zone], unique: true}
+      reversed: {fields: [zone, id], unique: true}
+"#,
+    )
+    .unwrap();
+    let text = r#"imports=["Items.yaml"]
+[[tables]]
+name="goods"
+kind="collection"
+source="goods.csv"
+fields=[
+ {name="id",type="uint32"},
+ {name="zone",type="Zone"},
+ {name="team",type="Team"},
+ {name="item",type="string",foreign_key={target_table="items",target_index="pk"}},
+ {name="list",type="int[]",foreign_key={target_table="items"}},
+ {name="valid",type="uint32[]",foreign_key={target_table="items"}},
+ {name="ref",type="int",validators=[{kind="foreign_key",target_table="items"}]},
+]
+foreign_keys=[
+ {name="ordered",fields=["id","zone"],target_table="items",target_index="reversed"},
+ {name="wrong_enum",fields=["id","team"],target_table="items",target_index="pair"}
+]"#;
+    let messages = exchange(vec![
+        opened(&uri, "toml", text),
+        actions(&uri, 1),
+        request_at(&uri, text, "pk", 2, "completion"),
+    ]);
+    let problems = last_diagnostics(&messages, &uri);
+    assert_eq!(problems.len(), 4, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|d| d["message"].as_str().unwrap().contains("Incompatible"))
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|d| d["message"].as_str().unwrap().contains("team (Team)"))
+    );
+    assert_eq!(labels(&messages, 2), ["by_code"]);
+    let fixes = answer(&messages, 1).as_array().unwrap();
+    assert_eq!(fixes.len(), 3, "{fixes:?}");
+    for needle in [
+        "type=\"uint32[]\",foreign_key",
+        "target_index=\"by_code\"",
+        "target_index=\"pair\"",
+    ] {
+        assert!(
+            fixes
+                .iter()
+                .any(|f| apply_suggestion(text, f).matches(needle).count()
+                    > text.matches(needle).count()),
+            "{needle}"
+        );
+    }
+}
+
+#[test]
+fn asset_kind_insertions_round_trip_across_formats() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::write(root.join("Resources.cfs"), "asset_kind Icon {}").unwrap();
+    for (lang, text) in [
+        (
+            "cfs",
+            "import \"Resources.cfs\"; struct Art { icon: asset; }",
+        ),
+        (
+            "yaml",
+            "imports: [Resources.cfs]\nstructs: {Art: {fields: {icon: asset}}}",
+        ),
+        (
+            "yaml",
+            "imports: [Resources.cfs]\nstructs:\n  Art:\n    fields:\n      icon:\n        type: asset # keep",
+        ),
+        (
+            "toml",
+            "imports=['Resources.cfs']\n[[structs]]\nname='Art'\nfields=[{name='icon',type='asset'}]",
+        ),
+        (
+            "toml",
+            "imports=['Resources.cfs']\r\n[[structs]]\r\nname='Art'\r\n[[structs.fields]]\r\nname='icon'\r\ntype='asset'\r\n",
+        ),
+    ] {
+        let uri = file_uri(&root.join(format!("ConfigForge.{lang}")));
+        let messages = exchange(vec![opened(&uri, lang, text), actions(&uri, 1)]);
+        let issues = last_diagnostics(&messages, &uri);
+        assert_eq!(issues.len(), 1, "{text}: {issues:?}");
+        assert_eq!(
+            answer(&messages, 1)[0]["title"],
+            "Use asset kind Icon",
+            "{text}"
+        );
+        let fixed = apply_suggestion(text, &answer(&messages, 1)[0]);
+        let updated = exchange(vec![opened(&uri, lang, &fixed)]);
+        assert!(last_diagnostics(&updated, &uri).is_empty(), "{fixed}");
+    }
+}
+
+#[test]
+fn validate_inherited_asset_literals_and_cycles_without_file_access() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.yaml"));
+    std::fs::write(
+        root.join("Base.toml"),
+        "[[asset_kinds]]\nname='Base'\nextension_policy='forbidden'",
+    )
+    .unwrap();
+    let text = r#"imports: [Base.toml]
+assets:
+  search_paths: [{name: game, root: missing, mount: /Game}]
+asset_kinds:
+  Icon: {extends: Base}
+  Mounted: {path_style: mounted, search_paths: [game]}
+  A: {extends: B}
+  B: {extends: A}
+structs:
+  Art:
+    fields:
+      ok: {type: asset, asset_kind: Icon, default: missing}
+      path: {type: asset, asset_kind: Icon, default: "../unsafe"}
+      icon: {type: asset, asset_kind: Icon, default: "ui/star.png"}
+      mounted: {type: asset, asset_kind: Mounted, default: "/Other/icon"}
+      bad: {type: string, asset_kind: Icon}
+"#;
+    let messages = exchange(vec![opened(&uri, "yaml", text), actions(&uri, 1)]);
+    let issues = last_diagnostics(&messages, &uri);
+    assert_eq!(issues.len(), 6, "{issues:?}");
+    assert_eq!(
+        issues
+            .iter()
+            .filter(|d| d["message"].as_str().unwrap().contains("cycle"))
+            .count(),
+        2
+    );
+    let fixes = answer(&messages, 1).as_array().unwrap();
+    assert_eq!(fixes.len(), 2, "{fixes:?}");
+    for fix in fixes {
+        let fixed = apply_suggestion(text, fix);
+        assert!(fixed.contains("\"ui/star\"") || fixed.contains("bad: {type: asset,"));
+        let next = exchange(vec![opened(&uri, "yaml", &fixed)]);
+        assert_eq!(last_diagnostics(&next, &uri).len(), 5);
+    }
+}
+
+#[test]
+fn check_primary_indexes_and_asset_rules_after_unsaved_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.cfs"));
+    let defs = file_uri(&root.join("Types.cfs"));
+    let text = r#"import "Types.cfs";
+struct Item { key: string @ref(items); icon: asset @asset_kind(Icon) = "ui/star"; }"#;
+    let initial = r#"collection items { source csv("items.csv"); id: int; }
+asset_kind Icon { name_prefixes = ["T_"]; }"#;
+    let fixed = r#"collection items { source csv("items.csv"); id: string; primary unique index pk(id); }
+asset_kind Icon { allow_path_prefixes = ["ui/"]; }"#;
+    let messages = exchange(vec![
+        opened(&defs, "cfs", initial),
+        opened(&uri, "cfs", text),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":defs,"version":2},"contentChanges":[{"text":fixed}]}}),
+    ]);
+    let first =
+        &messages.iter().find(|m| m["params"]["uri"] == uri).unwrap()["params"]["diagnostics"];
+    assert_eq!(first.as_array().unwrap().len(), 2, "{messages:?}");
+    assert!(first.to_string().contains("primary index"));
+    assert!(first.to_string().contains("prefix"));
+    assert!(last_diagnostics(&messages, &uri).is_empty());
 }

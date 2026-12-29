@@ -20,12 +20,12 @@ Open this folder as the workspace. Install Even Better TOML and YAML by Red Hat.
 The local `.taplo.toml` covers `standard/` and `.vscode/settings.json` maps
 `editor/*.yaml` and `editor/*.yml` to the bundled YAML project schema.
 Use **Extensions → … → Install from VSIX** to install `configforge-cfs.vsix`.
-Open `editor/ConfigForge.cfs` and try Ctrl+Space for snippets. With the matching CLI on PATH, press F12 on `id` in `by_id(id)`, use Shift+F12 to find references, or trigger suggestions inside the parentheses for table fields. Hover over the index field for its type. Try changing it to `idd` and use Quick Fix to restore `id`. Validate with
+Open `editor/ConfigForge.cfs` and try Ctrl+Space for snippets. With the matching CLI on PATH, press F12 on `id` in `by_id(id)`, use Shift+F12 to find references, or trigger suggestions inside the parentheses for table fields. Hover over the index field for its type. Try changing it to `idd` and use Quick Fix to restore `id`. Foreign key type checks and asset default checks run while editing. Use the CLI for data and file checks. Validate with
 
 在 VS Code 中打开本目录，安装 Even Better TOML 和 Red Hat YAML。TOML 关联见
 `.taplo.toml`，YAML 关联见 `.vscode/settings.json`。从扩展面板的「…」选择
 「从 VSIX 安装」，选本目录的 `configforge-cfs.vsix`。打开 `editor/Types.yaml`
-检查枚举定义，再打开 `editor/ConfigForge.cfs` 体验染色和代码片段。将配套 CLI 加入 PATH 后，在 `by_id(id)` 的 `id` 上按 F12 跳到字段声明，按 Shift+F12 查找引用，在括号内触发字段补全。悬停查看字段类型，把索引里的 `id` 改成 `idd` 后可用快速修复改回。跨文件检查请运行
+检查枚举定义，再打开 `editor/ConfigForge.cfs` 体验染色和代码片段。将配套 CLI 加入 PATH 后，在 `by_id(id)` 的 `id` 上按 F12 跳到字段声明，按 Shift+F12 查找引用，在括号内触发字段补全。悬停查看字段类型，把索引里的 `id` 改成 `idd` 后可用快速修复改回。编辑时检查外键类型和资源默认引用，数据与文件检查请用 CLI。跨文件检查请运行
 
 ```sh
 config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
