@@ -15,7 +15,7 @@ import zipfile
 PLATFORMS = [
     ("linux-x64-gnu", "ubuntu-24.04", "x86_64-unknown-linux-gnu"),
     ("linux-x64-musl", "ubuntu-24.04", "x86_64-unknown-linux-musl"),
-    ("macos-arm64", "macos-15", "aarch64-apple-darwin"),
+    ("macos-arm64", "macos-26", "aarch64-apple-darwin"),
     ("macos-x64", "macos-15-intel", "x86_64-apple-darwin"),
     ("windows-x64", "windows-latest", "x86_64-pc-windows-msvc"),
 ]

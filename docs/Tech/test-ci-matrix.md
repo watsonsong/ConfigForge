@@ -14,7 +14,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 
 当前仓库配置的 workflow：
 
-- [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 15 的 ARM64 / Intel 两种 release binary，并运行各平台的核心测试。
+- [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 26 ARM64、macOS 15 Intel 的 release binary，并运行各平台的核心测试。
 - [Release](../../.github/workflows/release.yml) 在指定提交复用以上 CI，额外构建 Linux x64 musl 并解压验证。musl 不重复运行跨平台集成套件。质量检查使用相同 quick profile，独立运行时测试范围见上文。
 
 ### 下载与发布操作
@@ -43,7 +43,7 @@ Rust target 必须保持一致；Release 另提供 Linux musl target：
 | `ubuntu-24.04` | x64 | `x86_64-unknown-linux-gnu` | `linux-x64-gnu` |
 | `ubuntu-24.04` | x64 | `x86_64-unknown-linux-musl` | `linux-x64-musl`（仅 Release） |
 | `windows-latest` | x64 | `x86_64-pc-windows-msvc` | `windows-x64` |
-| `macos-15` | ARM64 | `aarch64-apple-darwin` | `macos-arm64` |
+| `macos-26` | ARM64 | `aarch64-apple-darwin` | `macos-arm64` |
 | `macos-15-intel` | Intel x64 | `x86_64-apple-darwin` | `macos-x64` |
 
 CI / Release 的 JavaScript Actions 使用原生 Node 24 的版本，独立于项目的 Node 安装。

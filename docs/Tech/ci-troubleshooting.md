@@ -55,7 +55,7 @@ Linux 扩展宿主若以 133 退出并报告 SUID sandbox helper，检查[宿主
 | C# 已编译成功，执行时报缺少 `Microsoft.NETCore.App`。 | 安装的 SDK 能编译较旧的 target framework，但没有对应 major 的 runtime。 | harness 的 `net8.0` 与 CI 安装的 .NET 8 SDK/runtime 同步；用 `dotnet --list-runtimes` 核实，不能只检查 `dotnet --version`。 |
 | TypeScript 报 `TS2339`，例如 `RarityLevelsRow` 没有 `nameText`。 | harness 调用了不存在的 generated API；文本 helper 是模块级函数。 | 以实际生成的 API 契约为准，修改模板、harness 和文档时同步验证。运行真实生成、编译和执行链路，字符串断言不能替代它。 |
 | macOS 并发测试超过固定毫秒上限。 | 共享 runner 调度延迟使耗时断言误报。 | 正确性用 channel 等同步信号验证重叠和依赖顺序；宽松超时仅防挂起。吞吐、延迟等性能指标放到受控性能评估中。 |
-| macOS job 无法取得 runner，或两个架构配置不一致。 | 使用退役镜像，或 CI / Release matrix 漂移。 | CI 与 Release 同步维护 runner label、架构、Rust target 和 artifact suffix；当前使用 macOS 15 ARM64 / Intel。升级前核实 GitHub runner 支持状态。 |
+| macOS job 无法取得 runner，或两个架构配置不一致。 | 托管 runner 容量不足、镜像已退役或 CI 与 Release 矩阵不一致。 | 先检查作业注释。未分配 runner 时可单独重试该任务。CI 和 Release 共用 [构建矩阵](../../tools/distribution/release.py)，使用 macOS 26 ARM64 和 macOS 15 Intel。切换镜像前确认 [GitHub 支持的架构](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。 |
 | Release workflow 表达式无效，或发布阶段权限不足。 | 在 Actions 表达式中混用 Bash 参数展开，或发布 job 没有写权限。 | 版本处理在 Bash 中执行 `${GITHUB_REF_NAME#v}`，再通过 step output 传递；仅发布 job 使用 `contents: write`。workflow 修改运行 actionlint，版本提取覆盖 stable / prerelease tag。 |
 | Windows 路径 / TOML fixture / 文本匹配失败，或 Java 中文内容异常。 | 假定 Unix 绝对路径、直接把反斜杠路径嵌入 TOML、忽略 CRLF，或使用默认源码编码。 | 路径断言使用 `Path`；绝对路径用平台实际路径；TOML 路径走统一 helper；多行匹配先归一化换行；Java 显式 `javac -encoding UTF-8`。 |
 | Linux 严格 Clippy 报平台专用 import 未使用。 | import 的编译条件与使用它的测试不一致。 | 平台专用 import 和使用处共享 `cfg` 边界；Windows 本地 lint 不能代替 Linux lint，避免用全局 `allow(unused_imports)` 掩盖问题。 |
