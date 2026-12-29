@@ -11,6 +11,9 @@ config-forge --project sword/ConfigForge.cfs --target client
 python3 cases/read_sword.py 15
 ```
 
+With Lua 5.3+, run `lua cases/read_sword.lua 15` to query the generated module.
+用 Lua 5.3+ 运行同一条命令，验证生成的索引能查到攻击力 15。
+
 ## Rust
 
 Run from the directory containing cases/ and standard/. Install Python 3.9+, Rust 1.85+ with Cargo and the matching config-forge executable on PATH. Cargo may need network access on first use to fetch serde_json and its dependencies.

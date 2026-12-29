@@ -1,5 +1,5 @@
 import { cfsExample } from './cfs.mjs';
-import { landingCfs, swordCsv, swordCommand, scenarios, sourceFile, pageName } from './game-cases.mjs';
+import { landingCfs, swordCsv, swordCommand, swordRead, scenarios, sourceFile, pageName } from './game-cases.mjs';
 import { dictionary } from './diagnostics.mjs';
 import { reference, validatorCatalog } from './reference.mjs';
 import { readFileSync } from 'node:fs';
@@ -53,7 +53,8 @@ export function guides(pages, labData, site) {
 
     unityExport: engineExport('unity_csharp'), unrealExport: engineExport('unreal_cpp'),
     fullRelease: '[matching release](https://github.com/watsonsong/ConfigForge/releases/latest)',
-    readSword: fence('sh', code('Quick-Start','sh','cases/read_sword.py 15')),
+    readSwordLua: fence('sh', swordRead('lua')),
+    readSword: fence('sh', swordRead('py')),
     readChanged: fence('sh', code('Quick-Start','sh','cases/read_sword.py 16')),
     yamlCheck: fence('sh', code('Quick-Start','sh','yaml/ConfigForge.yaml')),
     editorCheck: fence('sh', code('Quick-Start','sh','editor/ConfigForge.cfs')),

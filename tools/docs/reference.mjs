@@ -164,16 +164,17 @@ export function highlights(en, data, href) {
     `<a href="${href(key)}"><strong>${title} ↗</strong>${body}</a>`).join('') + '</div>';
 }
 
-export function evidence(en) {
+export function measurements(en) {
   const bench = JSON.parse(read('tools/docs/benchmark.json'));
   const median = values => {
     if (values.length !== 6 || values.some(n => !Number.isFinite(n) || n <= 0)) throw Error('Bad benchmark samples');
     return values.slice(1).sort((a,b)=>a-b)[2].toFixed(2);
   };
-  const rows = Object.entries(bench.samples).map(([key, samples]) => {
+  const rows = ['heavy','multi'].map(key => {
+    const samples = bench.samples[key];
     const name = key === 'heavy' ? (en ? 'Keys, references, group sums + JSON' : '主键、外键、分组求和与 JSON') :
       'JSON + bin + MessagePack + Rust + TypeScript';
-    return `<tr><td>${name}</td><td>${median(samples[1])} s</td><td>${median(samples[4])} s</td></tr>`;
+    return [name, median(samples[1]) + ' s', median(samples[4]) + ' s'];
   });
   const words = en ? ['Build measurements','Export types','Validators','Workload','Serial','4 workers',
     'Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only.',
@@ -181,11 +182,17 @@ export function evidence(en) {
     ['实际构建耗时','导出类型','内置校验器','构建内容','串行','4 线程',
     'Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。',
     '从源码复测','采样记录'];
+  const setup = `${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision} · ${bench.tables} × ${bench.rows} ${en?'CSV rows':'行 CSV'}`;
+  return {rows, words, setup, rowCount:bench.tables * bench.rows};
+}
+
+export function evidence(en) {
+  const {rows, words, setup} = measurements(en);
   return `<h2>${words[0]}</h2>
     <p>${inventory.generators} ${words[1]} · ${rules.length} ${words[2]}</p>
-    <table><thead><tr><th>${words[3]}</th><th>${words[4]}</th><th>${words[5]}</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <table><thead><tr><th>${words[3]}</th><th>${words[4]}</th><th>${words[5]}</th></tr></thead><tbody>${rows.map(row=>'<tr><td>'+row.join('</td><td>')+'</td></tr>').join('')}</tbody></table>
     <aside class="measureNote">
-      <div><b>${en?'Setup':'测试环境'}</b>${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision} · ${bench.tables} × ${bench.rows} ${en?'CSV rows':'行 CSV'}</div>
+      <div><b>${en?'Setup':'测试环境'}</b>${setup}</div>
       <div><b>${en?'Method':'测量方式'}</b>${words[6]}</div>
     </aside>
     <details><summary>${words[7]}</summary><pre>cargo build --release --locked

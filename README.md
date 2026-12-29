@@ -3,27 +3,59 @@
 [![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-![ConfigForge · Build game configs from spreadsheets](docs/brand/configforge-banner.svg)
+# <img src="docs/brand/configforge-icon.svg" width="48" alt=""> ConfigForge
+
+Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate data and access code for client and server.
 
 [English guides](https://watsonsong.github.io/ConfigForge/en/) · [Game example](https://watsonsong.github.io/ConfigForge/en/loot/) · [Interactive tutorial](https://watsonsong.github.io/ConfigForge/en/tutorial/) · [Runtime readers](https://watsonsong.github.io/ConfigForge/en/runtime/) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki/Home-en)
 
-Define tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate matching data and typed access code for client and server. [Export your first sword](https://watsonsong.github.io/ConfigForge/en/quick-start/).
+<!-- generated:sword · npm run docs:build --prefix tools/docs -->
+
+**[14 export types](https://watsonsong.github.io/ConfigForge/en/runtime/)** · **[34 built-in validators](https://watsonsong.github.io/ConfigForge/en/validators/)** · **[100,000 rows validated and exported to JSON · 0.60 s (4 workers)](#build-performance)**
+
+## One iron sword, from spreadsheet to game
+
+| Step | Item 1001 · Iron Sword |
+| --- | --- |
+| Define the DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
+| Validate CSV | Setting attack to 150 on row 2 triggers [`field.range_violation`](https://watsonsong.github.io/ConfigForge/en/errors/#fieldrange_violation). Set attack to **15** to pass. |
+| Generate data and code | `items.json` + `game/items.lua` · includes a primary-key lookup |
+| Read in Lua | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
+
+Get the CLI and `config-forge-<version>-examples.zip` from the same [release](https://github.com/watsonsong/ConfigForge/releases). Put the CLI on PATH and run from the examples root. The second line needs Lua 5.3+.
+
+```sh
+config-forge --project sword/ConfigForge.cfs --target client
+lua cases/read_sword.lua 15
+```
+
+Without Lua, run `python3 cases/read_sword.py 15` to check the JSON. [Full DSL and validation walkthrough](https://watsonsong.github.io/ConfigForge/en/quick-start/) · [Lua reader](tools/distribution/cases/read_sword.lua)
+
+## Build performance
+
+The first workload checks keys, references and group totals. The second emits three data formats and code for two languages in one build.
+
+| Workload | Serial | 4 workers |
+| --- | --- | --- |
+| Keys, references, group sums + JSON | 1.27 s | 0.60 s |
+| JSON + bin + MessagePack + Rust + TypeScript | 2.60 s | 1.23 s |
+
+<sub>Apple M5 Pro · macOS 26.6.2 · 7f74fbf · 100 × 1000 CSV rows · Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only. [Samples](tools/docs/benchmark.json)</sub>
+
+<!-- /generated:sword -->
 
 ## Download and run
+
+Check `config-forge --version` against `examples.json`. The Cargo commands below require a source checkout.
+
+<details>
+<summary>Other downloads and installation</summary>
 
 Choose your platform from [Releases](https://github.com/watsonsong/ConfigForge/releases) or a successful main push in [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) (14 days). Unpack the archive inside the CI artifact. Add the extracted executable directory to PATH and keep `skills/config-forge/SKILL.md` alongside it under `skills/`. The Skill is optional and is not installed automatically.
 
 Platform archives include [the offline user manual](docs/Manual/html/index.html) as `index.html`. Download matching `config-forge-<version>-docs.zip`, `config-forge-<version>-skill.zip`, `config-forge-<version>-examples.zip` or `configforge-cfs-<version>.vsix` separately. Copy the entire config-forge Skill directory into your agent’s skills folder. Use one release or CI run for all components. Verify release files against SHA256SUMS.
 
-Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
-
-```sh
-config-forge --project sword/ConfigForge.cfs --target client
-```
-
-Check attack 15 in `sword/out/items.json`. The Cargo commands below assume a source checkout.
-
-With Python 3, run `python3 cases/read_sword.py 15` from the same directory to check the exported value in game code.
+</details>
 
 | Try a game task | See how it works |
 | --- | --- |

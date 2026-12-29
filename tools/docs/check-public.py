@@ -80,7 +80,7 @@ def check_site(folder, version):
         manifest = json.loads(archive.read("examples.json"))
         assert manifest["version"] == version and manifest["package"] == "game-systems"
         assert manifest["projects"] == list(SHARED)
-        for entry in [*manifest["projects"], "cases/read_sword.py"]:
+        for entry in [*manifest["projects"], *manifest["readers"]]:
             assert archive.getinfo(entry).file_size
         for lang in ("en", "zh-CN"):
             quick = site + lang + "/quick-start/"
@@ -94,6 +94,7 @@ def check_site(folder, version):
             editing = (wiki / (prefix + "Editing.md")).read_text(encoding="utf8")
             assert "config-forge refs --project standard/ConfigForge.toml --target client --table items --key 2001" in editing
             intro = (wiki / (prefix + "Quick-Start.md")).read_text(encoding="utf8")
+            assert "lua cases/read_sword.lua 15" in intro
             for attack in ("15", "16"):
                 assert "python3 cases/read_sword.py " + attack in intro
             assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in intro

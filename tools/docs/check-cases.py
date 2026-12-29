@@ -11,6 +11,7 @@ from zipfile import ZipFile
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "tools/distribution"))
 from case_bundle import READERS, check_examples
+from cases.run import find_tool
 
 binary = root / "target/debug" / ("config-forge.exe" if os.name == "nt" else "config-forge")
 
@@ -67,7 +68,10 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     with ZipFile(root / "target/public-docs/pages/game-systems.zip") as archive:
         archive.extractall(work)
     version = subprocess.check_output([binary, "--version"], text=True).strip().split()[-1]
-    check_examples(Path(work), binary, version)
+    lua = find_tool("lua")
+    if not lua:
+        raise RuntimeError("Install Lua 5.3+ to test the generated sword module")
+    check_examples(Path(work), binary, version, lua=lua)
     check_lessons(Path(work))
     manifest = Path(work) / "examples.json"
     original = manifest.read_bytes()

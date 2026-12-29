@@ -1,3 +1,4 @@
+import { updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
 import { scenarios, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
@@ -33,6 +34,7 @@ const editions = [
 ];
 const editionPaths = new Set(editions.map(edition => path.join(root, 'docs', edition.output)));
 for (const edition of editions) render(edition);
+updateReadmes(process.argv.includes('--check'));
 
 function render({ user, chapters, output: relative }) {
   const ids = user ? new Map(manual) : chapterIds;

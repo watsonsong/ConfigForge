@@ -5,25 +5,57 @@
 
 # <img src="docs/brand/configforge-icon.svg" width="48" alt=""> ConfigForge
 
+用 **ConfigForge DSL**（`.cfs`）定义游戏表，校验 CSV 和 Excel，为客户端与服务端生成数据和访问代码。
+
 [产品首页](https://watsonsong.github.io/ConfigForge/) · [分章阅读](https://watsonsong.github.io/ConfigForge/zh-CN/) · [游戏案例](https://watsonsong.github.io/ConfigForge/zh-CN/leveling/) · [互动体验](https://watsonsong.github.io/ConfigForge/#lab-sword) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki)
 
-用 **ConfigForge DSL**（`.cfs`）定义游戏表，校验 CSV 和 Excel，为客户端与服务端生成数据和类型安全的访问代码。[从一把铁剑开始](docs/Manual/README.md#用-cfs-导出一把铁剑)。
+<!-- generated:sword · npm run docs:build --prefix tools/docs -->
+
+**[14 种导出类型](https://watsonsong.github.io/ConfigForge/zh-CN/runtime/)** · **[34 个内置校验器](https://watsonsong.github.io/ConfigForge/zh-CN/validators/)** · **[100,000 行校验与 JSON 导出实测 · 0.60 s (4 线程)](#构建性能)**
+
+## 一把铁剑，从表格到游戏
+
+| 步骤 | 道具 1001 · Iron Sword |
+| --- | --- |
+| 定义 DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
+| 校验 CSV | 第 2 行将攻击力填为 150，触发 [`field.range_violation`](https://watsonsong.github.io/ConfigForge/zh-CN/errors/#fieldrange_violation)，改回 **15** 后通过 |
+| 生成数据与代码 | `items.json` + `game/items.lua` · 含主键查询 |
+| 游戏读取 | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
+
+从同一个 [Release](https://github.com/watsonsong/ConfigForge/releases) 下载平台包和 `config-forge-<version>-examples.zip`，将 CLI 加入 PATH。在示例包根目录运行，第二行需要 Lua 5.3+。
+
+```sh
+config-forge --project sword/ConfigForge.cfs --target client
+lua cases/read_sword.lua 15
+```
+
+没有 Lua？用 `python3 cases/read_sword.py 15` 验证 JSON。[完整 DSL 和错误演示](https://watsonsong.github.io/ConfigForge/zh-CN/quick-start/) · [查看 Lua 读取脚本](tools/distribution/cases/read_sword.lua)
+
+## 构建性能
+
+第一组检查主键、跨表引用和各组的数量合计，第二组一次生成三种数据格式和两种语言的代码。
+
+| 构建内容 | 串行 | 4 线程 |
+| --- | --- | --- |
+| 主键、外键、分组求和与 JSON | 1.27 s | 0.60 s |
+| JSON + bin + MessagePack + Rust + TypeScript | 2.60 s | 1.23 s |
+
+<sub>Apple M5 Pro · macOS 26.6.2 · 7f74fbf · 100 × 1000 行 CSV · Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。 [采样记录](tools/docs/benchmark.json)</sub>
+
+<!-- /generated:sword -->
 
 ## 下载与试用
+
+运行 `config-forge --version`，与 `examples.json` 核对版本。下文的 Cargo 命令适用于源码仓库。
+
+<details>
+<summary>其他下载与安装说明</summary>
 
 从 [Releases](https://github.com/watsonsong/ConfigForge/releases) 或 [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) 的 main 成功推送记录下载对应平台包（CI 保留 14 天）。CI 下载后还需解压其中的归档。将可执行文件所在目录加入 PATH，保留其中的 `skills/config-forge/SKILL.md` 供 Agent 读取。Skill 不会自动安装。
 
 平台包根目录的 `index.html` 是[离线用户手册](docs/Manual/html/index.html)。手册、Skill、示例和插件也可独立下载，分别为 `config-forge-<version>-docs.zip`、`config-forge-<version>-skill.zip`、`config-forge-<version>-examples.zip` 和 `configforge-cfs-<version>.vsix`。将完整的 config-forge 技能目录复制到 Agent 的技能目录。各组件使用同一版本或同一次 CI 构建，正式附件可用 SHA256SUMS 核对。
 
-运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
-
-```sh
-config-forge --project sword/ConfigForge.cfs --target client
-```
-
-打开 `sword/out/items.json`，核对攻击力 15。下文的 Cargo 命令适用于源码仓库。
-
-装有 Python 3 时，在同一目录运行 `python3 cases/read_sword.py 15`，验证游戏代码读到的攻击力。
+</details>
 
 | 游戏任务 | 操作示例 |
 | --- | --- |

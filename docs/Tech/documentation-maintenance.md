@@ -15,6 +15,12 @@
 
 一个主题选择一个权威位置，其他文档用链接引用。新增术语同步 [glossary](../glossary.md)；已支持和部分支持的能力采用 Design 状态词。不要把已完成 Phase/Step 计划、无日期测试数字、失效 Todo 链接保留在当前设计正文；保留必要历史时写入 Archive，当前文档只留下现状和真实限制。
 
+## 中英文 README
+
+[首屏生成器](../../tools/docs/readme.mjs)只更新两个 README 的 `generated:sword` 区域。`docs:build` 刷新，`docs:check` 检查差异。入口命令与 DSL 来自快速开始，主键查询来自[示例包的 Lua 脚本](../../tools/distribution/cases/read_sword.lua)。[首页数据](../../tools/docs/reference.mjs)统一计算导出类型、校验器数量和[实测样本](../../tools/docs/benchmark.json)中位数。性能数字属于该版本和测试环境。
+
+`check-cases.py` 在解压的示例包中用 Python 检查 JSON，用 Lua 5.3+ 调用生成的模块。覆盖正常读取、预期值与旧数据不一致、越界输入、修复及还原。
+
 ## Wiki、Pages 与离线手册
 
 [产品分工](../Design/README.md#用户文档的统一发布)对应一份[章节目录](../../tools/docs/manual.mjs)。每项指定 Markdown、HTML 锚点、Wiki slug。保留已有地址。用户版章节裁剪、示例路径替换先执行一次，再由 HTML 和 [Wiki 生成器](../../tools/docs/render-public.mjs)共享。课程从同一份讲义提取，Wiki 用在线实验链接替换课程标记。未选入的内部资料只保留文字。

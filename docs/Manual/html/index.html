@@ -1097,6 +1097,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 
 <span class="cfs-storage">target</span> <span class="cfs-entity">client</span> {
     <span class="cfs-keyword">export</span> json { <span class="cfs-variable">output</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"out"</span>; }
+    <span class="cfs-keyword">export</span> lua_table { <span class="cfs-variable">output</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"out"</span>; <span class="cfs-variable">module_name</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"game"</span>; }
 }
 
 <span class="cfs-keyword">defaults</span> { <span class="cfs-support">csv</span>(<span class="cfs-variable">data_start_row</span> <span class="cfs-keyword">=</span> <span class="cfs-constant">2</span>); }
@@ -1117,14 +1118,17 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <li>改回 15，重新导出。给命令追加 <code>--dry-run</code> 可只做预检。游戏需要重新加载数据才会生效。</li>
 </ol>
 <h2 id="design-0-读回刚刚导出的铁剑">读回刚刚导出的铁剑</h2>
-<p>上一步只需要 CLI。要验证读取，准备 Python 3.9+，在示例包根目录执行。手动建表的读者可将包里的 <code>cases/</code> 复制到 <code>sword/</code> 旁边。Windows 可用 <code>py -3</code> 代替 <code>python3</code>。</p>
+<p>一次构建同时写出 JSON 和 Lua 模块。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 <code>cases/</code> 复制到 <code>sword/</code> 旁边。</p>
+<p><strong>Lua 5.3+ · 调用生成的查询代码</strong>　<code>lua_table</code> 把数据和索引写入 <code>sword/out/game/</code>。脚本将 <code>sword/out/</code> 加入模块搜索路径，通过 <code>by_id</code> 生成的 <code>get_by_id(1001)</code> 取出铁剑。运行后应看到 <code>Iron Sword</code> 和 <code>15</code>。</p>
+<pre class="syntax"><code class="language-sh">lua cases/read_sword.lua 15</code></pre>
+<p><strong>Python 3.9+ · 检查 JSON</strong>　Windows 可用 <code>py -3</code> 代替 <code>python3</code>。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 15</code></pre>
 <p>看到 <code>PASS sword · Iron Sword · id=1001 · attack=15</code> 后，把 <code>sword/items.csv</code> 的攻击力改成 <strong>16</strong>，重新执行上面的导出命令。确认退出成功，再运行下方检查。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 16</code></pre>
 <p>参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。</p>
 <h2 id="design-0-下一步">下一步</h2>
 <ul>
-<li><strong>在游戏中读取</strong>　铁剑只导出 JSON。进入<a href="#runtime">运行时接入</a>，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。</li>
+<li><strong>在游戏中读取</strong>　进入<a href="#runtime">运行时接入</a>，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。</li>
 <li><strong>继续建模</strong>　<a href="#dsl-类型与字段">用枚举和结构描述道具</a>，再<a href="#dsl-表片段与索引">给掉落表添加外键和权重索引</a>。</li>
 <li><strong>边写边查</strong>　<a href="#first-project-在-vs-code-中修复一处数据错误">配置 VS Code</a>，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。</li>
 <li><strong>接入已有工程</strong>　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。</li>
@@ -15619,6 +15623,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 
 <span class="cfs-storage">target</span> <span class="cfs-entity">client</span> {
     <span class="cfs-keyword">export</span> json { <span class="cfs-variable">output</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"out"</span>; }
+    <span class="cfs-keyword">export</span> lua_table { <span class="cfs-variable">output</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"out"</span>; <span class="cfs-variable">module_name</span> <span class="cfs-keyword">=</span> <span class="cfs-string">"game"</span>; }
 }
 
 <span class="cfs-keyword">defaults</span> { <span class="cfs-support">csv</span>(<span class="cfs-variable">data_start_row</span> <span class="cfs-keyword">=</span> <span class="cfs-constant">2</span>); }
@@ -15633,12 +15638,15 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <h3 id="en-quick-start-export-and-test-the-limit">Export and test the limit</h3><p>Run from the parent of sword/. Row two holds data immediately after the header.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> sword/ConfigForge.cfs <span class="hljs-attr">--target</span> client</code></pre>
 <p>Check <code>sword/out/items.json</code> for ID 1001 and <code>&quot;attack&quot;: &quot;15&quot;</code> in rows. Change 15 to 150 and retry. Expect <code>field.range_violation</code> on row 2. Restore 15 and rerun. Add <code>--dry-run</code> to check without writing. Reload the output in your game.</p>
-<h3 id="en-quick-start-read-back-the-exported-sword">Read back the exported sword</h3><p>Use Python 3.9+ from the examples root. If you created <code>sword/</code> by hand, copy <code>cases/</code> beside it. After a successful export, run this check.</p>
+<h3 id="en-quick-start-read-back-the-exported-sword">Read back the exported sword</h3><p>One build produces both JSON and a Lua module. Pick either check from the examples root. If you created <code>sword/</code> by hand, copy <code>cases/</code> beside it.</p>
+<p><strong>Lua 5.3+ · Use the generated lookup.</strong> The <code>lua_table</code> export writes data and indexes to <code>sword/out/game/</code>. The script adds <code>sword/out/</code> to the module path and calls <code>get_by_id(1001)</code> generated from <code>by_id</code>. Expect <code>Iron Sword</code> and <code>15</code>.</p>
+<pre class="syntax"><code class="language-sh">lua cases/read_sword.lua 15</code></pre>
+<p><strong>Python 3.9+ · Check the JSON.</strong></p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 15</code></pre>
 <p>Expect <code>PASS sword · Iron Sword · id=1001 · attack=15</code>. Change attack to <strong>16</strong> in <code>sword/items.csv</code>, repeat the export and check its exit status. Then run the next command.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 16</code></pre>
 <p>The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.</p>
-<p>Continue with <a href="#en-dsl">DSL fields and indexes</a> or <a href="#en-runtime">choose a generated reader</a>. The sword exports JSON only. The next project adds related tables and generated readers.</p>
+<p>Continue with <a href="#en-dsl">DSL fields and indexes</a> or <a href="#en-runtime">choose a generated reader</a>. The standard project adds cross-table lookups.</p>
 </article>
 <article id="en-first-project" lang="en" data-page="en/first-project/" hidden><h1>Extend a project with assets and tags</h1><p>For a new CFS project start with Quick start. This compatibility example uses TOML. Create a new folder. Save these three files relative to it. The first row holds column names, so this example explicitly reads records starting at row two.</p>
 <h3 id="en-first-project-dataitemscsv">Data/items.csv</h3><pre class="syntax"><code class="language-csv">id<span class="hljs-punctuation">,</span>name<span class="hljs-punctuation">,</span>icon<span class="hljs-punctuation">,</span>export_tags<span class="hljs-punctuation">,</span>exclude_tags

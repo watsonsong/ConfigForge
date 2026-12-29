@@ -24,7 +24,13 @@ Check `sword/out/items.json` for ID 1001 and `"attack": "15"` in rows. Change 15
 
 ### Read back the exported sword
 
-Use Python 3.9+ from the examples root. If you created `sword/` by hand, copy `cases/` beside it. After a successful export, run this check.
+One build produces both JSON and a Lua module. Pick either check from the examples root. If you created `sword/` by hand, copy `cases/` beside it.
+
+**Lua 5.3+ · Use the generated lookup.** The `lua_table` export writes data and indexes to `sword/out/game/`. The script adds `sword/out/` to the module path and calls `get_by_id(1001)` generated from `by_id`. Expect `Iron Sword` and `15`.
+
+{{readSwordLua}}
+
+**Python 3.9+ · Check the JSON.**
 
 {{readSword}}
 
@@ -34,7 +40,7 @@ Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16
 
 The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
 
-Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The sword exports JSON only. The next project adds related tables and generated readers.
+Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The standard project adds cross-table lookups.
 
 ## DSL | ConfigForge DSL syntax reference
 

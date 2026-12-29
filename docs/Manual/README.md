@@ -41,6 +41,7 @@ project {
 
 target client {
     export json { output = "out"; }
+    export lua_table { output = "out"; module_name = "game"; }
 }
 
 defaults { csv(data_start_row = 2); }
@@ -68,7 +69,15 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 ## 读回刚刚导出的铁剑
 
-上一步只需要 CLI。要验证读取，准备 Python 3.9+，在示例包根目录执行。手动建表的读者可将包里的 `cases/` 复制到 `sword/` 旁边。Windows 可用 `py -3` 代替 `python3`。
+一次构建同时写出 JSON 和 Lua 模块。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 `cases/` 复制到 `sword/` 旁边。
+
+**Lua 5.3+ · 调用生成的查询代码**　`lua_table` 把数据和索引写入 `sword/out/game/`。脚本将 `sword/out/` 加入模块搜索路径，通过 `by_id` 生成的 `get_by_id(1001)` 取出铁剑。运行后应看到 `Iron Sword` 和 `15`。
+
+```sh
+lua cases/read_sword.lua 15
+```
+
+**Python 3.9+ · 检查 JSON**　Windows 可用 `py -3` 代替 `python3`。
 
 ```sh
 python3 cases/read_sword.py 15
@@ -84,7 +93,7 @@ python3 cases/read_sword.py 16
 
 ## 下一步
 
-- **在游戏中读取**　铁剑只导出 JSON。进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
+- **在游戏中读取**　进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
 - **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
 - **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误)，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。
 - **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。

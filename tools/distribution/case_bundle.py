@@ -55,7 +55,7 @@ def copy_reader(language, target):
 def copy_cases(destination):
     destination.mkdir(parents=True)
     for src in CASES.iterdir():
-        if src.suffix in (".rs", ".py", ".toml", ".json", ".md"):
+        if src.suffix in (".rs", ".py", ".lua", ".toml", ".json", ".md"):
             shutil.copyfile(src, destination / src.name)
     coverage = destination / "coverage"
     coverage.mkdir()
@@ -96,11 +96,11 @@ def projects(full):
 def write_manifest(root, version, full=False):
     manifest = {"version": version, "package": "examples" if full else "game-systems",
                 "cwd": ".", "projects": list(projects(full)),
-                "readers": ["cases/read_sword.py", "cases/run.py"]}
+                "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py"]}
     (root / "examples.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def check_examples(root, binary, version, full=False):
+def check_examples(root, binary, version, full=False, *, lua=None):
     manifest = json.loads((root / "examples.json").read_text(encoding="utf-8"))
     actual = subprocess.check_output([binary, "--version"], cwd=root, text=True).strip()
     if manifest["version"] != version or actual != f"config-forge {version}":
@@ -123,6 +123,16 @@ def check_examples(root, binary, version, full=False):
     build = [binary, *commands[SWORD]]
 
     def read(attack, success=True):
+        for file in ("init.lua", "items.lua"):
+            if not (root / "sword/out/game" / file).is_file():
+                raise ValueError(f"Missing generated sword module: {file}")
+        if lua:
+            result = subprocess.run([lua, "cases/read_sword.lua", str(attack)], cwd=root, capture_output=True)
+            if success:
+                if result.returncode or result.stdout.split() != [b"Iron", b"Sword", str(attack).encode()]:
+                    raise ValueError((result.stdout, result.stderr))
+            elif not result.returncode or b"Expected attack" not in result.stderr:
+                raise ValueError("Lua must detect stale sword data")
         command = ["cases/read_sword.py", str(attack)]
         if "python3 " + " ".join(command) not in guide:
             raise ValueError("Missing sword reader command")

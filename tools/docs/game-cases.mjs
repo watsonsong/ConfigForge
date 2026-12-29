@@ -12,6 +12,8 @@ const firstBlock = lang => guide.find(t => t.type === 'code' && t.lang === lang)
 export const landingCfs = firstBlock('cfs');
 export const swordCsv = firstBlock('csv');
 export const swordCommand = firstBlock('sh');
+export const swordRead = extension => guide.find(t => t.type === 'code' && t.lang === 'sh' &&
+  t.text.includes('cases/read_sword.' + extension + ' ')).text;
 
 export function editorIntro(en) {
   const heading = en ? 'Define your sword in ConfigForge DSL' : '用 ConfigForge DSL 定义铁剑';
