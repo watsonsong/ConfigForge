@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 const path = require('node:path');
 
+function owner(roots, file) {
+  return [roots].flat().find(root => contains(root, file));
+}
+
 function contains(parent, file) {
   const rel = path.relative(parent, file);
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep);
@@ -57,4 +61,4 @@ function relocate(value, policy, asset, destination) {
   return [...options][0];
 }
 
-module.exports = { bases, contains, relocate };
+module.exports = { bases, contains, owner, relocate };

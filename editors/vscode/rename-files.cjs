@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require('node:fs/promises');
-const path = require('node:path');
+const { owner } = require('./asset-paths.cjs');
 const { randomUUID } = require('node:crypto');
 const { replacement } = require('./records.cjs');
 const { insertElement } = require('./elements.cjs');
@@ -147,10 +147,9 @@ function textPatches(text, cells, next) {
 
 async function readLocal(root, file) {
   const actual = await fs.realpath(file);
-  const rel = path.relative(root, actual);
+  const base = owner(root, file);
   const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.nlink !== 1 || path.isAbsolute(rel) || rel === '..' ||
-      rel.startsWith('..' + path.sep) || stat.size > 128 * 1024 * 1024) {
+  if (!stat.isFile() || stat.nlink !== 1 || !base || owner(root, actual) !== base || stat.size > 128 * 1024 * 1024) {
     throw Error('Unsupported, linked, oversized or external input: ' + file);
   }
   return { file: actual, mode: stat.mode & 0o777, before: await fs.readFile(actual) };

@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const volume = require('./volume-assets.cjs');
 const assets = require('./asset-rename.cjs');
-const { contains } = require('./asset-paths.cjs');
+const { contains, owner } = require('./asset-paths.cjs');
 
 const binding = c => JSON.stringify([c.entry, c.target, c.kind, c.value]);
 async function identify(file) {
@@ -18,7 +18,8 @@ async function identify(file) {
 }
 
 function safe(root, file) {
-  return contains(root, file) && !path.relative(root, file).split(path.sep).some(p => p.toLowerCase() === '.git');
+  const base = owner(root, file);
+  return base && !path.relative(base, file).split(path.sep).some(p => p.toLowerCase() === '.git');
 }
 
 // Persist identities and logical bindings only, never CSV or workbook contents.

@@ -139,6 +139,14 @@
           "default": "prompt",
           "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written to disk. Matching Explorer Undo and Redo can restore them during this session."
         },
+        "configforge.assets.linkedWorkspaces": {
+          "type": "array",
+          "scope": "machine",
+          "items": { "type": "string" },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Absolute local folder paths to link across VS Code windows, including this folder. Grants ConfigForge permission to check projects and update saved tables and sidecars in all listed folders, even when closed. Use only trusted projects. Save all windows first."
+        },
         "configforge.assets.externalSync": {
           "type": "string",
           "scope": "machine",

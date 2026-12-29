@@ -127,6 +127,7 @@ exports.install = (context, api) => {
     const remaining = plan.moves.filter(m => !m.native);
     async function check() {
       if (state.valid && !state.valid()) throw Error('Workspace changed during external sync.');
+      state.scope?.clean();
       await checkFiles(folder, plan.moves, plan.external);
       if (revision !== await fingerprint(root, index)) throw Error('Project inputs changed.');
       await assets.inspect(root, index, remaining, plan.external);
@@ -136,7 +137,8 @@ exports.install = (context, api) => {
     if (mode(folder, plan.external) !== 'always') {
       const detail = summary(plan, undefined, files, root);
       const choice = await vscode.window.showWarningMessage(
-        plan.crossVolume ? 'Cross-volume content match. Confirm the source and destination before updating files.' :
+        Array.isArray(root) ? 'Update saved references and sidecars across workspaces? Save all windows and close Excel first.' :
+          plan.crossVolume ? 'Cross-volume content match. Confirm the source and destination before updating files.' :
           plan.external ? 'External asset move detected. Save related changes to disk? Close Excel first.' :
           'VS Code moved the asset. Save related changes to disk? Close Excel first.',
         { modal: true, detail: detail + (plan.external ? '\n\nExternal moves have no Explorer Undo. Keep a backup.' : '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.') },
@@ -144,16 +146,23 @@ exports.install = (context, api) => {
       if (!choice && plan.external) return false;
       if (!choice) throw Error('Update skipped.');
     }
-    if (plan.crossVolume) await state.recheck();
+    if (plan.crossVolume || Array.isArray(root)) await state.recheck();
     await check();
     let verified;
     await apply(files, () => assets.moveAndCheck(remaining, async () => {
       await checkNative(plan.moves);
-      for (const entry of plan.entries) await validate(folder, entry);
-      verified = await reindex(folder, state.entries || plan.entries);
+      if (state.scope) {
+        if (!state.valid()) throw Error('Workspace changed during external sync.');
+        await state.scope.validate();
+        verified = await state.scope.reindex();
+        if (verified.incomplete || !state.valid()) throw Error('Cannot verify all linked projects.');
+      } else {
+        for (const entry of plan.entries) await validate(folder, entry);
+        verified = await reindex(folder, plan.entries);
+      }
       assets.verify(plan, verified);
     }));
-    if (plan.external) journal.clear(root);
+    if (plan.external) for (const dir of state.scope.roots) journal.clear(dir);
     else if (!journal.push(record(events, state, files, verified))) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
       return;

@@ -22,3 +22,4 @@ explorer-history.cjs
 external-sync.cjs
 external-assets.cjs
 volume-assets.cjs
+asset-workspaces.cjs

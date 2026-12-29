@@ -217,7 +217,12 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
 }
 
 {
-  const { relocate } = require('./asset-paths.cjs');
+  const { relocate, owner } = require('./asset-paths.cjs');
+  const workspaces = ['/projects/code', '/projects/art'];
+  assert.equal(owner(workspaces, '/projects/art/Icons/Star.svg'), '/projects/art');
+  assert.equal(owner(workspaces, '/projects/art-backup/Star.svg'), undefined);
+  assert.equal(owner(workspaces, '/projects/art/../other/Star.svg'), undefined);
+  assert.equal(owner('/projects/code', '/projects/art/Star.svg'), undefined);
   const policy = { roots: [{ root: '/art', mount: '/Game' }, { root: '/more', mount: '/Extra' }],
     baseDirs: ['textures'], pathStyle: 'relative', wrappers: ['Icon({value})'], objectSeparator: '.' };
   const old = '/art/textures/tools/key.png', next = '/more/textures/ui/key.png';

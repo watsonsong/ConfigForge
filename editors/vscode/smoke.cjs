@@ -650,16 +650,30 @@ async function checkExplorer() {
   const { config, invoke } = require('./project.cjs');
   const folder = vscode.workspace.workspaceFolders[0];
   const root = await fs.realpath(folder.uri.fsPath);
-  assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), 'editor'));
+  const external = process.env.CFS_TEST_EXTERNAL;
+  const resume = external === 'resume-linked';
+  assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), resume ? 'peer' : 'editor'));
   const entry = path.join(root, 'ConfigForge.cfs');
   const file = name => path.join(root, 'art', name);
   const uri = name => vscode.Uri.file(file(name));
   const read = name => fs.readFile(path.join(root, name), 'utf8');
   const exists = name => fs.stat(file(name)).then(() => true, () => false);
   const settings = config(folder);
-  const external = process.env.CFS_TEST_EXTERNAL;
+  const linked = ['linked', 'multi', 'seed-linked'].includes(external);
+  const peer = path.join(path.dirname(root), 'peer');
+  const destination = name => path.join(peer, 'art', name);
   const setting = external ? 'assets.externalSync' : 'assets.explorerSync';
   const sync = () => vscode.commands.executeCommand('configforge.syncExternalAssets');
+  if (resume) {
+    await eventually(async () => (await read('uses.csv')).includes('Archive/Night.svg') &&
+      await exists('Archive/Night.svg.meta'), 'Missing shared snapshot after switching windows');
+    assert(await sync());
+    for (const name of ['gallery.csv', 'uses.csv', 'links.xlsx', 'bundles.csv', 'bundles.xlsx']) {
+      assert.deepEqual(await fs.readFile(path.join(root, name)), await fs.readFile(path.join(root, '../editor', name)));
+    }
+    console.log('CFS extension linked workspace resume passed');
+    return;
+  }
   if (external === 'resume-volume') {
     await eventually(async () => (await read('uses.csv')).includes('Volume/Night.svg') &&
       await exists('Volume/Night.svg.meta'), 'Missing offline cross-volume sync');
@@ -687,6 +701,21 @@ async function checkExplorer() {
   const data = await invoke(folder, entry, undefined, '--index-data');
   const raw = data.views[0].rows.find(r => r.table === 'sheet_bundles').cells.find(c => c.field === 'payload').value;
   await addWorkbookList(root, entry, raw);
+  if (linked) {
+    await fs.mkdir(destination('Archive'), { recursive: true });
+    const schema = (await read('ConfigForge.cfs')).replace('root = "art" }',
+      'root = "art" }, { name = other, root = "../peer/art" }').replace('[game]', '[game, other]');
+    await fs.writeFile(entry, schema);
+    await fs.writeFile(path.join(peer, 'ConfigForge.cfs'), schema.replace('root = "art"', 'root = "../editor/art"')
+      .replace('root = "../peer/art"', 'root = "art"'));
+    for (const name of await fs.readdir(root)) {
+      if (/\.(csv|xlsx|yaml)$/.test(name)) await fs.copyFile(path.join(root, name), path.join(peer, name));
+    }
+    if (external !== 'multi') {
+      await settings.update('assets.linkedWorkspaces', [root, peer], vscode.ConfigurationTarget.Global);
+      await eventually(() => config(folder).get('assets.linkedWorkspaces').includes(peer), 'Missing linked workspace');
+    } else assert.equal(vscode.workspace.workspaceFolders[1].uri.fsPath, peer);
+  }
   // Link each native file edit to a harmless document so the commands
   // target that workspace undo group even without Explorer keyboard focus.
   const control = vscode.Uri.file(path.join(root, 'control.txt'));
@@ -704,15 +733,17 @@ async function checkExplorer() {
     for (const [from, to] of moves) edit.renameFile(uri(from), uri(to));
     assert(await vscode.workspace.applyEdit(edit), JSON.stringify(moves));
   }
+  let physical = file;
   async function checkRefs(star, moon) {
     await eventually(async () => (await read('uses.csv')).includes(',"42",' + star) &&
       (await read('gallery.csv')).includes('""' + moon + '"",""' + star + '"",""' + moon + '""') &&
-      await exists(star + '.meta') && await exists(moon + '.meta'), 'Missing native sync: ' + star + ', ' + moon);
+      await fs.stat(physical(star) + '.meta').then(() => true, () => false) &&
+      await fs.stat(physical(moon) + '.meta').then(() => true, () => false), 'Missing native sync: ' + star + ', ' + moon);
     const index = await reindex(folder, [entry]);
     const cells = [...index.files.values()].flat();
     function bound(table, field, value) {
       assert(cells.some(c => c.table === table && c.field === field && c.value === value &&
-        c.assetGroup?.key[1] === file(value)), [table, field, value].join(' '));
+        c.assetGroup?.key[1] === physical(value)), [table, field, value].join(' '));
     }
     for (const [table, first, second] of [['bundles', moon, star], ['sheet_bundles', star, moon]]) {
       bound(table, 'payload.recipients[0].icon', first);
@@ -735,6 +766,52 @@ async function checkExplorer() {
     states.push({ star, moon, metadata, bytes: await snapshot() });
   }
   await capture('Star.svg', 'Moon.svg', 'Icons.meta');
+  if (linked) {
+    if (external === 'seed-linked') return;
+    const { exclusive } = require('./asset-workspaces.cjs');
+    const lockState = { shared: true, file: path.join(path.dirname(root), 'test-lease') };
+    await exclusive(lockState, async () => {
+      await assert.rejects(exclusive(lockState, () => assert.fail('Overlapping write')), { code: 'EBUSY' });
+    });
+    await exclusive(lockState, async () => true);
+    const peerBytes = () => Promise.all(inputs.map(name => fs.readFile(path.join(peer, name))));
+    async function verify(star, moon) {
+      await checkRefs(star, moon);
+      assert(await sync());
+      assert.deepEqual(await peerBytes(), await snapshot());
+      assert.deepEqual((await invoke(folder, path.join(peer, 'ConfigForge.cfs'), undefined, '--check-project')).diagnostics, []);
+    }
+    physical = name => name === 'Moon.svg' ? file(name) : destination(name);
+    await fs.rename(file('Star.svg'), destination('Star.svg'));
+    await eventually(() => fs.stat(destination('Star.svg.meta')).then(() => true, () => false), 'Missing unchanged path transfer');
+    await verify('Star.svg', 'Moon.svg');
+    await fs.rename(destination('Star.svg'), destination('Archive/Nova.svg'));
+    await verify('Archive/Nova.svg', 'Moon.svg');
+    await fs.rename(destination('Archive/Nova.svg'), destination('Archive/Local.svg'));
+    await verify('Archive/Local.svg', 'Moon.svg');
+    await fs.rename(destination('Archive/Local.svg.meta'), file('Icons/Star.svg.meta'));
+    physical = file;
+    await verify('Icons/Star.svg', 'Moon.svg');
+    await native(['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
+    await verify('Icons/Star.svg', 'Icons/Moon.svg');
+    physical = destination;
+    await fs.rename(file('Icons'), destination('Sprites'));
+    await verify('Sprites/Star.svg', 'Sprites/Moon.svg');
+    assert.equal(await fs.readFile(destination('Sprites.meta'), 'utf8'), 'identity');
+    const second = path.join(peer, 'ConfigForge.cfs');
+    await fs.writeFile(second, (await fs.readFile(second, 'utf8')).replace('asset_kind Icon {',
+      'asset_kind Icon {\n    deny_path_prefixes = ["Rejected"];'));
+    assert(await sync());
+    const saved = await snapshot();
+    await fs.rename(destination('Sprites/Star.svg'), file('Rejected.svg'));
+    assert.equal(await sync(), false);
+    assert.deepEqual(await snapshot(), saved);
+    assert.deepEqual(await peerBytes(), saved);
+    assert(await exists('Rejected.svg') && !await exists('Rejected.svg.meta'));
+    await fs.access(destination('Sprites/Star.svg.meta'));
+    console.log('CFS extension cross-workspace sync passed', external);
+    return;
+  }
   if (external === 'volume') {
     assert.notEqual((await fs.stat(file('Volume'))).dev, (await fs.stat(file('Star.svg'))).dev);
     async function transfer(from, to) {

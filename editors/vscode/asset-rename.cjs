@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const { fileHash } = require('./volume-assets.cjs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { contains: inside, relocate } = require('./asset-paths.cjs');
+const { contains: inside, owner, relocate } = require('./asset-paths.cjs');
 
 function suffixes(c) {
   return (c.policy?.sidecars || []).filter(t => t.startsWith('{path}')).map(t => t.slice(6)).filter(Boolean);
@@ -165,9 +165,10 @@ async function inspect(root, index, moves, external = false) {
   for (const m of moves) {
     const actual = await fs.realpath(m.from);
     const parent = await fs.realpath(path.dirname(m.to));
-    if (actual !== path.normalize(m.from) || !inside(root, actual) || !inside(root, parent) || parent !== path.dirname(m.to) ||
-        path.relative(root, m.to).split(path.sep).some(part => part.toLowerCase() === '.git') ||
-        !inside(root, m.to) || index.inputs.has(actual) || index.inputs.has(m.from) || index.inputs.has(m.to)) {
+    const destination = owner(root, m.to);
+    if (!destination || actual !== path.normalize(m.from) || !owner(root, actual) || !inside(destination, parent) || parent !== path.dirname(m.to) ||
+        path.relative(destination, m.to).split(path.sep).some(part => part.toLowerCase() === '.git') ||
+        index.inputs.has(actual) || index.inputs.has(m.from) || index.inputs.has(m.to)) {
       throw Error('External, aliased or protected path: ' + m.to);
     }
     const parentStat = await fs.stat(parent, { bigint: true });

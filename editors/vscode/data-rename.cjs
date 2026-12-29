@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { invoke, inputs, inside } = require('./project.cjs');
 const { expand, resolve, prepare, apply } = require('./rename-files.cjs');
+const { owner } = require('./asset-paths.cjs');
 const assets = require('./asset-rename.cjs');
 const command = 'configforge.renameData';
 
@@ -23,7 +24,7 @@ async function fingerprint(root, index) {
   const hash = createHash('sha256');
   for (const file of [...index.inputs].sort()) {
     const actual = await fs.realpath(file);
-    if (!inside(root, actual)) throw Error('External project input: ' + file);
+    if (!owner(root, actual)) throw Error('External project input: ' + file);
     const stat = await fs.stat(actual);
     hash.update(JSON.stringify([actual, stat.size, stat.mtimeMs, stat.ctimeMs]));
   }
@@ -37,15 +38,16 @@ async function validate(folder, entry) {
 }
 
 function summary(plan, next, files, root) {
+  const display = file => Array.isArray(root) ? file : path.relative(root, file);
   const lines = [plan.explorer ? plan.cells.length + ' reference edits' : plan.value + ' → ' + next, ''];
   for (const m of plan.moves || []) {
     const label = plan.explorer ? (m.native ? (plan.external ? 'Moved externally · ' : 'Moved by VS Code · ') : 'Move related file · ') : '';
-    lines.push(label + path.relative(root, m.from) + ' → ' + path.relative(root, m.to));
+    lines.push(label + display(m.from) + ' → ' + display(m.to));
     if (m.directory) lines.push('Entire directory, including all ' + m.count + ' files and empty subdirectories.');
   }
   if (plan.unchanged) lines.push(plan.unchanged + ' references keep their spelling and will be verified.');
   for (const f of files) {
-    lines.push(path.relative(root, f.file) + ' · ' + f.cells.length);
+    lines.push(display(f.file) + ' · ' + f.cells.length);
     for (const c of f.cells.slice(0, 8)) {
       const where = c.field ? [c.sheet, 'R' + c.row + 'C' + c.column, c.field].filter(Boolean).join(' · ')
         : 'line ' + (c.location.range.start.line + 1);

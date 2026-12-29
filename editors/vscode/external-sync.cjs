@@ -3,23 +3,29 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
-const { config, projects, inside, inputs } = require('./project.cjs');
+const workspaces = require('./asset-workspaces.cjs');
+const { config, inside, inputs } = require('./project.cjs');
 const { capture, detect, inspect } = require('./external-assets.cjs');
 
 exports.install = (context, api) => {
-  const states = new Map();
+  const states = new Map(), byFolder = new Map();
   let stopped = false;
   const enabled = folder => !stopped && vscode.workspace.isTrusted && folder.uri.scheme === 'file' &&
     config(folder).get('languageServer.enabled', true) && config(folder).get('assets.externalSync', 'prompt') !== 'never';
 
   function stateFor(folder) {
-    const key = 'externalAssets.v1.' + folder.uri.toString();
+    if (byFolder.has(folder)) return byFolder.get(folder);
+    const group = workspaces.group(folder);
+    const key = 'externalAssets.v1.' + group.key;
     if (!states.has(key)) {
       const name = createHash('sha256').update(key).digest('hex') + '.json';
-      const file = context.storageUri && path.join(context.storageUri.fsPath, name);
-      states.set(key, { file, generation: 0, writes: Promise.resolve() });
+      const storage = group.shared ? context.globalStorageUri : context.storageUri;
+      const file = storage && path.join(storage.fsPath, name);
+      states.set(key, { file, ...group, generation: 0, writes: Promise.resolve() });
     }
-    return states.get(key);
+    const state = states.get(key);
+    for (const member of state.folders) byFolder.set(member, state);
+    return state;
   }
 
   // Serialize replacement and invalidation across Explorer and watcher events.
@@ -46,14 +52,20 @@ exports.install = (context, api) => {
 
   async function scan(folder, state, manual) {
     if (!enabled(folder)) return;
-    const entries = await projects(folder);
+    state.retries = 0;
+    const generation = state.generation;
+    const valid = () => !state.obsolete && generation === state.generation && state.folders.every(enabled);
+    if (!valid()) {
+      if (manual) vscode.window.showWarningMessage('Enable external checks for all participating folders.');
+      return false;
+    }
+    const scope = await workspaces.scope(state, api);
+    const { root, entries } = scope;
     if (!entries.length) {
       if (manual) vscode.window.showWarningMessage('No ConfigForge project found in ' + folder.name);
       return false;
     }
-    const root = await fs.realpath(folder.uri.fsPath);
-    const generation = state.generation;
-    const valid = () => generation === state.generation && enabled(folder);
+    if (!valid()) return;
     if (!state.loaded && state.file) {
       const saved = await fs.readFile(state.file, 'utf8').catch(e => {
         if (e.code !== 'ENOENT') throw e;
@@ -63,7 +75,11 @@ exports.install = (context, api) => {
       state.loaded = true;
     }
     const previous = state.previous;
-    const sameProject = previous?.root === root && JSON.stringify(entries) === JSON.stringify(previous.entries);
+    const sameRoots = JSON.stringify(previous?.root) === JSON.stringify(root);
+    const sameProject = sameRoots && JSON.stringify(entries) === JSON.stringify(previous.entries);
+    if (sameRoots && state.shared && !sameProject && previous.entries.some(entry => !entries.includes(entry))) {
+      throw Error('A linked project is missing. Restore its entry or review linked workspace settings.');
+    }
     let index, revision;
     if (sameProject && !state.rebase) {
       revision = await api.fingerprint(root, previous).catch(() => undefined);
@@ -77,8 +93,8 @@ exports.install = (context, api) => {
         if (!valid()) return;
         if (pairs.size) {
           if (!manual && state.skipped === JSON.stringify([...pairs])) return;
-          api.clean(folder);
-          index = await api.reindex(folder, entries, new Map(previous.bindings));
+          scope.clean();
+          index = await scope.reindex(new Map(previous.bindings));
           if (index.incomplete || revision !== await api.fingerprint(root, index)) throw Error('Inputs changed. Retry the external check.');
           const plan = await api.planBatch(index, pairs, true);
           if (!plan) throw Error('Could not match the external paths to indexed references.');
@@ -93,7 +109,7 @@ exports.install = (context, api) => {
           };
           api.lock(true);
           try {
-            index = await api.after(folder, { root, index, plan, revision, valid, entries, recheck });
+            index = await api.after(folder, { root, index, plan, revision, valid, scope, recheck });
             if (!index) {
               state.skipped = JSON.stringify([...pairs]);
               return;
@@ -108,9 +124,9 @@ exports.install = (context, api) => {
       }
     }
     if (!valid()) return;
-    api.clean(folder);
+    scope.clean();
     if (!index) {
-      index = await api.reindex(folder, entries);
+      index = await scope.reindex();
       state.roots = [...index.assetRoots];
       if (!index.assetRoots.size) {
         if (previous) await store(state, undefined);
@@ -118,13 +134,14 @@ exports.install = (context, api) => {
         return false;
       }
       revision = await api.fingerprint(root, index);
-      for (const entry of entries) await api.validate(folder, entry);
+      await scope.validate();
       if (revision !== await api.fingerprint(root, index)) return schedule(folder);
     }
     if (index.incomplete) throw Error('Incomplete project index.');
     revision = await api.fingerprint(root, index);
     const next = await capture(root, index, revision);
-    if (!valid() || api.busy()) return schedule(folder);
+    if (!valid()) return;
+    if (api.busy()) return schedule(folder);
     if (revision !== await api.fingerprint(root, index)) return schedule(folder);
     next.entries = entries;
     next.inputs = [...index.inputs];
@@ -149,10 +166,14 @@ exports.install = (context, api) => {
     }
     const state = stateFor(folder);
     clearTimeout(state.timer);
-    if (state.task) return manual ? state.task.then(() => run(folder, true)) : schedule(folder);
+    if (state.task) return manual ? state.task.then(() => !state.obsolete && run(folder, true)) : schedule(folder);
     if (api.busy()) return schedule(folder);
-    state.task = scan(folder, state, manual).catch(error => {
-      if (manual || (state.previous && !state.rebase && state.warning !== error.message &&
+    state.task = workspaces.exclusive(state, () => scan(folder, state, manual)).catch(error => {
+      if (!manual && state.shared && error.code === 'EBUSY' && !state.obsolete && (state.retries || 0) < 4) {
+        state.retries = (state.retries || 0) + 1;
+        return schedule(folder);
+      }
+      if (manual || ((state.previous || state.shared) && !state.rebase && state.warning !== error.message &&
           !/^(Project validation failed|Save project inputs)/.test(error.message))) {
         state.warning = error.message;
         console.warn('ConfigForge external', error.message);
@@ -174,45 +195,70 @@ exports.install = (context, api) => {
     const roots = state.roots || state.previous?.roots;
     return inputs.test(uri.fsPath) || roots?.some(dir => inside(dir, uri.fsPath) || inside(uri.fsPath, dir));
   }
+  function leaders() {
+    const groups = new Map();
+    for (const folder of vscode.workspace.workspaceFolders || []) {
+      if (enabled(folder)) groups.set(stateFor(folder).key, folder);
+    }
+    return [...groups.values()];
+  }
   function changed(uri) {
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
-    if (folder && enabled(folder) && related(folder, uri)) schedule(folder);
+    for (const folder of leaders()) {
+      if (stateFor(folder).folders.some(f => inside(f.uri.fsPath, uri.fsPath)) && related(folder, uri)) schedule(folder);
+    }
   }
   function start() {
-    for (const folder of vscode.workspace.workspaceFolders || []) run(folder);
+    for (const folder of leaders()) run(folder);
+  }
+  const watchers = [];
+  function configure() {
+    for (const state of states.values()) {
+      state.obsolete = true;
+      clearTimeout(state.timer);
+    }
+    states.clear();
+    byFolder.clear();
+    for (const watcher of watchers.splice(0)) watcher.dispose();
+    for (const folder of leaders()) for (const peer of stateFor(folder).folders) {
+      if (peer.index !== -1) continue;
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(peer.uri, '**/*'));
+      watchers.push(watcher, watcher.onDidCreate(changed), watcher.onDidDelete(changed), watcher.onDidChange(changed));
+    }
+    start();
   }
   function forget(state) {
     state.generation++;
     clearTimeout(state.timer);
     state.rebase = true;
-    store(state, undefined)?.catch(e => console.warn('ConfigForge external', e.message));
+    workspaces.exclusive(state, () => store(state, undefined)).catch(e => console.warn('ConfigForge external', e.message));
   }
   const watcher = vscode.workspace.createFileSystemWatcher('**/*');
   context.subscriptions.push(watcher, watcher.onDidCreate(changed), watcher.onDidDelete(changed),
     watcher.onDidChange(changed), vscode.workspace.onDidSaveTextDocument(doc => changed(doc.uri)),
-    vscode.workspace.onDidGrantWorkspaceTrust(start),
+    vscode.workspace.onDidGrantWorkspaceTrust(configure),
     vscode.window.onDidChangeWindowState(e => { if (e.focused) start(); }),
-    vscode.workspace.onDidChangeWorkspaceFolders(e => {
-      for (const folder of e.removed) forget(stateFor(folder));
-      start();
-    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(configure),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (!e.affectsConfiguration('configforge.assets.externalSync') && !e.affectsConfiguration('configforge.languageServer')) return;
-      for (const folder of vscode.workspace.workspaceFolders || []) {
-        if (!enabled(folder) || e.affectsConfiguration('configforge.languageServer')) forget(stateFor(folder));
-      }
-      start();
+      if (e.affectsConfiguration('configforge.assets.externalSync') ||
+          e.affectsConfiguration('configforge.assets.linkedWorkspaces') ||
+          e.affectsConfiguration('configforge.languageServer')) configure();
     }),
     vscode.commands.registerCommand('configforge.syncExternalAssets', async () => {
-      let verified = false;
-      for (const folder of vscode.workspace.workspaceFolders || []) if (await run(folder, true)) verified = true;
+      const groups = leaders();
+      if (!groups.length) {
+        vscode.window.showWarningMessage('Enable external asset checks and the language server in a trusted local workspace.');
+        return false;
+      }
+      let verified = true;
+      for (const folder of groups) if (!await run(folder, true)) verified = false;
       return verified;
     }),
     { dispose() {
       stopped = true;
+      for (const watcher of watchers) watcher.dispose();
       for (const state of states.values()) clearTimeout(state.timer);
     } });
-  start();
+  configure();
   return {
     // Never retry a cancelled or rejected Explorer action as an external one.
     native(files) {
