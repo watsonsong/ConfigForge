@@ -363,6 +363,12 @@ async function exerciseReader(edition) {
   if (query('no_such_code_6578')) throw Error('Stale hits');
   if (edition !== 'Design') {
     if (!query('floor_by_class_exp')) throw Error('Reader example lookup');
+    for (const [phrase,page] of [['删道具影响哪些表','editing'],['Why was an empty pool missed?','group-coverage'],['空池漏检','group-coverage'],['客户端隐藏','target-validation'],['--dry-run','cli']]) {
+      const result = query(phrase);
+      const route = local ? document.getElementById(decodeURIComponent(result?.hash.slice(1)))?.closest('article')?.dataset.page : result?.pathname;
+      if (!route?.includes('/'+page+'/')) throw Error(phrase + ' ' + result?.href);
+    }
+    if (!query('Error CF_VALIDATION_FOREIGN_KEY: row 3')?.hash.endsWith('cf_validation_foreign_key')) throw Error('Pasted diagnostic');
     const hit = query('CF_DATA_INVALID_FOREIGN_KEY');
     if (!hit?.hash.endsWith('cf_data_invalid_foreign_key')) throw Error('Diagnostic rank ' + hit?.href);
     if (local && !document.getElementById(hit.hash.slice(1))) throw Error('Diagnostic anchor');
@@ -378,16 +384,45 @@ async function exerciseReader(edition) {
       throw Error('Search result navigation');
     const code = pick('#error-codes h3:target');
     if (!code || document.documentElement.scrollWidth > innerWidth) throw Error('Error code layout');
+    code.querySelector('.shareTopic').click();
+    if (copied !== 'https://watsonsong.github.io/ConfigForge/zh-CN/errors/#fieldrange_violation') throw Error('Share '+copied);
+    window.dispatchEvent(new Event('hashchange'));
+    const peer = pick('.switchDocs');
+    if (peer.hash !== '#en-errors-fieldrange_violation') throw Error('Missing English peer '+peer.hash);
+    location.hash = peer.hash;
+    window.dispatchEvent(new Event('hashchange'));
+    if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-fieldrange_violation') throw Error('Language switch');
+    pick('.findDocs').click();
+    if (query('Which tables reference an item?')?.hash !== '#en-editing') throw Error('English search');
+    const first = query('item');
+    const list = dialog.querySelector('.finderResults');
+    list.scrollTop = 120;
+    const oldTop = list.scrollTop;
+    first.click();
+    history.back();
+    for (let i=0;i<40 && !dialog.open;i++) await new Promise(resolve=>setTimeout(resolve,10));
+    if (!dialog.open || dialog.querySelector('input').value !== 'item' || !oldTop || list.scrollTop !== oldTop)
+      throw Error('Search history '+dialog.open+' '+oldTop+' '+list.scrollTop);
+    dialog.close();
+    location.hash = 'lab-growth';
+    window.dispatchEvent(new Event('hashchange'));
+    if (peer.hash !== '#en-index-tutorial') throw Error('Index lesson peer '+peer.hash);
+  } else if (edition.endsWith('/runtime')) {
+    const java = [...document.querySelectorAll('h2,h3')].find(h=>h.textContent.startsWith('Java'));
+    location.hash = java.id;
+    window.dispatchEvent(new Event('hashchange'));
+    java.querySelector('.shareTopic').click();
+    if (!decodeURI(copied).endsWith('/'+edition+'/#'+java.id) || !pick('header a[lang]').hash.startsWith('#java')) throw Error('Java peer '+copied);
   }
 }
 
-const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/tutorial','en/index-tutorial','en/modeling');
+const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
   writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
 writeFileSync(path.join(dir, 'guides.css'), readFileSync(new URL('guides.css', site)));
 writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
-for (const edition of ['Design', 'Manual', ...cases]) {
+for (const edition of process.argv.includes('--manual-only') ? ['Manual'] : ['Design', 'Manual', ...cases]) {
   const isCase = cases.includes(edition);
   const source = isCase ? new URL(edition + '/index.html', site) :
     new URL(`../../docs/${edition}/html/index.html`, import.meta.url);
@@ -404,7 +439,7 @@ for (const edition of ['Design', 'Manual', ...cases]) {
     }
     if (${isCase}) {
       await (${exerciseLesson})();
-      if (${edition !== 'en/modeling'}) (${exerciseCase})();
+      if (${edition !== 'en/modeling' && !edition.endsWith('/runtime')}) (${exerciseCase})();
     } else (${exercise})();
     await (${exerciseReader})(${JSON.stringify(edition)});
     parent.postMessage('LABS_OK', '*');

@@ -36,3 +36,8 @@ main:only-child li a:hover{background:#d7f2eb}
 .outline{margin:14px 0;background:#edf7f6;border-radius:10px;padding:12px 18px}
 .outline summary{cursor:pointer;color:#066e69;font-weight:600}
 .outline div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:6px 14px;margin-top:14px;font-size:14px}
+@media screen {
+  header{position:sticky;top:0;z-index:5;background:#ecf9f6}
+  main [id]{scroll-margin-top:96px}
+}
+@media screen and (max-width:540px){main [id]{scroll-margin-top:128px}}

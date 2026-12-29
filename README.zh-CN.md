@@ -23,7 +23,93 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 打开 `sword/out/items.json`，核对攻击力 15。下文的 Cargo 命令适用于源码仓库。
 
-### 为已有工程配置编辑器
+装有 Python 3 时，在同一目录运行 `python3 cases/read_sword.py 15`，验证游戏代码读到的攻击力。
+
+| 游戏任务 | 操作示例 |
+| --- | --- |
+| 删除道具 | [查出哪些表仍在引用它](https://watsonsong.github.io/ConfigForge/zh-CN/editing/) |
+| 发现没有明细的掉落池 | [补上求和校验漏掉的空组](https://watsonsong.github.io/ConfigForge/zh-CN/group-coverage/) |
+| 构建失败 | [按错误码定位原因和修复方法](https://watsonsong.github.io/ConfigForge/zh-CN/errors/) |
+| 在游戏中读取数据 | [按语言运行接入示例](https://watsonsong.github.io/ConfigForge/zh-CN/runtime/) |
+
+## 核心能力
+
+- 表、枚举、结构体、标量列表、多态 fragment、索引、外键、默认值和 target tags。
+- 本地 CSV/XLSX 输入，可按既有多源和 override 规则混用；远端 Sheet provider 为未来扩展。
+- target-aware 校验、资源引用检查和补齐，以及范围、正则、字符串长度、条件必填、比较、求和、单调性等规则。
+- JSON、MessagePack、ConfigForge binary 运行时数据；Lua 内嵌数据/代码；gettext POT 和资源清单。CSV 输出用于资源清单与验证报告。
+- Rust、C++、Unreal C++、C#、Java、TypeScript 访问代码；Lua 内嵌数据附带访问 helper。各 backend 边界见 [能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
+- HTML/Markdown/JSON/CSV 验证报告与 Markdown/HTML schema 文档，包含表关系和 source map。
+
+## 快速上手
+
+在仓库根目录运行标准参考工程。Cargo 使用 `rust-toolchain.toml` 固定的 Rust 工具链，安装方式见 [开发环境](docs/Tech/development-environment.md)。
+
+```bash
+git clone https://github.com/watsonsong/ConfigForge.git
+cd ConfigForge
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
+```
+
+`client` target 将其配置的数据、代码、报告、文档、资源清单和 POT 写入 `tests/fixtures/standard_project/out/`。产物目录由 `[[targets.exports]].output` 声明，相对工程配置解析；`--report-output` 仅指定附加验证报告的文件。`--dry-run` 执行校验和生成，但不写产物。
+
+默认使用 `temp-commit`，请保留工程本地的 `.configforge/` 清单和恢复日志。每个 target 只替换或撤下摘要仍符合上次记录的文件。未登记的同名文件内容不同时会阻止提交。校验报告单独写出。仅在确认计划中的全部文件都可以覆盖时使用 `--write-mode direct`，该模式不清理旧产物，失败时可能留下部分输出。
+
+仅生成 schema 文档，无需读取数据源：
+
+```bash
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target schema_docs
+```
+
+运行 [XLSX 示例](tests/fixtures/xlsx/README.md)：
+
+```bash
+cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
+```
+
+需要独立可执行文件时，使用 `cargo build --release` 或查看 [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases)。`config-forge --help` 提供当前 CLI 帮助；构建通过 `--project` 和 `--target` 执行，无子命令。
+
+## 项目环境检查
+
+使用 `--scope export` 检查导入、Meta、选中的数据源和输出目录。省略该参数时还会探测所选目标的语言工具。发行版使用 `config-forge doctor`。详见[检查范围和限制](docs/Design/06-export-cli.md#68-项目环境检查)。
+
+```bash
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+```
+
+## 反向引用查询
+
+使用 [refs](docs/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被三条职业等级记录、一条任务记录和一条全局规则引用。
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+```
+
+## 查询内置校验器
+
+无需工程文件即可查看[规则参数和示例](docs/Design/06-export-cli.md#662-查询内置校验器)。
+
+```bash
+cargo run -- validators list
+cargo run -- validators describe placeholder
+cargo run -- validators list --format markdown > validators.md
+```
+
+## TOML 配置补全与校验器示例
+
+在支持 Taplo 的编辑器中打开仓库根目录即可加载[本地 Schema](docs/Design/03-configuration.md#39-toml-编辑器配置)。导入的工程片段也使用 project Schema。[独立示例](tests/fixtures/standard_project/Validators.toml) 覆盖全部内置规则，现有运行时目标的表集合保持不变。
+
+```bash
+cargo run -- schema project
+cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+```
+
+## 为已有工程配置编辑器
+
+<details>
+<summary>展开 VS Code 配置、工程设置与排错说明</summary>
 
 将已安装的 CLI 加入 PATH，在工程根目录使用 Bash 等 POSIX shell 执行以下命令。升级 CLI 后重新生成 Schema。独立 Examples ZIP 已包含 Schema 和 Taplo 配置，可直接打开解压后的示例根目录。
 
@@ -125,79 +211,7 @@ path = "schemas/configforge-project.schema.json"
 
 纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。
 
-## 核心能力
-
-- 表、枚举、结构体、标量列表、多态 fragment、索引、外键、默认值和 target tags。
-- 本地 CSV/XLSX 输入，可按既有多源和 override 规则混用；远端 Sheet provider 为未来扩展。
-- target-aware 校验、资源引用检查和补齐，以及范围、正则、字符串长度、条件必填、比较、求和、单调性等规则。
-- JSON、MessagePack、ConfigForge binary 运行时数据；Lua 内嵌数据/代码；gettext POT 和资源清单。CSV 输出用于资源清单与验证报告。
-- Rust、C++、Unreal C++、C#、Java、TypeScript 访问代码；Lua 内嵌数据附带访问 helper。各 backend 边界见 [能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
-- HTML/Markdown/JSON/CSV 验证报告与 Markdown/HTML schema 文档，包含表关系和 source map。
-
-## 快速上手
-
-在仓库根目录运行标准参考工程。Cargo 使用 `rust-toolchain.toml` 固定的 Rust 工具链，安装方式见 [开发环境](docs/Tech/development-environment.md)。
-
-```bash
-git clone https://github.com/watsonsong/ConfigForge.git
-cd ConfigForge
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
-```
-
-`client` target 将其配置的数据、代码、报告、文档、资源清单和 POT 写入 `tests/fixtures/standard_project/out/`。产物目录由 `[[targets.exports]].output` 声明，相对工程配置解析；`--report-output` 仅指定附加验证报告的文件。`--dry-run` 执行校验和生成，但不写产物。
-
-默认使用 `temp-commit`，请保留工程本地的 `.configforge/` 清单和恢复日志。每个 target 只替换或撤下摘要仍符合上次记录的文件。未登记的同名文件内容不同时会阻止提交。校验报告单独写出。仅在确认计划中的全部文件都可以覆盖时使用 `--write-mode direct`，该模式不清理旧产物，失败时可能留下部分输出。
-
-仅生成 schema 文档，无需读取数据源：
-
-```bash
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target schema_docs
-```
-
-运行 [XLSX 示例](tests/fixtures/xlsx/README.md)：
-
-```bash
-cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
-```
-
-需要独立可执行文件时，使用 `cargo build --release` 或查看 [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases)。`config-forge --help` 提供当前 CLI 帮助；构建通过 `--project` 和 `--target` 执行，无子命令。
-
-## 项目环境检查
-
-使用 `--scope export` 检查导入、Meta、选中的数据源和输出目录。省略该参数时还会探测所选目标的语言工具。发行版使用 `config-forge doctor`。详见[检查范围和限制](docs/Design/06-export-cli.md#68-项目环境检查)。
-
-```bash
-cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
-cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
-```
-
-## 反向引用查询
-
-使用 [refs](docs/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被三条职业等级记录、一条任务记录和一条全局规则引用。
-
-```bash
-cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
-```
-
-## 查询内置校验器
-
-无需工程文件即可查看[规则参数和示例](docs/Design/06-export-cli.md#662-查询内置校验器)。
-
-```bash
-cargo run -- validators list
-cargo run -- validators describe placeholder
-cargo run -- validators list --format markdown > validators.md
-```
-
-## TOML 配置补全与校验器示例
-
-在支持 Taplo 的编辑器中打开仓库根目录即可加载[本地 Schema](docs/Design/03-configuration.md#39-toml-编辑器配置)。导入的工程片段也使用 project Schema。[独立示例](tests/fixtures/standard_project/Validators.toml) 覆盖全部内置规则，现有运行时目标的表集合保持不变。
-
-```bash
-cargo run -- schema project
-cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
-```
+</details>
 
 ## 文档与开发
 

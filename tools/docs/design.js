@@ -324,16 +324,16 @@ search.addEventListener('input', () => {
   const q = search.value.trim().toLowerCase();
   const matches = link => link.textContent.toLowerCase().includes(q);
   let count = 0;
-  for (const { details, link, entries } of chapters) {
+  for (const { article, details, link, entries } of chapters) {
     const full = matches(link);
     entries.forEach(entry => { entry.hidden = !full && !matches(entry); });
-    details.hidden = !full && entries.every(entry => entry.hidden);
+    details.hidden = article.hidden || (!full && entries.every(entry => entry.hidden));
     details.open = q ? !details.hidden : details.hasAttribute('data-current');
     if (!details.hidden) count++;
   }
   for (const title of document.querySelectorAll('#contents .taskTitle')) {
     let entry = title.nextElementSibling;
-    while (entry?.hidden) entry = entry.nextElementSibling;
+    while (entry?.localName === 'details' && entry.hidden) entry = entry.nextElementSibling;
     title.hidden = entry?.localName !== 'details';
   }
   byId('empty').hidden = count > 0;
@@ -360,11 +360,28 @@ document.addEventListener('click', event => {
 for (const row of labData.items) byId('sourceItem').add(new Option(row.id, row.id, row.id === 2001, row.id === 2001));
 const home = byId('home');
 const refreshHome = home ? setupHome() : null;
+let readingLanguage;
 function route(protocol = location.protocol) {
   let id;
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
   id ||= home && /^https?:$/.test(protocol) ? 'home' : document.body.dataset.start || 'lab-bare';
   const index = steps.findIndex(step => step.hash === '#' + id);
+  const english = byId(id)?.closest('article')?.lang === 'en';
+  if (home && english !== readingLanguage) {
+    readingLanguage = english;
+    document.documentElement.lang = english ? 'en' : 'zh-CN';
+    for (const {article} of chapters) article.hidden = (article.lang === 'en') !== english;
+    search.placeholder = english ? 'Filter chapter titles' : '筛选目录标题';
+    search.setAttribute('aria-label',search.placeholder);
+    search.closest('nav').setAttribute('aria-label',english ? 'Contents' : '手册目录');
+    byId('empty').textContent = english ? 'No matching chapters' : '未找到匹配章节';
+    byId('learn').textContent = english ? 'Tutorial' : '互动教程';
+    byId('read').textContent = english ? 'Manual' : '用户手册';
+    byId('learn').href = english ? '#en-tutorial' : '#lab-sword';
+    byId('read').href = english ? '#en-quick-start' : '#design-0';
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+  }
   document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
   byId('learn').hidden = false;
   byId('lab').hidden = index < 0;
@@ -373,7 +390,7 @@ function route(protocol = location.protocol) {
     home.hidden = id !== 'home';
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
-      'ConfigForge · ' + (index < 0 ? '用户手册' : steps[index].textContent.trim());
+      'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
       window.scrollTo(0, 0);

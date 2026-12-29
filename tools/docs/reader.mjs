@@ -1,10 +1,20 @@
+import { finder } from './search.mjs';
 import hljs from 'highlight.js';
 import { readFileSync } from 'node:fs';
 import { highlightCfs, cfsStyle } from './cfs.mjs';
 
 const asset = name => readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
 export const readerStyle = cfsStyle + '\n' + asset('reader.css');
-export const readerScript = asset('reader.js');
+const glossary = asset('../../docs/glossary.md').split('\n').filter(line=>line.startsWith('| ')).flatMap(line=>{
+  const [,cn,us,symbols] = line.split('|').map(cell=>cell.trim());
+  if (cn==='中文名词' || !cn || !us || !symbols || !/[a-z]/i.test(us) || !/\p{Script=Han}/u.test(cn)) return [];
+  return [[...new Set([cn,us,...Array.from(symbols.matchAll(/`([a-z_]+)`/ig),m=>m[1])]
+    .map(term=>term.toLowerCase()).filter(term=>term.length>=2))]];
+});
+export const readerScript = asset('reader.js')
+  .replace('/* finder */', () => finder.toString())
+  .replace('/* glossary */[]', () => JSON.stringify(glossary).replaceAll('<','\\u003c'));
+export const searchIndex = rows => finder(rows,glossary);
 // Shell built-ins alone do not color project commands or their options.
 hljs.registerLanguage('forge-shell', h => {
   const shell = h.getLanguage('bash');

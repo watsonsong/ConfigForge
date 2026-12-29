@@ -1,3 +1,4 @@
+import { offlineChapters } from './reading.mjs';
 import { execFileSync } from 'node:child_process';
 import { scenarios, pageName } from './game-cases.mjs';
 import { chaptersSite } from './chapters.mjs';
@@ -29,6 +30,7 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
   const release = version ? repo + '/releases/tag/v' + version :
     process.env.GITHUB_RUN_ID ? repo + '/actions/runs/' + process.env.GITHUB_RUN_ID : repo + '/actions/workflows/ci.yml';
   const pin = text => text.replaceAll(repo + '/releases/latest', release)
+    .replaceAll(repo + '/tree/main/', repo + '/tree/' + (version ? 'v' + version : 'main') + '/')
     .replaceAll(repo + '/blob/main/', repo + '/blob/' + (version ? 'v' + version : 'main') + '/');
   const design = path.join(root, 'docs/Design');
   const files = new Map();
@@ -79,7 +81,9 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
     ['_Footer', label + ' · [互动手册](' + site + '#lab-sword) · [反馈](https://github.com/watsonsong/ConfigForge/issues)\n'],
   ]);
   for (const entry of pages.values()) output.set(entry.page, rewrite(entry));
-  const standalone = chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output});
+  const records = new Map();
+  const standalone = chaptersSite({records,pages, labData, site, wiki, rewrite, label, slug, anchorSet, output});
+  html = offlineChapters(catalog,records,site,html,sources);
   const links = '[English](' + wiki + 'Home-en) · ' + scenarios.map(([id, {zh}]) =>
     '[' + zh[0].split(' · ')[0] + '](' + wiki + pageName(id) + ')').join(' · ') + '\n\n';
   for (const name of ['Home', '_Sidebar']) output.set(name, links + output.get(name));
@@ -118,4 +122,5 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
       [path.join(root, 'tools/distribution/case_bundle.py'), path.join(out, 'pages/game-systems.zip')]);
   }
   console.log('Validated public manual and ' + output.size + ' Wiki files');
+  return html;
 }

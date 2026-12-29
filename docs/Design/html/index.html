@@ -236,6 +236,17 @@ h3:target{background:#fff1b6}
 .proofLinks a{padding:18px 20px;background:#f6fbfa;color:#314e60;text-decoration:none;font-size:15px;line-height:1.6}
 .proofLinks strong{display:block;margin-bottom:4px;color:#056e68;font-size:18px}
 .proofLinks a:hover,.proofLinks a:focus-visible{background:#e2f6ef;outline-offset:-3px}
+main :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:90px}
+main :target:is(h2,h3,h4,h5,h6){background:#fff2c2;color:#102d45;box-shadow:inset 3px 0 #d78a0a;padding-left:10px}
+.shareTopic{display:inline-grid;vertical-align:middle;place-content:center;width:28px;height:28px;margin-left:5px;background:transparent;color:#427472;cursor:pointer;border:0;border-radius:6px}
+.shareTopic:before{content:"";width:16px;height:16px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2'/%3E%3C/svg%3E") center/contain no-repeat}
+.shareTopic:hover,.shareTopic:focus-visible{color:#035956;background:#d7f2eb}
+.shareNotice:not(:empty){position:fixed;z-index:20;bottom:24px;left:50%;transform:translateX(-50%);display:flex;max-width:94vw;padding:12px 18px;border-radius:9px;background:#102d45;color:white;font:15px system-ui;gap:8px}
+.shareNotice input{width:min(440px,60vw)}
+.switchDocs{white-space:nowrap;font-size:14px}
+@media(max-width:540px){header:has(.switchDocs) .wordmark{font-size:0;gap:0}header:has(.switchDocs) .wordmark img{display:block}}
+@media print{.shareTopic,.shareNotice,.switchDocs{display:none}}
+article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
 </style>
 </head>
 <body>
@@ -933,7 +944,7 @@ h3:target{background:#fff1b6}
 <h4 id="design-0-55--多语言运行时接入与英文手册">5.5 · 多语言运行时接入与英文手册</h4>
 <p>让不同技术栈的读者用同一个游戏问题验证接入。C# 和 C++ 从任务 5001 的第一项消耗查到道具 2001，再检查品质关联。下载包和发行版共用标准工程、读取器与集成测试源码，按语言选择工具链。五个 Rust 业务案例保持独立。中英文页面从运行时测试抽取代码，英文复用中文命令和复合外键声明。验收覆盖实际解压、导出、编译和断言，独立运行时验证不代表引擎内验证。</p>
 <h3 id="design-0-第六阶段--让读者从任一入口完成任务">第六阶段 · 让读者从任一入口完成任务</h3>
-<p>6.1 至 6.3 已在本地实施，6.4 为后续规划。保留首页展示、教程实验、手册查阅的分工。Pages 提供可分享的独立章节和互动体验，Wiki 便于仓库内查阅与跳转，离线 HTML 随版本交付。继续共用章节目录、标准工程、代码和用例。用读者在指定环境下能否完成任务衡量覆盖度。</p>
+<p>6.1 至 6.4 已在本地实施。保留首页展示、教程实验、手册查阅的分工。Pages 提供可分享的独立章节和互动体验，Wiki 便于仓库内查阅与跳转，离线 HTML 随版本交付。继续共用章节目录、标准工程、代码和用例。用读者在指定环境下能否完成任务衡量覆盖度。</p>
 <h4 id="design-0-61--p0-让下载内容与文档命令匹配">6.1 · P0 让下载内容与文档命令匹配</h4>
 <p>两个包共用 <code>sword/</code>、<code>standard/</code>、<code>cases/</code>。网页包可直接预检标准工程，完整发行包额外提供 YAML 和编辑器对照工程。发布时生成 <code>examples.json</code>，列出版本、工作目录、可用工程与读取入口。独立运行器在创建输出前拒绝版本错配。</p>
 <p>正式版单文件手册和 Wiki 引用同一标签的完整示例，Pages 独立章节使用同一次构建的网页包。CI 开发版手册指回构建记录。命令按包拆分，英文从中文提取。检查器在解压副本执行固定参数，验证成功、错误和恢复，额外核对当前表数据源语法。维护入口见<a href="../../Tech/documentation-maintenance.md">文档生成流程</a>。</p>
@@ -946,6 +957,8 @@ h3:target{background:#fff1b6}
 <h4 id="design-0-64--p2-让排错结果可检索可分享">6.4 · P2 让排错结果可检索、可分享</h4>
 <p>为错误码、字段名、命令选项和常用问法建立固定查询集。例如“删道具影响哪些表”应找到引用查询，“空池漏检”应找到分组覆盖。复用术语表和诊断定义扩充检索词，保留精确代码匹配优先级。</p>
 <p>在 Pages 和离线手册验证目标小节进入前三项，错误码精确查询首项命中。增加章节链接复制、同一任务中英文切换和返回搜索位置。Wiki 使用原生锚点。记录页面大小和检索耗时的基线，再决定是否拆分资源，保留单文件离线使用方式。</p>
+<p>本地实现复用术语表、诊断注册表和中英文分章内容。常用问法按任务组合关键词，精确错误码和粘贴日志中的已知错误码优先。搜索在浏览器本地执行，后退恢复查询和列表位置。标题旁的链接按钮只复制线上地址，单文件不暴露本机路径。相同锚点及明确配对的小节直接切换语言，其他位置回到对应章节。离线保留中文实验和英文讲义，英文交互控件由 Pages 分章提供。</p>
+<p>README 面向首次访问者。下载后先导出、读回同一把铁剑，再按改表、分组校验、错误定位、运行时接入跳转至相应章节。编辑器细节收起，避免挡住源码试用入口。检查范围及基线见<a href="../../Tech/documentation-maintenance.md#搜索错误码与复制">文档维护指南</a>。</p>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -10914,16 +10927,16 @@ search.addEventListener('input', () => {
   const q = search.value.trim().toLowerCase();
   const matches = link => link.textContent.toLowerCase().includes(q);
   let count = 0;
-  for (const { details, link, entries } of chapters) {
+  for (const { article, details, link, entries } of chapters) {
     const full = matches(link);
     entries.forEach(entry => { entry.hidden = !full && !matches(entry); });
-    details.hidden = !full && entries.every(entry => entry.hidden);
+    details.hidden = article.hidden || (!full && entries.every(entry => entry.hidden));
     details.open = q ? !details.hidden : details.hasAttribute('data-current');
     if (!details.hidden) count++;
   }
   for (const title of document.querySelectorAll('#contents .taskTitle')) {
     let entry = title.nextElementSibling;
-    while (entry?.hidden) entry = entry.nextElementSibling;
+    while (entry?.localName === 'details' && entry.hidden) entry = entry.nextElementSibling;
     title.hidden = entry?.localName !== 'details';
   }
   byId('empty').hidden = count > 0;
@@ -10950,11 +10963,28 @@ document.addEventListener('click', event => {
 for (const row of labData.items) byId('sourceItem').add(new Option(row.id, row.id, row.id === 2001, row.id === 2001));
 const home = byId('home');
 const refreshHome = home ? setupHome() : null;
+let readingLanguage;
 function route(protocol = location.protocol) {
   let id;
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
   id ||= home && /^https?:$/.test(protocol) ? 'home' : document.body.dataset.start || 'lab-bare';
   const index = steps.findIndex(step => step.hash === '#' + id);
+  const english = byId(id)?.closest('article')?.lang === 'en';
+  if (home && english !== readingLanguage) {
+    readingLanguage = english;
+    document.documentElement.lang = english ? 'en' : 'zh-CN';
+    for (const {article} of chapters) article.hidden = (article.lang === 'en') !== english;
+    search.placeholder = english ? 'Filter chapter titles' : '筛选目录标题';
+    search.setAttribute('aria-label',search.placeholder);
+    search.closest('nav').setAttribute('aria-label',english ? 'Contents' : '手册目录');
+    byId('empty').textContent = english ? 'No matching chapters' : '未找到匹配章节';
+    byId('learn').textContent = english ? 'Tutorial' : '互动教程';
+    byId('read').textContent = english ? 'Manual' : '用户手册';
+    byId('learn').href = english ? '#en-tutorial' : '#lab-sword';
+    byId('read').href = english ? '#en-quick-start' : '#design-0';
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+  }
   document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
   byId('learn').hidden = false;
   byId('lab').hidden = index < 0;
@@ -10963,7 +10993,7 @@ function route(protocol = location.protocol) {
     home.hidden = id !== 'home';
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
-      'ConfigForge · ' + (index < 0 ? '用户手册' : steps[index].textContent.trim());
+      'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
       window.scrollTo(0, 0);
@@ -11020,10 +11050,63 @@ window.addEventListener('hashchange', () => route());
 route();
 </script>
 <script>(() => {
-  const en = document.documentElement.lang === 'en';
+  function finder(rows, glossary) {
+  const normalize = text => text.normalize('NFKC').trim().toLowerCase();
+  const entries = rows.map(row => {
+    const [href,title,part,text] = row;
+    const page = row[5] || href.split('#')[0];
+    return {row, page:page.split('/').at(-2), part:normalize(part),
+      title:normalize(title), heading:normalize(title+' '+part), body:normalize(text)};
+  });
+  const codes = new Set(entries.filter(e=>e.page==='errors').map(e=>e.part)
+    .filter(p=>/^(cf_|[a-z_]+\.)/.test(p)));
+  const tasks = [
+    [/删|改名|影响|依赖|引用|反查|delet|remov|renam|referr|referenc|depend|used by|uses?\b/, /道具|物品|哪些表|谁在|item|\bore\b|ref[s]?\b|表引用/, 'editing', /策划改表/],
+    [/空|漏|缺|没有|为零|未配置|missing|empty|zero|no (rows|entries)/, /池|组|分组|pool|group/, 'group-coverage', /启用掉落池|find a pool/],
+    [/权重|概率|weights?|probabilit/, /合计|总和|100|超|不对|total|sum|wrong|mismatch/, 'validators', /break a loot pool|\bsum\b|求和/],
+    [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
+    [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
+    [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
+    [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
+    [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],
+    [/外键|foreign key|关联/, /找不到|不存在|失效|missing|invalid|not found/, 'errors', /^cf_validation_foreign_key$/],
+  ];
+  return raw => {
+    const q = normalize(raw);
+    if (!q) return [];
+    const pasted = new Set((q.match(/\b(?:cf_[a-z\d_]+|[a-z_]+\.[a-z\d_]+)\b/g)||[]).filter(code=>codes.has(code)));
+    const task = tasks.find(([a,b]) => a.test(q) && b.test(q));
+    const language = q.match(/c\+\+|c#|csharp|\bcpp\b|typescript|\bts\b|\blua\b|\bjava\b|\brust\b/)?.[0];
+    const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
+    const words = q.split(/[\s，。？！、,?!]+/).filter(Boolean);
+    const terms = glossary.find(group => group.includes(q)) || [];
+    const hits = [];
+    for (const {row,page,part,title,heading,body} of entries) {
+      let rank;
+      if (page==='errors' && pasted.has(part)) rank = -4;
+      else if (pasted.size) continue;
+      else if (part === q || title === q && !part) rank = -3;
+      else if (lang && page==='runtime' && (part===lang || part.startsWith(lang+' ') || lang==='c++' && part.startsWith('c++17'))) rank = -2;
+      else if (task && page===task[2]) rank = task[3].test(part) ? -2 : !part ? -1 : undefined;
+      if (rank === undefined) {
+        if (heading.includes(q)) rank = 0;
+        else if (body.includes(q)) rank = 1;
+        else if (words.length && words.every(w=>heading.includes(w) || body.includes(w))) rank = 2;
+        else if (terms.some(t=>heading.includes(t))) rank = 3;
+        else if (terms.some(t=>body.includes(t))) rank = 4;
+        else continue;
+      }
+      hits.push({row,rank});
+    }
+    return hits.sort((a,b)=>a.rank-b.rank);
+  };
+}
+  const glossary = [["工程","project","projectconfig"],["配置文件 schema","configuration schema","config_schema"],["工程配置","project config","projectconfig"],["版权信息","copyright"],["meta / 元定义","meta"],["meta 文件","meta file","metafile"],["meta 文档","meta document","metadocument"],["meta 模型","meta model","metamodel"],["配置导入","config import"],["描述","description","desc"],["table","tablemeta"],["表类型","table kind","tablekind"],["对象表","object table","objecttable"],["集合表","collection table","collectiontable"],["字段","field","fieldmeta"],["字段名","field name","fieldname","name"],["字段路径","field path","fieldpath","field_path"],["字段类型","field type","fieldtype"],["字段默认值","default value","default"],["必填","required"],["导出字段","runtime field","runtimefield"],["基础类型","primitive type","primitivefieldtype"],["整数","integer","int"],["浮点数","float"],["布尔值","boolean","bool"],["普通文本","string"],["国际化文本","text"],["资源引用","asset reference","assetref","asset"],["内置值类型","builtin value type","builtinvaluetype"],["颜色","color"],["颜色通道策略","color channel policy","colorchannelpolicy","color_channel"],["颜色空间","color space","colorspace","color_space"],["二维向量","vector2"],["三维向量","vector3"],["四维向量","vector4"],["整数二维向量","vector2int"],["整数三维向量","vector3int"],["整数四维向量","vector4int"],["枚举","enum","enumdef"],["枚举值","enum value","enumvalue","enumvariant"],["命名结构体","named struct","namedstruct","structdef"],["结构体字段","struct field","structfield","fieldmeta"],["列表","list","read_list_len","readlistlength"],["数组 / payload array","array / payload array","enter_index","enterindex","max_array_length"],["结构体列表","struct list"],["结构体依赖图","struct dependency graph","structdependencygraph"],["数据源","source","sourceref"],["二维 sheet","source sheet","sourcesheet"],["sheet 行","sheet row","sheetrow"],["sheet 列","sheet column","sheetcolumn"],["sheet 单元格","sheet cell","sheetcell"],["source 位置","source location","rowsource","rowsourcemetadata","rowsourceinfo","cellsourceinfo","diagnosticlocation"],["工作表","worksheet","sheet","source_sheet"],["原始数据","raw source data","rawsourcedata"],["解析值","resolved value","resolvedtable","resolvedvalue"],["未映射行/列","unmapped row / column","unmappedrow","unmappedcolumn"],["表头","header","sheetheader"],["表头映射","header mapping","headermapping"],["复合值书写方式","value layout","valuelayout","layout"],["标量单元格","scalar cell","scalar_cell"],["json 单元格","json cell","json_cell"],["展开值","expanded value","expanded_value"],["数据值","data value","datavalue"],["数据集","data set","dataset"],["全量校验范围","full dataset"],["表数据","table data","tabledata"],["对象数据","object data","objectdata"],["集合数据","collection data","collectiondata"],["记录","record","recorddata"],["常量对象","constant object","objectdata"],["缺失","missing"],["空值","empty"],["导出视图","export view"],["类型化导出视图","typed export view","typedexportview"],["已校验导出视图","validated export view","validatedexportview"],["导出上下文","export context","exportcontext"],["导出 tag","export tag","exporttag"],["导出过滤","export filter","exportfilter"],["源顺序集合","source-ordered collection","sourceorderedcollection"],["保留源顺序","preserve source order","preserve_source_order"],["索引","index","indexmeta"],["主索引","primary index","primaryindex","primary_index"],["唯一索引","unique index","uniqueindex"],["非唯一索引","non-unique index","nonuniqueindex"],["单字段索引","single-field index","singlefieldindex"],["复合索引","composite index","compositeindex"],["有序索引","ordered index","ordered"],["组内排序","group ordering","order_by"],["加权索引","weighted index"],["互斥组","exclusion group","distinct_by"],["区间索引","interval index"],["倒排索引","inverted index"],["条件索引","partial index","where"],["稠密索引","dense index"],["权重前缀和","weight prefix sum"],["反向关联","reverse relation","reverse_field"],["外键","foreign key","foreignkey","foreign_key"],["外键目标","foreign key target","foreignkeytarget"],["多数据源","multi-source","sources","override_sources"],["基础 source","base source","sources"],["覆盖 source","override source","override_sources"],["拆分合并","split merge","splitmerge"],["覆盖应用","override apply","overrideapply"],["行级覆盖","row-level override","rowoverride"],["字段级覆盖","field-level override","fieldoverride"],["source 冲突","source conflict","sourceconflict"],["多态记录","polymorphic record","polymorphicrecord"],["多态集合表","polymorphic collection table","polymorphiccollectiontable"],["公共字段","common field","commonfield"],["fragment / 片段","fragment","fragmentmeta"],["fragment 查询","fragment query","has_fragment","get_fragment"],["校验","validation","validate"],["校验器","validator"],["内置校验器","built-in validator","builtinvalidator"],["配置校验器","configured validator","configuredvalidator"],["校验作用域","validation scope","validationscope"],["字段级校验","field validation","fieldvalidator"],["记录级校验","record validation","recordvalidator"],["集合级校验","collection validation","collectionvalidator"],["多集合校验","multi-collection validation","multicollectionvalidator"],["导出级校验","export validation","exportvalidator"],["校验视图","validation view"],["诊断","diagnostic"],["诊断码","diagnostic code","diagnosticcode"],["诊断严重级别","diagnostic severity","diagnosticseverity"],["诊断收集器","diagnostic collector","diagnosticcollector"],["诊断报告器","diagnostic reporter","diagnosticreporter"],["相关位置","related location","relatedlocation"],["导出","export"],["导出目标","export target","exporttarget"],["导出任务实例","export task instance","normalizedexporttask"],["生成器类型标识","generator type id","type_id"],["生成器别名","generator alias","aliases"],["生成器描述符","generator descriptor","generatordescriptor"],["artifact 生成器","artifact generator","artifactgenerator"],["生成器输入需求","generator requirements","generatorrequirements"],["生成器能力 facet","generator facet","codeartifactoptions"],["运行时表格式","runtime table format","runtimetableformat"],["运行时数据格式","runtime data format"],["json 导出","json export","jsondataexporter"],["lua 内嵌数据生成器","lua embedded data generator","luatableexporter"],["messagepack 导出","messagepack export","messagepackdataexporter"],["聚合数据生成器","aggregate data generator","artifactgenerator"],["pot 导出器","gettext pot exporter","gettextpotexporter"],["翻译注释","translator comment","translatorcomment"],["资源清单导出器","asset manifest exporter","assetmanifestexporter"],["代码生成器","code generator","codegenerator"],["类型映射","type mapping","typemapping"],["目标类型","target type","targettypename"],["导出产物","export artifact","exportartifact"],["产物清单","artifact manifest","artifactmanifest"],["产物写入器","artifact writer","artifactwriter"],["产物写入策略","artifact write mode","artifactwritemode"],["临时提交写入","temp commit write"],["直接写入","direct write","direct"],["cli 构建","cli build"],["产物预览","dry run"],["附加报告路径","report output"],["插件","plugin"],["生成器注册表","generator registry","generatorregistry"],["任务执行器","task executor","taskexecutor"],["执行计划","execution plan","executionplan"],["导出计划","export plan","exportplan"],["计算任务","cpu-bound task","cpuboundtask"],["i/o 任务","i/o-bound task","ioboundtask"]];
+  const english = () => document.documentElement.lang === 'en';
   const local = document.querySelector('#contents');
   const base = local ? '' : document.currentScript.dataset.base;
-  const label = (zh,english) => en ? english : zh;
+  const label = (zh,english) => document.documentElement.lang === 'en' ? english : zh;
   const make = (parent,tag,text,cls) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -11041,7 +11124,8 @@ route();
     const bar = make(wrapper,'div','','codeTools');
     const lang = code.className.replace('language-','');
     make(bar,'span',({sh:'Shell',cpp:'C++',csharp:'C#',ts:'TypeScript',cfs:'ConfigForge DSL'})[lang] || lang.toUpperCase() || 'TEXT');
-    const copy = make(bar,'button',label('复制代码','Copy code'));
+    const copyLabel = code.closest('article[lang=en]') || (!local && english()) ? 'Copy code' : '复制代码';
+    const copy = make(bar,'button',copyLabel);
     copy.setAttribute('aria-live','polite');
     wrapper.append(pre);
     copy.onclick = async () => {
@@ -11057,19 +11141,20 @@ route();
         if (ok) selection.removeAllRanges();
       }
       copy.textContent = ok ? label('已复制','Copied') : label('已选中，请手动复制','Selected · copy manually');
-      setTimeout(() => {copy.textContent = label('复制代码','Copy code');},2200);
+      setTimeout(() => {copy.textContent = copyLabel;},2200);
     };
   }
 
   function embedded() {
     const rows = [];
     for (const article of document.querySelectorAll('main article')) {
+      if (article.hidden) continue;
       const title = article.querySelector('h1').textContent;
-      let record = ['#' + article.id,title,'',''];
+      let record = ['#' + article.id,title,'','',false,article.dataset.page];
       rows.push(record);
       for (const el of article.children) {
         if (/^H[2-6]$/.test(el.tagName) && el.id) {
-          record = ['#' + el.id,title,el.textContent,''];
+          record = ['#' + el.id,title,el.textContent,'',false,article.dataset.page];
           rows.push(record);
         } else {
           const body = el.classList.contains('codePanel') ? el.querySelector('code') : el;
@@ -11077,6 +11162,7 @@ route();
         }
       }
     }
+    if (english()) return rows;
     for (const el of document.querySelectorAll('.lesson[id]')) {
       const insight = document.querySelector('.insight[data-for="' + el.id + '"]');
       rows.push(['#' + el.id,label('互动教程','Tutorial'),el.querySelector('h1')?.textContent || el.id,
@@ -11085,30 +11171,127 @@ route();
     return rows;
   }
 
-  // Use ordinary fragment links so a specific diagnostic can be bookmarked.
-  for (const h of document.querySelectorAll('#error-codes h3, main h3[id]')) {
-    if (!/^(CF_|field\.|index\.|validator\.|asset\.|foreign_key\.)/.test(h.textContent)) continue;
-    const anchor = document.createElement('a');
-    anchor.href = '#' + h.id;
-    anchor.textContent = h.textContent;
-    h.replaceChildren(anchor);
+  // Each standalone page has one canonical URL. The manual uses article
+  // routes instead of leaking a file path or a local preview address.
+  const canonical = document.querySelector('link[rel=canonical]')?.href;
+  const peers = JSON.parse(document.getElementById('peerMap')?.textContent || '{}');
+  const switcher = local ? (canonical && make(document.querySelector('header'),'a','','switchDocs')) :
+    document.querySelector('header a[lang]');
+  const original = switcher?.href;
+  const headings = [...document.querySelectorAll('main h1,main :is(h2,h3,h4,h5,h6)[id],.lesson h1')];
+  const hashId = () => {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
+  };
+  function translate(current) {
+    if (!switcher) return;
+    if (!local) {
+      const next = new URL(original);
+      next.hash = current?.dataset.peer || '';
+      switcher.href = next.href;
+      return;
+    }
+    const parent = current?.closest('article,.lesson');
+    const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
+    switcher.href = '#' + target;
+    switcher.lang = english() ? 'zh-CN' : 'en';
+    switcher.textContent = label('English','中文');
+    switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');
   }
-  const trigger = make(document.querySelector('header'),'button',label('搜索','Search'),'findDocs');
-  trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
+  const shareNotice = make(document.body,'div','','shareNotice');
+  shareNotice.setAttribute('role','status');
+  let timeout;
+  async function copyLink(url) {
+    clearTimeout(timeout);
+    shareNotice.replaceChildren();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      shareNotice.textContent = label('已复制在线章节链接','Online section link copied');
+      timeout = setTimeout(()=>shareNotice.replaceChildren(),2400);
+    } catch {
+      const field = make(shareNotice,'input');
+      field.readOnly = true;
+      field.value = url.href;
+      field.setAttribute('aria-label',label('手动复制在线链接','Copy this online link'));
+      make(shareNotice,'button',label('关闭','Close')).onclick = ()=>shareNotice.replaceChildren();
+      field.select();
+    }
+  }
+  for (const h of headings) {
+    if (!canonical) break;
+    const article = h.closest('article,.lesson');
+    const section = h.tagName !== 'H1';
+    const id = section ? h.id : article?.id;
+    const title = h.textContent;
+    if (section && (article?.dataset.page || canonical).endsWith('/errors/') && h.tagName === 'H3') {
+      const anchor = document.createElement('a');
+      anchor.href = '#' + h.id;
+      anchor.textContent = title;
+      h.replaceChildren(anchor);
+    }
+    const share = make(h,'button','','shareTopic');
+    const caption = (article ? article.lang === 'en' : english()) ? 'Copy online link' : '复制在线链接';
+    share.title = caption;
+    share.setAttribute('aria-label',caption + ' · ' + title);
+    share.onclick = () => {
+      const url = new URL(article?.dataset.page || '',canonical);
+      if (article?.classList.contains('lesson')) url.hash = id;
+      else if (section) url.hash = article ? id.slice(article.id.length+1) : id;
+      copyLink(url);
+    };
+  }
+  let pending = false;
+  // Limit layout reads to the visible article set, even in the single file.
+  let visible;
+  const refresh = () => {
+    visible = headings.filter(h=>h.getClientRects().length);
+  };
+  window.addEventListener('hashchange',()=>{ visible = null; });
+
+  function track() {
+    if (pending || !switcher) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      const selected = document.getElementById(hashId());
+      const threshold = local ? 100 : 140;
+      if (selected && Math.abs(selected.getBoundingClientRect().top) < threshold) return translate(selected);
+      if (!visible) refresh();
+      let lo = 0, hi = visible.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (visible[mid].getBoundingClientRect().top <= threshold) lo = mid+1;
+        else hi = mid;
+      }
+      translate(visible[lo-1] || selected);
+    });
+  }
+  window.addEventListener('scroll',track,{passive:true});
+  translate(document.getElementById(hashId()));
+  const trigger = make(document.querySelector('header'),'button','','findDocs');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog = make(document.body,'dialog','','docFinder');
-  dialog.setAttribute('aria-label',trigger.title);
   const top = make(dialog,'div','','finderTop');
   const input = make(top,'input');
   input.type = 'search';
-  input.placeholder = label('搜索正文、错误码、命令和代码','Search guides, errors, commands and code');
-  input.setAttribute('aria-label', input.placeholder);
-  const close = make(top,'button',label('关闭','Close'));
+  const close = make(top,'button');
   close.onclick = () => dialog.close();
   const count = make(dialog,'div','','finderStatus');
   count.setAttribute('role','status');
   const results = make(dialog,'div','','finderResults');
-  let rows, loading = false;
+  let rankRows, loading = false, restoreScroll = 0;
+  function updateLabels() {
+    trigger.textContent = label('搜索','Search');
+    trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
+    dialog.setAttribute('aria-label',trigger.title);
+    input.placeholder = label('输入问题、命令或粘贴报错','Ask a question or paste an error');
+    input.setAttribute('aria-label',input.placeholder);
+    close.textContent = label('关闭','Close');
+  }
+  updateLabels();
+  window.addEventListener('hashchange', () => {
+    translate(document.getElementById(hashId()));
+    if (local) { rankRows = null; updateLabels(); }
+  });
   function search() {
     const q = input.value.trim().toLowerCase();
     const words = q.split(/\s+/);
@@ -11116,21 +11299,12 @@ route();
     results.scrollTop = 0;
     if (!q) {
       count.textContent = label('试试这些关键词','Try a search');
-      for (const term of ['@range','CF_DATA_INVALID_FOREIGN_KEY','--dry-run','floor_by_class_exp']) {
+      for (const term of [label('删道具影响哪些表','Which tables reference an item?'),label('空奖池为什么没报错','Why was an empty pool missed?'),'CF_DATA_INVALID_FOREIGN_KEY','--dry-run']) {
         make(results,'button',term).onclick = () => {input.value = term; search(); input.focus();};
       }
       return;
     }
-    const hits = [];
-    for (const row of rows) {
-      const [,title,part,text] = row;
-      const heading = (title + ' ' + part).toLowerCase();
-      const body = text.toLowerCase();
-      if (!words.every(w=>heading.includes(w) || body.includes(w))) continue;
-      const rank = part.toLowerCase() === q ? 0 : heading.includes(q) ? 1 : body.includes(q) ? 2 : 3;
-      hits.push({row,rank});
-    }
-    hits.sort((a,b)=>a.rank-b.rank);
+    const hits = rankRows ? rankRows(q) : [];
     count.textContent = hits.length ? label(hits.length+' 处匹配',hits.length+' matches') :
       label('没有匹配结果，试试更短的关键词','No matches. Try fewer words.');
     const mark = (parent,text) => {
@@ -11158,6 +11332,9 @@ route();
         const from = word ? Math.max(0,lower.indexOf(word)-45) : 0;
         mark(make(a,'span'),(from?'…':'') + text.slice(from,from+145) + (text.length>from+145?'…':''));
         a.onclick = () => {
+          try {
+            history.replaceState({...history.state,docSearch:{q:input.value,top:results.scrollTop}},'');
+          } catch {}
           dialog.close();
           if (local && href.startsWith('#')) {
             const filter = document.getElementById('filterTitles');
@@ -11174,20 +11351,27 @@ route();
       }
     }
     more();
+    if (restoreScroll && hits.length) {
+      while (shown < hits.length && results.scrollHeight < restoreScroll + results.clientHeight) {
+        results.querySelector('button')?.remove();
+        more();
+      }
+      results.scrollTop = restoreScroll;
+      restoreScroll = 0;
+    }
   }
 
   function open() {
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (!rows) rows = local ? embedded() : [];
+    if (local && !rankRows) rankRows = finder(embedded(),glossary);
     search();
-    if (loading || (local && (location.protocol === 'file:' || !document.body.dataset.start))) return;
+    if (loading || local) return;
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rows = window.configForgeSearch;
-      if (local) rows = [...embedded(), ...rows.filter(row=>row[4])];
+      rankRows = finder(window.configForgeSearch,glossary);
       search();
     };
     script.onerror = () => {
@@ -11197,6 +11381,18 @@ route();
     if (!local) count.textContent = label('正在加载索引…','Loading index…');
     script.src = base + 'search-' + document.documentElement.lang + '.js';
   }
+  function restore() {
+    const last = history.state?.docSearch;
+    if (!last || dialog.open) return;
+    input.value = last.q;
+    restoreScroll = last.top;
+    history.replaceState({...history.state,docSearch:null},'');
+    open();
+  }
+  window.addEventListener('popstate',()=>setTimeout(restore,0));
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type==='back_forward') restore();
+  });
   trigger.onclick = open;
   input.oninput = search;
   input.onkeydown = e => {

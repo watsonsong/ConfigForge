@@ -21,12 +21,22 @@ from case_bundle import SHARED, FULL_ONLY, READERS
 class Page(HTMLParser):
     def __init__(self, file):
         super().__init__()
+        self.article, self.shares = None, []
         self.ids, self.links, self.languages = set(), [], {}
         self.canonical = self.description = self.language = None
         self.feed(file.read_text(encoding="utf8"))
 
+    def handle_endtag(self, tag):
+        if tag == "article":
+            self.article = None
+
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
+        if tag == "article":
+            self.article = attrs.get("data-page")
+            self.prefix = attrs.get("id", "") + "-"
+        if self.article and tag in ("h2", "h3", "h4", "h5", "h6") and "id" in attrs:
+            self.shares.append((self.article, attrs["id"].removeprefix(self.prefix)))
         if tag == "html":
             self.language = attrs.get("lang")
         if "id" in attrs:
@@ -47,6 +57,9 @@ def check_site(folder, version):
     site = "https://watsonsong.github.io/ConfigForge/"
     pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
              for f in folder.rglob("index.html")}
+    assert pages[site].shares
+    for chapter, anchor in pages[site].shares:
+        assert anchor in pages[site + chapter].ids, (chapter, anchor)
     locations = ElementTree.parse(folder / "sitemap.xml").findall(".//{*}loc")
     assert {node.text for node in locations} == pages.keys()
     assert len(locations) == len(pages)

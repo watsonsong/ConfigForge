@@ -23,7 +23,95 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 Check attack 15 in `sword/out/items.json`. The Cargo commands below assume a source checkout.
 
-### Editor setup for an existing project
+With Python 3, run `python3 cases/read_sword.py 15` from the same directory to check the exported value in game code.
+
+| Try a game task | See how it works |
+| --- | --- |
+| Remove an item | [Find tables that still reference it](https://watsonsong.github.io/ConfigForge/en/editing/) |
+| Check a loot pool with no entries | [Catch groups that a sum check misses](https://watsonsong.github.io/ConfigForge/en/group-coverage/) |
+| Investigate a failed build | [Look up the diagnostic code](https://watsonsong.github.io/ConfigForge/en/errors/) |
+| Load exported data in a game | [Run a reader in your language](https://watsonsong.github.io/ConfigForge/en/runtime/) |
+
+## Features
+
+- Tables, enums, structs, scalar lists, polymorphic fragments, indexes, foreign keys, defaults, and target tags.
+- Local CSV/XLSX sources, with mixed providers under the supported multi-source and override rules. Remote Sheet providers are planned.
+- Target-aware validation and asset reference checks/completion; range, regex, string length, conditional required, comparison, sum, and monotonic rules.
+- JSON, MessagePack, and ConfigForge binary runtime data; Lua embedded data/code; gettext POT and asset manifests. CSV output is available for asset manifests and validation reports.
+- Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
+- HTML/Markdown/JSON/CSV validation reports and Markdown/HTML schema documentation with table relationships and source maps.
+
+## Quick start
+
+Run the standard reference project from the repository root. Cargo uses the Rust toolchain pinned in `rust-toolchain.toml`; setup details are in the [development environment guide](docs/Tech/development-environment.md).
+
+```bash
+git clone https://github.com/watsonsong/ConfigForge.git
+cd ConfigForge
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
+```
+
+The `client` target writes its configured data, code, report, docs, asset manifest, and POT artifacts beneath `tests/fixtures/standard_project/out/`. Output directories come from `[[targets.exports]].output`, resolved relative to the project configuration; `--report-output` only selects the file for an additional validation report. `--dry-run` runs validation and generation without writing artifacts.
+
+Repeat `--target` to build a selection together (for example, `--target client --target server`), or use `--all-targets`. The default publishes managed outputs for all selected targets in one transaction after every target succeeds. For multiple targets, configure separate validation report exports in the project.
+
+Builds default to `temp-commit`. Keep the local `.configforge/` directory for ownership records and crash recovery. Each target replaces changed files and removes obsolete outputs only when their previous checksums still match. Untracked files with different content block publication. Validation reports are written independently. Use `--write-mode direct` only when overwriting all planned files is safe. It skips stale-file cleanup and can leave partial output.
+
+Generate schema documentation without loading source data:
+
+```bash
+cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target schema_docs
+```
+
+Try the [XLSX fixture](tests/fixtures/xlsx/README.md):
+
+```bash
+cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
+```
+
+Build a standalone executable with `cargo build --release` or check [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases). Run `config-forge --help` for the current CLI; builds use `--project` and `--target` without a subcommand.
+
+## Check a project
+
+Use `--scope export` to check imports, Meta, selected sources and output directories without running language tools. Omit the scope to probe toolchains for the selected target. Installed binaries use `config-forge doctor`. See the [check scope and limitations](docs/Design/06-export-cli.md#68-项目环境检查).
+
+```bash
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
+cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
+```
+
+## Find incoming references
+
+Use [refs](docs/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds three class levels, a quest and a game rule that reference class 1.
+
+```bash
+cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
+```
+
+## Browse built-in validators
+
+Explore [validator parameters and examples](docs/Design/06-export-cli.md#662-查询内置校验器) without a project file.
+
+```bash
+cargo run -- validators list
+cargo run -- validators describe placeholder
+cargo run -- validators list --format markdown > validators.md
+```
+
+## TOML schemas and validator showcase
+
+Open the repository root in a Taplo-enabled editor to load the local [TOML schemas](docs/Design/03-configuration.md#39-toml-编辑器配置). Use the project schema for imported fragments too. The [showcase](tests/fixtures/standard_project/Validators.toml) covers every built-in validator without adding tables to existing runtime targets.
+
+```bash
+cargo run -- schema project
+cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
+```
+
+## Editor setup for an existing project
+
+<details>
+<summary>VS Code, project settings and troubleshooting</summary>
 
 With the installed CLI on PATH, run these commands from your project root
 in a POSIX shell. Refresh the schema when upgrading the CLI. The optional
@@ -125,81 +213,7 @@ Use `schema meta` for pure Meta declarations and `schema validator` for a
 single rule object. Use `schema project` for imported fragments with project
 settings or assets. Run a dry run for full validation.
 
-## Features
-
-- Tables, enums, structs, scalar lists, polymorphic fragments, indexes, foreign keys, defaults, and target tags.
-- Local CSV/XLSX sources, with mixed providers under the supported multi-source and override rules. Remote Sheet providers are planned.
-- Target-aware validation and asset reference checks/completion; range, regex, string length, conditional required, comparison, sum, and monotonic rules.
-- JSON, MessagePack, and ConfigForge binary runtime data; Lua embedded data/code; gettext POT and asset manifests. CSV output is available for asset manifests and validation reports.
-- Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
-- HTML/Markdown/JSON/CSV validation reports and Markdown/HTML schema documentation with table relationships and source maps.
-
-## Quick start
-
-Run the standard reference project from the repository root. Cargo uses the Rust toolchain pinned in `rust-toolchain.toml`; setup details are in the [development environment guide](docs/Tech/development-environment.md).
-
-```bash
-git clone https://github.com/watsonsong/ConfigForge.git
-cd ConfigForge
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
-```
-
-The `client` target writes its configured data, code, report, docs, asset manifest, and POT artifacts beneath `tests/fixtures/standard_project/out/`. Output directories come from `[[targets.exports]].output`, resolved relative to the project configuration; `--report-output` only selects the file for an additional validation report. `--dry-run` runs validation and generation without writing artifacts.
-
-Repeat `--target` to build a selection together (for example, `--target client --target server`), or use `--all-targets`. The default publishes managed outputs for all selected targets in one transaction after every target succeeds. For multiple targets, configure separate validation report exports in the project.
-
-Builds default to `temp-commit`. Keep the local `.configforge/` directory for ownership records and crash recovery. Each target replaces changed files and removes obsolete outputs only when their previous checksums still match. Untracked files with different content block publication. Validation reports are written independently. Use `--write-mode direct` only when overwriting all planned files is safe. It skips stale-file cleanup and can leave partial output.
-
-Generate schema documentation without loading source data:
-
-```bash
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target schema_docs
-```
-
-Try the [XLSX fixture](tests/fixtures/xlsx/README.md):
-
-```bash
-cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
-```
-
-Build a standalone executable with `cargo build --release` or check [GitHub Releases](https://github.com/watsonsong/ConfigForge/releases). Run `config-forge --help` for the current CLI; builds use `--project` and `--target` without a subcommand.
-
-## Check a project
-
-Use `--scope export` to check imports, Meta, selected sources and output directories without running language tools. Omit the scope to probe toolchains for the selected target. Installed binaries use `config-forge doctor`. See the [check scope and limitations](docs/Design/06-export-cli.md#68-项目环境检查).
-
-```bash
-cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
-cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target server_dotnet
-```
-
-## Find incoming references
-
-Use [refs](docs/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds three class levels, a quest and a game rule that reference class 1.
-
-```bash
-cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
-```
-
-## Browse built-in validators
-
-Explore [validator parameters and examples](docs/Design/06-export-cli.md#662-查询内置校验器) without a project file.
-
-```bash
-cargo run -- validators list
-cargo run -- validators describe placeholder
-cargo run -- validators list --format markdown > validators.md
-```
-
-## TOML schemas and validator showcase
-
-Open the repository root in a Taplo-enabled editor to load the local [TOML schemas](docs/Design/03-configuration.md#39-toml-编辑器配置). Use the project schema for imported fragments too. The [showcase](tests/fixtures/standard_project/Validators.toml) covers every built-in validator without adding tables to existing runtime targets.
-
-```bash
-cargo run -- schema project
-cargo run -- --project tests/fixtures/standard_project/Validators.toml --target showcase --dry-run
-```
+</details>
 
 ## Documentation and development
 

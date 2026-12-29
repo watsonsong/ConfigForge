@@ -10,8 +10,7 @@ const fence = (lang, text) => '```' + lang + '\n' + text + '\n```';
 const read = name => readFileSync(new URL('../../docs/Manual/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
 export function guides(pages, labData, site) {
-  const ref = process.env.DOCS_VERSION ? 'v' + process.env.DOCS_VERSION : 'main';
-  const fixture = 'https://github.com/watsonsong/ConfigForge/tree/' + ref + '/tests/fixtures/standard_project/';
+  const fixture = 'https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/';
   const source = key => pages.get(key).source;
   function code(key, lang, contains) {
     const token = md.lexer(source(key)).find(t => t.type === 'code' && t.lang === lang && t.text.includes(contains));

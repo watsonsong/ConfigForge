@@ -1,8 +1,10 @@
 (() => {
-  const en = document.documentElement.lang === 'en';
+  /* finder */
+  const glossary = /* glossary */[];
+  const english = () => document.documentElement.lang === 'en';
   const local = document.querySelector('#contents');
   const base = local ? '' : document.currentScript.dataset.base;
-  const label = (zh,english) => en ? english : zh;
+  const label = (zh,english) => document.documentElement.lang === 'en' ? english : zh;
   const make = (parent,tag,text,cls) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -20,7 +22,8 @@
     const bar = make(wrapper,'div','','codeTools');
     const lang = code.className.replace('language-','');
     make(bar,'span',({sh:'Shell',cpp:'C++',csharp:'C#',ts:'TypeScript',cfs:'ConfigForge DSL'})[lang] || lang.toUpperCase() || 'TEXT');
-    const copy = make(bar,'button',label('复制代码','Copy code'));
+    const copyLabel = code.closest('article[lang=en]') || (!local && english()) ? 'Copy code' : '复制代码';
+    const copy = make(bar,'button',copyLabel);
     copy.setAttribute('aria-live','polite');
     wrapper.append(pre);
     copy.onclick = async () => {
@@ -36,19 +39,20 @@
         if (ok) selection.removeAllRanges();
       }
       copy.textContent = ok ? label('已复制','Copied') : label('已选中，请手动复制','Selected · copy manually');
-      setTimeout(() => {copy.textContent = label('复制代码','Copy code');},2200);
+      setTimeout(() => {copy.textContent = copyLabel;},2200);
     };
   }
 
   function embedded() {
     const rows = [];
     for (const article of document.querySelectorAll('main article')) {
+      if (article.hidden) continue;
       const title = article.querySelector('h1').textContent;
-      let record = ['#' + article.id,title,'',''];
+      let record = ['#' + article.id,title,'','',false,article.dataset.page];
       rows.push(record);
       for (const el of article.children) {
         if (/^H[2-6]$/.test(el.tagName) && el.id) {
-          record = ['#' + el.id,title,el.textContent,''];
+          record = ['#' + el.id,title,el.textContent,'',false,article.dataset.page];
           rows.push(record);
         } else {
           const body = el.classList.contains('codePanel') ? el.querySelector('code') : el;
@@ -56,6 +60,7 @@
         }
       }
     }
+    if (english()) return rows;
     for (const el of document.querySelectorAll('.lesson[id]')) {
       const insight = document.querySelector('.insight[data-for="' + el.id + '"]');
       rows.push(['#' + el.id,label('互动教程','Tutorial'),el.querySelector('h1')?.textContent || el.id,
@@ -64,30 +69,127 @@
     return rows;
   }
 
-  // Use ordinary fragment links so a specific diagnostic can be bookmarked.
-  for (const h of document.querySelectorAll('#error-codes h3, main h3[id]')) {
-    if (!/^(CF_|field\.|index\.|validator\.|asset\.|foreign_key\.)/.test(h.textContent)) continue;
-    const anchor = document.createElement('a');
-    anchor.href = '#' + h.id;
-    anchor.textContent = h.textContent;
-    h.replaceChildren(anchor);
+  // Each standalone page has one canonical URL. The manual uses article
+  // routes instead of leaking a file path or a local preview address.
+  const canonical = document.querySelector('link[rel=canonical]')?.href;
+  const peers = JSON.parse(document.getElementById('peerMap')?.textContent || '{}');
+  const switcher = local ? (canonical && make(document.querySelector('header'),'a','','switchDocs')) :
+    document.querySelector('header a[lang]');
+  const original = switcher?.href;
+  const headings = [...document.querySelectorAll('main h1,main :is(h2,h3,h4,h5,h6)[id],.lesson h1')];
+  const hashId = () => {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
+  };
+  function translate(current) {
+    if (!switcher) return;
+    if (!local) {
+      const next = new URL(original);
+      next.hash = current?.dataset.peer || '';
+      switcher.href = next.href;
+      return;
+    }
+    const parent = current?.closest('article,.lesson');
+    const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
+    switcher.href = '#' + target;
+    switcher.lang = english() ? 'zh-CN' : 'en';
+    switcher.textContent = label('English','中文');
+    switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');
   }
-  const trigger = make(document.querySelector('header'),'button',label('搜索','Search'),'findDocs');
-  trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
+  const shareNotice = make(document.body,'div','','shareNotice');
+  shareNotice.setAttribute('role','status');
+  let timeout;
+  async function copyLink(url) {
+    clearTimeout(timeout);
+    shareNotice.replaceChildren();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      shareNotice.textContent = label('已复制在线章节链接','Online section link copied');
+      timeout = setTimeout(()=>shareNotice.replaceChildren(),2400);
+    } catch {
+      const field = make(shareNotice,'input');
+      field.readOnly = true;
+      field.value = url.href;
+      field.setAttribute('aria-label',label('手动复制在线链接','Copy this online link'));
+      make(shareNotice,'button',label('关闭','Close')).onclick = ()=>shareNotice.replaceChildren();
+      field.select();
+    }
+  }
+  for (const h of headings) {
+    if (!canonical) break;
+    const article = h.closest('article,.lesson');
+    const section = h.tagName !== 'H1';
+    const id = section ? h.id : article?.id;
+    const title = h.textContent;
+    if (section && (article?.dataset.page || canonical).endsWith('/errors/') && h.tagName === 'H3') {
+      const anchor = document.createElement('a');
+      anchor.href = '#' + h.id;
+      anchor.textContent = title;
+      h.replaceChildren(anchor);
+    }
+    const share = make(h,'button','','shareTopic');
+    const caption = (article ? article.lang === 'en' : english()) ? 'Copy online link' : '复制在线链接';
+    share.title = caption;
+    share.setAttribute('aria-label',caption + ' · ' + title);
+    share.onclick = () => {
+      const url = new URL(article?.dataset.page || '',canonical);
+      if (article?.classList.contains('lesson')) url.hash = id;
+      else if (section) url.hash = article ? id.slice(article.id.length+1) : id;
+      copyLink(url);
+    };
+  }
+  let pending = false;
+  // Limit layout reads to the visible article set, even in the single file.
+  let visible;
+  const refresh = () => {
+    visible = headings.filter(h=>h.getClientRects().length);
+  };
+  window.addEventListener('hashchange',()=>{ visible = null; });
+
+  function track() {
+    if (pending || !switcher) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      const selected = document.getElementById(hashId());
+      const threshold = local ? 100 : 140;
+      if (selected && Math.abs(selected.getBoundingClientRect().top) < threshold) return translate(selected);
+      if (!visible) refresh();
+      let lo = 0, hi = visible.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (visible[mid].getBoundingClientRect().top <= threshold) lo = mid+1;
+        else hi = mid;
+      }
+      translate(visible[lo-1] || selected);
+    });
+  }
+  window.addEventListener('scroll',track,{passive:true});
+  translate(document.getElementById(hashId()));
+  const trigger = make(document.querySelector('header'),'button','','findDocs');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog = make(document.body,'dialog','','docFinder');
-  dialog.setAttribute('aria-label',trigger.title);
   const top = make(dialog,'div','','finderTop');
   const input = make(top,'input');
   input.type = 'search';
-  input.placeholder = label('搜索正文、错误码、命令和代码','Search guides, errors, commands and code');
-  input.setAttribute('aria-label', input.placeholder);
-  const close = make(top,'button',label('关闭','Close'));
+  const close = make(top,'button');
   close.onclick = () => dialog.close();
   const count = make(dialog,'div','','finderStatus');
   count.setAttribute('role','status');
   const results = make(dialog,'div','','finderResults');
-  let rows, loading = false;
+  let rankRows, loading = false, restoreScroll = 0;
+  function updateLabels() {
+    trigger.textContent = label('搜索','Search');
+    trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
+    dialog.setAttribute('aria-label',trigger.title);
+    input.placeholder = label('输入问题、命令或粘贴报错','Ask a question or paste an error');
+    input.setAttribute('aria-label',input.placeholder);
+    close.textContent = label('关闭','Close');
+  }
+  updateLabels();
+  window.addEventListener('hashchange', () => {
+    translate(document.getElementById(hashId()));
+    if (local) { rankRows = null; updateLabels(); }
+  });
   function search() {
     const q = input.value.trim().toLowerCase();
     const words = q.split(/\s+/);
@@ -95,21 +197,12 @@
     results.scrollTop = 0;
     if (!q) {
       count.textContent = label('试试这些关键词','Try a search');
-      for (const term of ['@range','CF_DATA_INVALID_FOREIGN_KEY','--dry-run','floor_by_class_exp']) {
+      for (const term of [label('删道具影响哪些表','Which tables reference an item?'),label('空奖池为什么没报错','Why was an empty pool missed?'),'CF_DATA_INVALID_FOREIGN_KEY','--dry-run']) {
         make(results,'button',term).onclick = () => {input.value = term; search(); input.focus();};
       }
       return;
     }
-    const hits = [];
-    for (const row of rows) {
-      const [,title,part,text] = row;
-      const heading = (title + ' ' + part).toLowerCase();
-      const body = text.toLowerCase();
-      if (!words.every(w=>heading.includes(w) || body.includes(w))) continue;
-      const rank = part.toLowerCase() === q ? 0 : heading.includes(q) ? 1 : body.includes(q) ? 2 : 3;
-      hits.push({row,rank});
-    }
-    hits.sort((a,b)=>a.rank-b.rank);
+    const hits = rankRows ? rankRows(q) : [];
     count.textContent = hits.length ? label(hits.length+' 处匹配',hits.length+' matches') :
       label('没有匹配结果，试试更短的关键词','No matches. Try fewer words.');
     const mark = (parent,text) => {
@@ -137,6 +230,9 @@
         const from = word ? Math.max(0,lower.indexOf(word)-45) : 0;
         mark(make(a,'span'),(from?'…':'') + text.slice(from,from+145) + (text.length>from+145?'…':''));
         a.onclick = () => {
+          try {
+            history.replaceState({...history.state,docSearch:{q:input.value,top:results.scrollTop}},'');
+          } catch {}
           dialog.close();
           if (local && href.startsWith('#')) {
             const filter = document.getElementById('filterTitles');
@@ -153,20 +249,27 @@
       }
     }
     more();
+    if (restoreScroll && hits.length) {
+      while (shown < hits.length && results.scrollHeight < restoreScroll + results.clientHeight) {
+        results.querySelector('button')?.remove();
+        more();
+      }
+      results.scrollTop = restoreScroll;
+      restoreScroll = 0;
+    }
   }
 
   function open() {
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (!rows) rows = local ? embedded() : [];
+    if (local && !rankRows) rankRows = finder(embedded(),glossary);
     search();
-    if (loading || (local && (location.protocol === 'file:' || !document.body.dataset.start))) return;
+    if (loading || local) return;
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rows = window.configForgeSearch;
-      if (local) rows = [...embedded(), ...rows.filter(row=>row[4])];
+      rankRows = finder(window.configForgeSearch,glossary);
       search();
     };
     script.onerror = () => {
@@ -176,6 +279,18 @@
     if (!local) count.textContent = label('正在加载索引…','Loading index…');
     script.src = base + 'search-' + document.documentElement.lang + '.js';
   }
+  function restore() {
+    const last = history.state?.docSearch;
+    if (!last || dialog.open) return;
+    input.value = last.q;
+    restoreScroll = last.top;
+    history.replaceState({...history.state,docSearch:null},'');
+    open();
+  }
+  window.addEventListener('popstate',()=>setTimeout(restore,0));
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type==='back_forward') restore();
+  });
   trigger.onclick = open;
   input.oninput = search;
   input.onkeydown = e => {

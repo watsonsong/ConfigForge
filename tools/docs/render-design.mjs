@@ -90,7 +90,7 @@ function render({ user, chapters, output: relative }) {
     if (group) navigation.push('<b class="taskTitle">' + group.zh + '</b>');
     navigation.push(`<a href="#${id}">${escape(user ? navigationTitle(title) : title)}</a>`);
     const origin = user ? '' : `<p class="source"><a href="../${name}">Markdown 源文档：${name}</a></p>`;
-    sections.push(`<article id="${id}">${origin}${markdown.parse(source)}</article>`);
+    sections.push(`<article id="${id}"${user ? ' data-page="zh-CN/' + manual.find(row=>row[0]===name)[2].toLowerCase() + '/"' : ''}>${origin}${markdown.parse(source)}</article>`);
   }
 
   const asset = file => readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -241,7 +241,14 @@ ${asset('design.js')}</script>
   for (const [, anchor] of html.matchAll(/href="#([^"]+)"/g)) {
     if (!anchorSet.has(anchor)) throw new Error(`Broken HTML anchor: ${anchor}`);
   }
-  if (user) renderPublic({root, labData, sources, html, anchorSet, slug});
+  if (user) {
+    html = renderPublic({root, labData, sources, html, anchorSet, slug});
+    const all = [...html.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
+    const available = new Set(all);
+    if (available.size !== all.length) throw Error('Duplicate bilingual anchors ' + all.filter((id,i)=>all.indexOf(id)!==i).slice(0,4));
+    for (const [,id] of html.matchAll(/href="#([^"]+)"/g))
+      if (!available.has(id)) throw Error('Missing offline link ' + id);
+  }
   const output = path.join(root, 'docs', relative);
   if (process.argv.includes('--check')) {
     if (readFileSync(output, 'utf8').replaceAll('\r\n', '\n') !== html) {

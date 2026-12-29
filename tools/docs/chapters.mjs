@@ -1,3 +1,5 @@
+import { checkSearch } from './check-search.mjs';
+import { pairHeadings } from './reading.mjs';
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
 import { editorIntro, caseSettings, caseView, swordCsv } from './game-cases.mjs';
 import { evidence, highlights } from './reference.mjs';
@@ -46,7 +48,7 @@ function englishLesson(key, html, data) {
   }) + `<script>${scripts}\nmountLessons(${JSON.stringify(model).replaceAll('<','\\u003c')});</script>`;
 }
 
-export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output}) {
+export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output, records}) {
   const {entries, cases} = guides(pages, labData, site);
   const files = new Map();
   const urls = [];
@@ -84,6 +86,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       }
       const base = key ? '../../' : '../';
       const md = new Marked({gfm:true});
+      const titles = new Map();
       const counts = new Map();
       const headings = [];
       md.use({renderer:{
@@ -93,6 +96,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           const n = counts.get(name) || 0;
           counts.set(name, n + 1);
           const id = name + (n ? '-' + n : '');
+          titles.set(id,text);
           if (depth === 2) headings.push('<a href="#' + id + '">' + escape(text.replaceAll('`','')) + '</a>');
           return '<h' + depth + ' id="' + id + '">' + this.parser.parseInline(tokens) + '</h' + depth + '>';
         },
@@ -112,6 +116,9 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
         }
       }});
       let article = md.parse(body);
+      if (key) records.set(relative, {key, relative, title:escape(title), content:article, headings:titles,
+        group: groups.find(([,keys]) => keys[0] === key)?.[0] ||
+          (key === cases.keys().next().value ? (en ? 'Game examples' : '工程案例') : '')});
       if (en) article = englishLesson(key, article, labData);
       if (!key) {
         const heading = escape(titleOf(lang, 'Leveling'));
@@ -161,7 +168,18 @@ ${key ? `<nav><b>${en?'Game examples':'工程案例'}</b>${nav(cases.keys())}${g
       files.set(relative+'index.html', html);
       urls.push(canonical);
     }
+    if (process.argv.includes('--check')) checkSearch(searchRows,lang);
     files.set('search-' + lang + '.js','window.configForgeSearch=' + JSON.stringify(searchRows) + ';\n');
+  }
+  for (const key of names) {
+    const cn = url('zh-CN',key), us = url('en',key);
+    const pairs = pairHeadings(key, records.get(cn).headings, records.get(us).headings);
+    for (const path of [cn,us]) {
+      const peer = path === cn ? pairs : new Map([...pairs].map(([a,b])=>[b,a]));
+      const file = path + 'index.html';
+      files.set(file, files.get(file).replace(/<h[2-6] id="([^"]+)"/g,
+        (tag,id)=>peer.has(id) ? tag + ' data-peer="' + escape(peer.get(id)) + '"' : tag));
+    }
   }
   files.set('reader.js',readerScript);
   files.set('guides.css', style + '\n' + readerStyle + readFileSync(new URL('case.css',import.meta.url),'utf8'));
