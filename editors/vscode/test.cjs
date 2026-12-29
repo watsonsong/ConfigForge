@@ -288,3 +288,89 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   assert(!select(history, 'redo'));
   assert.equal(append(history, { size: 64 * 1024 * 1024 + 1 }).cursor, 0);
 }
+
+async function checkWorkspaceHistory() {
+  const path = require('node:path');
+  const crypto = require('node:crypto');
+  const vault = require('./history-store.cjs');
+  const history = require('./workspace-history.cjs');
+  const settings = { get: name => ({ 'assets.workspaceHistoryMaxMiB': 2,
+    'assets.workspaceHistoryMaxSteps': 3, 'assets.workspaceHistoryRetentionDays': 7 })[name] };
+  const policy = vault.limits(settings);
+  assert.deepEqual(policy, { steps: 3, bytes: 2097152, age: 604800000 });
+  assert.deepEqual(vault.limits({ get: () => -1 }), vault.defaults);
+  const now = Date.now();
+  const steps = [0, 1, 2, 3].map(id => ({ id, created: now, size: 1 }));
+  const clip = (cursor, invalid) => vault.trim({ steps, cursor }, policy, now, new Set(invalid));
+  assert.deepEqual(clip(2, [1]), { cursor: 0, steps: steps.slice(2) });
+  assert.deepEqual(clip(2, [2]), { cursor: 2, steps: steps.slice(0, 2) });
+  assert.deepEqual(clip(0), { cursor: 0, steps: steps.slice(0, 3) });
+  steps[1].created -= policy.age;
+  assert.deepEqual(clip(4), { cursor: 2, steps: steps.slice(2) });
+  steps[3].size = policy.bytes;
+  assert.deepEqual(clip(4), { cursor: 1, steps: steps.slice(3) });
+
+  const root = fs.mkdtempSync(path.join(process.env.AGENT_WORK || require('node:os').tmpdir(), 'cf-history-'));
+  try {
+    const file = path.join(root, 'group.json'), dir = file + '.history';
+    const keys = new Map();
+    const state = { file, folders: [{}, {}], encrypt: true, policy,
+      secrets: { get: k => keys.get(k), store: (k, v) => keys.set(k, v) } };
+    fs.mkdirSync(dir);
+    const id = crypto.randomUUID(), bytes = Buffer.from('private table contents');
+    const step = { id, size: bytes.length, hash: crypto.createHash('sha256').update(bytes).digest('hex'),
+      tables: [{ file: 'table', before: 7, after: bytes.length - 7 }] };
+    fs.writeFileSync(path.join(dir, id), bytes);
+    fs.writeFileSync(file, JSON.stringify({ history: { cursor: 1, steps: [step] } }));
+    const { snapshot, legacy } = await vault.load(state);
+    assert(legacy);
+    const { records } = await history.maintain(state, snapshot.history, legacy, true);
+    assert(fs.existsSync(path.join(dir, id)));
+    const json = JSON.stringify({ history: records });
+    await vault.save(state, json);
+    await history.prune(state, records);
+    const migrated = records.steps[0], blob = path.join(dir, migrated.id);
+    assert.deepEqual(fs.readdirSync(dir), [migrated.id]);
+    assert(!fs.readFileSync(blob).includes(bytes));
+    const sealed = fs.readFileSync(file);
+    assert(!sealed.includes('table'));
+    assert.throws(() => vault.open(state, 'snapshot', fs.readFileSync(blob)));
+    assert.throws(() => vault.open({ ...state, file: 'other.json' }, 'snapshot', sealed));
+    await vault.save(state, json);
+    assert(!sealed.equals(fs.readFileSync(file)));
+    const interrupted = { ...state, assertLock: async () => { throw Error('Lost lock'); } };
+    await assert.rejects(vault.save(interrupted, '{}'), /Lost lock/);
+    assert.deepEqual((await vault.load(state)).snapshot.history, records);
+    const peer = { ...state, secret: undefined };
+    fs.writeFileSync(file, 'truncated');
+    assert((await vault.load(peer)).recovered);
+    const current = { file: 'table', before: bytes.subarray(7) };
+    await history.restore(peer, { step: migrated, undo: true }, [current]);
+    assert(current.after.equals(bytes.subarray(0, 7)));
+    const name = vault.secretName(state), original = keys.get(name);
+    keys.delete(name);
+    await assert.rejects(vault.load(peer), /Missing/);
+    keys.set(name, crypto.randomBytes(32).toString('base64'));
+    await assert.rejects(vault.load(peer), /authentication/);
+    keys.set(name, original);
+    await vault.load(peer);
+    const bad = fs.readFileSync(blob);
+    bad[16] ^= 1;
+    fs.writeFileSync(blob, bad);
+    await assert.rejects(history.restore(peer, { step: migrated, undo: true }, [current]), /authentication/);
+    assert.equal((await history.maintain(peer, records, false, true)).records.steps.length, 0);
+    const tmp = file + '.' + crypto.randomUUID();
+    fs.writeFileSync(tmp, 'partial');
+    await vault.sweep(peer);
+    assert(!fs.existsSync(tmp));
+    fs.writeFileSync(file + '.recovery', 'broken');
+    await vault.load(peer);
+    assert(fs.readFileSync(file).equals(fs.readFileSync(file + '.recovery')));
+    fs.writeFileSync(file, 'broken');
+    fs.writeFileSync(file + '.recovery', 'broken');
+    await assert.rejects(vault.load(peer), /format/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+checkWorkspaceHistory().catch(error => { console.error(error); process.exitCode = 1; });

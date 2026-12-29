@@ -78,6 +78,11 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "configforge.recoverWorkspaceAssets",
+        "title": "ConfigForge: Check and Repair Workspace Asset History",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "configforge.clearWorkspaceAssets",
         "title": "ConfigForge: Clear Workspace Asset History",
         "enablement": "isWorkspaceTrusted"
@@ -158,7 +163,31 @@
           "type": "boolean",
           "scope": "machine",
           "default": true,
-          "description": "Keep local undo and redo history for multi-root and linked workspaces. Stores exact saved table versions in extension storage (24 steps, 64 MiB per group). Use Clear Workspace Asset History to remove them."
+          "description": "Keep local undo and redo history for multi-root and linked workspaces. Encrypts saved table versions and the index using a key in VS Code SecretStorage. Use Clear Workspace Asset History to remove them."
+        },
+        "configforge.assets.workspaceHistoryRetentionDays": {
+          "type": "integer",
+          "scope": "machine",
+          "minimum": 1,
+          "maximum": 365,
+          "default": 30,
+          "description": "Days to retain each step from creation. Active groups are checked hourly."
+        },
+        "configforge.assets.workspaceHistoryMaxMiB": {
+          "type": "integer",
+          "scope": "machine",
+          "minimum": 1,
+          "maximum": 256,
+          "default": 64,
+          "description": "Maximum combined table bytes before encryption per group in MiB."
+        },
+        "configforge.assets.workspaceHistoryMaxSteps": {
+          "type": "integer",
+          "scope": "machine",
+          "minimum": 1,
+          "maximum": 128,
+          "default": 24,
+          "description": "Maximum undo and redo steps per group."
         },
         "configforge.assets.linkedWorkspaces": {
           "type": "array",

@@ -25,3 +25,4 @@ volume-assets.cjs
 asset-workspaces.cjs
 asset-windows.cjs
 workspace-history.cjs
+history-store.cjs

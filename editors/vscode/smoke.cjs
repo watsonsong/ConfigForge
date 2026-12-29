@@ -947,7 +947,10 @@ async function checkExplorer() {
     if (external === 'seed-linked') return;
     const { exclusive } = require('./asset-workspaces.cjs');
     const lockState = { shared: true, file: path.join(path.dirname(root), 'test-lease') };
+    const stale = { host: require('node:os').hostname(), pid: 2147483647 };
+    await fs.writeFile(lockState.file + '.lock', JSON.stringify(stale));
     await exclusive(lockState, async () => {
+      await lockState.assertLock();
       await assert.rejects(exclusive(lockState, () => assert.fail('Overlapping write')), { code: 'EBUSY' });
     });
     await exclusive(lockState, async () => {
@@ -1034,6 +1037,7 @@ async function checkExplorer() {
     await fs.unlink(file('Icons.meta'));
     assert(await workspaceHistory('undo'));
     assert(await workspaceHistory('redo'));
+    assert(await workspaceHistory('recover'));
     assert(await workspaceHistory('clear'));
     assert.equal(await workspaceHistory('undo'), false);
     const second = path.join(peer, 'ConfigForge.cfs');

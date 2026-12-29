@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { hostname } = require('node:os');
 const vscode = require('vscode');
 const { config, projects, inside } = require('./project.cjs');
 
@@ -61,10 +62,35 @@ async function scope(group, api) {
   return { roots, root: roots.length === 1 ? roots[0] : roots, entries, clean, validate, reindex };
 }
 
+// Serialize stale-owner checks so concurrent recoveries cannot unlink a
+// successor's lock. Unknown hosts, malformed locks and live PIDs stay busy.
+async function reclaim(lock) {
+  const guard = lock + '.reap';
+  const token = await fs.open(guard, 'wx', 0o600).catch(e => { if (e.code !== 'EEXIST') throw e; });
+  if (!token) return false;
+  try {
+    const stat = await fs.lstat(lock);
+    if (!stat.isFile() || stat.size > 1024) return false;
+    const { host, pid } = JSON.parse(await fs.readFile(lock, 'utf8'));
+    if (host !== hostname() || !Number.isSafeInteger(pid) || pid <= 0) return false;
+    try { process.kill(pid, 0); return false; }
+    catch (error) { if (error.code !== 'ESRCH') return false; }
+    const current = await fs.lstat(lock);
+    if (current.dev !== stat.dev || current.ino !== stat.ino) return false;
+    await fs.unlink(lock);
+    return true;
+  } catch (e) {
+    return e.code === 'ENOENT';
+  } finally {
+    await token.close();
+    await fs.unlink(guard);
+  }
+}
+
 // Independent extension hosts share a snapshot. Hold the lock through the
 // preview and validation so a second window cannot apply a stale plan.
 async function exclusive(state, action) {
-  if (!state.shared) return action();
+  if (!state.shared && !(state.folders?.length > 1 && state.file)) return action();
   await fs.mkdir(path.dirname(state.file), { recursive: true });
   const lock = state.file + '.lock';
   let handle;
@@ -72,7 +98,10 @@ async function exclusive(state, action) {
     handle = await fs.open(lock, 'wx', 0o600);
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    throw Object.assign(Error('Linked workspace check already active. Retry after closing other checks. Lock: ' + lock), { code: 'EBUSY' });
+    if (await reclaim(lock)) {
+      handle = await fs.open(lock, 'wx', 0o600).catch(error => { if (error.code !== 'EEXIST') throw error; });
+    }
+    if (!handle) throw Object.assign(Error('Linked workspace check already active. Retry after closing other checks. Lock: ' + lock), { code: 'EBUSY' });
   }
   const identity = await handle.stat({ bigint: true });
   const owns = async () => {
@@ -83,7 +112,7 @@ async function exclusive(state, action) {
     if (!await owns()) throw Error('Linked workspace lock changed. Check other windows before retrying.');
   };
   try {
-    await handle.writeFile(JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
+    await handle.writeFile(JSON.stringify({ host: hostname(), pid: process.pid, started: new Date().toISOString() }));
     state.loaded = false;
     state.previous = undefined;
     return await action();

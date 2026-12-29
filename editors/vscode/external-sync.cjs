@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 const path = require('node:path');
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const vscode = require('vscode');
-const fs = require('node:fs/promises');
+const vault = require('./history-store.cjs');
 const history = require('./workspace-history.cjs');
 const windows = require('./asset-windows.cjs');
 const workspaces = require('./asset-workspaces.cjs');
@@ -26,7 +26,7 @@ exports.install = (context, api) => {
       const name = createHash('sha256').update(key).digest('hex') + '.json';
       const storage = group.shared ? context.globalStorageUri : context.storageUri;
       const file = storage && path.join(storage.fsPath, name);
-      states.set(key, { file, ...group, generation: 0, writes: Promise.resolve() });
+      states.set(key, { file, secrets: context.secrets, ...group, generation: 0, writes: Promise.resolve() });
     }
     const state = states.get(key);
     for (const member of state.folders) byFolder.set(member, state);
@@ -47,18 +47,7 @@ exports.install = (context, api) => {
     }
     if (!state.file) return published();
     state.writes = state.writes.catch(() => {}).then(async () => {
-      if (!data) return fs.rm(state.file, { force: true });
-      await fs.mkdir(path.dirname(state.file), { recursive: true });
-      await state.assertLock?.();
-      const tmp = state.file + '.' + randomUUID();
-      await fs.writeFile(tmp, data, { flag: 'wx', mode: 0o600 });
-      try {
-        await state.assertLock?.();
-        await fs.rename(tmp, state.file);
-      } catch (error) {
-        await fs.rm(tmp, { force: true });
-        throw error;
-      }
+      await vault.save(state, data);
     }).then(async () => {
       published();
       await history.prune(state, snapshot?.history).catch(e => console.warn('ConfigForge history cleanup:', e.message));
@@ -75,28 +64,54 @@ exports.install = (context, api) => {
       if (manual) vscode.window.showWarningMessage('Enable external checks for all participating folders.');
       return false;
     }
-    if (!state.loaded && state.file) {
-      const saved = await fs.readFile(state.file, 'utf8').catch(e => {
-        if (e.code !== 'ENOENT') throw e;
-      });
+    const direction = typeof manual === 'string' ? manual : undefined;
+    const multi = state.folders.length > 1;
+    const keepHistory = multi && config(folder).get('assets.workspaceHistory', true);
+    state.encrypt = keepHistory;
+    state.policy = vault.limits(config(folder));
+    if (multi && !state.file) throw Error('Workspace storage unavailable.');
+    if (state.file && (!state.loaded || multi)) {
+      let saved;
+      try { saved = await vault.load(state); }
+      catch (error) {
+        if (direction !== 'clear') throw error;
+        await store(state, undefined);
+        await state.secrets.delete(vault.secretName(state));
+        saved = {};
+      }
       if (!valid()) return;
-      if (saved) state.previous = JSON.parse(saved);
+      const snapshot = saved.snapshot;
+      state.previous = snapshot;
       state.loaded = true;
+      if (multi) {
+        const verify = !state.inspected || (direction && direction !== 'expire') || saved.recovered;
+        if (saved.recovered) vscode.window.showWarningMessage('Recovered workspace history from the encrypted mirror.');
+        let records, damaged;
+        if (snapshot?.history && keepHistory && direction !== 'clear') {
+          ({ records, damaged } = await history.maintain(state, snapshot.history, saved.legacy, verify));
+        }
+        if (!valid()) return;
+        if (snapshot && (saved.legacy || (saved.encrypted && !keepHistory) ||
+            records?.steps.length !== snapshot.history?.steps.length)) {
+          await store(state, { ...snapshot, history: records });
+        }
+        if (verify || saved.legacy) {
+          await state.assertLock?.();
+          await vault.sweep(state);
+          await history.prune(state, records);
+          state.inspected = true;
+        }
+        if (damaged) vscode.window.showWarningMessage('Removed damaged workspace history and unreachable steps.');
+        if (direction === 'expire') return true;
+        if (direction === 'clear' || direction === 'recover') {
+          vscode.window.showInformationMessage(direction === 'clear' ? 'Cleared workspace asset history.' :
+            'Checked workspace asset history. Remaining steps: ' + (records?.steps.length || 0));
+          return true;
+        }
+      }
     }
     const previous = state.previous;
     if (previous) state.roots = previous.roots;
-    const keepHistory = state.folders.length > 1 && config(folder).get('assets.workspaceHistory', true);
-    const direction = typeof manual === 'string' ? manual : undefined;
-    if (direction === 'clear') {
-      if (previous) await store(state, { ...previous, history: undefined });
-      await history.prune(state);
-      vscode.window.showInformationMessage('Cleared workspace asset history.');
-      return true;
-    }
-    if (!keepHistory && previous?.history) {
-      delete previous.history;
-      await store(state, previous);
-    }
     const scope = await workspaces.scope(state, api);
     const { root, entries } = scope;
     if (!entries.length) {
@@ -128,7 +143,7 @@ exports.install = (context, api) => {
       };
       if (operation && keepHistory) {
         await history.commit(state, currentHistory, operation, verified, publish);
-        if (!next.history.steps.length) vscode.window.showWarningMessage('Workspace history cleared. This change exceeds 64 MiB.');
+        if (!next.history.steps.length) vscode.window.showWarningMessage('Workspace history cleared. This change exceeds the configured capacity.');
       } else {
         if (!confirm && api.busy()) return schedule(folder);
         await publish(currentHistory);
@@ -264,7 +279,7 @@ exports.install = (context, api) => {
       return false;
     }
     const state = stateFor(folder);
-    clearTimeout(state.timer);
+    if (manual !== 'expire') clearTimeout(state.timer);
     if (state.task) return manual ? state.task.then(() => !state.obsolete && run(folder, manual)) : schedule(folder);
     if (api.busy()) {
       if (typeof manual === 'string') {
@@ -274,11 +289,12 @@ exports.install = (context, api) => {
       return schedule(folder);
     }
     state.task = workspaces.exclusive(state, () => scan(folder, state, manual)).catch(error => {
-      if (!manual && state.shared && error.code === 'EBUSY' && !state.obsolete && (state.retries || 0) < 4) {
+      if (!manual && state.folders.length > 1 && error.code === 'EBUSY' && !state.obsolete && (state.retries || 0) < 4) {
         state.retries = (state.retries || 0) + 1;
         return schedule(folder);
       }
-      if (manual || ((state.previous || state.shared) && !state.rebase && state.warning !== error.message &&
+      if (manual === 'expire' && error.code === 'EBUSY') return false;
+      if ((manual && manual !== 'expire') || ((state.previous || state.folders.length > 1) && !state.rebase && state.warning !== error.message &&
           !/^(Project validation failed|Save project inputs)/.test(error.message))) {
         state.warning = error.message;
         console.warn('ConfigForge external', error.message);
@@ -353,7 +369,7 @@ exports.install = (context, api) => {
     state.rebase = true;
     workspaces.exclusive(state, () => store(state, undefined)).catch(e => console.warn('ConfigForge external', e.message));
   }
-  for (const action of ['undo', 'redo', 'clear']) {
+  for (const action of ['undo', 'redo', 'clear', 'recover']) {
     const command = 'configforge.' + action + 'WorkspaceAssets';
     context.subscriptions.push(vscode.commands.registerCommand(command, async () => {
       const groups = leaders().filter(f => stateFor(f).folders.length > 1);
@@ -367,6 +383,12 @@ exports.install = (context, api) => {
       return selected ? run(selected, action) : false;
     }));
   }
+  const expiry = setInterval(() => {
+    for (const folder of leaders()) {
+      const state = stateFor(folder);
+      if (state.folders.length > 1 && !state.task && !api.busy()) void run(folder, 'expire');
+    }
+  }, 3600000);
   const watcher = vscode.workspace.createFileSystemWatcher('**/*');
   const cleanDocument = doc => {
     if (doc.uri.scheme !== 'file') return;
@@ -384,7 +406,8 @@ exports.install = (context, api) => {
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('configforge.assets.externalSync') ||
           e.affectsConfiguration('configforge.assets.linkedWorkspaces') ||
-          e.affectsConfiguration('configforge.assets.workspaceHistory') ||
+          ['', 'MaxMiB', 'MaxSteps', 'RetentionDays'].some(suffix =>
+            e.affectsConfiguration('configforge.assets.workspaceHistory' + suffix)) ||
           e.affectsConfiguration('configforge.languageServer')) configure();
     }),
     vscode.commands.registerCommand('configforge.syncExternalAssets', async () => {
@@ -399,6 +422,7 @@ exports.install = (context, api) => {
     }),
     { dispose() {
       stopped = true;
+      clearInterval(expiry);
       for (const watcher of watchers) watcher.dispose();
       for (const state of states.values()) disconnect(state);
     } });

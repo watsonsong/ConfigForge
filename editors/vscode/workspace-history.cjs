@@ -5,18 +5,15 @@ const { createHash, randomUUID } = require('node:crypto');
 const { bindings } = require('./explorer-history.cjs');
 const { reader } = require('./volume-assets.cjs');
 
-const limit = 64 * 1024 * 1024;
+const vault = require('./history-store.cjs');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const folder = state => state.file + '.history';
 const empty = () => ({ cursor: 0, steps: [] });
 
-function append(history, step) {
-  if (step.size > limit) return empty();
+function append(history, step, policy = vault.defaults) {
   const steps = history.steps.slice(0, history.cursor);
-  steps.push(step);
-  let total = steps.reduce((sum, item) => sum + item.size, 0);
-  while (steps.length > 24 || total > limit) total -= steps.shift().size;
-  return { steps, cursor: steps.length };
+  steps.push({ created: Date.now(), ...step });
+  return vault.trim({ steps, cursor: steps.length }, policy);
 }
 
 function select(history, direction, pairs) {
@@ -49,16 +46,57 @@ async function verifyMoves(replay, plan, index) {
   }
 }
 
-async function restore(state, replay, files) {
-  const { step, undo } = replay;
-  if (!/^[a-f0-9-]{36}$/.test(step.id) || step.size > limit || step.tables.length !== files.length) {
-    throw Error('The set of affected tables changed.');
-  }
+async function payload(state, step, legacy, verify) {
+  if (!vault.uuid.test(step.id) || step.size > 256 * 1024 * 1024 ||
+      !(await fs.lstat(folder(state))).isDirectory()) throw Error('Invalid workspace history entry.');
   const file = path.join(folder(state), step.id);
   const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.size !== step.size) throw Error('Incomplete workspace history.');
-  const data = await fs.readFile(file);
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size !== step.size + (legacy ? 0 : vault.overhead)) {
+    throw Error('Incomplete workspace history.');
+  }
+  if (!verify && !legacy) return;
+  const bytes = await fs.readFile(file);
+  const data = legacy ? bytes : vault.open(state, step.id, bytes);
   if (digest(data) !== step.hash) throw Error('Workspace history has changed.');
+  return { data, created: Math.floor(stat.mtimeMs) };
+}
+
+async function writePayload(state, id, data) {
+  const dir = folder(state);
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  if (!(await fs.lstat(dir)).isDirectory()) throw Error('Unsafe workspace history folder.');
+  const handle = await fs.open(path.join(dir, id), 'wx', 0o600);
+  try { await handle.writeFile(vault.seal(state, id, data)); await handle.sync(); }
+  finally { await handle.close(); }
+}
+
+// Migration stages new blobs under new IDs. Until the index is published,
+// the original plaintext generation remains intact and can be retried.
+async function maintain(state, history, legacy, verify) {
+  const now = Date.now(), invalid = new Set();
+  const steps = history.steps.map(step => legacy ? { ...step, created: now } : step);
+  const kept = vault.trim({ ...history, steps }, state.policy, now);
+  for (const step of kept.steps) {
+    let item;
+    try { item = await payload(state, step, legacy, verify); }
+    catch (e) {
+      if (e.code && e.code !== 'ENOENT') throw e;
+      invalid.add(step.id);
+      continue;
+    }
+    if (legacy) {
+      step.created = item.created;
+      step.id = randomUUID();
+      await writePayload(state, step.id, item.data);
+    }
+  }
+  return { records: vault.trim(kept, state.policy, now, invalid), damaged: invalid.size };
+}
+
+async function restore(state, replay, files) {
+  const { step, undo } = replay;
+  if (step.tables.length !== files.length) throw Error('The set of affected tables changed.');
+  const { data } = await payload(state, step, false, true);
   let offset = 0;
   for (const table of step.tables) {
     const current = files.find(f => f.file === table.file);
@@ -87,7 +125,7 @@ async function commit(state, history, operation, verified, publish) {
   }
   const { index, files, plan } = operation;
   const size = files.reduce((n, f) => n + f.before.length + f.after.length, 0);
-  if (size > limit) return publish(empty());
+  if (size > state.policy.bytes) return publish(empty());
   const hash = reader(), moves = [];
   for (const { from, to, native, directory } of plan.moves) {
     moves.push({ from, to, native, directory, hash: await hash(to) });
@@ -96,18 +134,8 @@ async function commit(state, history, operation, verified, publish) {
   const data = Buffer.concat(files.flatMap(f => [f.before, f.after]));
   const step = { id: randomUUID(), moves, size, tables, hash: digest(data),
     before: bindings(index), after: bindings(verified) };
-  const dir = folder(state), file = path.join(dir, step.id);
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  if (!(await fs.lstat(dir)).isDirectory()) throw Error('Unsafe workspace history folder.');
-  const handle = await fs.open(file, 'wx', 0o600);
-  try {
-    try { await handle.writeFile(data); await handle.sync(); }
-    finally { await handle.close(); }
-    await publish(append(history || empty(), step));
-  } catch (error) {
-    await fs.unlink(file).catch(() => {});
-    throw error;
-  }
+  await writePayload(state, step.id, data);
+  await publish(append(history || empty(), step, state.policy));
 }
 
 async function prune(state, history) {
@@ -119,8 +147,8 @@ async function prune(state, history) {
   if (!stat.isDirectory()) throw Error('Unsafe workspace history folder.');
   const names = await fs.readdir(dir);
   for (const name of names) {
-    if (/^[a-f0-9-]{36}$/.test(name) && !keep.has(name)) await fs.unlink(path.join(dir, name));
+    if (vault.uuid.test(name) && !keep.has(name)) await fs.unlink(path.join(dir, name));
   }
 }
 
-module.exports = { append, select, verifyMoves, restore, commit, prune };
+module.exports = { append, select, verifyMoves, restore, commit, maintain, prune };
