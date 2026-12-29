@@ -86,11 +86,11 @@ impl Parser<'_> {
             let mut props = self.docs();
             let t = self.token();
             if self.next_is("=") && props.is_empty() {
-                let key = self.name()?;
+                let key = self.property()?;
                 self.expect("=")?;
                 let value = self.value()?;
                 self.expect(";")?;
-                self.put(out, key.text, key.at, value)?;
+                self.put(out, &key, t.at, value)?;
                 continue;
             }
             if matches!(kind, "tables" | "structs" | "fragments")

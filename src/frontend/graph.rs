@@ -30,13 +30,47 @@ impl ModuleGraph {
         &mut self,
         path: &Path,
         read: &impl Fn(&Path) -> Result<ProjectConfig>,
+        restricted: bool,
+    ) -> Result<usize> {
+        let mut chain = Vec::new();
+        self.visit(path, read, restricted, &mut chain)
+            .map_err(|err| {
+                if chain.len() < 2 {
+                    return err;
+                }
+                let route = chain
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" -> ");
+                let mut diagnostics = err.diagnostics();
+                for d in &mut diagnostics {
+                    d.message = format!("Import chain {route}: {}", d.message);
+                }
+                ConfigForgeError::ValidationReport(crate::DiagnosticReport { diagnostics })
+            })
+    }
+
+    fn visit(
+        &mut self,
+        path: &Path,
+        read: &impl Fn(&Path) -> Result<ProjectConfig>,
+        restricted: bool,
         chain: &mut Vec<PathBuf>,
     ) -> Result<usize> {
+        chain.push(path.to_owned());
         let path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
             path: path.to_owned(),
             source,
         })?;
+        if restricted && chain.len() > 1 && !path.starts_with(chain[0].parent().unwrap()) {
+            return Err(super::invalid(
+                Some(&path),
+                "import outside project directory".into(),
+            ));
+        }
         if let Some(&id) = self.ids.get(&path) {
+            chain.pop();
             return Ok(id);
         }
         let mut config = read(&path)?;
@@ -49,9 +83,22 @@ impl ModuleGraph {
             config,
         });
         let base = path.parent().unwrap_or(Path::new("."));
-        chain.push(path.clone());
+        *chain.last_mut().unwrap() = path.clone();
         for import in imports {
-            let child = self.discover(&base.join(import), read, chain)?;
+            if restricted
+                && (import.has_root()
+                    || matches!(
+                        import.components().next(),
+                        Some(std::path::Component::Prefix(_))
+                    ))
+            {
+                chain.push(import.clone());
+                return Err(super::invalid(
+                    Some(&import),
+                    "expected relative import within project directory".into(),
+                ));
+            }
+            let child = self.visit(&base.join(import), read, restricted, chain)?;
             self.nodes[id].imports.push(child);
         }
         chain.pop();

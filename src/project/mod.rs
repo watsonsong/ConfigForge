@@ -19,6 +19,28 @@ pub use crate::meta::{AssetSearchPathConfig, AssetsConfig};
 use crate::FrontendRegistry;
 pub use crate::frontend::{ProjectConfig, ProjectConfigMeta, TargetConfig, TargetExportConfig};
 
+/// Shared frontend selection and import policy for every project operation.
+#[derive(Clone, Copy)]
+pub struct ProjectLoader<'a> {
+    registry: &'a FrontendRegistry,
+    restricted: bool,
+}
+impl<'a> ProjectLoader<'a> {
+    pub fn new(registry: &'a FrontendRegistry) -> Self {
+        Self {
+            registry,
+            restricted: false,
+        }
+    }
+    /// Require relative imports resolving inside the entry file's directory.
+    pub fn restrict_imports(mut self) -> Self {
+        self.restricted = true;
+        self
+    }
+    pub fn load(self, path: impl AsRef<Path>) -> Result<ProjectConfig> {
+        ProjectConfig::load_with_inputs(path.as_ref(), self).map(|(config, _)| config)
+    }
+}
 impl ProjectConfig {
     pub fn from_path(path: impl AsRef<Path>) -> Result<Self> {
         Self::from_path_with_registry(path, &FrontendRegistry::legacy_toml())
@@ -29,14 +51,14 @@ impl ProjectConfig {
         path: impl AsRef<Path>,
         registry: &FrontendRegistry,
     ) -> Result<Self> {
-        Self::load_with_inputs(path.as_ref(), registry).map(|(project, _)| project)
+        ProjectLoader::new(registry).load(path)
     }
 
     pub(crate) fn load_with_inputs(
         path: &Path,
-        registry: &FrontendRegistry,
+        loader: ProjectLoader<'_>,
     ) -> Result<(Self, BTreeSet<PathBuf>)> {
-        let (merged, mut visited) = Self::load_fragments(path, None, registry)?;
+        let (merged, mut visited) = Self::load_fragments(path, None, loader)?;
         if let Some(root) = &merged.project.input {
             for table in &merged.tables {
                 // Also protect inactive overrides and sources of other targets.
@@ -51,49 +73,26 @@ impl ProjectConfig {
         Ok((merged, visited))
     }
 
-    pub(crate) fn inspect_imports(path: &Path) -> Result<(Self, ImportAudit)> {
+    pub(crate) fn inspect_imports(
+        path: &Path,
+        loader: ProjectLoader<'_>,
+    ) -> Result<(Self, ImportAudit)> {
         let mut audit = ImportAudit::default();
-        let (project, _) =
-            Self::load_fragments(path, Some(&mut audit), &FrontendRegistry::legacy_toml())?;
+        let (project, _) = Self::load_fragments(path, Some(&mut audit), loader)?;
         Ok((project, audit))
     }
 
     fn load_fragments(
         path: &Path,
         mut audit: Option<&mut ImportAudit>,
-        registry: &FrontendRegistry,
+        loader: ProjectLoader<'_>,
     ) -> Result<(Self, BTreeSet<PathBuf>)> {
         let mut graph = crate::frontend::ModuleGraph::default();
-        let mut chain = Vec::new();
-        let entry = graph
-            .discover(
-                path,
-                &|path| Ok(registry.parse_project(path)?.config),
-                &mut chain,
-            )
-            .map_err(|error| {
-                if audit.is_some()
-                    && !chain.is_empty()
-                    && matches!(
-                        error,
-                        ConfigForgeError::ReadFile { .. } | ConfigForgeError::ParseProject { .. }
-                    )
-                {
-                    let chain = chain
-                        .iter()
-                        .map(|p| p.display().to_string())
-                        .collect::<Vec<_>>()
-                        .join(" -> ");
-                    project_config_error(
-                        format!("Import chain {chain}: {error}"),
-                        "project.imports",
-                        chain,
-                        "readable project fragments",
-                    )
-                } else {
-                    error
-                }
-            })?;
+        let entry = graph.discover(
+            path,
+            &|path| Ok(loader.registry.parse_project(path)?.config),
+            loader.restricted,
+        )?;
         let mut visited = BTreeSet::new();
         for node in &mut graph.nodes {
             visited.insert(node.path.clone());

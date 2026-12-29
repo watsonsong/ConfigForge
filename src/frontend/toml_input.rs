@@ -42,9 +42,13 @@ impl ConfigFrontend for TomlFrontend {
         #[serde(default, deny_unknown_fields)]
         struct Document {
             imports: Vec<std::path::PathBuf>,
+            #[serde(deserialize_with = "crate::config_value::objects")]
             enums: Vec<crate::meta::EnumMeta>,
+            #[serde(deserialize_with = "crate::config_value::objects")]
             structs: Vec<crate::meta::StructMeta>,
+            #[serde(deserialize_with = "crate::config_value::objects")]
             tables: Vec<crate::meta::TableMeta>,
+            #[serde(deserialize_with = "crate::config_value::objects")]
             asset_kinds: Vec<crate::meta::AssetKindMeta>,
         }
         let doc: Document =

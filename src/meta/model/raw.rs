@@ -16,12 +16,16 @@ pub struct MetaModel {
     #[serde(skip)]
     pub declaration_sources: super::super::DeclarationSources,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub enums: Vec<EnumMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub structs: Vec<StructMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub tables: Vec<TableMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub asset_kinds: Vec<AssetKindMeta>,
 }
 
@@ -35,6 +39,7 @@ pub struct AssetsConfig {
     #[serde(default)]
     pub root: Option<PathBuf>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub search_paths: Vec<AssetSearchPathConfig>,
 }
 
@@ -98,6 +103,7 @@ pub struct AssetKindMeta {
     #[serde(default)]
     pub deny_patterns: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub regex_rules: Vec<AssetRegexRuleMeta>,
     #[serde(default)]
     pub allow_auto_complete: bool,
@@ -164,6 +170,7 @@ pub struct EnumMeta {
     #[serde(default)]
     pub desc: Option<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub values: Vec<EnumValueMeta>,
 }
 
@@ -180,10 +187,12 @@ pub struct EnumValueMeta {
 pub struct StructMeta {
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub foreign_keys: Vec<StructForeignKeyMeta>,
     #[serde(default)]
     pub desc: Option<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub fields: Vec<FieldMeta>,
 }
 
@@ -198,10 +207,13 @@ pub struct TableMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::optional_object")]
     pub row_export: Option<RowExportPolicy>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub validators: Vec<ValidatorMeta>,
     #[serde(
         default,
@@ -210,16 +222,22 @@ pub struct TableMeta {
     )]
     pub source: Option<SourceRef>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub sources: Vec<SourceRef>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub override_sources: Vec<SourceRef>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub fields: Vec<FieldMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub fragments: Vec<FragmentMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub indexes: Vec<IndexMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub foreign_keys: Vec<ForeignKeyMeta>,
     #[serde(default)]
     pub primary_index: Option<String>,
@@ -240,8 +258,10 @@ pub struct FragmentMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub fields: Vec<FieldMeta>,
 }
 
@@ -260,6 +280,7 @@ pub struct SourceRef {
     #[serde(default)]
     pub fragments: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
 }
 
@@ -281,7 +302,7 @@ impl SourceRef {
 #[serde(untagged)]
 enum SourceRefInput {
     Path(String),
-    Ref(SourceRef),
+    Ref(#[serde(deserialize_with = "crate::config_value::object")] SourceRef),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -303,8 +324,10 @@ pub struct FieldMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub validators: Vec<ValidatorMeta>,
     #[serde(default)]
     pub tool_only: Option<bool>,
@@ -317,6 +340,7 @@ pub struct FieldMeta {
     #[serde(default)]
     pub unique: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::optional_object")]
     pub foreign_key: Option<FieldForeignKeyMeta>,
     #[serde(default, rename = "color_format")]
     pub color_format: Option<ColorFormat>,
@@ -440,6 +464,7 @@ pub struct FieldForeignKeyMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     pub target_table: String,
     #[serde(default)]
@@ -459,6 +484,7 @@ pub struct StructForeignKeyMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
     pub fields: Vec<String>,
@@ -552,6 +578,7 @@ pub struct ForeignKeyMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
     pub fields: Vec<String>,
@@ -594,6 +621,7 @@ pub struct ValidatorReportMeta {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct ValidatorMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::config_value::optional_object")]
     pub report: Option<ValidatorReportMeta>,
     pub kind: String,
     #[serde(default)]
@@ -603,6 +631,7 @@ pub struct ValidatorMeta {
     #[serde(default)]
     pub severity: ValidationSeverity,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
     pub message: Option<String>,
@@ -681,6 +710,7 @@ pub struct IndexMeta {
     #[serde(default = "default_export")]
     pub export: bool,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub export_when: ExportCondition,
     #[serde(default)]
     pub fields: Vec<String>,

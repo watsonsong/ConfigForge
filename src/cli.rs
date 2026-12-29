@@ -29,6 +29,9 @@ struct Cli {
     /// Path to ConfigForge project config.
     #[arg(long)]
     project: PathBuf,
+    /// Require relative imports inside the project directory.
+    #[arg(long)]
+    restrict_imports: bool,
     /// Target to build. Repeat for multiple targets.
     #[arg(
         long,
@@ -121,6 +124,9 @@ impl From<CliWriteMode> for ArtifactWriteMode {
 struct Doctor {
     #[arg(long, default_value = "ConfigForge.toml")]
     project: PathBuf,
+    /// Require relative imports inside the project directory.
+    #[arg(long)]
+    restrict_imports: bool,
     #[arg(long, conflicts_with = "all_targets")]
     target: Option<String>,
     #[arg(long)]
@@ -150,6 +156,9 @@ enum Scope {
 struct Refs {
     #[arg(long, default_value = "ConfigForge.toml")]
     project: PathBuf,
+    /// Require relative imports inside the project directory.
+    #[arg(long)]
+    restrict_imports: bool,
     #[arg(long)]
     target: String,
     #[arg(long = "tag")]
@@ -168,9 +177,10 @@ struct Refs {
 }
 
 impl Refs {
-    fn execute(self) -> anyhow::Result<bool> {
+    fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
         let hits = crate::build::query_references(
+            loader(registry, self.restrict_imports),
             &self.project,
             &self.target,
             &self.tags,
@@ -248,7 +258,22 @@ impl Schema {
     }
 }
 
+fn loader(registry: &crate::FrontendRegistry, restricted: bool) -> crate::ProjectLoader<'_> {
+    let loader = crate::ProjectLoader::new(registry);
+    if restricted {
+        loader.restrict_imports()
+    } else {
+        loader
+    }
+}
+#[derive(Parser)]
+#[command(bin_name = "config-forge frontends")]
+struct Frontends {
+    #[arg(long, required = true)]
+    json: bool,
+}
 enum Request {
+    Frontends,
     Snapshot(review::Snapshot),
     Diff(review::Diff),
     Impact(review::Impact),
@@ -260,7 +285,9 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "snapshot") {
+        if args.get(1).is_some_and(|s| s == "frontends") {
+            Frontends::try_parse_from(&args[1..]).map(|_| Self::Frontends)
+        } else if args.get(1).is_some_and(|s| s == "snapshot") {
             review::Snapshot::try_parse_from(&args[1..]).map(Self::Snapshot)
         } else if args.get(1).is_some_and(|s| s == "diff") {
             review::Diff::try_parse_from(&args[1..]).map(Self::Diff)
@@ -278,22 +305,30 @@ impl Request {
             Cli::try_parse_from(args).map(Self::Build)
         }
     }
-    fn execute(self) -> anyhow::Result<bool> {
+    fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         match self {
+            Self::Frontends => {
+                println!(
+                    "{}",
+                    serde_json::to_string(&registry.descriptors().collect::<Vec<_>>())?
+                );
+                Ok(true)
+            }
             Self::Schema(cli) => cli.execute(),
-            Self::Snapshot(cli) => cli.execute(),
+            Self::Snapshot(cli) => cli.execute(registry),
             Self::Diff(cli) => cli.execute(),
             Self::Impact(cli) => cli.execute(),
-            Self::Build(cli) => run_with_args(cli).map(|_| true),
+            Self::Build(cli) => run_with_args(cli, registry).map(|_| true),
             Self::Validators(cli) => cli.execute(),
-            Self::Refs(cli) => cli.execute(),
-            Self::Doctor(cli) => cli.execute(),
+            Self::Refs(cli) => cli.execute(registry),
+            Self::Doctor(cli) => cli.execute(registry),
         }
     }
 }
 impl Doctor {
-    fn execute(self) -> anyhow::Result<bool> {
+    fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         let checks = crate::build::doctor::inspect(
+            loader(registry, self.restrict_imports),
             &self.project,
             self.target.as_deref(),
             self.all_targets,
@@ -372,8 +407,19 @@ impl Doctor {
 pub fn run() -> anyhow::Result<()> {
     let args = std::env::args_os().collect::<Vec<_>>();
     let request = Request::parse(&args).unwrap_or_else(|e| e.exit());
-    anyhow::ensure!(request.execute()?, "project environment checks failed");
+    anyhow::ensure!(
+        request.execute(&crate::FrontendRegistry::legacy_toml())?,
+        "project environment checks failed"
+    );
     Ok(())
+}
+
+/// Execute a CLI request (including argv[0]) with an application registry.
+pub fn run_with_registry(
+    args: &[std::ffi::OsString],
+    registry: &crate::FrontendRegistry,
+) -> anyhow::Result<bool> {
+    Request::parse(args)?.execute(registry)
 }
 
 pub fn run_main() -> ExitCode {
@@ -406,13 +452,13 @@ pub fn run_main() -> ExitCode {
         Request::Snapshot(c) => c.diagnostic_format,
         Request::Diff(c) => c.diagnostic_format,
         Request::Impact(c) => c.diagnostic_format,
-        Request::Schema(_) => CliDiagnosticFormat::Human,
+        Request::Frontends | Request::Schema(_) => CliDiagnosticFormat::Human,
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,
         Request::Doctor(c) => c.diagnostic_format,
     };
-    match cli.execute() {
+    match cli.execute(&crate::FrontendRegistry::legacy_toml()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
@@ -422,7 +468,7 @@ pub fn run_main() -> ExitCode {
     }
 }
 
-fn run_with_args(cli: Cli) -> anyhow::Result<()> {
+fn run_with_args(cli: Cli, registry: &crate::FrontendRegistry) -> anyhow::Result<()> {
     let execution = ExecutionOptions::from_cli(cli.jobs, None, None, cli.serial)?;
     let artifact_write_mode = if cli.dry_run {
         ArtifactWriteMode::DryRun
@@ -462,7 +508,7 @@ fn run_with_args(cli: Cli) -> anyhow::Result<()> {
         cli.target.join(", ")
     };
     let build_result = build_target_with_trace(
-        &crate::FrontendRegistry::legacy_toml(),
+        loader(registry, cli.restrict_imports),
         BuildOptions {
             project_path: &cli.project,
             target_name: &label,

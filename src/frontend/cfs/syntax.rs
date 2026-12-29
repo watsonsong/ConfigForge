@@ -141,9 +141,12 @@ impl<'a> Parser<'a> {
             return Err(self.fail("expected quoted string"));
         }
         let t = self.take();
-        let text = serde_json::from_str::<String>(t.text)
-            .map_err(|e| error(self.source, t.at, e.to_string(), None))?;
+        let text = self.decode(t.text, t.at)?;
         Ok(string(t.at, text))
+    }
+    fn decode(&self, text: &str, at: Marker) -> Result<String> {
+        serde_json::from_str::<String>(text)
+            .map_err(|e| error(self.source, at, e.to_string(), None))
     }
     fn value(&mut self) -> Result<Node> {
         let t = self.token();
@@ -192,15 +195,24 @@ impl<'a> Parser<'a> {
         }
         Ok(items)
     }
+    fn property(&mut self) -> Result<std::borrow::Cow<'a, str>> {
+        if self.token().text.starts_with('"') {
+            let t = self.take();
+            Ok(self.decode(t.text, t.at)?.into())
+        } else {
+            Ok(self.name()?.text.into())
+        }
+    }
     fn options(&mut self, end: &str) -> Result<Map> {
         let mut props = Map::new();
         while !self.eat(end) {
-            let key = self.name()?;
+            let at = self.token().at;
+            let name = self.property()?;
             if !self.eat(":") {
                 self.expect("=")?
             }
             let v = self.value()?;
-            self.put(&mut props, key.text, key.at, v)?;
+            self.put(&mut props, &name, at, v)?;
             if !self.eat(",") && !self.eat(";") {
                 self.expect(end)?;
                 break;

@@ -47,11 +47,7 @@ impl MetaModel {
         let mut graph = super::ModuleGraph::default();
         let mut roots = Vec::new();
         for path in paths {
-            roots.push(graph.discover(
-                path.as_ref(),
-                &|path| registry.read_meta(path),
-                &mut Vec::new(),
-            )?);
+            roots.push(graph.discover(path.as_ref(), &|path| registry.read_meta(path), false)?);
         }
         let (meta, _) = graph.resolve(&roots, None)?;
         meta.finish_loading()

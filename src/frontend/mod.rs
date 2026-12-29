@@ -77,6 +77,7 @@ pub struct ProjectFragment {
     pub config: ProjectConfig,
 }
 
+#[derive(serde::Serialize)]
 pub struct FrontendDescriptor {
     pub id: &'static str,
     /// Bare extensions without leading dots, matched ASCII case-insensitively.
@@ -135,6 +136,10 @@ impl Default for FrontendRegistry {
 }
 
 impl FrontendRegistry {
+    pub fn descriptors(&self) -> impl Iterator<Item = FrontendDescriptor> + '_ {
+        self.parsers.values().map(|frontend| frontend.descriptor())
+    }
+
     /// Empty registry. Default includes TOML, YAML and CFS.
     pub fn new() -> Self {
         Self {

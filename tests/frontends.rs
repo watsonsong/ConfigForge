@@ -292,3 +292,107 @@ fn entry_order_is_independent_of_imports_and_deduplication() {
     .finish_loading()
     .unwrap();
 }
+
+#[test]
+fn fourth_format_cycle_works_in_every_project_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let root = dir.join("entry.paths");
+    fs::write(&root, "settings.toml").unwrap();
+    fs::write(
+        dir.join("settings.toml"),
+        r#"
+imports=["types.yaml"]
+[project]
+input="data"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+fields=[{name="id",type="int"}]
+indexes=[{name="by_id",fields=["id"],unique=true}]
+[[targets]]
+name="server"
+exports=[{type="json",output="out"}]
+"#,
+    )
+    .unwrap();
+    fs::create_dir(dir.join("data")).unwrap();
+    fs::write(dir.join("data/items.csv"), "id\nID\n1\n").unwrap();
+    fs::write(dir.join("types.yaml"), "imports: [other.cfs]").unwrap();
+    fs::write(dir.join("other.cfs"), r#"import "entry.paths";"#).unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let mut registry = FrontendRegistry::default();
+    registry.register(Paths(count.clone())).unwrap();
+    assert!(registry.descriptors().any(|d| d.id == "paths"));
+    for command in ["", "doctor", "snapshot", "refs"] {
+        let mut args = vec!["config-forge"];
+        match command {
+            "" => {}
+            "doctor" => args.extend(["doctor", "--scope", "export"]),
+            "refs" => args.extend(["refs", "--table", "items", "--key", "1"]),
+            _ => args.push(command),
+        }
+        args.extend([
+            "--restrict-imports",
+            "--target",
+            "server",
+            "--project",
+            root.to_str().unwrap(),
+        ]);
+        assert!(
+            config_forge::run_with_registry(
+                &args.into_iter().map(Into::into).collect::<Vec<_>>(),
+                &registry
+            )
+            .unwrap(),
+            "{command}"
+        );
+    }
+    assert_eq!(count.load(Ordering::Relaxed), 4);
+}
+
+#[test]
+fn opaque_options_have_identical_keys_and_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut targets = Vec::new();
+    for (file, text) in [
+        (
+            "a.toml",
+            r#"targets=[{name="server",exports=[{type="custom",output="Out","opt-1"=2,options={"x-y"=1,"a.b"=[true,"two"]}}]}]"#,
+        ),
+        (
+            "a.yaml",
+            r#"targets: {server: {exports: [{type: custom, output: Out, "opt-1": 2, options: {"x-y": 1, "a.b": [true, "two"]}}]}}"#,
+        ),
+        (
+            "a.cfs",
+            r#"target server { export custom { output = "Out"; "opt-1" = 2; options = { "x-y" = 1, "a.b" = [true, "two"] }; } }"#,
+        ),
+    ] {
+        let path = dir.path().join(file);
+        fs::write(&path, text).unwrap();
+        targets.push(ProjectConfig::from_path(path).unwrap().targets);
+    }
+    assert_eq!(targets[0], targets[1]);
+    assert_eq!(targets[0], targets[2]);
+}
+
+#[test]
+fn reject_positional_objects() {
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        ("a.toml", r#"project=["a","Data","desc","copyright"]"#),
+        ("a.yaml", "project: [a, Data, desc, copyright]"),
+        (
+            "a.yaml",
+            "structs: {S: {fields: {a: {type: int, export_when: [[], [client], []]}}}}",
+        ),
+        ("a.toml", r#"targets=[["server",[],[]]]"#),
+        ("a.cfs", r#"project = ["a","Data","desc","copyright"];"#),
+    ] {
+        let path = dir.path().join(file);
+        fs::write(&path, text).unwrap();
+        assert!(ProjectConfig::from_path(path).is_err(), "{text}");
+    }
+}

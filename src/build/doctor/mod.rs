@@ -64,13 +64,14 @@ fn output_directory(path: &Path) -> tools::Outcome {
 }
 
 pub(crate) fn inspect(
+    loader: crate::ProjectLoader<'_>,
     path: &Path,
     target: Option<&str>,
     all: bool,
     extra_tags: &[String],
     runtime: bool,
 ) -> Result<Vec<Check>> {
-    let (project, imports) = ProjectConfig::inspect_imports(path)?;
+    let (project, imports) = ProjectConfig::inspect_imports(path, loader)?;
     let selected = match target {
         Some(name) => vec![project.target(name)?],
         None if project.targets.len() == 1 || (all && !project.targets.is_empty()) => {

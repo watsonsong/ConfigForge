@@ -34,6 +34,7 @@ pub use build::{
     BuildOptions, BuildOutput, BuildTrace, BuildTraceStage, BuildTraceStageStatus,
     ExecutionOptions, build_target, build_target_with_registry,
 };
+pub use cli::run_with_registry;
 pub use code_artifact::{
     CaseStyle, CodeArtifactOptions, CodeWriterConfig, I18nFunctionReturn, I18nMode, I18nOptions,
     IndentStyle, KeywordConflictPolicy, NamingConfig, PartialCodeWriterConfig, PartialNamingConfig,
@@ -71,8 +72,8 @@ pub use meta::{
     ValidationSeverity, ValidatorMeta, ValueLayout,
 };
 pub use project::{
-    AssetSearchPathConfig, AssetsConfig, ProjectConfig, ProjectConfigMeta, TargetConfig,
-    TargetExportConfig,
+    AssetSearchPathConfig, AssetsConfig, ProjectConfig, ProjectConfigMeta, ProjectLoader,
+    TargetConfig, TargetExportConfig,
 };
 pub use runtime_contract::RuntimeDataFile;
 pub use validation::{

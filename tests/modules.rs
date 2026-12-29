@@ -154,3 +154,110 @@ fn explicit_order_wins_over_dependency_order_and_root_is_last() {
         ["items", "avatar", "inventory", "nested", "root"]
     );
 }
+
+#[test]
+fn restricted_loader_checks_every_edge_and_preserves_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("stage");
+    fs::create_dir_all(root.join("nested")).unwrap();
+    let entry = root.join("entry.toml");
+    fs::write(&entry, "imports=['nested/mid.yaml']").unwrap();
+    let mid = root.join("nested/mid.yaml");
+    let outside = dir.path().join("outside.cfs");
+    fs::write(&outside, "").unwrap();
+    let registry = config_forge::FrontendRegistry::default();
+    let loader = config_forge::ProjectLoader::new(&registry).restrict_imports();
+    for path in ["../../outside.cfs", outside.to_str().unwrap()] {
+        fs::write(&mid, format!("imports: ['{path}']")).unwrap();
+        ProjectConfig::from_path(&entry).unwrap();
+        let diagnostic = &loader.load(&entry).unwrap_err().diagnostics()[0];
+        for part in [
+            "Import chain",
+            "entry.toml",
+            "mid.yaml",
+            "outside.cfs",
+            "project directory",
+        ] {
+            assert!(diagnostic.message.contains(part), "{diagnostic:?}");
+        }
+    }
+    for file in ["bad.yaml", "bad.toml", "bad.cfs"] {
+        fs::write(&mid, format!("imports: ['../{file}']")).unwrap();
+        let bad = root.join(file);
+        fs::write(&bad, "? !").unwrap();
+        for err in [
+            loader.load(&entry).unwrap_err(),
+            MetaModel::from_path(&entry).unwrap_err(),
+        ] {
+            let d = &err.diagnostics()[0];
+            assert!(
+                d.message.contains("mid.yaml") && d.message.contains(file),
+                "{d:?}"
+            );
+            assert_eq!(d.location.source_path, Some(bad.canonicalize().unwrap()));
+            assert_eq!(
+                d.location,
+                ProjectConfig::from_path(&bad).unwrap_err().diagnostics()[0].location
+            );
+        }
+    }
+    fs::write(&mid, "imports: [../entry.toml]").unwrap();
+    loader.load(entry).unwrap();
+}
+
+#[test]
+fn every_format_pair_accepts_mutual_imports_and_preserves_declarations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut baseline = None;
+    let formats = [
+        ("toml", "imports=['FILE']\n", USE_MODE, MODE),
+        (
+            "yaml",
+            "imports: [FILE]\n",
+            "structs: {Options: {fields: {states: 'Mode[]'}}}",
+            "enums: {Mode: [On]}",
+        ),
+        (
+            "cfs",
+            "import \"FILE\";\n",
+            "struct Options { states: Mode[]; }",
+            "enum Mode { On }",
+        ),
+    ];
+    for (ext, import, fields, _) in formats {
+        for (other, back, _, values) in formats {
+            let root = format!("root.{ext}");
+            let child = format!("types.{other}");
+            fs::write(dir.join(&root), import.replace("FILE", &child) + fields).unwrap();
+            fs::write(dir.join(&child), back.replace("FILE", &root) + values).unwrap();
+            let mut project = ProjectConfig::from_path(dir.join(&root)).unwrap();
+            MetaModel::from_path(dir.join(&root)).unwrap();
+            project.declaration_sources.clear();
+            assert_eq!(
+                &project,
+                baseline.get_or_insert_with(|| project.clone()),
+                "{root} -> {child}"
+            );
+        }
+    }
+}
+
+#[test]
+fn asset_search_paths_are_project_settings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("entry.toml"), "imports=['paths.yaml','item.cfs']").unwrap();
+    fs::write(
+        dir.join("paths.yaml"),
+        "assets: {search_paths: [{name: local, root: Assets}]}",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("item.cfs"),
+        "asset_kind Item { search_paths = [local]; }",
+    )
+    .unwrap();
+    let config = ProjectConfig::from_path(dir.join("entry.toml")).unwrap();
+    assert_eq!(config.asset_kinds[0].search_paths, ["local"]);
+}

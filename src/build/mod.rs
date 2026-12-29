@@ -47,13 +47,17 @@ pub fn build_target_with_registry(
     options: BuildOptions<'_>,
     registry: &crate::FrontendRegistry,
 ) -> Result<BuildOutput> {
-    let name = options.target_name;
-    build_target_with_trace(registry, options, &[name], None, &mut None)
-        .map_err(|error| error.error)
+    crate::ProjectLoader::new(registry).build(options)
 }
-
+impl crate::ProjectLoader<'_> {
+    pub fn build(self, options: BuildOptions<'_>) -> Result<BuildOutput> {
+        let name = options.target_name;
+        build_target_with_trace(self, options, &[name], None, &mut None)
+            .map_err(|error| error.error)
+    }
+}
 pub(crate) fn build_target_with_trace(
-    registry: &crate::FrontendRegistry,
+    loader: crate::ProjectLoader<'_>,
     options: BuildOptions<'_>,
     names: &[&str],
     trace_path: Option<&Path>,
@@ -70,7 +74,7 @@ pub(crate) fn build_target_with_trace(
         TraceWrite::CreateNew
     };
     let result = build_target_inner(
-        (options, registry),
+        (options, loader),
         names,
         &mut target_name,
         &mut trace,
@@ -108,6 +112,7 @@ fn cpu_pool(jobs: usize) -> Result<rayon::ThreadPool> {
 }
 
 pub(crate) fn query_references(
+    loader: crate::ProjectLoader<'_>,
     project_path: &Path,
     target_name: &str,
     extra_tags: &[String],
@@ -116,6 +121,7 @@ pub(crate) fn query_references(
     key: &[String],
 ) -> Result<Vec<crate::validation::Reference>> {
     inspect_target(
+        loader,
         project_path,
         target_name,
         extra_tags,
@@ -125,6 +131,7 @@ pub(crate) fn query_references(
 }
 
 fn inspect_target<T>(
+    loader: crate::ProjectLoader<'_>,
     project_path: &Path,
     target_name: &str,
     extra_tags: &[String],
@@ -135,7 +142,7 @@ fn inspect_target<T>(
         &TargetTags,
     ) -> Result<T>,
 ) -> Result<T> {
-    let project = ProjectConfig::from_path(project_path)?;
+    let project = loader.load(project_path)?;
     let tags = project
         .target(target_name)?
         .normalize()?
@@ -158,13 +165,14 @@ fn inspect_target<T>(
 }
 
 pub(crate) fn snapshot(
+    loader: crate::ProjectLoader<'_>,
     project: &Path,
     target: &str,
     tags: &[String],
     jobs: usize,
 ) -> Result<crate::generator::Snapshot> {
     let root = project.parent().unwrap_or(Path::new("."));
-    inspect_target(project, target, tags, jobs, |model, view, tags| {
+    inspect_target(loader, project, target, tags, jobs, |model, view, tags| {
         crate::generator::snapshot(root, target, model, view, tags)
     })
 }
@@ -187,7 +195,7 @@ pub(crate) fn read_snapshot(path: &Path) -> Result<crate::generator::Snapshot> {
 }
 
 fn build_target_inner(
-    (options, registry): (BuildOptions<'_>, &crate::FrontendRegistry),
+    (options, loader): (BuildOptions<'_>, crate::ProjectLoader<'_>),
     names: &[&str],
     label: &mut String,
     trace: &mut BuildTraceRecorder,
@@ -197,7 +205,7 @@ fn build_target_inner(
 ) -> Result<BuildOutputWithoutTrace> {
     let cpu_pool = trace.record("create_cpu_pool", None, || cpu_pool(options.execution.jobs))?;
     let (project, inputs) = trace.record("load_project", None, || {
-        ProjectConfig::load_with_inputs(options.project_path, registry)
+        ProjectConfig::load_with_inputs(options.project_path, loader)
     })?;
     let project_root = options
         .project_path

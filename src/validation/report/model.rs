@@ -294,9 +294,7 @@ fn enrich_issues(
         .as_deref()
         .map(std::path::Path::new)
         .map(|project| {
-            let root = if project
-                .extension()
-                .is_some_and(|extension| extension == "toml")
+            let root = if project.is_file() || (!project.exists() && project.extension().is_some())
             {
                 project.parent().unwrap_or(project)
             } else {

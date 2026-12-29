@@ -38,6 +38,16 @@ fn report_visibility_paths_and_related_context_are_structured() {
         &linked,
         options.clone(),
     );
+    for name in ["ConfigForge.yaml", "ConfigForge.cfs", "entry.paths", ""] {
+        let mut alternate = options.clone();
+        alternate.project_path = Some(temp.path().join(name));
+        let other = DesignerValidationReport::from_validation_report_with_schema(
+            &validation,
+            &linked,
+            alternate,
+        );
+        assert_eq!(other.issues, report.issues);
+    }
     assert_eq!(report.schema_version, 1);
     assert_eq!(report.issues[0].export_visibility, "field_filtered");
     assert_eq!(report.summary.filtered_context_count, 1);

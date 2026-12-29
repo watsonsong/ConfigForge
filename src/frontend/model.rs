@@ -13,18 +13,25 @@ pub struct ProjectConfig {
     #[serde(default)]
     pub imports: Vec<PathBuf>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub project: ProjectConfigMeta,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::object")]
     pub assets: AssetsConfig,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub enums: Vec<EnumMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub structs: Vec<StructMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub tables: Vec<TableMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub asset_kinds: Vec<AssetKindMeta>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub targets: Vec<TargetConfig>,
 }
 
@@ -48,6 +55,7 @@ pub struct TargetConfig {
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::config_value::objects")]
     pub exports: Vec<TargetExportConfig>,
 }
 

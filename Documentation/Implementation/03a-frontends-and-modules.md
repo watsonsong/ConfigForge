@@ -126,7 +126,7 @@ polymorphic collection items {
 
 ## 6. GameConfig 迁移清单
 
-GameConfig 使用 bfb98c4 工具锁。保留 ConfigForge.toml 的八项清单和工作簿，试点切换 Attributes.yaml、Items.cfs。25 张表的外部引用仍为六条直接依赖，无文件环。TOML 的 imports 放在第一个表头之前，CFS 每条 import 单独书写。
+P5 验收时 GameConfig 使用 bfb98c4 工具锁。保留 ConfigForge.toml 的八项清单和工作簿，试点切换 Attributes.yaml、Items.cfs。25 张表的外部引用仍为六条直接依赖，无文件环。TOML 的 imports 放在第一个表头之前，CFS 每条 import 单独书写。
 
 | 文件 | 直接导入 | 依据 |
 | --- | --- | --- |
@@ -170,7 +170,13 @@ P0 和 P1 的实际验收范围见文首记录。直接可见与 TOML 迁移在 
 
 **回退**　保存可配对的工具锁、输入与产物基线。TOML 迁移失败先回退工具锁，确认旧工具可读取补边后的 TOML；若顺序不兼容则连同配置回退。P3 至 P5 失败时先恢复对应文件及所有导入路径的 TOML 版本，再按需回退工具。不得以启用 global 绕开错误。
 
-## 8. 实施前待定项
+## 8. P6 统一加载与扩展
+
+`ProjectLoader` 借用已注册的 `FrontendRegistry`，同一请求的构建、环境检查、快照和反向引用均使用调用方选择的注册表和导入策略。使用 `run_with_registry` 接入自定义 CLI。内置入口保留历史 TOML 回退，外部注册表默认严格匹配后缀。新增语法实现 `ConfigFrontend` 并在应用入口注册，通过 `frontends --json` 发布后缀。GameConfig 根据工具锁缓存该列表，复制、监听和根文件选择共享规则。
+
+模块图在读取前检查导入范围。导入失败时统一在原诊断上附加完整路径链，保留错误码与源位置。限制作用于模块文件，不能替代对其他文件系统操作的控制。见[入口与第四格式](../../tests/frontends.rs)及[九种配对和路径限制](../../tests/modules.rs)。
+
+## 9. 待定项
 
 - P2 已分离声明与设置的合并顺序。相互导入模块同时覆盖项目设置时的提示级别仍待定。
 - DSL 后缀为 .cfs。词法、语法和模块组合测试见 [CFS 回归](../../tests/cfs.rs)。
