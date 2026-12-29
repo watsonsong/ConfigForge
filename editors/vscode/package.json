@@ -148,7 +148,7 @@
             "never"
           ],
           "default": "prompt",
-          "description": "Detect external moves of indexed local assets using the last verified workspace snapshot. Prompt before updating sidecars and CSV/Excel references, automatically save them, or disable monitoring."
+          "description": "Detect external moves of indexed local assets using the last verified workspace snapshot. Cross-volume moves require a unique content match on another mounted volume. Prompt before updating sidecars and CSV/Excel references, automatically save them, or disable monitoring."
         }
       }
     },

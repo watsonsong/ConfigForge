@@ -5,7 +5,30 @@ const tm = require('vscode-textmate');
 const onig = require('vscode-oniguruma');
 const { languages: [language], grammars: [grammar], snippets: [templates] } = require('./package.json').contributes;
 
+// Exercise device selection on single-volume CI with real fixture bytes.
+async function checkVolumes() {
+  const path = require('node:path');
+  const { match, baseline, reader } = require('./volume-assets.cjs');
+  const dir = fs.realpathSync('../../tests/fixtures/editor_navigation/art');
+  const file = path.join(dir, 'Star.svg'), from = path.join(dir, 'Old.svg');
+  const size = fs.statSync(file).size;
+  const prior = 'f:1:123:0:' + size + ':0';
+  const items = [[from, prior]];
+  const hashes = [[from, await reader()(file)]];
+  async function find(device, parent, paths = []) {
+    const pairs = new Map();
+    await match({ roots: [dir], items, volume: { hashes, paths } }, new Map([[prior, from]]), pairs,
+      name => name === dir ? 'd:' + parent + ':1:0' : 'f:' + device + ':2:0:' + fs.statSync(name).size + ':0');
+    return pairs.get(from);
+  }
+  assert.equal(await find(2, 1), file);
+  assert.equal(await find(1, 1), undefined);
+  assert.equal(await find(2, 1, (await baseline([dir], [])).paths), undefined);
+  await assert.rejects(find(2, 3), /Source volume unavailable/);
+}
+
 async function check() {
+  await checkVolumes();
   assert(language.extensions.includes('.cfs'));
   assert.equal(grammar.language, language.id);
   assert.equal(templates.language, language.id);

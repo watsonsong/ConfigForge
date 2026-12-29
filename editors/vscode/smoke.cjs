@@ -660,6 +660,13 @@ async function checkExplorer() {
   const external = process.env.CFS_TEST_EXTERNAL;
   const setting = external ? 'assets.externalSync' : 'assets.explorerSync';
   const sync = () => vscode.commands.executeCommand('configforge.syncExternalAssets');
+  if (external === 'resume-volume') {
+    await eventually(async () => (await read('uses.csv')).includes('Volume/Night.svg') &&
+      await exists('Volume/Night.svg.meta'), 'Missing offline cross-volume sync');
+    assert.deepEqual((await invoke(folder, entry, undefined, '--check-project')).diagnostics, []);
+    console.log('CFS extension offline cross-volume sync passed');
+    return;
+  }
   if (external === 'resume') {
     await eventually(async () => (await read('uses.csv')).includes('Night.svg') && await exists('Night.svg.meta'), 'Missing offline sync');
     assert.deepEqual((await invoke(folder, entry, undefined, '--check-project')).diagnostics, []);
@@ -728,6 +735,68 @@ async function checkExplorer() {
     states.push({ star, moon, metadata, bytes: await snapshot() });
   }
   await capture('Star.svg', 'Moon.svg', 'Icons.meta');
+  if (external === 'volume') {
+    assert.notEqual((await fs.stat(file('Volume'))).dev, (await fs.stat(file('Star.svg'))).dev);
+    async function transfer(from, to) {
+      await fs.cp(file(from), file(to), { recursive: true, force: false, errorOnExist: true });
+      await fs.rm(file(from), { recursive: true });
+    }
+    const initial = await snapshot();
+    await fs.copyFile(file('Star.svg'), file('Volume/Existing.svg'));
+    assert(await sync());
+    await fs.rename(file('Star.svg'), path.join(root, 'parked.svg'));
+    assert.equal(await sync(), false);
+    assert.deepEqual(await snapshot(), initial);
+    await fs.rename(path.join(root, 'parked.svg'), file('Star.svg'));
+    await fs.writeFile(file('Volume/Nova.svg.meta'), 'occupied');
+    await transfer('Star.svg', 'Volume/Nova.svg');
+    assert.equal(await sync(), false);
+    assert.equal(await read('art/Volume/Nova.svg.meta'), 'occupied');
+    assert(await exists('Star.svg.meta'));
+    assert.deepEqual(await snapshot(), initial);
+    await fs.unlink(file('Volume/Nova.svg.meta'));
+    assert(await sync());
+    await capture('Volume/Nova.svg', 'Moon.svg', 'Icons.meta');
+    await transfer('Volume/Nova.svg.meta', 'Icons/Star.svg.meta');
+    await capture('Icons/Star.svg', 'Moon.svg', 'Icons.meta');
+    await native(['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
+    await capture('Icons/Star.svg', 'Icons/Moon.svg', 'Icons.meta');
+    await fs.mkdir(file('Icons/empty'));
+    await fs.writeFile(file('Icons/notes.txt'), 'not referenced');
+    assert(await sync());
+    const original = await snapshot();
+    await transfer('Icons', 'Volume/Sprites');
+    await fs.rmdir(file('Volume/Sprites/empty'));
+    assert.equal(await sync(), false);
+    assert.deepEqual(await snapshot(), original);
+    assert(await exists('Icons.meta'));
+    await fs.mkdir(file('Volume/Sprites/empty'));
+    await capture('Volume/Sprites/Star.svg', 'Volume/Sprites/Moon.svg', 'Volume/Sprites.meta');
+    assert(await exists('Volume/Sprites/empty'));
+    assert.equal(await read('art/Volume/Sprites/notes.txt'), 'not referenced');
+    await transfer('Volume/Sprites', 'Icons');
+    await transfer('Volume/Sprites.meta', 'Icons.meta');
+    await capture('Icons/Star.svg', 'Icons/Moon.svg', 'Icons.meta');
+    const before = await snapshot();
+    await fs.copyFile(file('Icons/Star.svg'), file('Volume/Other.svg'));
+    await transfer('Icons/Star.svg', 'Volume/Star.svg');
+    assert.equal(await sync(), false);
+    assert.deepEqual(await snapshot(), before);
+    assert(await exists('Icons/Star.svg.meta'));
+    await fs.unlink(file('Volume/Other.svg'));
+    assert(await sync());
+    await capture('Volume/Star.svg', 'Icons/Moon.svg', 'Icons.meta');
+    await fs.writeFile(entry, (await read('ConfigForge.cfs')).replace('asset_kind Icon {',
+      'asset_kind Icon {\n    deny_path_prefixes = ["Rejected"];'));
+    assert(await sync());
+    const saved = await snapshot();
+    await transfer('Volume/Star.svg', 'Rejected.svg');
+    assert.equal(await sync(), false);
+    assert(await exists('Rejected.svg') && await exists('Volume/Star.svg.meta') && !await exists('Rejected.svg.meta'));
+    assert.deepEqual(await snapshot(), saved);
+    console.log('CFS extension cross-volume sync passed');
+    return;
+  }
   if (external) {
     await native(['Star.svg', 'star.svg']);
     await capture('star.svg', 'Moon.svg', 'Icons.meta');

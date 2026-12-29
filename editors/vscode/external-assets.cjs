@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const volume = require('./volume-assets.cjs');
 const assets = require('./asset-rename.cjs');
 const { contains } = require('./asset-paths.cjs');
 
@@ -47,7 +48,12 @@ async function capture(root, index, revision) {
     if (!id || await fs.realpath(name) !== name) throw Error('Cannot track linked or missing asset: ' + name);
     items.push([name, id]);
   }
-  return { root, roots, revision, items, bindings: [...bindings] };
+  const snapshot = { root, roots, revision, items, bindings: [...bindings] };
+  if (items.length) {
+    try { snapshot.volume = await volume.baseline(roots, items); }
+    catch (error) { console.warn('ConfigForge cross-volume tracking unavailable:', error.message); }
+  }
+  return snapshot;
 }
 
 // File watchers can coalesce events or report only a parent directory.
@@ -86,6 +92,7 @@ async function detect(snapshot) {
     }
   }
   for (const dir of roots) await visit(dir);
+  if (missing.size && snapshot.volume) await volume.match(snapshot, missing, pairs, identify);
   if (!pairs.size) throw Error('Missing asset or sidecar. No matching file identity in the configured roots.');
   if (missing.size) throw Error('Some files are missing or changed. Cannot safely match the whole external move.');
   const dirs = items.filter(([name, id]) => id.startsWith('d:') && pairs.has(name));
@@ -101,13 +108,22 @@ async function detect(snapshot) {
 }
 
 async function inspect(snapshot, plan, pairs) {
-  const known = new Map(snapshot.items);
+  const known = new Map(snapshot.items), hashes = new Map(snapshot.volume?.hashes);
   if (pairs.size !== plan.moves.filter(m => m.native).length) throw Error('Unmatched external sidecar move.');
   for (const m of plan.moves) {
     const file = m.native ? m.to : m.from;
     if (!known.has(m.from) || !safe(snapshot.root, file) || !safe(snapshot.root, m.to) ||
-        await fs.realpath(file) !== file || await identify(file) !== known.get(m.from)) {
+        await fs.realpath(file) !== file) {
       throw Error('External asset identity changed: ' + file);
+    }
+    const id = await identify(file);
+    if (!id) throw Error('Missing asset: ' + file);
+    if (id !== known.get(m.from)) {
+      if (!m.native || volume.device(id) === volume.device(known.get(m.from)) || !hashes.has(m.from)) {
+        throw Error('External asset identity changed: ' + file);
+      }
+      m.digest = hashes.get(m.from);
+      plan.crossVolume = true;
     }
     if (m.native && pairs.get(m.from) !== m.to) throw Error('Unexpected external move.');
     if (m.directory) {

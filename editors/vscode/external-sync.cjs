@@ -24,7 +24,11 @@ exports.install = (context, api) => {
 
   // Serialize replacement and invalidation across Explorer and watcher events.
   function store(state, snapshot) {
-    const data = JSON.stringify(snapshot);
+    let data = JSON.stringify(snapshot);
+    if (snapshot?.volume && Buffer.byteLength(data) > 4 * 1024 * 1024) {
+      delete snapshot.volume;
+      data = JSON.stringify(snapshot);
+    }
     if (data && Buffer.byteLength(data) > 4 * 1024 * 1024) throw Error('Asset snapshot exceeds 4 MiB.');
     state.previous = snapshot;
     state.loaded = true;
@@ -65,7 +69,7 @@ exports.install = (context, api) => {
       revision = await api.fingerprint(root, previous).catch(() => undefined);
       if (revision === previous.revision) {
         const { pairs, changed } = await detect(previous);
-        if (!changed && !manual) {
+        if (!changed && !manual && (previous.volume || !previous.items.length || state.checked)) {
           state.skipped = undefined;
           state.warning = undefined;
           return;
@@ -81,9 +85,15 @@ exports.install = (context, api) => {
           await inspect(previous, plan, pairs);
           if (!valid()) return;
           if (api.busy()) return schedule(folder);
+          const recheck = async () => {
+            const current = (await detect(previous)).pairs;
+            if (current.size !== pairs.size || [...pairs].some(([from, to]) => current.get(from) !== to)) {
+              throw Error('External destinations changed during preview.');
+            }
+          };
           api.lock(true);
           try {
-            index = await api.after(folder, { root, index, plan, revision, valid, entries });
+            index = await api.after(folder, { root, index, plan, revision, valid, entries, recheck });
             if (!index) {
               state.skipped = JSON.stringify([...pairs]);
               return;
@@ -123,6 +133,11 @@ exports.install = (context, api) => {
     state.skipped = undefined;
     state.warning = undefined;
     await store(state, next);
+    state.checked = true;
+    if (manual && next.items.length && !next.volume) {
+      vscode.window.showWarningMessage('Only same-volume moves can be checked. Review asset permissions and snapshot limits.');
+      return true;
+    }
     if (manual) vscode.window.showInformationMessage('ConfigForge verified the external asset snapshot.');
     return true;
   }

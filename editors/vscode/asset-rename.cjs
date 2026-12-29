@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require('node:fs/promises');
+const { fileHash } = require('./volume-assets.cjs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { contains: inside, relocate } = require('./asset-paths.cjs');
@@ -160,7 +161,7 @@ async function absent(file) {
   throw Error('Destination already exists: ' + file);
 }
 
-async function inspect(root, index, moves) {
+async function inspect(root, index, moves, external = false) {
   for (const m of moves) {
     const actual = await fs.realpath(m.from);
     const parent = await fs.realpath(path.dirname(m.to));
@@ -173,7 +174,8 @@ async function inspect(root, index, moves) {
     const parentId = [parentStat.dev, parentStat.ino].join(':');
     if (m.parentId && m.parentId !== parentId) throw Error('Destination folder changed during preview.');
     m.parentId = parentId;
-    if (parentStat.dev !== (await fs.stat(actual, { bigint: true })).dev) throw Error('Move within the same filesystem.');
+    m.transfer = parentStat.dev !== (await fs.stat(actual, { bigint: true })).dev;
+    if (m.transfer && (!external || m.directory)) throw Error('Move within the same filesystem.');
     const tree = m.directory && await treeStamp(m.from);
     const current = tree ? tree.hash : await stamp(m.from);
     if (tree) m.count = tree.count;
@@ -194,11 +196,32 @@ async function inspect(root, index, moves) {
   }
 }
 
+// The original stays intact until the exclusive copy is verified. Reverse
+// transfers use the new stamp, since a copy has a different device and inode.
+async function transfer(from, to, original) {
+  if (await stamp(from) !== original) throw Error('Changed file: ' + from);
+  const digest = await fileHash(from);
+  await fs.copyFile(from, to, fs.constants.COPYFILE_EXCL);
+  const copied = await stamp(to);
+  try {
+    if (await fileHash(to) !== digest || await stamp(to) !== copied || await stamp(from) !== original) {
+      throw Error('Cross-volume copy changed: ' + to);
+    }
+    await fs.unlink(from);
+    return copied;
+  } catch (error) {
+    if (await stamp(to) !== copied) throw Error(error.message + ' Inspect manually: ' + to);
+    await fs.unlink(to);
+    throw error;
+  }
+}
+
 // Files use exclusive links. Rename directory trees as a unit so unreferenced
 // files, permissions and empty subdirectories travel with the indexed assets.
 async function moveAndCheck(moves, check) {
   const history = [];
-  async function move(from, to, original, directory) {
+  async function move(from, to, original, directory, cross) {
+    if (cross) return transfer(from, to, original);
     if (directory) {
       if ((await treeStamp(from)).hash !== original) throw Error('Directory contents changed: ' + from);
       await absent(to);
@@ -214,15 +237,15 @@ async function moveAndCheck(moves, check) {
     }
   }
   try {
-    for (const { from, to, original, caseOnly, directory } of moves) {
+    for (const { from, to, original, caseOnly, directory, transfer: cross } of moves) {
       let current = from;
       if (caseOnly) {
         current = path.join(path.dirname(from), '.configforge-' + randomUUID());
         await move(from, current, original, directory);
         history.push([current, from, original, directory]);
       }
-      await move(current, to, original, directory);
-      history.push([to, current, original, directory]);
+      const copied = await move(current, to, original, directory, cross);
+      history.push([to, current, copied || original, directory, cross]);
     }
     await check();
   } catch (error) {

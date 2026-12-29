@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const volume = require('./volume-assets.cjs');
 const assets = require('./asset-rename.cjs');
 const { prepare, apply } = require('./rename-files.cjs');
 const { config, inside, projects } = require('./project.cjs');
@@ -80,6 +81,7 @@ async function checkNative(moves) {
     if (!m.native) continue;
     const actual = await fs.realpath(m.to);
     const current = m.directory ? (await assets.treeStamp(actual)).hash : await assets.stamp(actual);
+    if (m.digest && await volume.reader()(actual) !== m.digest) throw Error('Cross-volume content changed: ' + actual);
     if (actual !== m.to || current !== m.original || (!m.caseOnly && await exists(m.from))) {
       throw Error('Moved asset changed: ' + m.to);
     }
@@ -127,20 +129,22 @@ exports.install = (context, api) => {
       if (state.valid && !state.valid()) throw Error('Workspace changed during external sync.');
       await checkFiles(folder, plan.moves, plan.external);
       if (revision !== await fingerprint(root, index)) throw Error('Project inputs changed.');
-      await assets.inspect(root, index, remaining);
+      await assets.inspect(root, index, remaining, plan.external);
     }
     await check();
     const files = await prepare(root, plan);
     if (mode(folder, plan.external) !== 'always') {
       const detail = summary(plan, undefined, files, root);
       const choice = await vscode.window.showWarningMessage(
-        plan.external ? 'External asset move detected. Save related changes to disk? Close Excel first.' :
+        plan.crossVolume ? 'Cross-volume content match. Confirm the source and destination before updating files.' :
+          plan.external ? 'External asset move detected. Save related changes to disk? Close Excel first.' :
           'VS Code moved the asset. Save related changes to disk? Close Excel first.',
         { modal: true, detail: detail + (plan.external ? '\n\nExternal moves have no Explorer Undo. Keep a backup.' : '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.') },
         'Update references and sidecars');
       if (!choice && plan.external) return false;
       if (!choice) throw Error('Update skipped.');
     }
+    if (plan.crossVolume) await state.recheck();
     await check();
     let verified;
     await apply(files, () => assets.moveAndCheck(remaining, async () => {
