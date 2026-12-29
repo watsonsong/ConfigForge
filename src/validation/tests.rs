@@ -6166,3 +6166,35 @@ indexes=[{name="by_window",kind="interval",fields=["pool"],start="lo",end="hi",w
     assert!(check("5", "5", "1", "true").is_err());
     assert!(check("9", "3", "1", "true").is_err());
 }
+
+#[test]
+fn dense_span_is_validated_before_export() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[{name="id",type="int",required=true}]
+indexes=[{name="by_id",fields=["id"],storage="dense",unique=true}]
+"#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let check = |keys: &[i64]| {
+        let rows = keys
+            .iter()
+            .map(|n| BTreeMap::from([("id".into(), n.to_string())]))
+            .collect();
+        validate_data_set_with_report(&linked, &DataSet::new(vec![DataTable::new("items", rows)]))
+    };
+    assert!(check(&[-3, 4]).is_ok());
+    for keys in [[-3, 5], [i64::MIN, i64::MAX]] {
+        let report = validation_report_error(check(&keys));
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|e| e.message.contains("dense index"))
+        );
+    }
+}

@@ -154,6 +154,10 @@ pub(crate) struct Interval {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct CodeIndex {
+    pub dense: bool,
+    pub prefix_sum: bool,
+    pub storage_owner: Option<String>,
+    pub prefix_owner: Option<String>,
     pub interval: Option<Interval>,
     pub inverted: bool,
     pub filter: std::collections::BTreeMap<String, crate::meta::IndexValue>,
@@ -457,6 +461,10 @@ pub(crate) fn build_index_model(
                         validate_index_key_type(&table_meta.meta.name, &index_meta.meta.name, field)?;
                     }
                     indexes.push(CodeIndex {
+                        dense: advanced && spec.storage.as_deref() == Some("dense"),
+                        prefix_sum: advanced && spec.storage.as_deref() == Some("prefix_sum"),
+                        storage_owner: None,
+                        prefix_owner: None,
                         interval: spec.start.as_ref().zip(spec.end.as_ref()).map(|(start, end)| Interval {
                             start: field_index[start.as_str()].clone(),
                             end: end.clone(),

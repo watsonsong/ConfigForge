@@ -81,7 +81,7 @@ impl<'a> RustNames<'a> {
     }
 
     pub(super) fn index_storage_name(&self, index: &CodeIndex) -> Result<String> {
-        self.field_name(&index.name)
+        self.field_name(index.storage_owner.as_deref().unwrap_or(&index.name))
     }
 
     pub(super) fn lookup_name(&self, field: &str) -> Result<String> {
@@ -252,6 +252,9 @@ impl<'a> RustNames<'a> {
     }
 
     pub(super) fn rust_index_storage(&self, index: &CodeIndex) -> Result<String> {
+        if index.dense {
+            return Ok("(i128, Vec<usize>)".to_owned());
+        }
         let key_type = self.rust_key_type(index)?;
         if index.unique {
             Ok(format!("HashMap<{key_type}, usize>"))

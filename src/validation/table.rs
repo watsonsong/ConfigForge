@@ -185,6 +185,18 @@ pub(super) fn validate_normalized_table_view_with_report(
             }
             continue;
         }
+        if index.meta.storage.as_deref() == Some("dense") {
+            collect_table_check(
+                &mut report,
+                "index.dense",
+                "dense",
+                validate_dense_span(table_view, index),
+                DiagnosticLocation {
+                    table: Some(meta.meta.name.clone()),
+                    ..Default::default()
+                },
+            );
+        }
         if index.meta.interval() {
             if index
                 .meta
@@ -411,6 +423,47 @@ fn validate_object_table_view_row_count(
             table_view.visible_rows.len().to_string(),
             "at most one visible logical row for object table export view",
         ));
+    }
+    Ok(())
+}
+
+fn validate_dense_span(view: &ExportTableView<'_, '_>, index: &LinkedIndexMeta<'_>) -> Result<()> {
+    use crate::meta::IndexMeta;
+    let mut low = i128::MAX;
+    let mut high = i128::MIN;
+    let limit = view
+        .visible_rows
+        .len()
+        .saturating_mul(IndexMeta::DENSE_MAX_RATIO)
+        .min(IndexMeta::DENSE_MAX_SLOTS);
+    for (i, visible) in view.visible_rows.iter().enumerate() {
+        let Some(row) = view.visible_raw_row(i) else {
+            continue;
+        };
+        let Some(key) = unique_key(view, i, row, &index.fields)
+            .first()
+            .and_then(|value| value.parse::<i128>().ok())
+        else {
+            continue;
+        };
+        low = low.min(key);
+        high = high.max(key);
+        let span = high.abs_diff(low).saturating_add(1);
+        if span > limit as u128 {
+            return Err(table_schema_error(
+                format!(
+                    "dense index `{}` spans too many slots: {low}..={high}",
+                    index.meta.name
+                ),
+                related_row_location(
+                    view.table,
+                    visible.row_index,
+                    Some(&index.fields[0].meta.name),
+                ),
+                span.to_string(),
+                format!("at most {limit} slots; omit storage for sparse keys"),
+            ));
+        }
     }
     Ok(())
 }

@@ -28,6 +28,9 @@ mod reader;
 mod repository;
 mod reverse;
 mod runtime;
+mod storage;
+#[cfg(test)]
+mod storage_tests;
 mod symbols;
 mod types;
 
@@ -226,6 +229,7 @@ fn render_rust_code(
     validate_runtime_interface_options(&rust_options)?;
     let names = RustNames::new(&input.target.options);
     let reverse = reverse::plan(&mut model, input.meta, &names)?;
+    storage::plan(&mut model);
     validate_generated_symbols(&model, &names, &reverse)?;
     write_file_header(generator, content, input);
     content.raw("use std::{cell::{Cell, OnceCell, RefCell}, collections::HashMap};\n\n");

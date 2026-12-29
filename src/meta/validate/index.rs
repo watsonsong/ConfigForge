@@ -184,6 +184,21 @@ fn advanced_error(
             Some(P::Int | P::Int32 | P::Int64 | P::UInt | P::UInt32 | P::UInt64)
         )
     };
+    match index.storage.as_deref() {
+        None => {}
+        Some("dense")
+            if index.unique
+                && index.fields.len() == 1
+                && table
+                    .field(&index.fields[0])
+                    .is_some_and(|f| f.required && integer(f.primitive_type())) => {}
+        Some("dense") => {
+            return Some("dense storage requires a unique index on one required integer");
+        }
+        Some("prefix_sum") if index.kind.as_deref() == Some("weighted") => {}
+        Some("prefix_sum") => return Some("prefix_sum storage requires kind=weighted"),
+        Some(_) => return Some("unsupported index storage"),
+    }
     let key = |ty: &str| {
         integer(P::parse(ty))
             || matches!(P::parse(ty), Some(P::String | P::Text | P::Asset | P::Bool))

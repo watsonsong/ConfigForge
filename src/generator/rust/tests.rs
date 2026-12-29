@@ -775,6 +775,13 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         fields=["pool"]
         unique=false
         [[tables.indexes]]
+        name="by_cached_pair"
+        fields=["pool","label"]
+        kind="weighted"
+        weight="id"
+        storage="prefix_sum"
+        ordered=true
+        [[tables.indexes]]
         name="by_pair"
         fields=["pool","label"]
         ordered=true
@@ -858,6 +865,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
             assert!(table.choose_filtered_by_pool(1,|_|false,|_|panic!()).is_none());
             assert_eq!(table.total_weight_by_pool(1), Some(5));
             for (ticket, expected) in [3,3,3,2,2].into_iter().enumerate() {
+                assert_eq!(table.choose_by_cached_pair(1,"rare".into(), |_|ticket as i64).unwrap().id,expected);
                 assert_eq!(table.choose_by_pool(1, |n| {assert_eq!(n,5); ticket as i64}).unwrap().id,expected);
             }
             assert!(table.choose_by_pool(7, |_| panic!()).is_none());
@@ -865,6 +873,8 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
             assert!(table.choose_by_pool(1, |_| -1).is_none());
             for bad in [0,-1,i64::MAX] {
                 let invalid = RewardsTable::from_rows(vec![row(1,1),row(bad,1)]).unwrap();
+                assert!(invalid.choose_by_cached_pair(1,"rare".into(), |_|panic!()).is_none());
+                assert_eq!(invalid.choose_filtered_by_cached_pair(1,"rare".into(),|r|r.id==1, |_|0).unwrap().id,1);
                 assert!(invalid.choose_by_pool(1, |_| panic!()).is_none());
                 assert!(invalid.choose_unique_by_pool(1,1, |_| panic!()).is_none());
                 assert_eq!(invalid.choose_filtered_by_pool(1,|r|r.id==1, |_|0).unwrap().id,1);

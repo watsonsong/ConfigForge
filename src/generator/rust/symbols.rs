@@ -201,6 +201,16 @@ pub(super) fn validate_generated_symbols(
 
         let mut storage_symbols = vec![GeneratedSymbol::new("field", "rows", "rows")];
         for index in &table.indexes {
+            if index.prefix_sum && index.prefix_owner.is_none() {
+                storage_symbols.push(GeneratedSymbol::new(
+                    "prefix sums",
+                    &index.name,
+                    super::storage::prefix_name(index, names)?,
+                ));
+            }
+            if index.storage_owner.is_some() {
+                continue;
+            }
             if index.ordered {
                 storage_symbols.push(GeneratedSymbol::new(
                     "sorted index",

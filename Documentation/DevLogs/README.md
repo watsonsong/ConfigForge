@@ -28,3 +28,4 @@
 - [phase-0013](phase-0013.md) — CSV source allocation and collection buffer reuse.
 - [phase-0014](phase-0014.md) — shared row source metadata and override traces.
 - [phase-0015](phase-0015.md) — typed field path sharing and row allocation measurements.
+- [Rust 运行时索引](rust-index-storage.md) — 百万行稠密索引、权重前缀和及存储复用对照。

@@ -2889,6 +2889,43 @@ desc = &quot;按物品 ID 精确查找。&quot;
 <li>ordered index 额外生成边界和范围 API：<code>lower_bound_by_&lt;index&gt;(key)</code> 返回第一个 <code>index_key &gt;= key</code> 的 row/range cursor；<code>upper_bound_by_&lt;index&gt;(key)</code> 返回第一个 <code>index_key &gt; key</code> 的 cursor；<code>range_by_&lt;index&gt;(lower, upper)</code> 返回 <code>[lower, upper)</code> 范围中的 rows。目标语言可以用 iterator、slice/view 或只读数组表达，但不得暴露可修改内部索引结构。</li>
 <li>复合 ordered index 的边界 key 第一阶段使用完整 key（例如 <code>by_class_level(class_id, level)</code>）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 <code>range_by_class(class_id)</code>），本质仍由完整 key 的 lower/upper bound 推导。</li>
 </ul>
+<h3 id="design-4-rust-索引存储选择">Rust 索引存储选择</h3>
+<p>默认精确查询使用哈希表，默认加权单抽按组内顺序线性扫描。需要优化时给索引增加 <code>storage</code>，查询方法和返回值保持不变。其他语言沿用各自的存储实现。存储选择不改变数据文件内容。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_level&quot;
+fields = [&quot;level&quot;]
+unique = true
+storage = &quot;dense&quot;
+
+[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+storage = &quot;prefix_sum&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>选择</th>
+<th>适用情况</th>
+<th>成本与限制</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dense</code></td>
+<td>等级、连续编号等单列必填整数唯一键，可作主键，也可叠加 ordered</td>
+<td>按最小键偏移做 O(1) 查询，每个槽位一个 usize。支持负数、非零起点和少量空洞，空洞与范围外均返回 None。</td>
+</tr>
+<tr>
+<td><code>prefix_sum</code></td>
+<td>反复对同一个静态权重池单抽或读取总权重</td>
+<td>组定位后总权重 O(1)，单抽 O(log n)，n 是组大小。构建前缀和时每份缓存按全表行数额外分配每行 8 字节，含被 where 排除的行。</td>
+</tr>
+</tbody></table>
+<p>稠密索引按当前目标可见行计算跨度 <code>max - min + 1</code>。跨度不能超过行数的 4 倍，也不能超过 16,777,216 个槽位。空表允许加载。导表及 Rust 加载都会检查上限。稀疏 ID 请省略 storage。仅需要访问连续的行序号时可使用 preserve_source_order。</p>
+<p>前缀和保留排序、过滤后的票号映射。空组、非正权重、总权重超出 i64 或票号越界的处理与线性单抽一致。动态过滤和无放回抽取会改变候选集合，仍按当次候选求和。</p>
+<p>同一张表内，键列、唯一性、存储形式、过滤、排序、列表展开和区间配置相同的索引自动复用底层行号，每个名字仍生成各自的方法。普通分组可以和加权分组共用行号。只有权重列也相同的前缀和索引才会共用累计值。详见<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">性能测试方法</a>。</p>
 <h3 id="design-4-区间倒排与条件索引">区间、倒排与条件索引</h3>
 <p>以下运行时查询由 Rust 后端生成。其他代码后端跳过 interval、inverted 和带非空 where 的索引，普通 weighted 索引仍保留分组查询。若索引依赖的字段在目标中隐藏，跳过该二级索引。可用 <code>export_when</code> 限定目标。所有示例均使用默认命名。</p>
 <pre><code class="language-toml">[[tables.indexes]]

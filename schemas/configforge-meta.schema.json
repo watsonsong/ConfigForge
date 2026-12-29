@@ -2124,6 +2124,13 @@
         "start": {
           "type": "string"
         },
+        "storage": {
+          "enum": [
+            "dense",
+            "prefix_sum"
+          ],
+          "type": "string"
+        },
         "unique": {
           "type": "boolean"
         },

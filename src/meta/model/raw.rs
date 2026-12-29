@@ -649,6 +649,8 @@ pub enum IndexValue {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct IndexMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<String>,
     #[serde(default, rename = "where", skip_serializing_if = "BTreeMap::is_empty")]
     pub filter: BTreeMap<String, IndexValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -942,6 +944,9 @@ impl<'a> ForeignKeyDeclarationSite<'a> {
     }
 }
 impl IndexMeta {
+    pub(crate) const DENSE_MAX_SLOTS: usize = 1 << 24;
+    pub(crate) const DENSE_MAX_RATIO: usize = 4;
+
     pub(crate) fn extra_fields(&self) -> impl Iterator<Item = &str> {
         self.filter
             .keys()

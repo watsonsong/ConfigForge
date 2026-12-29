@@ -104,3 +104,21 @@ cargo test --release --lib benchmark_indexed_list_lookup -- --ignored --nocaptur
 - 资源规则在同一 AssetResolver 上执行 5 轮，每轮解析 1,000 个路径，覆盖 allow、deny 和忽略大小写的 stem 规则。记录中位耗时，初始化在计时外，第一轮包含首次编译。
 - 列表查询固定 16 个元素，分别加入 32 和 2,048 个无关列。每种宽度测量 10,000 次收集和 10,000 对命中与未命中的存在性查询。
 - 两项微基准只测局部调用，不计入普通测试，也不代表 CLI 构建耗时。
+
+## Rust 运行时索引基准
+
+在 macOS 或 Linux 上准备 Python 3 和 rustc，单独运行下列测试。默认全量测试跳过该性能用例。
+
+```bash
+cargo test --lib million_row_index_profile -- --ignored --nocapture
+```
+
+[测试程序](../../src/generator/rust/storage_tests.rs)生成真实 Rust 仓库代码并用 `rustc -O --edition=2021` 编译。在独立进程中为每个场景运行五次，逐列输出中位数。每张表有一百万行，每行四个 i64 字段。build_us 只统计从已解码行调用 from_rows 构建仓库的耗时，不含文件读取、解码和生成输入。query_us 是整批查询微秒数。peak_rss_bytes 来自 wait4，包含输入行、索引和进程本身，排除编译器。按查询类别核对结果校验和，耗时不设 CI 阈值。
+
+| 场景 | 数据和查询 |
+|---|---|
+| hashing / dense | 连续整数 ID，按固定步长做一百万次精确查询 |
+| linear / prefix | 1,000 个组，每组 1,000 行，权重 1 到 7 循环，使用相同的 20,000 个确定性票号做单抽 |
+| shared / separate | 两个前缀和索引，分别用相同键列或等值的不同键列构建。核对第二个索引的总权重，再用第一个索引执行同一批单抽 |
+
+同一机器上比较同类场景。前缀和应结合查询次数、额外建表时间和内存预算评估。共享收益以 shared 和 separate 的差异衡量。不要用连续整数的结果推断稀疏键表现。

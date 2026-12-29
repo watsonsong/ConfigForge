@@ -10,7 +10,7 @@ use crate::{
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
 };
 
-use super::types::RustNames;
+use super::{storage, types::RustNames};
 
 pub(super) fn render_table(
     content: &mut impl CodeWriterLike,
@@ -29,7 +29,25 @@ pub(super) fn render_table(
         "    rows: Vec<{}>,\n",
         names.row_type_name(&table.name)?
     ));
-    for index in &table.indexes {
+    let physical = || {
+        table
+            .indexes
+            .iter()
+            .filter(|idx| idx.storage_owner.is_none())
+    };
+    let prefixes = || {
+        table
+            .indexes
+            .iter()
+            .filter(|idx| idx.prefix_sum && idx.prefix_owner.is_none())
+    };
+    for index in prefixes() {
+        content.raw_fmt(format_args!(
+            "    {}: Vec<i64>,\n",
+            storage::prefix_name(index, names)?
+        ));
+    }
+    for index in physical() {
         content.raw_fmt(format_args!(
             "    {}: {},\n",
             names.index_storage_name(index)?,
@@ -92,7 +110,11 @@ pub(super) fn render_table(
         "    pub fn from_rows(rows: Vec<{}>) -> RuntimeDataResult<Self> {{\n",
         names.row_type_name(&table.name)?
     ));
-    for index in &table.indexes {
+    for index in physical() {
+        if index.dense {
+            storage::dense_init(content, index, names)?;
+            continue;
+        }
         content.raw_fmt(format_args!(
             "        let mut {} = HashMap::new();\n",
             names.index_storage_name(index)?
@@ -100,8 +122,10 @@ pub(super) fn render_table(
     }
     if !table.indexes.is_empty() {
         content.raw("        for (row_index, row) in rows.iter().enumerate() {\n");
-        for index in &table.indexes {
-            if index.unique {
+        for index in physical() {
+            if index.dense {
+                storage::dense_insert(content, index, names)?;
+            } else if index.unique {
                 let key = names.rust_key_expr(index)?;
                 content.raw_fmt(format_args!(
                     "            if {}.insert({}, row_index).is_some() {{ return Err(RuntimeDataError::schema_mismatch(format!(\"duplicate unique index {}\"))); }}\n",
@@ -115,19 +139,28 @@ pub(super) fn render_table(
         }
         content.raw("        }\n");
     }
-    for index in &table.indexes {
+    for index in physical() {
         super::advanced::build_interval(content, index, names)?;
         super::queries::build(content, index, names)?;
     }
+    for index in prefixes() {
+        storage::build_prefix(content, index, names)?;
+    }
     content.raw("        Ok(Self {\n");
+    for index in prefixes() {
+        content.raw_fmt(format_args!(
+            "            {},\n",
+            storage::prefix_name(index, names)?
+        ));
+    }
     content.raw("            rows,\n");
-    for index in &table.indexes {
+    for index in physical() {
         content.raw_fmt(format_args!(
             "            {},\n",
             names.index_storage_name(index)?
         ));
     }
-    for index in &table.indexes {
+    for index in physical() {
         if index.ordered {
             content.raw_fmt(format_args!(
                 "            sorted_{},\n",
@@ -505,6 +538,11 @@ fn render_row_handle_function(
         row_handle_function_name(index, names)?,
         params
     ));
+    if index.dense {
+        let storage = names.index_storage_name(index)?;
+        content.raw_fmt(format_args!("        let offset = usize::try_from(i128::from({key}) - self.{storage}.0).ok()?;\n        self.{storage}.1.get(offset).copied().filter(|&id| id != usize::MAX)\n    }}\n\n"));
+        return Ok(());
+    }
     content.raw_fmt(format_args!(
         "        self.{}.get(&{}).copied()\n",
         names.index_storage_name(index)?,
@@ -600,6 +638,13 @@ fn render_index_function(
             params,
             names.row_type_name(&table.name)?
         ));
+        if index.dense {
+            let handle = row_handle_function_name(index, names)?;
+            content.raw_fmt(format_args!(
+                "        self.rows.get(self.{handle}({key})?)\n    }}\n\n"
+            ));
+            return Ok(());
+        }
         content.raw_fmt(format_args!(
             "        self.{}.get(&{}).and_then(|index| self.rows.get(*index))\n",
             names.index_storage_name(index)?,
@@ -649,7 +694,13 @@ fn render_index_function(
         (total > 0).then_some(total)
     }}
 
-    pub fn {total}(&self, {params}) -> Option<i64> {{
+"#
+            ));
+            if index.prefix_sum {
+                return storage::prefix_methods(content, index, names, &params, &draw, &row);
+            }
+            content.raw_fmt(format_args!(
+                r#"    pub fn {total}(&self, {params}) -> Option<i64> {{
         Self::{sum}(self.{iter}({args}))
     }}
 
