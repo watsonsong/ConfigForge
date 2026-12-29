@@ -3,11 +3,15 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
+const windows = require('./asset-windows.cjs');
 const workspaces = require('./asset-workspaces.cjs');
 const { config, inside, inputs } = require('./project.cjs');
 const { capture, detect, inspect } = require('./external-assets.cjs');
 
 exports.install = (context, api) => {
+  const schemaRevision = (root, index) => api.fingerprint(root, {
+    inputs: [...index.inputs].filter(file => !/\.(csv|xlsx|xlsm)$/i.test(file))
+  });
   const states = new Map(), byFolder = new Map();
   let stopped = false;
   const enabled = folder => !stopped && vscode.workspace.isTrusted && folder.uri.scheme === 'file' &&
@@ -36,17 +40,25 @@ exports.install = (context, api) => {
       data = JSON.stringify(snapshot);
     }
     if (data && Buffer.byteLength(data) > 4 * 1024 * 1024) throw Error('Asset snapshot exceeds 4 MiB.');
-    state.previous = snapshot;
-    state.loaded = true;
-    if (!state.file) return;
+    function published() {
+      state.previous = snapshot;
+      state.loaded = true;
+    }
+    if (!state.file) return published();
     state.writes = state.writes.catch(() => {}).then(async () => {
       if (!data) return fs.rm(state.file, { force: true });
       await fs.mkdir(path.dirname(state.file), { recursive: true });
+      await state.assertLock?.();
       const tmp = state.file + '.' + randomUUID();
       await fs.writeFile(tmp, data, { flag: 'wx', mode: 0o600 });
-      try { await fs.rename(tmp, state.file); }
-      finally { await fs.rm(tmp, { force: true }); }
-    });
+      try {
+        await state.assertLock?.();
+        await fs.rename(tmp, state.file);
+      } catch (error) {
+        await fs.rm(tmp, { force: true });
+        throw error;
+      }
+    }).then(published);
     return state.writes;
   }
 
@@ -81,24 +93,69 @@ exports.install = (context, api) => {
       throw Error('A linked project is missing. Restore its entry or review linked workspace settings.');
     }
     let index, revision;
+    const channel = await state.channel;
+    async function checkpoint(verified, confirm) {
+      if (verified.incomplete) throw Error('Incomplete project index.');
+      const current = await api.fingerprint(root, verified);
+      const next = await capture(root, verified, current);
+      next.schemaRevision = await schemaRevision(root, verified);
+      next.entries = entries;
+      next.inputs = [...verified.inputs];
+      if (confirm) await confirm();
+      if (!valid() || current !== await api.fingerprint(root, verified)) throw Error('Inputs changed during snapshot.');
+      if (!confirm && api.busy()) return schedule(folder);
+      await store(state, next);
+      state.roots = next.roots;
+      state.ask = false;
+      state.rebase = false;
+      state.warning = undefined;
+      state.checked = true;
+      return next;
+    }
+    async function guard(moves) {
+      if (!valid()) throw Error('Workspace configuration changed.');
+      const paths = moves.flatMap(m => [m.from, m.to]);
+      const blocked = windows.dirty(vscode.workspace.textDocuments, scope.roots, paths, inputs);
+      if (blocked) throw Error('Save or revert local changes: ' + blocked);
+      await windows.workbookLocks(index.inputs);
+      if (channel) await channel.check(paths);
+      await state.assertLock?.();
+      if (channel) {
+        const late = windows.dirty(vscode.workspace.textDocuments, scope.roots, paths, inputs);
+        if (late) throw Error('Save or revert local changes: ' + late);
+      }
+      if (!valid()) throw Error('Workspace configuration changed.');
+    }
     if (sameProject && !state.rebase) {
       revision = await api.fingerprint(root, previous).catch(() => undefined);
-      if (revision === previous.revision) {
+      const unchanged = revision === previous.revision;
+      // After saving a dirty table, rebuild offsets and values from disk. Never
+      // reuse old bindings across schema changes or a changed input set.
+      const savedData = !unchanged && revision && previous.schemaRevision &&
+        previous.schemaRevision === await schemaRevision(root, previous);
+      if (unchanged || savedData) {
         const { pairs, changed } = await detect(previous);
-        if (!changed && !manual && (previous.volume || !previous.items.length || state.checked)) {
-          state.skipped = undefined;
+        if (unchanged && !changed && !manual && previous.schemaRevision &&
+            (previous.volume || !previous.items.length || state.checked)) {
+          if (previous.skipped || previous.failure) {
+            delete previous.failure;
+            delete previous.skipped;
+            await store(state, previous);
+          }
           state.warning = undefined;
           return;
         }
         if (!valid()) return;
         if (pairs.size) {
-          if (!manual && state.skipped === JSON.stringify([...pairs])) return;
-          scope.clean();
+          const signature = createHash('sha256').update(JSON.stringify([...pairs].sort(([a], [b]) => a.localeCompare(b)))).digest('hex');
+          if (!manual && (previous.skipped === signature ||
+              (previous.failure?.revision === revision && previous.failure.signature === signature))) return;
           index = await scope.reindex(new Map(previous.bindings));
           if (index.incomplete || revision !== await api.fingerprint(root, index)) throw Error('Inputs changed. Retry the external check.');
           const plan = await api.planBatch(index, pairs, true);
           if (!plan) throw Error('Could not match the external paths to indexed references.');
           await inspect(previous, plan, pairs);
+          plan.ask = state.ask;
           if (!valid()) return;
           if (api.busy()) return schedule(folder);
           const recheck = async () => {
@@ -109,12 +166,21 @@ exports.install = (context, api) => {
           };
           api.lock(true);
           try {
-            index = await api.after(folder, { root, index, plan, revision, valid, scope, recheck });
+            index = await api.after(folder, { root, index, plan, revision, valid, scope, recheck, guard, checkpoint });
             if (!index) {
-              state.skipped = JSON.stringify([...pairs]);
+              previous.skipped = signature;
+              await store(state, previous);
               return;
             }
+            if (channel) await channel.notify().catch(e => console.warn('ConfigForge peer refresh:', e.message));
+            return true;
           } catch (error) {
+            // Rollback replaces files and therefore generates fresh watcher
+            // events. Never apply the same rejected batch in a loop.
+            if (error.wroteFiles && valid()) {
+              previous.failure = { signature, revision: await api.fingerprint(root, previous).catch(() => null) };
+              await store(state, previous);
+            }
             throw Error('External move remains in place. ' + error.message);
           } finally {
             api.lock(false);
@@ -125,32 +191,18 @@ exports.install = (context, api) => {
     }
     if (!valid()) return;
     scope.clean();
-    if (!index) {
-      index = await scope.reindex();
-      state.roots = [...index.assetRoots];
-      if (!index.assetRoots.size) {
-        if (previous) await store(state, undefined);
-        if (manual) vscode.window.showWarningMessage('No configured asset roots in this project.');
-        return false;
-      }
-      revision = await api.fingerprint(root, index);
-      await scope.validate();
-      if (revision !== await api.fingerprint(root, index)) return schedule(folder);
+    index = await scope.reindex();
+    state.roots = [...index.assetRoots];
+    if (!index.assetRoots.size) {
+      if (previous) await store(state, undefined);
+      if (manual) vscode.window.showWarningMessage('No configured asset roots in this project.');
+      return false;
     }
-    if (index.incomplete) throw Error('Incomplete project index.');
     revision = await api.fingerprint(root, index);
-    const next = await capture(root, index, revision);
-    if (!valid()) return;
-    if (api.busy()) return schedule(folder);
+    await scope.validate();
     if (revision !== await api.fingerprint(root, index)) return schedule(folder);
-    next.entries = entries;
-    next.inputs = [...index.inputs];
-    state.roots = next.roots;
-    state.rebase = false;
-    state.skipped = undefined;
-    state.warning = undefined;
-    await store(state, next);
-    state.checked = true;
+    const next = await checkpoint(index);
+    if (!next) return false;
     if (manual && next.items.length && !next.volume) {
       vscode.window.showWarningMessage('Only same-volume moves can be checked. Review asset permissions and snapshot limits.');
       return true;
@@ -177,7 +229,12 @@ exports.install = (context, api) => {
           !/^(Project validation failed|Save project inputs)/.test(error.message))) {
         state.warning = error.message;
         console.warn('ConfigForge external', error.message);
-        vscode.window.showWarningMessage('ConfigForge external asset check stopped. ' + error.message);
+        const message = 'ConfigForge external asset check stopped. ' + error.message;
+        if (error.message.startsWith('External move remains')) {
+          void vscode.window.showWarningMessage(message, 'Retry').then(choice => {
+            if (choice === 'Retry' && !state.obsolete && !stopped) void run(folder, true);
+          });
+        } else vscode.window.showWarningMessage(message);
       }
       return false;
     }).finally(() => { state.task = undefined; });
@@ -211,14 +268,25 @@ exports.install = (context, api) => {
     for (const folder of leaders()) run(folder);
   }
   const watchers = [];
+  function disconnect(state) {
+    state.obsolete = true;
+    clearTimeout(state.timer);
+    state.channel?.then(channel => channel.dispose()).catch(e => console.warn('ConfigForge window cleanup:', e.message));
+  }
   function configure() {
-    for (const state of states.values()) {
-      state.obsolete = true;
-      clearTimeout(state.timer);
-    }
+    for (const state of states.values()) disconnect(state);
     states.clear();
     byFolder.clear();
     for (const watcher of watchers.splice(0)) watcher.dispose();
+    for (const folder of leaders()) {
+      const state = stateFor(folder);
+      if (!state.shared) continue;
+      const roots = state.folders.map(peer => peer.uri.fsPath);
+      state.channel = windows.join(state.file,
+        paths => windows.dirty(vscode.workspace.textDocuments, roots, paths, inputs),
+        () => { if (!state.obsolete) api.peerUpdated(roots); });
+      state.channel.catch(e => console.warn('ConfigForge window registration:', e.message));
+    }
     for (const folder of leaders()) for (const peer of stateFor(folder).folders) {
       if (peer.index !== -1) continue;
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(peer.uri, '**/*'));
@@ -233,7 +301,15 @@ exports.install = (context, api) => {
     workspaces.exclusive(state, () => store(state, undefined)).catch(e => console.warn('ConfigForge external', e.message));
   }
   const watcher = vscode.workspace.createFileSystemWatcher('**/*');
-  context.subscriptions.push(watcher, watcher.onDidCreate(changed), watcher.onDidDelete(changed),
+  const cleanDocument = doc => {
+    if (doc.uri.scheme !== 'file') return;
+    for (const folder of leaders()) {
+      const state = stateFor(folder);
+      if ((state.warning || state.shared) && state.folders.some(f => inside(f.uri.fsPath, doc.uri.fsPath))) schedule(folder);
+    }
+  };
+  context.subscriptions.push(watcher, vscode.workspace.onDidCloseTextDocument(cleanDocument),
+    vscode.workspace.onDidChangeTextDocument(e => { if (!e.document.isDirty) cleanDocument(e.document); }), watcher.onDidCreate(changed), watcher.onDidDelete(changed),
     watcher.onDidChange(changed), vscode.workspace.onDidSaveTextDocument(doc => changed(doc.uri)),
     vscode.workspace.onDidGrantWorkspaceTrust(configure),
     vscode.window.onDidChangeWindowState(e => { if (e.focused) start(); }),
@@ -256,16 +332,30 @@ exports.install = (context, api) => {
     { dispose() {
       stopped = true;
       for (const watcher of watchers) watcher.dispose();
-      for (const state of states.values()) clearTimeout(state.timer);
+      for (const state of states.values()) disconnect(state);
     } });
   configure();
+  // A native move between member roots also needs a joint plan. Let the
+  // watcher process the whole batch instead of invalidating its baseline.
+  function across(folder, files) {
+    if (!enabled(folder) || config(folder).get('assets.explorerSync', 'prompt') === 'never') return false;
+    const group = stateFor(folder);
+    const member = uri => uri?.scheme === 'file' && group.folders.find(f => inside(f.uri.fsPath, uri.fsPath));
+    return files.some(({ oldUri, newUri }) => {
+      const source = member(oldUri), target = member(newUri);
+      return source && target && source !== target;
+    });
+  }
   return {
+    across,
     // Never retry a cancelled or rejected Explorer action as an external one.
     native(files) {
       for (const { oldUri } of files) {
         const folder = vscode.workspace.getWorkspaceFolder(oldUri);
         if (folder && enabled(folder) && related(folder, oldUri)) {
-          forget(stateFor(folder));
+          if (across(folder, files)) {
+            stateFor(folder).ask = config(folder).get('assets.explorerSync', 'prompt') !== 'always';
+          } else forget(stateFor(folder));
           schedule(folder);
         }
       }

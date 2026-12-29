@@ -145,7 +145,7 @@
           "items": { "type": "string" },
           "uniqueItems": true,
           "default": [],
-          "description": "Absolute local folder paths to link across VS Code windows, including this folder. Grants ConfigForge permission to check projects and update saved tables and sidecars in all listed folders, even when closed. Use only trusted projects. Save all windows first."
+          "description": "Absolute local folder paths to link across VS Code windows, including this folder. Grants ConfigForge permission to check projects and update saved tables and sidecars in all listed folders, even when closed. Use only trusted projects. Participating windows in the same profile check for unsaved changes. Save all windows and close Excel first."
         },
         "configforge.assets.externalSync": {
           "type": "string",

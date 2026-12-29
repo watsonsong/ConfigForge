@@ -23,3 +23,4 @@ external-sync.cjs
 external-assets.cjs
 volume-assets.cjs
 asset-workspaces.cjs
+asset-windows.cjs

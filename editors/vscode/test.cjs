@@ -8,6 +8,14 @@ const { languages: [language], grammars: [grammar], snippets: [templates] } = re
 // Exercise device selection on single-volume CI with real fixture bytes.
 async function checkVolumes() {
   const path = require('node:path');
+  const { dirty } = require('./asset-windows.cjs');
+  const doc = (file, isDirty = true) => ({ uri: { scheme: 'file', fsPath: file }, isDirty });
+  const paths = ['/game/icons', '/art/Star.svg.meta'];
+  const conflict = (...docs) => dirty(docs, ['/game', '/art'], paths, /\.(csv|xlsx)$/i);
+  assert.equal(conflict(doc('/game/uses.csv')), '/game/uses.csv');
+  assert.equal(conflict(doc('/art/Star.svg.meta')), '/art/Star.svg.meta');
+  assert.equal(conflict(doc('/game/icons/a/b.svg')), '/game/icons/a/b.svg');
+  assert.equal(conflict(doc('/other/uses.csv'), doc('/art/Star.svg'), doc('/game/data.xlsx', false)), undefined);
   const { match, baseline, reader } = require('./volume-assets.cjs');
   const dir = fs.realpathSync('../../tests/fixtures/editor_navigation/art');
   const file = path.join(dir, 'Star.svg'), from = path.join(dir, 'Old.svg');

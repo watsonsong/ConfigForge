@@ -643,6 +643,112 @@ async function checkRename() {
 
 // WorkspaceEdit.renameFile emits VS Code's native will/did pair. Never run
 // this test against a user project or the checked-in fixture.
+async function checkWindows(role) {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const { invoke } = require('./project.cjs');
+  const folder = vscode.workspace.workspaceFolders[0];
+  const root = await fs.realpath(process.env.AGENT_WORK);
+  const at = (...parts) => path.join(root, ...parts);
+  assert.equal(await fs.realpath(folder.uri.fsPath), at(role));
+  const signal = flag => fs.writeFile(at(flag), 'ok');
+  const wait = async flag => {
+    for (let n = 0; n < 300; n++) {
+      if (await fs.stat(at(flag)).catch(() => false)) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.fail('Missing other window signal ' + flag);
+  };
+  const csv = at('peer', 'gallery.csv');
+  const lock = at('peer', '~$bundles.xlsx');
+  const source = at('editor', 'art', 'Star.svg');
+  const target = at('peer', 'art', 'Archive', 'Night.svg');
+  const sync = () => vscode.commands.executeCommand('configforge.syncExternalAssets');
+  const names = ['gallery.csv', 'uses.csv', 'links.xlsx', 'bundles.csv', 'bundles.xlsx'];
+  const snapshot = () => Promise.all(['peer', 'editor'].flatMap(dir => names.map(name => fs.readFile(at(dir, name)))));
+  if (role === 'peer') {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(csv));
+    const editor = await vscode.window.showTextDocument(doc);
+    assert(await editor.edit(edit => edit.insert(new vscode.Position(2, 0), '2,"[""Star.svg""]"\n')));
+    assert(doc.isDirty);
+    await signal('dirty');
+    await wait('blocked');
+    assert(doc.isDirty);
+    await fs.writeFile(lock, 'test lock', { flag: 'wx' });
+    assert(await doc.save());
+    await signal('saved');
+    await wait('locked');
+    await fs.unlink(lock);
+    await signal('released');
+    await wait('completed');
+    assert(!doc.isDirty);
+    await eventually(() => doc.getText().includes('Archive/Night.svg'), 'Stale peer CSV');
+    const meta = await vscode.workspace.openTextDocument(vscode.Uri.file(at('peer', 'art', 'Archive.meta')));
+    const tab = await vscode.window.showTextDocument(meta);
+    assert(await tab.edit(edit => edit.insert(new vscode.Position(0, 0), 'unsaved ')));
+    assert(meta.isDirty);
+    await signal('dirty-meta');
+    await wait('blocked-meta');
+    assert(meta.isDirty && meta.getText().startsWith('unsaved '));
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await wait('directory-done');
+  } else {
+    await wait('dirty');
+    const original = await snapshot();
+    await fs.rename(source, target);
+    assert.equal(await sync(), false);
+    await new Promise(resolve => setTimeout(resolve, 1400));
+    assert.deepEqual(await snapshot(), original);
+    await fs.access(source + '.meta');
+    await signal('blocked');
+    await wait('saved');
+    const saved = await snapshot();
+    assert.equal(await sync(), false);
+    assert.deepEqual(await snapshot(), saved);
+    await fs.access(source + '.meta');
+    await signal('locked');
+    await wait('released');
+    await eventually(async () => (await fs.readFile(csv, 'utf8')).includes('2,"[""Archive/Night.svg""]"') &&
+      await fs.stat(target + '.meta').catch(() => false), 'No retry after peer save and unlock');
+    await eventually(async () => !(await fs.stat(source + '.meta').catch(() => false)), 'Duplicate sidecar');
+    for (const dir of ['peer', 'editor']) {
+      assert.deepEqual((await invoke(folder, at(dir, 'ConfigForge.cfs'), undefined, '--check-project')).diagnostics, []);
+      for (const file of ['uses.csv', 'bundles.csv', 'gallery.csv']) {
+        const text = await fs.readFile(at(dir, file), 'utf8');
+        assert(text.includes('Archive/Night.svg') && !text.includes('Star.svg'));
+      }
+    }
+    // File changes can be visible before validation and snapshot publication.
+    await eventually(sync, 'First batch did not commit');
+    await signal('completed');
+    await wait('dirty-meta');
+    const before = await snapshot();
+    await fs.rename(at('peer', 'art', 'Archive'), at('editor', 'art', 'Recovered'));
+    assert.equal(await sync(), false);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert.deepEqual(await snapshot(), before);
+    await fs.access(at('peer', 'art', 'Archive.meta'));
+    await signal('blocked-meta');
+    await eventually(async () => (await fs.readFile(csv, 'utf8')).includes('Recovered/Night.svg') &&
+      await fs.stat(at('editor', 'art', 'Recovered.meta')).catch(() => false), 'Missing retry after revert');
+    assert.equal(await fs.readFile(at('editor', 'art', 'Recovered.meta'), 'utf8'), 'folder identity');
+    const { reindex } = require('./navigation.cjs');
+    for (const dir of ['editor', 'peer']) {
+      const project = at(dir, 'ConfigForge.cfs');
+      const index = await reindex({ uri: vscode.Uri.file(at(dir)) }, [project]);
+      const cells = [...index.files.values()].flat().filter(c => c.value === 'Recovered/Night.svg' &&
+        c.assetGroup?.key[1] === at('editor', 'art', 'Recovered', 'Night.svg'));
+      for (const field of ['icons[1]', 'payload.icons[1]', 'payload.recipients[0].icon', 'payload.recipients[1].icon']) {
+        assert(cells.some(c => c.field === field), dir + ' ' + field);
+      }
+      assert.deepEqual((await invoke(folder, project, undefined, '--check-project')).diagnostics, []);
+    }
+    await eventually(sync, 'Directory batch did not commit');
+    await signal('directory-done');
+  }
+  console.log('CFS extension concurrent windows passed', role);
+}
+
 async function checkExplorer() {
   const fs = require('node:fs/promises');
   const path = require('node:path');
@@ -687,6 +793,7 @@ async function checkExplorer() {
     console.log('CFS extension offline sync passed');
     return;
   }
+  if (external === 'multi') await settings.update('assets.explorerSync', 'always', vscode.ConfigurationTarget.Global);
   await settings.update(setting, 'always', vscode.ConfigurationTarget.Global);
   await eventually(() => config(folder).get(setting) === 'always', 'Missing Explorer setting');
   if (external === 'seed') {
@@ -703,6 +810,7 @@ async function checkExplorer() {
   await addWorkbookList(root, entry, raw);
   if (linked) {
     await fs.mkdir(destination('Archive'), { recursive: true });
+    await fs.writeFile(destination('Archive.meta'), 'folder identity');
     const schema = (await read('ConfigForge.cfs')).replace('root = "art" }',
       'root = "art" }, { name = other, root = "../peer/art" }').replace('[game]', '[game, other]');
     await fs.writeFile(entry, schema);
@@ -773,7 +881,23 @@ async function checkExplorer() {
     await exclusive(lockState, async () => {
       await assert.rejects(exclusive(lockState, () => assert.fail('Overlapping write')), { code: 'EBUSY' });
     });
-    await exclusive(lockState, async () => true);
+    await exclusive(lockState, async () => {
+      await fs.rename(lockState.file + '.lock', lockState.file + '.old');
+      await fs.writeFile(lockState.file + '.lock', 'new owner');
+      await assert.rejects(lockState.assertLock(), /lock changed/);
+    });
+    assert.equal(await fs.readFile(lockState.file + '.lock', 'utf8'), 'new owner');
+    const { join } = require('./asset-windows.cjs');
+    const a = await join(lockState.file, () => undefined, () => {});
+    const b = await join(lockState.file, paths => paths.includes('dirty') ? 'dirty' : undefined, () => {});
+    try {
+      await a.check(['clean']);
+      await assert.rejects(a.check(['dirty']), /another VS Code window/);
+      await a.check(['clean']);
+      const silent = path.join(lockState.file + '.windows', process.pid + '-deadbeef.window');
+      await fs.writeFile(silent, JSON.stringify({ id: 'stale' }));
+      await assert.rejects(a.check(['clean']), /did not respond/);
+    } finally { await a.dispose(); await b.dispose(); }
     const peerBytes = () => Promise.all(inputs.map(name => fs.readFile(path.join(peer, name))));
     async function verify(star, moon) {
       await checkRefs(star, moon);
@@ -782,7 +906,11 @@ async function checkExplorer() {
       assert.deepEqual((await invoke(folder, path.join(peer, 'ConfigForge.cfs'), undefined, '--check-project')).diagnostics, []);
     }
     physical = name => name === 'Moon.svg' ? file(name) : destination(name);
-    await fs.rename(file('Star.svg'), destination('Star.svg'));
+    if (external === 'multi') {
+      const move = new vscode.WorkspaceEdit();
+      move.renameFile(uri('Star.svg'), vscode.Uri.file(destination('Star.svg')));
+      assert(await vscode.workspace.applyEdit(move));
+    } else await fs.rename(file('Star.svg'), destination('Star.svg'));
     await eventually(() => fs.stat(destination('Star.svg.meta')).then(() => true, () => false), 'Missing unchanged path transfer');
     await verify('Star.svg', 'Moon.svg');
     await fs.rename(destination('Star.svg'), destination('Archive/Nova.svg'));
@@ -962,7 +1090,8 @@ async function checkExplorer() {
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_EXPLORER || process.env.CFS_TEST_EXTERNAL) await checkExplorer();
+  if (process.env.CFS_TEST_WINDOW) await checkWindows(process.env.CFS_TEST_WINDOW);
+  else if (process.env.CFS_TEST_EXPLORER || process.env.CFS_TEST_EXTERNAL) await checkExplorer();
   else if (process.env.CFS_TEST_RENAME) await checkRename();
   else if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
   else if (process.env.CFS_TEST_ERRORS) await checkDataErrors();

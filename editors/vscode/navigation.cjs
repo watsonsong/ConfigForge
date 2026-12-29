@@ -99,7 +99,10 @@ async function prepare(snapshot, root, index, diskOnly = false, previous) {
         const catalog = c.kind && view.assets[c.kind];
         if (previous && catalog && !c.property) {
           const old = previous.get(require('./external-assets.cjs').binding(c));
-          if (old) Object.defineProperty(catalog, c.value, { value: old, configurable: true, enumerable: true });
+          if (old) {
+            if (Object.hasOwn(catalog, c.value) && catalog[c.value] !== old) c.currentAsset = catalog[c.value];
+            Object.defineProperty(catalog, c.value, { value: old, configurable: true, enumerable: true });
+          }
         }
         if (!catalog || !Object.hasOwn(catalog, c.value)) continue;
         const file = catalog[c.value];

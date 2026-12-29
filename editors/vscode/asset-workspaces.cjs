@@ -74,13 +74,23 @@ async function exclusive(state, action) {
     if (e.code !== 'EEXIST') throw e;
     throw Object.assign(Error('Linked workspace check already active. Retry after closing other checks. Lock: ' + lock), { code: 'EBUSY' });
   }
+  const identity = await handle.stat({ bigint: true });
+  const owns = async () => {
+    const current = await fs.lstat(lock, { bigint: true }).catch(e => { if (e.code !== 'ENOENT') throw e; });
+    return current?.dev === identity.dev && current.ino === identity.ino;
+  };
+  state.assertLock = async () => {
+    if (!await owns()) throw Error('Linked workspace lock changed. Check other windows before retrying.');
+  };
   try {
+    await handle.writeFile(JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
     state.loaded = false;
     state.previous = undefined;
     return await action();
   } finally {
-    await handle.close();
-    await fs.unlink(lock);
+    delete state.assertLock;
+    try { if (await owns()) await fs.unlink(lock); }
+    finally { await handle.close(); }
   }
 }
 

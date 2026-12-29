@@ -179,7 +179,7 @@ async function prepare(root, plan, next) {
 
 // Prepare every replacement first. Roll back only files still equal to our
 // output, preserving the backup if another writer has intervened.
-async function apply(files, check) {
+async function apply(files, check, guard) {
   const written = [], scratch = new Set(), recovery = [];
   try {
     for (const file of files) {
@@ -192,11 +192,13 @@ async function apply(files, check) {
         try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
       }
     }
+    if (guard) await guard();
     for (const file of files) {
       if (!(await fs.readFile(file.file)).equals(file.before)) throw Error('Input changed: ' + file.file);
       await fs.rename(file.temp, file.file);
       written.push(file);
     }
+    if (guard) await guard();
     await check();
   } catch (error) {
     for (const file of written.reverse()) {
@@ -208,7 +210,8 @@ async function apply(files, check) {
         recovery.push(file.backup);
       }
     }
-    if (recovery.length) throw Error(error.message + ' Restore manually from: ' + recovery.join(', '));
+    if (recovery.length) error.message += ' Restore manually from: ' + recovery.join(', ');
+    if (written.length) error.wroteFiles = true;
     throw error;
   } finally {
     for (const name of scratch) await fs.unlink(name).catch(() => {});

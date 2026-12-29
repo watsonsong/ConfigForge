@@ -127,6 +127,7 @@ exports.install = (context, api) => {
     const remaining = plan.moves.filter(m => !m.native);
     async function check() {
       if (state.valid && !state.valid()) throw Error('Workspace changed during external sync.');
+      if (state.guard) await state.guard(plan.moves);
       state.scope?.clean();
       await checkFiles(folder, plan.moves, plan.external);
       if (revision !== await fingerprint(root, index)) throw Error('Project inputs changed.');
@@ -134,7 +135,7 @@ exports.install = (context, api) => {
     }
     await check();
     const files = await prepare(root, plan);
-    if (mode(folder, plan.external) !== 'always') {
+    if (plan.ask || mode(folder, plan.external) !== 'always') {
       const detail = summary(plan, undefined, files, root);
       const choice = await vscode.window.showWarningMessage(
         Array.isArray(root) ? 'Update saved references and sidecars across workspaces? Save all windows and close Excel first.' :
@@ -149,6 +150,7 @@ exports.install = (context, api) => {
     if (plan.crossVolume || Array.isArray(root)) await state.recheck();
     await check();
     let verified;
+    const guard = state.guard && (() => state.guard(plan.moves));
     await apply(files, () => assets.moveAndCheck(remaining, async () => {
       await checkNative(plan.moves);
       if (state.scope) {
@@ -161,7 +163,15 @@ exports.install = (context, api) => {
         verified = await reindex(folder, plan.entries);
       }
       assets.verify(plan, verified);
-    }));
+      // Publish the verified bindings while the input and sidecar recovery
+      // paths are still available. A failed checkpoint aborts the whole edit.
+      if (guard) await state.checkpoint(verified, async () => {
+        await guard();
+        for (const file of files) {
+          if (!(await fs.readFile(file.file)).equals(file.after)) throw Error('Concurrent edit: ' + file.file);
+        }
+      });
+    }), guard);
     if (plan.external) for (const dir of state.scope.roots) journal.clear(dir);
     else if (!journal.push(record(events, state, files, verified))) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
@@ -177,6 +187,7 @@ exports.install = (context, api) => {
       if (f.oldUri.scheme !== 'file' || f.newUri.scheme !== 'file') continue;
       const folder = vscode.workspace.getWorkspaceFolder(f.oldUri);
       if (!folder || mode(folder) === 'never' || !config(folder).get('languageServer.enabled', true)) continue;
+      if (external.across(folder, event.files)) continue;
       if (!groups.has(folder)) groups.set(folder, []);
       groups.get(folder).push(f);
     }
@@ -218,7 +229,13 @@ exports.install = (context, api) => {
     }
   }
 
-  const external = require('./external-sync.cjs').install(context, { ...api, planBatch, after });
+  const external = require('./external-sync.cjs').install(context, {
+    ...api, planBatch, after,
+    peerUpdated(roots) {
+      for (const root of roots) journal.clear(root);
+      reset();
+    }
+  });
   context.subscriptions.push(
     vscode.workspace.onWillRenameFiles(event => {
       if (!vscode.workspace.isTrusted) return;

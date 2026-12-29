@@ -85,6 +85,9 @@ function planChanges(index, changes, external = false) {
     const [change] = matches;
     matched.add(change);
     const to = change.directory ? path.join(change.to, path.relative(change.from, from)) : change.to;
+    if (external && c.currentAsset && c.currentAsset !== to) {
+      throw Error('Reference now resolves to a different asset: ' + c.value);
+    }
     if (!change.directory) for (const s of suffixes(c)) add({ from: from + s, to: to + s });
     filenames.add(path.basename(from));
     const replacement = !change.directory && path.dirname(from) === path.dirname(to)
