@@ -502,36 +502,49 @@ fn render_indexes(
     target_tags: &TargetTags,
 ) -> Result<String> {
     let mut content = String::new();
-    for index in table_meta
-        .indexes
-        .iter()
-        .filter(|index| index.meta.is_exported_for(target_tags))
-    {
-        let index_name = sanitize_identifier(&index.meta.name);
-        let function_name = sanitize_identifier(&format!("get_{}", index.meta.name));
-        content.push_str(&format!("local {index_name} = {{}}\n"));
-        content.push_str("for _, row in ipairs(rows) do\n");
-        let field_indices = index
+    let primary = table_meta.primary_index().map(|idx| idx.meta.name.as_str());
+    for index in &table_meta.indexes {
+        let spec = index.meta;
+        let is_primary = primary == Some(spec.name.as_str());
+        let visible = spec.is_exported_for(target_tags);
+        if !is_primary && (!visible || spec.requires_specialized_lookup()) {
+            continue;
+        }
+        let position = |name: &str| {
+            bindings
+                .iter()
+                .position(|binding| binding.source_name == name)
+                .map(|pos| pos + 1)
+        };
+        let fields = index
             .fields
             .iter()
-            .map(|field| {
-                bindings
-                    .iter()
-                    .position(|binding| binding.source_name == field.meta.name)
-                    .map(|position| position + 1)
-                    .ok_or_else(|| {
-                        lua_input_error(
-                            format!(
-                                "lua_table index `{}` references field `{}` that is not exported",
-                                index.meta.name, field.meta.name
-                            ),
-                            format!("{}.{}", table_meta.meta.name, field.meta.name),
-                            "index field exported for this target",
-                            "Check target tags or index field visibility before Lua export.",
-                        )
-                    })
-            })
-            .collect::<Result<Vec<_>>>()?;
+            .map(|field| position(&field.meta.name))
+            .collect::<Option<Vec<_>>>();
+        let Some(field_indices) = fields.filter(|keys| {
+            visible
+                && !keys.is_empty()
+                && spec
+                    .lookup_dependencies()
+                    .all(|name| position(name).is_some())
+        }) else {
+            if is_primary {
+                return Err(lua_input_error(
+                    format!(
+                        "lua_table primary index `{}` or its key is not exported",
+                        spec.name
+                    ),
+                    format!("{}.{}", table_meta.meta.name, spec.name),
+                    "visible primary index with at least one visible key",
+                    "Export the primary index and all its fields for this target.",
+                ));
+            }
+            continue;
+        };
+        let index_name = sanitize_identifier(&spec.name);
+        let function_name = sanitize_identifier(&format!("get_{}", spec.name));
+        content.push_str(&format!("local {index_name} = {{}}\n"));
+        content.push_str("for _, row in ipairs(rows) do\n");
         for (level, field_index) in field_indices.iter().enumerate() {
             content.push_str(&format!("  local k{} = row[{}]\n", level + 1, field_index));
         }

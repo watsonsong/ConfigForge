@@ -94,9 +94,9 @@ impl GameData {
 Rust 约束：
 
 - `unique = true` 的索引生成 `get_by_* -> Option<&Row>`。
-- 非 unique 索引生成 `find_by_* -> Vec<&Row>` 或迭代器。第一阶段用 `Vec<&Row>` 简单实现。
-- 复合索引生成 key struct 或 tuple。公开 API 推荐展开参数：`get_by_region_id(region: String, id: i64)`。
-- public source-order API（`pub fn rows(&self)`、public `row_at(index)`、`len()` / `is_empty()`）应从“所有 CollectionTable 默认生成”改为 `preserve_source_order = true` 的 opt-in API。indexed table 默认只生成 lookup；随机名字表这类无 index 顺序表声明 `preserve_source_order = true` 后生成 `len()` / `row_at(index)` / `rows()`。底层仍可使用 `rows: Vec<Row>` 作为 private owner storage，并让多个索引保存 `usize` row handle，避免多索引复制行数据。
+- 普通非唯一索引同时生成 `find_by_* -> Vec<&Row>`、`iter_by_*` 和等概率 `random_by_*`。复合精确查询展开参数，复合有序查询的边界传元组。
+- `ordered` 提供全表有序访问，`order_by` 在组内提供相同的边界、范围与阶梯方法。weighted 支持总权重、单抽、过滤和无放回。区间索引按重叠策略提供 `match_by_*` 或 `iter_active_by_*`。倒排、条件、反向关联和存储优化见[索引实现](09g-codegen-index-and-relation-helpers.md)。
+- `preserve_source_order = true` 才公开 `rows()`、`row_at(index)`、`len()`、`is_empty()`。内部用行号引用 `Vec<Row>` 中的数据。
 - 若生成 serde 代码，需要生成 `serde` feature 说明或由项目配置决定是否带 derive。
 - 默认生成代码只定义通用 `RuntimeDataLoader` / `RuntimeDataReader` trait，不强制生成 JSON、MessagePack 或 binary 的具体 decoder；业务 runtime 可以用 `serde_json`、`rmp-serde`、标准 binary reader 或项目自研库实现 reader。若项目希望 adapter crate 直接实现共享 trait，可显式设置 `runtime_interface = "external"` 并通过 `runtime_core_path` 绑定共享 core；若还设置 `runtime_interface_emit = "reference"`，codegen 会生成 runtime dependency manifest。`ItemsTable::load` 打开 `DATA_FILE` 后由生成代码读取 `rows` 数组、逐行调用 `read_row` 并构建索引；binary reader 还通过 schema revision 与 `ensure_exhausted` 检查 data/code layout 一致性。
 

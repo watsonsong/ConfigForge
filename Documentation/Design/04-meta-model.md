@@ -188,7 +188,7 @@ Rust、C++ 和 TypeScript 根据 `preserve_source_order` 生成顺序访问接�
 - 表示生成代码必须保留当前 target 导出视图中的 row 顺序，并提供 `len` / `row_at(index)` / `rows()` 或目标语言等价 API。
 - 顺序以 DataLoader materialized 后的行顺序为准：base sources 按声明顺序 append；variant source rows 按 source 声明与文件行顺序 append；CollectionTable override 替换已有 row 时保留被替换 base row 的位置，不把 override row 移动到末尾；`row_export` 过滤后，数组顺序为剩余 visible rows 的稳定顺序。
 - `preserve_source_order = true` 不创建 index，也不让 source-order 成为 foreign key target；FK target 仍必须引用显式 unique / primary index。
-- 随机策略不进入 generated code。生成代码只提供稳定数组访问；业务侧负责 RNG、权重、去重或地域/性别等组合逻辑。
+- 单独开启 `preserve_source_order` 只增加顺序访问。Rust 可另行声明分组或加权索引，由生成代码按票号抽样和去重。业务提供随机数并管理保底、历史记录和其他动态状态。
 
 这三个后端默认不公开顺序访问接口。开启后仍可使用索引查询，运行时数据格式不变。
 
@@ -867,8 +867,8 @@ desc = "按物品 ID 精确查找。"
 - Primary index 必须是 unique index。
 - Foreign key 默认指向目标表 primary index。
 - Override source 对 CollectionTable 的行替换依赖 primary index。
-- `ordered = false` 是默认值，表示索引只承诺 exact lookup；生成代码应优先使用 hash-based index（例如 C++ `std::unordered_map`、Rust `HashMap`、TypeScript `Map`）。复合 key 不应因为缺少标准库 hash 而退回树形 map，生成器应为复合 key 生成 hash / key serializer。
-- `ordered = true` 表示该索引除 exact lookup 外还承诺按 `fields` 声明顺序的字典序有序访问；生成代码应暴露 lower bound、upper bound 和 range query API。该语义用于等级段、时间段、价格区间等运行时范围查询，不应用作“让输出顺序稳定”的隐式开关。
+- `ordered = false` 是默认值，保留精确查询。Rust 可另用 `order_by` 指定组内顺序，或用 `storage = "dense"` 优化整数唯一键。
+- `ordered = true` 请求按 `fields` 的声明顺序做字典序边界查询。TypeScript 和 Lua 只提供精确查询。
 - ordered index 的推荐运行时结构是一次构建后排序的数组（`Vec<(Key, RowHandle)>` / `std::vector<std::pair<Key, RowHandle>>` / array），而不是红黑树或其它以频繁插入删除为目标的在线结构。ConfigForge 生成数据加载后默认只读，构建阶段一次性 sort 更符合读取多、修改少的场景。
 
 Index cardinality：
@@ -881,8 +881,33 @@ Index order：
 - 未声明 `ordered` 时等价于 `ordered = false`。
 - ordered index 的排序 key 由 `fields` 顺序定义；复合索引按第一个字段、第二个字段……依次比较，第一阶段只定义升序。若未来需要降序或自定义 collation，应扩展为独立字段（例如 `order = [{ field = "level", direction = "desc" }]`），不能改变 `fields` 的现有含义。
 - ordered index 的 exact lookup 语义与 unordered index 相同：unique 返回 0/1 条，non-unique 返回所有同 key rows。对于 non-unique ordered index，同 key rows 应保持当前 target visible row 的稳定相对顺序。
-- ordered index 额外生成边界和范围 API：`lower_bound_by_<index>(key)` 返回第一个 `index_key >= key` 的 row/range cursor；`upper_bound_by_<index>(key)` 返回第一个 `index_key > key` 的 cursor；`range_by_<index>(lower, upper)` 返回 `[lower, upper)` 范围中的 rows。目标语言可以用 iterator、slice/view 或只读数组表达，但不得暴露可修改内部索引结构。
+- 边界查询的 lower bound 从第一个键 ≥ 输入值的位置开始，upper bound 从第一个键 > 输入值的位置开始。范围查询是否包含上界取决于后端，见[跨语言索引能力矩阵](#跨语言索引能力矩阵)。
 - 复合 ordered index 的边界 key 第一阶段使用完整 key（例如 `by_class_level(class_id, level)`）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 `range_by_class(class_id)`），本质仍由完整 key 的 lower/upper bound 推导。
+
+### 跨语言索引能力矩阵
+
+表中列出显式声明的 CollectionTable 索引。标准 C++ 与 Unreal C++ 分列。Lua 指 `lua_table` 内嵌数据模块。以下按目标可见、字段类型可用、使用默认命名说明。
+
+| 查询或声明 | Rust | C++ | Unreal C++ | C# | Java | TypeScript | Lua |
+|---|---|---|---|---|---|---|---|
+| 单列或复合键、主键及唯一精确查询 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
+| 非唯一精确分组 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
+| `ordered` 的 lower / upper bound | 后缀迭代器 | 行指针 | 行指针 | 位置 | 位置 | 仅精确 | 仅精确 |
+| `ordered` 的 range | [lo, hi) | [lo, hi) | [lo, hi] | [lo, hi] | [lo, hi] | 无 | 无 |
+| floor / ceil、prev / next、first / last | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
+| `order_by` 组内排序及边界查询 | 支持 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 |
+| 非唯一索引等概率随机 | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
+| `weighted` 总权重、单抽、过滤、无放回和 `distinct_by` | 支持 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 |
+| `interval` 区间、`inverted` 倒排、非空 `where` | 支持 | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 |
+| 外键 `reverse_field` 反向方法 | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
+| `dense`、`prefix_sum` 与相容索引存储复用 | 支持 | 默认存储 | 默认存储 | 默认存储 | 默认存储 | 默认存储 | 默认存储 |
+
+- **仅精确 / 仅分组** 表示仍能按完整键取行或行组，不提供该行所述增强。Lua 统一通过 `get_<索引名>` 返回一行或行数组，未命中为 `nil`。其他后端一般按唯一性分别生成 get 和 find。
+- **跳过** 表示整个索引及其查询方法都不生成。该规则优先，例如带非空 `where` 的 weighted 索引在非 Rust 后端连普通分组也不生成。**默认存储**表示保留原查询接口，导表仍检查 Meta 和数据约束。
+- 主索引或主键列隐藏会报错。二级索引自身不可见，或键、排序、权重、互斥、过滤、端点任一依赖列隐藏，均跳过该索引。跨端共用 Meta 时，可用 `export_when` 限定索引目标。
+- **端点示例**：键为 1、2、3 时，范围参数 (1, 3) 在 Rust 和标准 C++ 返回 1、2，在 Unreal C++、C# 和 Java 返回 1、2、3。请传入 lo ≤ hi。`kind = "interval"` 的 `bounds` 只控制点落入区间的规则，不改变 ordered 的范围查询。
+
+验证见[六种代码生成器对照](../../src/generator/index_tests.rs)和 [Lua 导出与执行测试](../../src/generator/lua/tests.rs)。
 
 ### Rust 索引存储选择
 

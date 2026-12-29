@@ -167,6 +167,16 @@
 | 非唯一索引 | Non-Unique Index | `NonUniqueIndex`, `unique = false` | 一个 key 可以对应多条 record。 |
 | 单字段索引 | Single-Field Index | `SingleFieldIndex` | 一个字段构成 key。 |
 | 复合索引 | Composite Index | `CompositeIndex` | 多个字段构成 key。 |
+| 有序索引 | Ordered Index | `ordered` | 按完整键进行边界查询，端点语义见[跨语言索引能力矩阵](Design/04-meta-model.md#跨语言索引能力矩阵)。 |
+| 组内排序 | Group Ordering | `order_by` | 先定位组，再按指定列稳定排序。 |
+| 加权索引 | Weighted Index | `kind = "weighted"` | 每行权重决定其占用的票号数量。 |
+| 互斥组 | Exclusion Group | `distinct_by` | 无放回抽取时，移除与命中行具有相同互斥键的候选。 |
+| 区间索引 | Interval Index | `kind = "interval"` | 按给定点查找包含它的区间。 |
+| 倒排索引 | Inverted Index | `kind = "inverted"` | 由列表元素查找含该元素的行。 |
+| 条件索引 | Partial Index | `where` | 仅将满足静态等值条件的行纳入该索引。 |
+| 稠密索引 | Dense Index | `storage = "dense"` | 按整数键与最小键的差值定位行号槽位。 |
+| 权重前缀和 | Weight Prefix Sum | `storage = "prefix_sum"` | 缓存组内累计权重供二分抽取。 |
+| 反向关联 | Reverse Relation | `reverse_field` | 在外键目标行上查询引用它的来源行。 |
 | 外键 | Foreign Key | `ForeignKey`, `foreign_key` | 字段值引用另一张表的 unique index 或 primary index。 |
 | 外键目标 | Foreign Key Target | `ForeignKeyTarget` | target table 和 target index。 |
 | 多数据源 | Multi-Source | `sources`, `override_sources` | 一张逻辑表读取多个物理 source。 |

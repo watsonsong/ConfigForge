@@ -953,6 +953,17 @@ impl IndexMeta {
     pub(crate) const DENSE_MAX_SLOTS: usize = 1 << 24;
     pub(crate) const DENSE_MAX_RATIO: usize = 4;
 
+    // A plain equality lookup would silently change which rows match these indexes.
+    pub(crate) fn requires_specialized_lookup(&self) -> bool {
+        self.interval() || self.inverted() || !self.filter.is_empty()
+    }
+
+    pub(crate) fn lookup_dependencies(&self) -> impl Iterator<Item = &str> {
+        self.extra_fields()
+            .chain(self.weight.as_deref())
+            .chain(self.order_by.iter().map(IndexOrder::field))
+    }
+
     pub(crate) fn extra_fields(&self) -> impl Iterator<Item = &str> {
         self.filter
             .keys()

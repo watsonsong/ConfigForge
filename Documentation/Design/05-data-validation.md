@@ -234,9 +234,10 @@ runtime payload 应固定 fragment 表达方式。第一阶段推荐直接用 fr
 - index 字段存在；
 - index 字段类型可作为 key；
 - unique index 在当前验证视图中无重复 key；
-- 若声明主索引，它必须唯一。已知限制是目标隐藏主索引时，当前校验可能跳过该索引的判重。需要唯一性保证的目标应保留索引和键字段可见。
+- 主索引必须唯一。目标隐藏主索引或其键字段时报告可见性错误。隐藏的二级索引不参与当前目标的判重。
 - `primary_index` 与 `primary = true` 一致；
-- `ordered = true` 的 index 字段类型还必须可稳定排序；第一阶段允许 int、float、bool、string、text、asset、enum 以及这些类型组成的复合 key，struct/list 不允许作为 ordered key。float ordered key 仍应要求 finite，并可继续给出“不推荐用于稳定业务边界”的 warning；目标语言必须使用与 validation 一致的比较语义。
+- 共享代码生成模型允许整数、布尔、字符串、text、asset、枚举及其复合键。float、颜色、向量、结构体和列表不能直接用作索引键。Rust 倒排索引按标量列表的元素建键。通过数据判重不能替代代码生成时的键类型检查。
+- 区间索引按目标可见行和 `where` 过滤后的分组检查端点及重叠，稠密索引检查整数键跨度。导表校验与后端是否生成对应方法分别判断，详见[跨语言索引能力矩阵](04-meta-model.md#跨语言索引能力矩阵)。
 - `preserve_source_order` 只能用于 CollectionTable，表示生成代码可暴露当前 target visible rows 的稳定顺序访问；它不创建 index，也不把 source order 当成 foreign key target；
 
 ## 5.8 Foreign Key Validation

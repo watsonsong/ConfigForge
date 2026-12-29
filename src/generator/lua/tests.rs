@@ -533,3 +533,151 @@ fn exports_non_unique_and_composite_indexes() {
     assert!(content.contains("function T.get_by_class(class_id)"));
     assert!(content.contains("bucket[#bucket + 1] = row"));
 }
+
+#[test]
+fn lua_index_capabilities_preserve_exact_lookups_and_skip_unsupported_indexes() {
+    let meta=MetaModel::from_toml_str(r#"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+fields=[
+ {name="id",type="int",required=true},
+ {name="pool",type="int",required=true},
+ {name="weight",type="int",required=true},
+ {name="tags",type="int[]",required=true},
+ {name="secret",type="int",required=true,export_when={any=["server"]}}
+]
+indexes=[
+ {name="by_id",fields=["id"],unique=true,storage="dense"},
+ {name="by_window",kind="interval",start="id",end="weight",overlap="allow"},
+ {name="by_period",kind="interval",fields=["pool"],start="id",end="weight"},
+ {name="by_tag",kind="inverted",fields=["tags"]},
+ {name="by_sale",fields=["pool"],where={id=1}},
+ {name="by_pool",fields=["pool"],kind="weighted",weight="weight",storage="prefix_sum",distinct_by=["id"]},
+ {name="by_sorted",fields=["pool"],order_by=["id"]},
+ {name="by_level",fields=["weight"],ordered=true},
+ {name="by_hidden",fields=["secret"]},
+ {name="by_chance",fields=["pool"],kind="weighted",weight="secret"},
+ {name="by_rank",fields=["pool"],order_by=["secret"]},
+ {name="by_distinct",fields=["pool"],kind="weighted",weight="weight",distinct_by=["secret"]},
+ {name="by_server",fields=["pool"],export_when={any=["server"]}}
+]
+"#).unwrap();
+    let linked = meta.link().unwrap();
+    let rows = [("2", "4"), ("1", "2")].map(|(id, weight)| {
+        BTreeMap::from([
+            ("id".into(), id.into()),
+            ("pool".into(), "7".into()),
+            ("weight".into(), weight.into()),
+            ("tags".into(), "[1,2]".into()),
+            ("secret".into(), id.into()),
+        ])
+    });
+    let data = DataSet::new(vec![DataTable::new("items", rows.into())]);
+    for target in ["client", "server"] {
+        let tags = TargetTags::new([target]);
+        let view = TypedExportView::for_target(&linked, &data, &tags).unwrap();
+        let artifacts = LuaTableExporter
+            .export(
+                std::path::Path::new("out"),
+                &lua_task(),
+                &linked,
+                &tags,
+                &view,
+            )
+            .unwrap();
+        let module = artifacts
+            .iter()
+            .find(|a| a.path.ends_with("items.lua"))
+            .unwrap();
+        let ArtifactContent::Text(code) = &module.content else {
+            panic!("expected Lua source")
+        };
+        for name in ["window", "period", "tag", "sale"] {
+            assert!(!code.contains(&format!("by_{name}")), "{target}: {name}");
+        }
+        for name in ["hidden", "chance", "rank", "distinct", "server"] {
+            assert_eq!(
+                code.contains(&format!("function T.get_by_{name}(")),
+                target == "server",
+                "{target}: {name}"
+            );
+        }
+        for name in ["id", "pool", "sorted", "level"] {
+            assert!(code.contains(&format!("function T.get_by_{name}(")));
+        }
+        if let Some(lua) = ["lua", "lua5.4", "lua5.3"]
+            .into_iter()
+            .find(|cmd| std::process::Command::new(cmd).arg("-v").output().is_ok())
+        {
+            let dir = tempdir().unwrap();
+            fs::write(dir.path().join("items.lua"), code).unwrap();
+            let output = std::process::Command::new(lua)
+                .current_dir(dir.path())
+                .args([
+                    "-e",
+                    r#"
+local t = dofile('items.lua')
+assert(t.get_by_id(1).weight == 2 and t.get_by_id(0) == nil)
+assert(t.get_by_level(4)[1].id == 2)
+assert(t.get_by_pool(7)[2] == t.get_by_id(1))
+assert(t.get_by_sorted(7)[1].id == 2)
+assert(t.get_by_window == nil and t.get_by_sale == nil and t.get_by_tag == nil)
+"#,
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+}
+
+#[test]
+fn lua_rejects_hidden_primary_index_and_key() {
+    for (key, index) in [("export=false", ""), ("", "export=false")] {
+        let meta = MetaModel::from_toml_str(&format!(
+            r#"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+{key}
+[[tables.indexes]]
+name="by_id"
+fields=["id"]
+unique=true
+{index}
+"#
+        ))
+        .unwrap();
+        let linked = meta.link().unwrap();
+        let tags = TargetTags::empty();
+        let data = DataSet::new(vec![DataTable::new(
+            "items",
+            vec![BTreeMap::from([("id".into(), "1".into())])],
+        )]);
+        let view = TypedExportView::for_target(&linked, &data, &tags).unwrap();
+        let error = LuaTableExporter
+            .export(
+                std::path::Path::new("out"),
+                &lua_task(),
+                &linked,
+                &tags,
+                &view,
+            )
+            .unwrap_err();
+        assert_eq!(
+            expect_single_diagnostic(error).code,
+            CF_GENERATOR_UNSUPPORTED_DATA_INPUT
+        );
+    }
+}

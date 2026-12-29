@@ -8,6 +8,8 @@ mod cpp;
 mod cpp_unreal;
 mod csharp;
 mod gettext_pot;
+#[cfg(test)]
+mod index_tests;
 mod input;
 mod java;
 mod json;

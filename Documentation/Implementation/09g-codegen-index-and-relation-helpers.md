@@ -37,15 +37,9 @@ Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精
 
 ### 9.9.1 索引来源
 
-索引来自 `TableMeta.indexes`，Link 后为 `LinkedTableMeta.indexes`。每个 index 包含：
+显式索引来自 `TableMeta.indexes`，链接后为 `LinkedIndexMeta`。`fields` 定义键列，`unique`、`primary` 和 `ordered` 分别定义基数、主键身份和有序访问。`kind`、`order_by`、`where`、`distinct_by`、区间端点及存储选项的组合限制见[索引声明](../Design/04-meta-model.md#411-index-与-primary-index)。
 
-- `name`；
-- `fields`；
-- `unique`；
-- `primary`；
-- `ordered`。
-
-`FieldMeta.unique = true` 可视为单字段 unique index，建议在 CodeModel 中统一转成 synthetic index，命名为 `by_<field>`。
+共享代码模型会为 `FieldMeta.unique = true` 的可见字段补建 `by_<field>`，已有同名索引时不重复生成。Lua 单独遍历显式索引。`IndexMeta.requires_specialized_lookup()` 区分不能退化为普通精确查询的声明，`lookup_dependencies()` 枚举键列以外的依赖。后端能力见[跨语言索引能力矩阵](../Design/04-meta-model.md#跨语言索引能力矩阵)。
 
 ### 9.9.2 API 规则
 
@@ -56,62 +50,27 @@ Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精
 | unique compound | `get_by_a_b(a, b) -> Option<&Row>` | `GetByAB(a, b) -> const Row*` | `getByAB(a, b): Row | undefined` |
 | non-unique compound | `find_by_a_b(a, b) -> Vec<&Row>` 或 `iter_by_a_b(a, b)` | `FindByAB(a, b) -> vector<const Row*>` | `findByAB(a, b): readonly Row[]` |
 
-`ordered = false` 是默认值，上表 API 只承诺 exact lookup。`ordered = true` 的 index 在 exact lookup 之外还必须生成边界和范围查询 API：
-
-| Ordered API | Rust | C++ | TypeScript |
-| --- | --- | --- | --- |
-| lower bound | `lower_bound_by_level(key) -> IndexCursor` / `RangeFrom` 等语言惯用 view | `LowerBoundByLevel(key) -> IndexIterator` 或 range view 起点 | `lowerBoundByLevel(key): IndexCursor` |
-| upper bound | `upper_bound_by_level(key) -> IndexCursor` / `RangeTo` 等语言惯用 view | `UpperBoundByLevel(key) -> IndexIterator` 或 range view 终点 | `upperBoundByLevel(key): IndexCursor` |
-| half-open range | `range_by_level(lower, upper) -> impl Iterator<Item = &Row>` | `RangeByLevel(lower, upper) -> RowRange` / `std::vector<const Row*>` | `rangeByLevel(lower, upper): readonly Row[]` |
-
-边界语义统一为按 index key 字典序比较：`lower_bound` 返回第一个 `key >= query` 的位置，`upper_bound` 返回第一个 `key > query` 的位置，`range(lower, upper)` 返回 `[lower, upper)`。复合 ordered index 第一阶段使用完整 key；leftmost prefix 便捷范围查询可后续扩展。
+`ordered` 请求边界查询。lower bound 定位第一条键 ≥ 输入值的记录，upper bound 定位第一条键 > 输入值的记录。Rust 返回从该位置到末尾的借用迭代器，标准 C++ 和 Unreal C++ 返回行指针，Java 和 C# 返回位置。TypeScript 和 Lua 只生成精确查询。
 
 ### 9.9.3 索引构建规则
 
-1. Repository 构造时一次性遍历 loaded rows 构建所有索引。
-2. unique index 如果发现重复，加载阶段返回错误。理论上导出前 validation 已经检查，但 generated runtime 仍应防御。
-3. non-unique index 保存 row index 列表，保持原始数据顺序。
-4. bool/int/float/string/enum 可作为 key。
-5. float 作为索引 key 第一阶段允许但不推荐；可在 Meta validate 或 Codegen validate 中给 warning。
-6. struct/text/asset 是否允许作为 key 需要策略。第一阶段建议：
-   - `text` / `asset` 作为字符串 key 允许；
-   - struct key 不支持。
+1. 仓库加载时构建索引，Rust 在生成阶段先规划可复用的存储。导表按目标视图检查唯一性。Lua 在加载模块时构建表映射，调用方应先完成导表校验。
+2. 非唯一索引默认按当前目标可见行顺序返回。Rust 的 `order_by` 按声明稳定排序，区间桶按起点稳定排序，倒排桶按行去重。加权查询沿用最终候选顺序。
+3. 共享代码模型在 `validate_index_key_type` 拒绝 float、颜色、向量、结构体和列表键。允许整数、布尔、字符串、text、asset 和枚举。Rust 倒排索引先展开标量列表，再检查元素类型。
 
 ### 9.9.3a Ordered index storage policy
 
-ConfigForge 的 generated runtime 数据默认加载后只读，索引构建是一次性成本，业务运行期以查询为主。因此 ordered index 不应使用 `std::map` / `BTreeMap` 这类面向持续插入删除的树结构作为默认实现；推荐 storage 是排序数组：
-
-```text
-load rows into private row arena
-for each ordered index:
-  collect (key, row_handle) into vector/Vec/array
-  stable_sort by key, then by source row order for equal keys
-  exact lookup: lower_bound(key), scan equal range
-  range lookup: lower_bound(lower)..lower_bound(upper)
-```
-
-语言实现要求：
-
-- Rust：unordered index 默认 `HashMap<Key, RowHandle | Vec<RowHandle>>`；ordered index 额外使用 `Vec<usize>` 并通过 `slice::partition_point` / binary search 实现边界查询。只有明确需要在线更新时，后续才考虑 `BTreeMap` option。
-- C++：unordered index 默认 `std::unordered_map<Key, std::size_t | std::vector<std::size_t>>`；ordered index 使用 `std::vector<std::pair<Key, std::size_t>>` + `std::sort` / `std::lower_bound` / `std::upper_bound`。复合 key 必须生成 `operator==`、严格弱序比较（`operator<` 或 comparator）和 hash；未 ordered 的复合 key 仍应走 `std::unordered_map`，不能因为复合 key 缺 hash 而退回 `std::map`。
-- TypeScript：unordered index 默认 `Map<SerializedKey, number | number[]>`；ordered index 使用 `{ key, rowIndex }[]` 排序数组。复合 key exact lookup 可继续使用稳定 key serializer，ordered 比较必须按字段类型逐项比较，不能用 JSON 字符串字典序替代数值比较。
-- non-unique ordered index 的 equal-key row handles 必须保持当前 target visible row 的稳定相对顺序。实现上可以 stable sort，或排序 comparator 在 key 相等时比较原始 row index。
-- exact lookup API 对 ordered / unordered index 行为一致；ordered 只是额外提供边界和范围能力，不改变 `get_by_*` / `find_by_*` 的返回类型。
+- Rust 保留哈希表或 dense 精确查询，额外排序行号数组，用 `partition_point` 划分边界。
+- 标准 C++ 排序键与行号对。Rust 与标准 C++ 的范围为 `[lo, hi)`，两端均取 lower bound。
+- Unreal C++、C#、Java 使用排序后的条目数组，范围为 `[lo, hi]`，起点取 lower bound，终点取 upper bound。
+- TypeScript 保留 Map 精确查询，Lua 用嵌套表。两者没有 ordered 排序数组或范围方法。
 
 ### 9.9.3b Source-order row access policy
 
 Rust、C++ 和 TypeScript 根据 `preserve_source_order` 生成顺序访问接口。其他后端不保证同样的开关行为。[顺序语义](../Design/04-meta-model.md#source-order-collection-access)只约束公开接口。即使没有公开顺序访问，索引和关系缓存仍可使用内部行号。
 ### 9.9.4 Primary index
 
-如果存在 primary index，额外生成主访问函数：
-
-| Language | API |
-| --- | --- |
-| Rust | `get(primary_key)` 或 `get_by_primary(...)` |
-| C++ | `Get(...)` 或 `GetByPrimary(...)` |
-| TypeScript | `get(...)` 或 `getByPrimary(...)` |
-
-第一阶段建议生成 `get_by_<primary_index_name>`，避免主索引字段变化导致 `get(...)` 语义不清。后续可配置是否生成短别名 `get(...)`。
+主索引按命名唯一索引访问。例如 `by_id` 在 Rust、C++、TypeScript 和 Lua 分别生成 `get_by_id`、`GetById`、`getById`、`get_by_id`。主键身份决定默认外键目标和整行覆盖方式，不额外承诺无后缀的 get 方法。
 
 ## 9.10 Foreign Key Relation Helper 与 Link API
 

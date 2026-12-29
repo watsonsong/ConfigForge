@@ -409,8 +409,8 @@ pub(crate) fn build_index_model(
                         continue;
                     }
                     let spec = index_meta.meta;
-                    if (!advanced && (spec.inverted() || spec.interval() || !spec.filter.is_empty()))
-                        || spec.extra_fields().any(|name| !field_index.contains_key(name)) {
+                    if (!advanced && spec.requires_specialized_lookup())
+                        || spec.lookup_dependencies().any(|name| !field_index.contains_key(name)) {
                         continue;
                     }
                     let mut index_fields = Vec::new();
@@ -449,9 +449,6 @@ pub(crate) fn build_index_model(
                         continue;
                     }
                     let weight = index_meta.meta.weight.clone();
-                    if weight.as_ref().is_some_and(|name| !field_index.contains_key(name.as_str())) {
-                        continue;
-                    }
                     let Some(order_by) = index_meta.meta.order_by.iter().map(|order| {
                         field_index.get(order.field()).map(|field| (field.clone(), order.descending()))
                     }).collect::<Option<Vec<_>>>() else {
