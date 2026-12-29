@@ -10,7 +10,7 @@ use super::{
     hints,
     symbols::{self, Definition, Module},
 };
-pub(super) use features::TOKEN_TYPES;
+pub(super) use features::{TOKEN_TYPES, similar};
 use lsp_types::{Position, Range, Uri};
 use serde_json::{Value, json};
 use std::{

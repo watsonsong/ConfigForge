@@ -143,7 +143,7 @@ fn validate_asset_field_path(
         .cloned();
     if !resolution.diagnostics.is_empty() {
         let error = ConfigForgeError::from_diagnostics(resolution.diagnostics.clone());
-        report.extend(asset_issues_from_error(
+        let mut issues = asset_issues_from_error(
             error,
             DiagnosticLocation {
                 table: Some(table_name.to_owned()),
@@ -152,9 +152,16 @@ fn validate_asset_field_path(
                 ..DiagnosticLocation::default()
             },
             target_tags,
-            Some(value),
+            Some(value.clone()),
             Some(format!("valid `{asset_kind}` asset reference")),
-        ));
+        );
+        for issue in &mut issues {
+            issue.context.insert("asset_input".into(), value.clone());
+            issue
+                .context
+                .insert("asset_kind".into(), asset_kind.to_owned());
+        }
+        report.extend(issues);
     }
     canonical
 }

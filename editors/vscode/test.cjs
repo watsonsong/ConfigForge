@@ -43,3 +43,14 @@ async function check() {
   registry.dispose();
 }
 check();
+
+const { cells, replacement } = require('./records.cjs');
+const csv = 'id,art\r\n\r\n1,"內,部\n""test"""\r\n2,"icon.png"\r\n3,';
+const mapped = cells(csv, new Set(['2,2', '3,2', '4,2']));
+assert.equal(mapped.get('2,2').value, '內,部\n"test"');
+const icon = mapped.get('3,2');
+assert.equal(csv.slice(icon.start, icon.end), '"icon.png"');
+assert.equal(replacement(icon, 'icon.png', 'Icon.png'), '"Icon.png"');
+assert.equal(replacement(icon, 'wrong.png', 'Icon.png'), undefined);
+assert.equal(replacement(icon, 'icon.png', '=formula'), undefined);
+assert.equal(mapped.get('4,2').value, '');

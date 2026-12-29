@@ -1438,3 +1438,115 @@ asset_kind Icon { allow_path_prefixes = ["ui/"]; }"#;
     assert!(first.to_string().contains("prefix"));
     assert!(last_diagnostics(&messages, &uri).is_empty());
 }
+
+fn check_saved_project(entry: &std::path::Path, status: i32) -> Vec<Value> {
+    let output = Command::new(assert_cmd::cargo::cargo_bin!("config-forge"))
+        .args(["lsp", "--check-project"])
+        .arg(entry)
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(status), "{result}");
+    assert_eq!(result["schema_version"], 1);
+    result["diagnostics"].as_array().unwrap().clone()
+}
+
+#[test]
+fn saved_assets_require_unique_verified_replacements() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let entry = root.join("ConfigForge.yaml");
+    let schema = r#"project: {name: Example, input: "."}
+assets: {require_existing: true, case_sensitive: true, search_paths: [{name: game, root: "."}]}
+asset_kinds: {Icon: {search_paths: [game], require_sidecars: ["{path}.meta"]}}
+tables:
+  pics:
+    kind: collection
+    source: pics.csv
+    fields:
+      id: int
+      art: {type: asset, asset_kind: Icon, default: "ui/icon.png"}
+    indexes: {pk: {fields: [id], unique: true, primary: true}}
+"#;
+    fs::write(&entry, schema).unwrap();
+    fs::create_dir(root.join("UI")).unwrap();
+    for file in [
+        "Icon.png",
+        "Icon.png.meta",
+        "A1.png",
+        "A2.png",
+        "A1.png.meta",
+        "A2.png.meta",
+        "Solo.png",
+    ] {
+        fs::write(root.join("UI").join(file), []).unwrap();
+    }
+    let csv = root.join("pics.csv");
+    fs::write(&csv,"id,art\n,\n1,UI/Icon.png\n2,UI/A3.png\n3,UI/Solo.png\n4,UI/Icn.png\n5,UI/Missing.png\n6,ui/Icon.png\n").unwrap();
+    let issues = check_saved_project(&entry, 1);
+    assert_eq!(issues.len(), 6, "{issues:?}");
+    let row = |n: usize| {
+        issues
+            .iter()
+            .find(|d| {
+                d["location"]["source_path"] == json!(csv)
+                    && d["location"]["source_row_number"] == n
+            })
+            .unwrap()
+    };
+    assert!(row(4)["context"]["replacement"].is_null());
+    assert!(row(5)["message"].as_str().unwrap().contains(".meta"));
+    assert!(row(5)["context"]["replacement"].is_null());
+    assert_eq!(row(6)["context"]["replacement"], "UI/Icon.png");
+    assert!(row(7)["context"]["replacement"].is_null());
+    assert_eq!(row(8)["context"]["replacement"], "UI/Icon.png");
+    let default = issues
+        .iter()
+        .find(|d| d["location"]["source_path"] == json!(entry))
+        .unwrap();
+    assert!(default["context"]["literal_range"].is_string());
+    assert_eq!(default["context"]["replacement"], "UI/Icon.png");
+    fs::write(&entry, schema.replace("ui/icon.png", "UI/Icon.png")).unwrap();
+    fs::write(&csv, "id,art\n,\n1,UI/Icon.png\n").unwrap();
+    assert!(check_saved_project(&entry, 0).is_empty());
+    fs::write(
+        &entry,
+        schema
+            .replace("require_existing: true", "require_existing: false")
+            .replace(", require_sidecars: [\"{path}.meta\"]", "")
+            .replace("ui/icon.png", "Absent.png"),
+    )
+    .unwrap();
+    assert!(check_saved_project(&entry, 0).is_empty());
+}
+
+#[test]
+fn saved_rows_report_target_cell_and_enum_without_exporting() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for file in ["ConfigForge.cfs", "Types.yaml"] {
+        fs::copy(
+            std::path::Path::new("tests/fixtures/editor_project").join(file),
+            root.join(file),
+        )
+        .unwrap();
+    }
+    fs::write(root.join("items.csv"), "id,state\n,\n2,Bsy\n101,Ready\n").unwrap();
+    let issues = check_saved_project(&root.join("ConfigForge.cfs"), 1);
+    assert!(
+        issues.iter().any(|d| d["target"] == "client"
+            && d["location"]["source_row_number"] == 3
+            && d["location"]["source_column_number"] == 2
+            && d["context"]["replacement"] == "Busy"),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|d| d["location"]["source_row_number"] == 4 && d["location"]["field"] == "id"),
+        "{issues:?}"
+    );
+    assert!(!root.join("out").exists());
+}

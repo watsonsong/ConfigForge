@@ -75,8 +75,20 @@ impl AssetResolver {
             ));
         }
 
+        let case_sensitive = kind.case_sensitive.or(self.case_sensitive).unwrap_or(false);
+        if case_sensitive && resolved.resolved_filesystem_path.exists() {
+            let mut current = resolved.resolved_filesystem_path.clone();
+            for _ in resolved.search_path_relative_path.components() {
+                validate_case_sensitive_path(&current)?;
+                current.pop();
+            }
+        }
+
         for sidecar_template in &kind.require_sidecars {
             let sidecar_path = sidecar_path_from_template(sidecar_template, resolved);
+            if case_sensitive && sidecar_path.is_file() {
+                validate_case_sensitive_path(&sidecar_path)?;
+            }
             if !sidecar_path.is_file() {
                 return Err(resolved_asset_error(
                     kind,
@@ -96,11 +108,6 @@ impl AssetResolver {
 
         self.patterns
             .validate_logical(kind, resolved, target_tags)?;
-
-        let case_sensitive = kind.case_sensitive.or(self.case_sensitive).unwrap_or(false);
-        if case_sensitive && resolved.resolved_filesystem_path.exists() {
-            validate_case_sensitive_path(&resolved.resolved_filesystem_path)?;
-        }
 
         Ok(())
     }

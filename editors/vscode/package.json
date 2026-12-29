@@ -21,6 +21,13 @@
     "build": "node build.cjs"
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "configforge.validateProject",
+        "title": "ConfigForge: Validate Project Data and Assets",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
     "languages": [
       {
         "id": "configforge-cfs",
@@ -50,6 +57,12 @@
     "configuration": {
       "title": "ConfigForge",
       "properties": {
+        "configforge.validation.onSave": {
+          "type": "boolean",
+          "scope": "resource",
+          "default": false,
+          "description": "Check saved ConfigForge projects, assets and data rows after saving schemas or CSV files in a trusted workspace."
+        },
         "configforge.languageServer.enabled": {
           "type": "boolean",
           "default": true,

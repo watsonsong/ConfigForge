@@ -54,6 +54,62 @@ async function check() {
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
+async function checkProjectData() {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const root = process.env.CFS_TEST_PROJECT;
+  if (!process.env.AGENT_WORK || path.dirname(root) !== process.env.AGENT_WORK) return;
+  const create = (file, text) => fs.writeFile(path.join(root, file), text, { flag: 'wx' });
+  await create('ConfigForge.yaml', `project: {name: Example, input: "."}
+assets: {require_existing: true, case_sensitive: true, search_paths: [{name: game, root: "."}]}
+asset_kinds: {Icon: {search_paths: [game], require_sidecars: ["{path}.meta"]}}
+tables:
+  pics:
+    kind: collection
+    source: pics.csv
+    fields:
+      id: int
+      art: {type: asset, asset_kind: Icon, default: "icon.png"}
+    indexes: {pk: {fields: [id], unique: true, primary: true}}
+`);
+  await create('Icon.png', '');
+  await create('Icon.png.meta', '');
+  await create('pics.csv', 'id,art\n1,Icon.png\n2,"icon.png"\n');
+  const csv = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(root, 'pics.csv')));
+  await vscode.window.showTextDocument(csv);
+  const data = () => vscode.languages.getDiagnostics(csv.uri).filter(d => d.source === 'ConfigForge Data');
+  await vscode.commands.executeCommand('configforge.validateProject');
+  await eventually(() => data().length === 1, 'Missing CSV diagnostics');
+  const schema = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(root, 'ConfigForge.yaml')));
+  const problem = vscode.languages.getDiagnostics(schema.uri).find(d => d.source === 'ConfigForge Data');
+  assert(problem);
+  assert.equal(schema.getText(problem.range), 'icon.png');
+  const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', schema.uri, problem.range);
+  const change = fixes.find(a => a.title === 'Replace icon.png with Icon.png');
+  assert(change?.edit && await vscode.workspace.applyEdit(change.edit));
+  assert(await schema.save());
+  await vscode.commands.executeCommand('configforge.validateProject');
+  await eventually(() => data().length === 1, 'Missing CSV diagnostics after YAML repair');
+  assert(!vscode.languages.getDiagnostics(schema.uri).some(d => d.source === 'ConfigForge Data'));
+  const range = data()[0].range;
+  assert.equal(csv.getText(range), '"icon.png"');
+  const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', csv.uri, range);
+  const fix = actions.find(a => a.title === 'Replace icon.png with Icon.png');
+  assert(fix?.edit && await vscode.workspace.applyEdit(fix.edit));
+  assert(csv.getText().includes('2,"Icon.png"'));
+  assert(await csv.save());
+  await vscode.commands.executeCommand('configforge.validateProject');
+  await eventually(() => data().length === 0, 'Stale CSV diagnostics');
+  if (vscode.workspace.getConfiguration('configforge', csv.uri).get('validation.onSave')) {
+    const typo = new vscode.WorkspaceEdit();
+    typo.replace(csv.uri, range, '"icon.png"');
+    assert(await vscode.workspace.applyEdit(typo));
+    assert(await csv.save());
+    await eventually(() => data().length === 1, 'Missing CSV diagnostics on save');
+  }
+  console.log('CFS extension data test passed');
+}
+
 async function checkImports() {
   const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
   const main = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'ConfigForge.cfs'));
@@ -125,7 +181,10 @@ async function checkImports() {
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_PROJECT) await checkImports();
+  if (process.env.CFS_TEST_PROJECT) {
+    await checkProjectData();
+    await checkImports();
+  }
   if (process.env.CFS_TEST_RECEIPT) {
     require('node:fs').writeFileSync(process.env.CFS_TEST_RECEIPT, 'CFS extension host test passed\n');
   }

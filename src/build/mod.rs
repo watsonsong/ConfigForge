@@ -111,6 +111,34 @@ fn cpu_pool(jobs: usize) -> Result<rayon::ThreadPool> {
         })
 }
 
+/// Validate the same target view as a build, without planning any exports.
+pub(crate) fn check_rows(
+    project: &ProjectConfig,
+    linked: &crate::LinkedMetaModel<'_>,
+    tags: &TargetTags,
+) -> Result<Vec<Diagnostic>> {
+    let pool = cpu_pool(1)?;
+    let read = pipeline::source_reader_for_target(
+        linked.model,
+        project.project.input.as_deref(),
+        tags,
+        &pool,
+    )?;
+    let data = crate::validation::normalize_owned_data_set_with_pool(
+        linked,
+        read()?.into_data_set(),
+        &pool,
+    )?;
+    let report = crate::validate_normalized_data_set_for_target_with_assets_report_and_pool(
+        linked,
+        &project.assets,
+        tags,
+        &data,
+        &pool,
+    )?;
+    Ok(report.into_diagnostic_report().diagnostics)
+}
+
 pub(crate) fn query_references(
     loader: crate::ProjectLoader<'_>,
     project_path: &Path,

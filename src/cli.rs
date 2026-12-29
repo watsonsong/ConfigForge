@@ -308,11 +308,18 @@ struct Inputs {
 )]
 struct Lsp {
     /// Use LSP framing over stdin and stdout.
-    #[arg(long, required = true)]
+    #[arg(
+        long,
+        required_unless_present = "check_project",
+        conflicts_with = "check_project"
+    )]
     stdio: bool,
+    /// Validate saved schema defaults and data for all targets, emitting editor JSON.
+    #[arg(long)]
+    check_project: Option<PathBuf>,
 }
 enum Request {
-    Lsp,
+    Lsp(Lsp),
     Inputs(Inputs),
     Frontends,
     Snapshot(review::Snapshot),
@@ -327,7 +334,7 @@ enum Request {
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
         if args.get(1).is_some_and(|s| s == "lsp") {
-            Lsp::try_parse_from(&args[1..]).map(|_| Self::Lsp)
+            Lsp::try_parse_from(&args[1..]).map(Self::Lsp)
         } else if args.get(1).is_some_and(|s| s == "inputs") {
             Inputs::try_parse_from(&args[1..]).map(Self::Inputs)
         } else if args.get(1).is_some_and(|s| s == "frontends") {
@@ -365,7 +372,10 @@ impl Request {
                 );
                 Ok(true)
             }
-            Self::Lsp => lsp::run(),
+            Self::Lsp(options) => match options.check_project {
+                Some(path) => lsp::check_project(&path, registry),
+                None => lsp::run(),
+            },
             Self::Frontends => {
                 println!(
                     "{}",
@@ -511,7 +521,7 @@ pub fn run_main() -> ExitCode {
         Request::Snapshot(c) => c.diagnostic_format,
         Request::Diff(c) => c.diagnostic_format,
         Request::Impact(c) => c.diagnostic_format,
-        Request::Lsp | Request::Inputs(_) | Request::Frontends | Request::Schema(_) => {
+        Request::Lsp(_) | Request::Inputs(_) | Request::Frontends | Request::Schema(_) => {
             CliDiagnosticFormat::Human
         }
         Request::Build(c) => c.diagnostic_format,

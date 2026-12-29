@@ -916,7 +916,9 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 - 省略 `target_index` 时检查目标表主索引。普通外键按声明顺序检查唯一性、列数和各列类型，列表源字段按元素类型比较。枚举须指向同一声明。普通外键区分整数类型，`@ref`、YAML `ref` 和 `foreign_key` 校验器允许整数类型互相引用。索引补全和修复会过滤不兼容的索引。只有一个源字段类型不匹配时，可能提供修改源字段类型的建议。接受前请核对数据范围、其他引用和生成代码。
 - `asset` 字段必须指定 `asset_kind`。例如可在 `icon: asset;` 上选择工程已声明的资源类型。编辑器还会提示非资源字段误用该属性、资源类型继承环、默认引用的非法路径、挂载点和扩展名问题。能确定唯一相对路径时，检查名称前后缀、路径前缀及允许和拒绝模式。禁止扩展名时可预览移除扩展名的建议。
 
-编辑器只检查已加载的 Schema。请用 CLI 预检实际数据、目标标签、资源存在性、大小写和配套文件。
+保存工程后，在受信任的本地工作区运行命令 `ConfigForge: Validate Project Data and Assets`。扩展使用配套 CLI 按目标读取 CSV 和 Excel 数据，检查字段类型、取值范围、外键及资源引用。资源默认值和数据行按 `require_existing`、`case_sensitive` 和 `require_sidecars` 检查文件、目录大小写和配套文件。这个过程不会生成导出产物。可设置 `"configforge.validation.onSave": true` 在保存配置或 CSV 后复检，默认关闭。单独修改资源文件后请重新运行命令。
+
+在「问题」面板查看 `ConfigForge Data`。例如磁盘上只有 `UI/Icon.png`，输入为 `ui/icon.png`，修正后通过资源规则时，可按 Ctrl+. 替换引用。CSV 还支持唯一的枚举拼写建议。Excel 问题显示在工程入口，消息中包含可用的文件、工作表和行列。扩展不会改写工作簿、创建配套文件或重命名磁盘文件。
 
 在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 

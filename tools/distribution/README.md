@@ -55,6 +55,12 @@ to validate event schedules, rank rewards, talent prerequisites and prize pools.
 config-forge --project standard/Validators.toml --target showcase --dry-run
 ```
 
+Open the `editor` folder and run `ConfigForge: Validate Project Data and Assets`.
+Try changing `Busy` to `Bsy` in the last row of `items.csv`, save, run the command and use Quick Fix.
+
+单独打开 `editor` 目录，把 `items.csv` 最后一行的 `Busy` 改成 `Bsy` 并保存。
+运行上述命令，在「问题」中选择对应单元格，应用快速修复后保存并复检。
+
 ## Index walkthrough / 索引示例
 
 ```sh

@@ -52,7 +52,7 @@ fn relative(from: &Path, to: &Path) -> Option<String> {
     None
 }
 
-pub(super) fn similar(a: &str, b: &str) -> bool {
+pub(in crate::cli::lsp) fn similar(a: &str, b: &str) -> bool {
     if a.eq_ignore_ascii_case(b) {
         return true;
     }

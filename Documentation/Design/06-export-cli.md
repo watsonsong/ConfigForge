@@ -716,6 +716,14 @@ config-forge lsp --stdio
 
 供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的文档，以 shutdown 请求和 exit 通知结束。服务分析 CFS、TOML 和 YAML 配置及相对导入。通过 workspaceFolders 或 rootUri 限定工程范围，可在 initializationOptions.projects 传入入口文件 URI 数组。未打开的依赖从磁盘读取，客户端通过 workspace/didChangeWatchedFiles 通知变更。不读取数据源，不生成产物。[VS Code 配置和使用](03-configuration.md#310-yaml-与-cfs-编辑器配置)。
 
+对已保存的工程做一次数据与资源检查可使用以下命令。
+
+```sh
+config-forge lsp --check-project ConfigForge.toml
+```
+
+该命令读取导入文件和实际数据，按目标执行校验，检查资源默认值和数据行，不运行导出器。标准输出为单个 JSON 对象，`schema_version` 为 1，`diagnostics` 为诊断数组。检查完成且无错误时退出码为 0，有校验错误时为 1。此模式与 `--stdio` 互斥。
+
 ## 6.7 退出码
 
 | Exit Code | 含义 |

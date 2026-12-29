@@ -6,6 +6,8 @@
     clippy::mutable_key_type,
     reason = "lsp_types::Uri equality, order and hash use only its immutable string, never the lazy authority cache"
 )]
+mod check;
+pub(super) use check::check_project;
 mod document;
 mod format;
 mod hints;
