@@ -559,3 +559,186 @@ fields=[{name='mode',type="St\u0061te"}]
         );
     }
 }
+
+fn member(uri: &str, text: &str, needle: &str, id: i32, new: &str) -> Value {
+    let prefix = &text[..text.rfind(needle).unwrap()];
+    let mut r = query(
+        id,
+        "rename",
+        prefix.matches('\n').count() as u32,
+        prefix.rsplit('\n').next().unwrap().encode_utf16().count() as u32,
+    );
+    r["params"]["textDocument"]["uri"] = json!(uri);
+    r["params"]["newName"] = json!(new);
+    r
+}
+
+fn check_edits(messages: &[Value], id: i32, count: usize) {
+    let changes = answer(messages, id)["documentChanges"].as_array().unwrap();
+    assert_eq!(
+        changes
+            .iter()
+            .map(|c| c["edits"].as_array().unwrap().len())
+            .sum::<usize>(),
+        count,
+        "request {id}: {changes:?}"
+    );
+}
+
+#[test]
+fn rename_members_across_frontends() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.cfs"));
+    let aux = file_uri(&root.join("Child.toml"));
+    let yaml = file_uri(&root.join("Parent.yaml"));
+    let parent = r#"assets:
+  search_paths: [{name: game, root: game, kind: filesystem}]
+asset_kinds:
+  Icon: {search_paths: [game]}
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields: {id: int, amount: int}
+    primary_index: by_id
+    indexes:
+      by_id: {unique: true, fields: [id]}
+"#;
+    let child = r#"imports=["Parent.yaml"]
+[[asset_kinds]]
+name="Thumbnail"
+extends="Icon"
+[[tables]]
+name="prices"
+kind="collection"
+source="items.csv"
+fields=[{name="id",type="int"},{name="amount",type="int"},{name="picture",type="asset",asset_kind="Icon"}]
+foreign_keys=[{name="item",fields=["id"],target_table="items",target_index="by_id"}]
+validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",right="amount"}]
+"#;
+    let source = r#"import "Parent.yaml"; import "Child.toml";
+collection goods {
+    source csv("items.csv");
+    id: int @ref(items);
+    icon: asset @asset_kind(Icon);
+    primary unique index by_id(id);
+}"#;
+    std::fs::write(root.join("Parent.yaml"), parent).unwrap();
+    std::fs::write(root.join("Child.toml"), child).unwrap();
+    let messages = exchange(vec![
+        opened(&main, "cfs", source),
+        member(&main, source, "id);", 1, "goods_id"),
+        member(&main, source, "items)", 2, "products"),
+        member(&main, source, "Icon)", 3, "Sprite"),
+        member(&aux, child, "item\"", 4, "product"),
+        member(&aux, child, "by_id", 5, "pk"),
+        member(&aux, child, "amount", 6, "maximum"),
+        member(&yaml, parent, "game]", 7, "content"),
+        member(&aux, child, "id\"]", 8, "product_id"),
+        member(&aux, child, "id\"]", 9, "amount"),
+    ]);
+    for (id, count) in [
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (4, 2),
+        (5, 3),
+        (6, 2),
+        (7, 2),
+        (8, 2),
+    ] {
+        check_edits(&messages, id, count)
+    }
+    assert_eq!(
+        messages.iter().find(|m| m["id"] == 9).unwrap()["error"]["code"],
+        -32803
+    );
+}
+
+#[test]
+fn rename_paths_filters_and_implicit_foreign_keys() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.toml"));
+    let source = r#"[[structs]]
+name="Stats"
+fields=[{name="value",type="int"}]
+[[tables]]
+name="scores"
+kind="collection"
+source="scores.csv"
+fields=[
+  {name="stats",type="Stats"},
+  {name="value",type="int"},
+  {name="player",type="int",foreign_key={target_table="scores"}},
+]
+indexes=[{name="by_value",fields=["value"],where={value="value"},order_by=[{field="value",direction="asc"}]}]
+foreign_keys=[{name="other",fields=["player","value"],target_table="scores"}]
+validators=[
+  {kind="cross_table_compare",relation="player",left="value",op="<",right="value"},
+  {kind="required_when",field="stats.value",when={field="value",equals="value"}}
+]"#;
+    let messages = exchange(vec![
+        opened(&main, "toml", source),
+        member(&main, source, "value\",when", 1, "points"),
+        member(&main, source, "stats.value", 2, "attributes"),
+        member(&main, source, "value\",equals", 3, "score"),
+        member(&main, source, "player", 4, "person"),
+        member(&main, source, "player", 5, "other"),
+        member(&main, source, "other", 6, "player"),
+        member(&main, source, "value\"}", 7, "literal"),
+    ]);
+    check_edits(&messages, 1, 2);
+    check_edits(&messages, 2, 2);
+    check_edits(&messages, 3, 8);
+    check_edits(&messages, 4, 3);
+    for id in [5, 6, 7] {
+        assert_eq!(
+            messages.iter().find(|m| m["id"] == id).unwrap()["error"]["code"],
+            -32803
+        );
+    }
+}
+
+#[test]
+fn rename_yaml_shorthand_cases_and_fragment_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.yaml"));
+    let source = r#"structs:
+  Reward:
+    fields: {kind: string, code: int}
+    foreign_keys:
+      - name: target
+        fields: [code]
+        discriminator: kind
+        cases: [{value: items, target_table: items, target_index: pk}]
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields: {code: int, parent: {type: int, ref: items}}
+    indexes: {pk: {fields: [code], unique: true}}
+    fragments:
+      weapon: {fields: {code: int, max: int}}
+    rules:
+      - compare: [weapon.code, "<=", weapon.max]
+"#;
+    let messages = exchange(vec![
+        opened(&main, "yaml", source),
+        member(&main, source, "items}", 1, "products"),
+        member(&main, source, "code,", 2, "damage"),
+        member(&main, source, "code]", 3, "id"),
+        member(&main, source, "kind\n", 4, "category"),
+        member(&main, source, "pk:", 5, "by_code"),
+        member(&main, source, "items, target_table", 6, "literal"),
+    ]);
+    for (id, count) in [(1, 3), (2, 2), (3, 2), (4, 2), (5, 2)] {
+        check_edits(&messages, id, count)
+    }
+    assert_eq!(
+        messages.iter().find(|m| m["id"] == 6).unwrap()["error"]["code"],
+        -32803
+    );
+}

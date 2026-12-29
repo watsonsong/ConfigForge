@@ -9,7 +9,16 @@ use std::collections::BTreeMap;
 
 pub(in crate::frontend) fn document(
     source: &SourceFile<'_>,
+    root: Node,
+    meta: bool,
+) -> Result<ProjectConfig> {
+    editor_document(source, root, None, meta)
+}
+
+pub(in crate::frontend) fn editor_document(
+    source: &SourceFile<'_>,
     mut root: Node,
+    scalars: Option<&mut Vec<crate::frontend::Scalar>>,
     meta: bool,
 ) -> Result<ProjectConfig> {
     let Data::Map(entries) = &mut root.data else {
@@ -17,6 +26,7 @@ pub(in crate::frontend) fn document(
     };
     let mut state = State {
         source,
+        scalars,
         required: false,
         source_defaults: Table::new(),
         sources: DeclarationSources::new(),
@@ -76,7 +86,8 @@ pub(in crate::frontend) fn document(
     Ok(config)
 }
 
-struct State<'a> {
+struct State<'a, 'b> {
+    scalars: Option<&'b mut Vec<crate::frontend::Scalar>>,
     source: &'a SourceFile<'a>,
     required: bool,
     source_defaults: Table,
@@ -96,7 +107,7 @@ fn named(parent: &str, key: &str) -> bool {
     )
 }
 
-impl State<'_> {
+impl State<'_, '_> {
     fn record(&mut self, path: &str, at: Marker) {
         self.sources
             .entry(path.into())
@@ -151,7 +162,18 @@ impl State<'_> {
     fn lower(&mut self, node: Node, kind: &str, key: &str, path: &str) -> Result<Value> {
         self.positions.insert(path.into(), node.at);
         let entries = match node.data {
-            Data::Scalar(v) => return Ok(v),
+            Data::Scalar(v) => {
+                if let Some(out) = &mut self.scalars
+                    && let Value::String(value) = &v
+                {
+                    out.push(crate::frontend::Scalar {
+                        key: key.to_owned(),
+                        value: value.clone(),
+                        at: location(self.source, node.at),
+                    });
+                }
+                return Ok(v);
+            }
             Data::List(items) => {
                 let mut values = Vec::new();
                 for (i, item) in items.into_iter().enumerate() {
@@ -184,6 +206,15 @@ impl State<'_> {
                     format!("conflicting definitions of {prop}"),
                     Some(first),
                 ));
+            }
+            if key.ends_with("/where")
+                && let Some(out) = &mut self.scalars
+            {
+                out.push(crate::frontend::Scalar {
+                    key: format!("{key}/$key"),
+                    value: prop.clone(),
+                    at: location(self.source, pos),
+                });
             }
             let child_key = if key.is_empty() {
                 prop.clone()

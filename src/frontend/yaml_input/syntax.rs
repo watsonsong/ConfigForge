@@ -18,7 +18,7 @@ fn position(m: yaml_rust2::scanner::Marker) -> Marker {
     }
 }
 
-pub(super) fn parse(source: &SourceFile<'_>) -> Result<Node> {
+pub(in crate::frontend) fn parse(source: &SourceFile<'_>) -> Result<Node> {
     let mut parser = Parser::new_from_str(source.text());
     token(source, &mut parser)?;
     let (start, at) = token(source, &mut parser)?;

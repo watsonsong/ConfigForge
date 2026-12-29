@@ -3,6 +3,8 @@
 
 //! Shared input contracts and the standalone Meta loading facade.
 //! Project traversal and merging stay in the project module.
+mod editor;
+pub(crate) use editor::{Scalar, parse_editor};
 mod graph;
 mod visibility;
 pub(crate) use graph::ModuleGraph;

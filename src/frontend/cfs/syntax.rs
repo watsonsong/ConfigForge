@@ -39,7 +39,7 @@ fn boolean(at: Marker, b: bool) -> Node {
     }
 }
 
-pub(super) fn parse(source: &SourceFile<'_>) -> Result<Node> {
+pub(in crate::frontend) fn parse(source: &SourceFile<'_>) -> Result<Node> {
     let mut p = Parser {
         source,
         tokens: lexer::lex(source)?,

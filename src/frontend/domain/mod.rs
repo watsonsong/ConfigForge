@@ -8,7 +8,7 @@ use crate::{
     ConfigForgeError, ConfigValue as Value, Diagnostic, DiagnosticLocation, DiagnosticSeverity,
     MetaModel, diagnostic::code::CF_PROJECT_INVALID_CONFIG,
 };
-pub(super) use normalize::document;
+pub(super) use normalize::{document, editor_document};
 
 #[derive(Clone, Copy)]
 pub(super) struct Marker {

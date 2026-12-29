@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Extract ranges from the same declaration keys that drive CLI visibility checks.
-use super::document;
+use super::{document, members};
 use crate::{
     CfsFrontend, ConfigFrontend, ProjectConfig, SourceFile, TomlFrontend, YamlFrontend,
     frontend::{editor_tokens, type_references},
@@ -26,6 +26,7 @@ pub(super) struct Usage {
 
 #[derive(Default)]
 pub(super) struct Module {
+    pub schema: members::Index,
     pub imports: Vec<PathBuf>,
     pub definitions: Vec<Definition>,
     pub by_name: std::collections::HashMap<String, Option<usize>>,
@@ -46,14 +47,23 @@ pub(super) fn frontend(path: &Path) -> Option<&'static dyn ConfigFrontend> {
     }
 }
 
-struct Positions<'a> {
+pub(super) struct Positions<'a> {
     lines: Vec<&'a str>,
     config: &'a ProjectConfig,
 }
 
 impl Positions<'_> {
-    fn range(&self, key: &str, name: &str, occurrence: usize) -> Option<Range> {
+    pub(super) fn range(&self, key: &str, name: &str, occurrence: usize) -> Option<Range> {
         let location = self.config.declaration_sources.get(key)?.get(occurrence)?;
+        self.locate(location, name, true)
+    }
+
+    pub(super) fn locate(
+        &self,
+        location: &crate::DiagnosticLocation,
+        name: &str,
+        ty: bool,
+    ) -> Option<Range> {
         let line = location.source_row_number?.checked_sub(1)?;
         let content = *self.lines.get(line)?;
         let index = content
@@ -63,7 +73,11 @@ impl Positions<'_> {
         let raw = &content[index..];
         // The TOML and YAML frontends mark the opening quote, if present.
         let value = raw.strip_prefix(['"', '\'']).unwrap_or(raw);
-        let scalar = value.strip_prefix("list<").unwrap_or(value).trim_start();
+        let scalar = if ty {
+            value.strip_prefix("list<").unwrap_or(value).trim_start()
+        } else {
+            value
+        };
         if !scalar.starts_with(name) {
             return None;
         }
@@ -88,8 +102,8 @@ impl Module {
             };
             parser
         };
-        let config = match parser.parse(&source) {
-            Ok(parsed) => parsed.config,
+        let (config, scalars) = match crate::frontend::parse_editor(&source, parser) {
+            Ok(parsed) => parsed,
             Err(error) => {
                 return Self {
                     invalid: true,
@@ -112,6 +126,7 @@ impl Module {
             config: &config,
         };
         let mut result = Self {
+            schema: members::Index::build(&pos, &config, &scalars),
             digest: Sha256::digest(text.as_bytes()).into(),
             ..Self::default()
         };
@@ -211,14 +226,6 @@ impl Module {
                 })
                 .collect(),
         )
-    }
-
-    pub fn range_at(&self, p: Position) -> Option<Range> {
-        self.definitions
-            .iter()
-            .map(|d| d.range)
-            .chain(self.usages.iter().map(|u| u.range))
-            .find(|r| r.start <= p && p < r.end)
     }
 
     pub fn name_at(&self, p: Position) -> Option<&str> {

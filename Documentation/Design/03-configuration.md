@@ -899,7 +899,9 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 工作区根目录下的 `ConfigForge.toml`、`ConfigForge.yaml`、`ConfigForge.yml`、`ConfigForge.cfs` 可作为默认入口。若入口在子目录，可在文件夹设置中添加 `"configforge.languageServer.projects": ["editor/ConfigForge.cfs"]`。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。
 
-将光标放在类型名 `State` 上，按 F2 输入 `ItemState`，选择预览即可核对 YAML 声明与 CFS 引用。重命名只覆盖已加载导入图内的 enum、struct 及其类型引用。先配置完整的工程入口，改名后执行一次工程预检。若类型有歧义、文件存在解析错误或预览期间内容已改变，请先修复或重新发起重命名。
+将光标放在类型名 `State` 上，按 F2 输入 `ItemState`，选择预览即可核对 YAML 声明与 CFS 引用。也可以在示例的 `id` 上按 F2，预览字段声明和 `by_id(id)` 中的引用。其他表的同名字段保持不变。
+
+重命名覆盖已加载的 CFS、YAML 和 TOML 中的 enum、struct、字段、表、索引、外键关系名、资源类型和资源搜索路径名。例如，修改表名会更新 `@ref` 和 `target_table`，修改资源类型会更新 `asset_kind` 和 `extends`。请先配置完整的工程入口。改名后自行同步 CSV/XLSX 列名、外部代码等，再执行工程预检。F2 不会移动文件或修改资源路径。若名称有歧义、文件解析失败或内容已变化，请先修复或重新发起重命名。
 
 在 CFS 文件使用「格式化文档」统一缩进和空格。将 `State` 临时写成 `Stte`，用「快速修复」查看拼写建议。若当前文件缺少直接导入且已加载的依赖中只有一个无冲突候选，也会提供导入建议。语义染色默认启用，在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 

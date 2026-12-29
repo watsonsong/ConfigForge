@@ -24,6 +24,8 @@ Use the CLI dry run for full validation and data checks.
 
 ## Editing types
 
-Press F2 on `State` to preview renaming a struct or enum across the loaded CFS, YAML and TOML import graph. Configure all relevant entry points first. Check the proposed edits and run a project dry run afterwards. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.
+Press F2 on `State` to preview the YAML declaration and its CFS references. Try `id` to see the field and its use in `by_id(id)`. Fields with the same name in other tables stay unchanged.
+
+Rename supports enums, structs, fields, tables, indexes, foreign key names, asset kinds and search path names in the loaded CFS, YAML and TOML import graph. Table edits include `@ref` and `target_table`. Asset kind edits include `asset_kind` and `extends`. Configure all relevant entry points first. Check the preview, update external code and CSV/XLSX headers separately, then run a project dry run. File locations and asset paths stay unchanged. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.
 
 Use **Format Document** in CFS. Try **Quick Fix** on `Stte` for spelling suggestions or on a type missing a direct import. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.

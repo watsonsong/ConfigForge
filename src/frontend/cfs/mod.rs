@@ -3,7 +3,7 @@
 
 mod lexer;
 pub(crate) use lexer::{editor_tokens, identifier as cfs_identifier};
-mod syntax;
+pub(super) mod syntax;
 use super::{
     ConfigFrontend, FrontendDescriptor, ProjectFragment, SourceFile, domain, domain::error,
 };

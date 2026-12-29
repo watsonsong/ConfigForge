@@ -9,6 +9,7 @@
 mod document;
 mod format;
 mod hints;
+mod members;
 mod symbols;
 mod workspace;
 
@@ -144,7 +145,7 @@ impl Session {
                 let Ok(p) =
                     serde_json::from_value::<TextDocumentPositionParams>(req.params.clone())
                 else {
-                    return Response::new_err(id, -32602, "Expected a type position".into());
+                    return Response::new_err(id, -32602, "Expected a symbol position".into());
                 };
                 let uri = &p.text_document.uri;
                 if method == "textDocument/prepareRename" {

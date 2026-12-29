@@ -66,6 +66,11 @@ async function checkImports() {
     main.uri, pos, 'NewState');
   assert.equal(rename.get(main.uri)[0].newText, 'NewState');
   assert.equal(rename.get(yaml)[0].newText, 'NewState');
+  const field = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
+    main.uri, main.positionAt(main.getText().indexOf('id: uint32')), 'item_id');
+  assert.equal(field.size, 1);
+  assert.deepEqual(field.get(main.uri).map(e => [main.getText(e.range), e.newText]),
+    [['id', 'item_id'], ['id', 'item_id']]);
   const types = await vscode.workspace.openTextDocument(yaml);
   await vscode.window.showTextDocument(types);
   const change = new vscode.WorkspaceEdit();
