@@ -666,7 +666,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <tr>
 <td>编辑器支持</td>
 <td>Implemented MVP</td>
-<td><a href="#design-3-310-yaml-与-cfs-编辑器配置">YAML 关联与 CFS 单文件语言服务</a>、 <a href="#design-3-39-toml-编辑器配置">本地 JSON Schema 与 Taplo</a>、<a href="#design-7-运行校验器示例">可运行校验示例</a></td>
+<td><a href="#design-3-310-yaml-与-cfs-编辑器配置">YAML 关联与跨格式类型导航</a>、 <a href="#design-3-39-toml-编辑器配置">本地 JSON Schema 与 Taplo</a>、<a href="#design-7-运行校验器示例">可运行校验示例</a></td>
 </tr>
 <tr>
 <td>校验器目录</td>
@@ -2129,7 +2129,9 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 </code></pre>
 <p>在匹配的 YAML 文件顶层触发建议，应能看到 <code>tables</code>。若没有提示，检查工作区根目录、扩展启用状态、路径大小写和其他 Schema 关联。含 imports 的片段使用 project 版本。</p>
 <p>从配套示例 ZIP 解压出 <code>configforge-cfs.vsix</code>，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 <code>editor/ConfigForge.cfs</code>，通过「触发建议」选择 <code>collection</code> 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。</p>
-<p>在受信任的工作区中，扩展会自动启动 PATH 中的 <code>config-forge lsp --stdio</code>。也可将用户设置 <code>configforge.languageServer.path</code> 指向配套可执行文件的绝对路径。输入 <code>字段名: </code> 后触发建议，可选择内置类型和本文件的 enum、struct。输入 <code>@range(1, </code> 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 <code>configforge.languageServer.enabled</code>、工作区未受信任或 CLI 不可用时仍有静态支持。跨文件类型补全和跳转尚未实现。</p>
+<p>在受信任的工作区中，扩展会自动启动 PATH 中的 <code>config-forge lsp --stdio</code>。也可将用户设置 <code>configforge.languageServer.path</code> 指向配套可执行文件的绝对路径。输入 <code>字段名: </code> 后触发建议，可选择内置类型以及本文件和直接导入文件中的 enum、struct。输入 <code>@range(1, </code> 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 <code>configforge.languageServer.enabled</code>、工作区未受信任或 CLI 不可用时仍有静态支持。</p>
+<p>在示例包中打开 <code>editor/ConfigForge.cfs</code>，将光标放在 <code>state: State;</code> 的类型名上。悬停可以查看枚举值，F12 跳到 <code>Types.yaml</code>，在声明处用「查找所有引用」返回使用位置。CFS、TOML、YAML 可以相互引用。修改已打开文件时，语言服务优先使用未保存的内容。</p>
+<p>工作区根目录下的 <code>ConfigForge.toml</code>、<code>ConfigForge.yaml</code>、<code>ConfigForge.yml</code>、<code>ConfigForge.cfs</code> 可作为默认入口。若入口在子目录，可在文件夹设置中添加 <code>&quot;configforge.languageServer.projects&quot;: [&quot;editor/ConfigForge.cfs&quot;]</code>。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。</p>
 <p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>
@@ -5386,7 +5388,7 @@ config-forge schema yaml-meta &gt; configforge-yaml-meta.schema.json
 <h3 id="design-6-664-cfs-语言服务">6.6.4 CFS 语言服务</h3>
 <pre><code class="language-sh">config-forge lsp --stdio
 </code></pre>
-<p>供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的 CFS 文档，以 shutdown 请求和 exit 通知结束。当前服务只分析内存中的单个文件，不跟随导入，不读取数据源，不生成产物。<a href="#design-3-310-yaml-与-cfs-编辑器配置">VS Code 配置和使用</a>。</p>
+<p>供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的文档，以 shutdown 请求和 exit 通知结束。服务分析 CFS、TOML 和 YAML 配置及相对导入。通过 workspaceFolders 或 rootUri 限定工程范围，可在 initializationOptions.projects 传入入口文件 URI 数组。未打开的依赖从磁盘读取，客户端通过 workspace/didChangeWatchedFiles 通知变更。不读取数据源，不生成产物。<a href="#design-3-310-yaml-与-cfs-编辑器配置">VS Code 配置和使用</a>。</p>
 <h2 id="design-6-67-退出码">6.7 退出码</h2>
 <table>
 <thead>

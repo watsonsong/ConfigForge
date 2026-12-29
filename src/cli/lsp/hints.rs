@@ -94,17 +94,7 @@ pub(super) fn complete(prefix: &str, names: &[String]) -> Value {
     );
     let options: &[&str] = match statement {
         [.., ":"] if field => {
-            return Value::Array(
-                TYPES
-                    .iter()
-                    .map(|s| json!({"label":s,"kind":25}))
-                    .chain(
-                        names
-                            .iter()
-                            .map(|s| json!({"label":s,"kind":7,"detail":"Local CFS type"})),
-                    )
-                    .collect(),
-            );
+            return types(names);
         }
         [.., "@"] if field => ANNOTATIONS,
         [.., "required", "="] | [.., "required", "("] => &["true", "false"],
@@ -182,4 +172,18 @@ pub(super) fn signature(prefix: &str) -> Value {
         }
     }
     Value::Null
+}
+
+pub(super) fn types(names: &[String]) -> Value {
+    Value::Array(
+        TYPES
+            .iter()
+            .map(|s| json!({"label":s,"kind":25}))
+            .chain(
+                names
+                    .iter()
+                    .map(|s| json!({"label":s,"kind":7,"detail":"ConfigForge type"})),
+            )
+            .collect(),
+    )
 }

@@ -1,9 +1,15 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Single-writer session. No project loading, source reads or exports.
+//! Single-writer session. Analyze configuration files without running data loading or exports.
+#![expect(
+    clippy::mutable_key_type,
+    reason = "lsp_types::Uri equality, order and hash use only its immutable string, never the lazy authority cache"
+)]
 mod document;
 mod hints;
+mod symbols;
+mod workspace;
 
 use document::Document;
 use lsp_server::{Message, Notification, Request, Response};
@@ -25,6 +31,8 @@ enum Phase {
 #[derive(Default)]
 struct Session {
     phase: Phase,
+    workspace: workspace::Workspace,
+    published: HashMap<Uri, (i32, Vec<Value>)>,
     documents: HashMap<Uri, Document>,
 }
 
@@ -39,7 +47,7 @@ pub(super) fn run() -> anyhow::Result<bool> {
                 return Ok(session.phase == Phase::Shutdown);
             }
             Message::Notification(n) if session.phase == Phase::Ready => {
-                if let Ok(Some(reply)) = session.notify(n) {
+                for reply in session.notify(n).unwrap_or_default() {
                     Message::Notification(reply).write(&mut output)?;
                 }
             }
@@ -57,6 +65,7 @@ impl Session {
             if method != "initialize" {
                 return Response::new_err(id, -32002, "Server not initialized".into());
             }
+            self.workspace.initialize(&req.params);
             self.phase = Phase::Ready;
             return Response::new_ok(
                 id,
@@ -67,7 +76,8 @@ impl Session {
                         "textDocumentSync":{"openClose":true,"change":2},
                         "completionProvider":{"triggerCharacters":[":","@","="]},
                         "signatureHelpProvider":{"triggerCharacters":["(",","]},
-                        "documentSymbolProvider":true
+                        "definitionProvider":true,"referencesProvider":true,
+                        "hoverProvider":true,"documentSymbolProvider":true
                     }
                 }),
             );
@@ -79,25 +89,50 @@ impl Session {
             self.phase = Phase::Shutdown;
             return Response::new_ok(id, Value::Null);
         }
+        let include = req.params["context"]["includeDeclaration"]
+            .as_bool()
+            .unwrap_or(false);
         let result = match method {
-            "textDocument/completion" | "textDocument/signatureHelp" => {
-                serde_json::from_value::<TextDocumentPositionParams>(req.params)
-                    .ok()
-                    .and_then(|p| {
-                        let d = self.documents.get(&p.text_document.uri)?;
-                        let prefix = &d.text[..d.offset(p.position)?];
-                        Some(if method == "textDocument/completion" {
-                            hints::complete(prefix, &d.names)
-                        } else {
-                            hints::signature(prefix)
-                        })
-                    })
-            }
             "textDocument/documentSymbol" => {
                 serde_json::from_value::<lsp_types::DocumentSymbolParams>(req.params)
                     .ok()
-                    .and_then(|p| self.documents.get(&p.text_document.uri))
-                    .map(|d| d.symbols.clone())
+                    .map(|p| {
+                        let uri = &p.text_document.uri;
+                        match (self.documents.get(uri), self.workspace.get(uri)) {
+                            (Some(d), _) if d.cfs => d.symbols.clone(),
+                            (_, Some(m)) => m.symbols(),
+                            _ => Value::Null,
+                        }
+                    })
+            }
+            "textDocument/completion"
+            | "textDocument/signatureHelp"
+            | "textDocument/definition"
+            | "textDocument/hover"
+            | "textDocument/references" => {
+                serde_json::from_value::<TextDocumentPositionParams>(req.params)
+                    .ok()
+                    .and_then(|p| {
+                        let uri = &p.text_document.uri;
+                        let doc = self.documents.get(uri)?;
+                        if self.workspace.get(uri).is_none() {
+                            return Some(Value::Null);
+                        }
+                        let offset = doc.offset(p.position)?;
+                        Some(match method {
+                            "textDocument/completion" => {
+                                self.workspace.completion(uri, doc, offset)
+                            }
+                            "textDocument/signatureHelp" if doc.cfs => {
+                                hints::signature(&doc.text[..offset])
+                            }
+                            "textDocument/signatureHelp" => Value::Null,
+                            _ => self
+                                .workspace
+                                .navigation(method, uri, p.position, include)
+                                .unwrap_or(Value::Null),
+                        })
+                    })
             }
             _ => return Response::new_err(id, -32601, format!("Unsupported method {method}")),
         };
@@ -107,41 +142,72 @@ impl Session {
         }
     }
 
-    fn notify(&mut self, n: Notification) -> serde_json::Result<Option<Notification>> {
-        let (uri, doc) = match n.method.as_str() {
+    fn notify(&mut self, n: Notification) -> serde_json::Result<Vec<Notification>> {
+        let mut refresh = true;
+        match n.method.as_str() {
             "textDocument/didOpen" => {
                 let p =
                     serde_json::from_value::<DidOpenTextDocumentParams>(n.params)?.text_document;
-                if p.language_id != "configforge-cfs" && p.language_id != "cfs" {
-                    return Ok(None);
+                let cfs = matches!(p.language_id.as_str(), "configforge-cfs" | "cfs");
+                if !cfs && !workspace::path(&p.uri).is_some_and(|p| symbols::frontend(&p).is_some())
+                {
+                    return Ok(vec![]);
                 }
-                (p.uri, Document::new(p.text, p.version))
+                self.workspace.invalidate(&p.uri);
+                self.documents
+                    .insert(p.uri, Document::new(p.text, p.version, cfs));
             }
             "textDocument/didChange" => {
                 let p: DidChangeTextDocumentParams = serde_json::from_value(n.params)?;
                 let uri = p.text_document.uri;
-                let Some(d) = self.documents.get(&uri) else {
-                    return Ok(None);
+                let Some(doc) = self.documents.get_mut(&uri) else {
+                    return Ok(vec![]);
                 };
-                let Some(next) = d.changed(p.text_document.version, p.content_changes) else {
-                    return Ok(None);
+                let Some(next) = doc.changed(p.text_document.version, p.content_changes) else {
+                    return Ok(vec![]);
                 };
-                (uri, next)
+                *doc = next;
+                refresh = self.workspace.edit(&uri, doc);
             }
             "textDocument/didClose" => {
                 let uri = serde_json::from_value::<DidCloseTextDocumentParams>(n.params)?
                     .text_document
                     .uri;
-                if self.documents.remove(&uri).is_none() {
-                    return Ok(None);
-                }
-                return Ok(Some(publish(uri, None, vec![])));
+                self.documents.remove(&uri);
+                self.workspace.invalidate(&uri);
             }
-            _ => return Ok(None),
-        };
-        let reply = publish(uri.clone(), Some(doc.version), doc.diagnostics());
-        self.documents.insert(uri, doc);
-        Ok(Some(reply))
+            "workspace/didChangeWatchedFiles" => {
+                let p: lsp_types::DidChangeWatchedFilesParams = serde_json::from_value(n.params)?;
+                for change in p.changes {
+                    self.workspace.watched(&change.uri, &self.documents);
+                }
+            }
+            _ => return Ok(vec![]),
+        }
+        if refresh {
+            self.workspace.refresh(&self.documents);
+        }
+        let mut replies = Vec::new();
+        let affected = self.workspace.affected();
+        self.published.retain(|u, _| {
+            let keep = self.documents.contains_key(u) && self.workspace.get(u).is_some();
+            if !keep {
+                replies.push(publish(u.clone(), None, vec![]));
+            }
+            keep
+        });
+        for uri in affected {
+            if let Some(doc) = self.documents.get(&uri)
+                && self.workspace.get(&uri).is_some()
+            {
+                let current = (doc.version, self.workspace.diagnostics(&uri));
+                if self.published.get(&uri) != Some(&current) {
+                    replies.push(publish(uri.clone(), Some(doc.version), current.1.clone()));
+                    self.published.insert(uri, current);
+                }
+            }
+        }
+        Ok(replies)
     }
 }
 

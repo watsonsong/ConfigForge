@@ -2,7 +2,7 @@
   "name": "configforge-cfs",
   "displayName": "ConfigForge CFS",
   "description": "ConfigForge CFS highlighting, snippets, diagnostics and completion.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "configforge",
   "private": true,
   "license": "Apache-2.0",
@@ -60,6 +60,15 @@
           "scope": "machine",
           "default": "config-forge",
           "description": "Path to a ConfigForge executable supporting lsp --stdio."
+        },
+        "configforge.languageServer.projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Project entry files relative to this workspace folder. Defaults to ConfigForge.toml, ConfigForge.yaml, ConfigForge.yml and ConfigForge.cfs."
         }
       }
     }
@@ -77,5 +86,8 @@
       "supported": "limited",
       "description": "Only static language features are available until the workspace is trusted."
     }
-  }
+  },
+  "activationEvents": [
+    "workspaceContains:**/ConfigForge.{toml,yaml,yml,cfs}"
+  ]
 }

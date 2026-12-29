@@ -1,14 +1,14 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::{CfsFrontend, ConfigFrontend, SourceFile, frontend::editor_tokens};
+use crate::frontend::editor_tokens;
 use lsp_types::{Position, SymbolKind, TextDocumentContentChangeEvent};
 use serde_json::{Value, json};
-use std::path::Path;
 
 pub(super) struct Document {
     pub text: String,
     pub version: i32,
+    pub cfs: bool,
     pub names: Vec<String>,
     pub symbols: Value,
 }
@@ -35,7 +35,16 @@ fn offset(text: &str, position: Position) -> Option<usize> {
 }
 
 impl Document {
-    pub fn new(text: String, version: i32) -> Self {
+    pub fn new(text: String, version: i32, cfs: bool) -> Self {
+        if !cfs {
+            return Self {
+                text,
+                version,
+                cfs,
+                names: vec![],
+                symbols: Value::Null,
+            };
+        }
         let mut symbols = Vec::new();
         let mut names = Vec::new();
         let mut depth = 0usize;
@@ -91,6 +100,7 @@ impl Document {
         Self {
             text,
             version,
+            cfs,
             names,
             symbols: Value::Array(symbols),
         }
@@ -121,44 +131,40 @@ impl Document {
                 text = change.text;
             }
         }
-        Some(Self::new(text, version))
+        Some(Self::new(text, version, self.cfs))
     }
+}
 
-    pub fn diagnostics(&self) -> Vec<Value> {
-        let source = SourceFile::new(Path::new("editor.cfs"), &self.text);
-        let Err(error) = CfsFrontend.parse(&source) else {
-            return vec![];
-        };
-        let lines: Vec<_> = self.text.split('\n').collect();
-        let mut diagnostics = Vec::new();
-        for d in error.diagnostics() {
-            let line = d
-                .location
-                .source_row_number
-                .unwrap_or(1)
-                .saturating_sub(1)
-                .min(lines.len() - 1);
-            let content = lines[line].trim_end_matches('\r');
-            let mut chars = content.chars();
-            let column = d
-                .location
-                .source_column_number
-                .unwrap_or(1)
-                .saturating_sub(1);
-            let start = chars
-                .by_ref()
-                .take(column)
-                .map(char::len_utf16)
-                .sum::<usize>();
-            let end = start + chars.next().map_or(0, char::len_utf16);
-            diagnostics.push(json!({
-                "source": "ConfigForge", "code": d.code, "severity": 1, "message": d.message,
-                "range": {
-                    "start": {"line": line, "character": start},
-                    "end": {"line": line, "character": end}
-                }
-            }));
-        }
-        diagnostics
+pub(super) fn diagnostics(text: &str, error: crate::ConfigForgeError) -> Vec<Value> {
+    let lines: Vec<_> = text.split('\n').collect();
+    let mut diagnostics = Vec::new();
+    for d in error.diagnostics() {
+        let line = d
+            .location
+            .source_row_number
+            .unwrap_or(1)
+            .saturating_sub(1)
+            .min(lines.len() - 1);
+        let content = lines[line].trim_end_matches('\r');
+        let mut chars = content.chars();
+        let column = d
+            .location
+            .source_column_number
+            .unwrap_or(1)
+            .saturating_sub(1);
+        let start = chars
+            .by_ref()
+            .take(column)
+            .map(char::len_utf16)
+            .sum::<usize>();
+        let end = start + chars.next().map_or(0, char::len_utf16);
+        diagnostics.push(json!({
+            "source": "ConfigForge", "code": d.code, "severity": 1, "message": d.message,
+            "range": {
+                "start": {"line": line, "character": start},
+                "end": {"line": line, "character": end}
+            }
+        }));
     }
+    diagnostics
 }

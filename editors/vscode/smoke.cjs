@@ -37,8 +37,29 @@ async function check() {
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
+async function checkImports() {
+  const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
+  const main = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'ConfigForge.cfs'));
+  const yaml = vscode.Uri.joinPath(root, 'Types.yaml');
+  await vscode.window.showTextDocument(main);
+  const pos = main.positionAt(main.getText().indexOf('State') + 1);
+  const definitions = () => vscode.commands.executeCommand('vscode.executeDefinitionProvider', main.uri, pos);
+  await eventually(async () => (await definitions()).some(d => d.uri.fsPath === yaml.fsPath), 'Missing YAML definition');
+  const types = await vscode.workspace.openTextDocument(yaml);
+  await vscode.window.showTextDocument(types);
+  const change = new vscode.WorkspaceEdit();
+  const i = types.getText().indexOf('State');
+  change.replace(yaml, new vscode.Range(types.positionAt(i), types.positionAt(i + 5)), 'NewState');
+  assert(await vscode.workspace.applyEdit(change));
+  await eventually(async () => (await definitions()).length === 0, 'Stale imported definition');
+  const items = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', main.uri, pos);
+  assert(items.items.some(item => item.label === 'NewState'));
+  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+}
+
 exports.run = async () => {
   await check();
+  if (process.env.CFS_TEST_PROJECT) await checkImports();
   if (process.env.CFS_TEST_RECEIPT) {
     require('node:fs').writeFileSync(process.env.CFS_TEST_RECEIPT, 'CFS extension host test passed\n');
   }

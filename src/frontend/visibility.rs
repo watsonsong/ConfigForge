@@ -83,7 +83,7 @@ pub(super) fn check(nodes: &[Module]) -> Result<()> {
     }
     let mut errors = Vec::new();
     for (id, module) in nodes.iter().enumerate() {
-        references(module, &mut |space, name, key| {
+        references(&module.config, &mut |space, name, key| {
             let Some(Some(def)) = symbols.get(&(space, name.to_owned())) else {
                 return;
             };
@@ -122,8 +122,15 @@ pub(super) fn check(nodes: &[Module]) -> Result<()> {
 
 type Visit<'a> = dyn FnMut(Space, &str, &str) + 'a;
 
-fn references(module: &Module, visit: &mut Visit<'_>) {
-    let c = &module.config;
+pub(crate) fn type_references(c: &super::ProjectConfig, mut visit: impl FnMut(&str, &str)) {
+    references(c, &mut |space, name, key| {
+        if space == Space::Type && crate::PrimitiveFieldType::parse(name).is_none() {
+            visit(name, key);
+        }
+    });
+}
+
+fn references(c: &super::ProjectConfig, visit: &mut Visit<'_>) {
     for asset in &c.asset_kinds {
         if let Some(parent) = &asset.extends {
             visit(

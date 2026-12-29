@@ -9,9 +9,15 @@ This extension provides TextMate highlighting, folding, bracket pairs and snippe
 In a trusted workspace, add a matching ConfigForge CLI to PATH or set
 `configforge.languageServer.path` to its absolute path. Open a CFS file to
 start `config-forge lsp --stdio`. Try typing a field type after a colon,
-or a comma inside `@range(1, 10)`. Diagnostics, local enum and struct
+or a comma inside `@range(1, 10)`. Diagnostics, local and directly imported enum and struct
 completion, signature help and the document outline work on unsaved edits.
 
 Set `configforge.languageServer.enabled` to false for static features only.
-Static features also work without a compatible CLI. The server only inspects
-the open CFS text. Validate imports and data with the CLI dry run.
+Static features also work without a compatible CLI.
+
+Open a CFS file or a workspace containing a ConfigForge project. Use **Go to Definition**,
+**Hover** and **Find All References** on struct and enum types across CFS, TOML and YAML.
+Only declarations in the same file and direct imports are visible. The server follows
+relative imports within a workspace folder. For nested projects, set
+`configforge.languageServer.projects` to an array of entry paths relative to the folder.
+Use the CLI dry run for full validation and data checks.

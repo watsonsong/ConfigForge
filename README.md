@@ -60,7 +60,9 @@ In VS Code install Even Better TOML and YAML by Red Hat. Merge this mapping into
 
 Extract `configforge-cfs.vsix` from the matching examples ZIP and select **Extensions → … → Install from VSIX**. Open `editor/ConfigForge.cfs`, trigger suggestions and insert the `collection` snippet. Tab moves between placeholders. The extension supports highlighting, comments, brackets, indentation and folding. Use the CLI for cross-file checks.
 
-In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH. Alternatively set `configforge.languageServer.path` to the matching executable. Get diagnostics, a top-level outline, local type completion after `:` and parameter hints inside `@range()` while editing. Disable `configforge.languageServer.enabled` to keep only static features. Cross-file completion and navigation are pending.
+In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH. Alternatively set `configforge.languageServer.path` to the matching executable. Get diagnostics, a top-level outline, local type completion after `:` and parameter hints inside `@range()` while editing. Disable `configforge.languageServer.enabled` to keep only static features.
+
+Open `editor/ConfigForge.cfs` and press F12 on the type in `state: State;` to jump to `Types.yaml`. Hover shows the definition. Find All References lists bound uses in the loaded import graph. Type completion and navigation work across CFS, TOML and YAML for local and directly imported structs and enums. Set `configforge.languageServer.projects` to workspace-relative entry paths for nested projects. Use relative imports inside the same workspace folder.
 
 Use `schema meta` for pure Meta declarations and `schema validator` for a
 single rule object. Use `schema project` for imported fragments with project

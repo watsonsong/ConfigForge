@@ -714,7 +714,7 @@ config-forge schema yaml-meta > configforge-yaml-meta.schema.json
 config-forge lsp --stdio
 ```
 
-供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的 CFS 文档，以 shutdown 请求和 exit 通知结束。当前服务只分析内存中的单个文件，不跟随导入，不读取数据源，不生成产物。[VS Code 配置和使用](03-configuration.md#310-yaml-与-cfs-编辑器配置)。
+供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的文档，以 shutdown 请求和 exit 通知结束。服务分析 CFS、TOML 和 YAML 配置及相对导入。通过 workspaceFolders 或 rootUri 限定工程范围，可在 initializationOptions.projects 传入入口文件 URI 数组。未打开的依赖从磁盘读取，客户端通过 workspace/didChangeWatchedFiles 通知变更。不读取数据源，不生成产物。[VS Code 配置和使用](03-configuration.md#310-yaml-与-cfs-编辑器配置)。
 
 ## 6.7 退出码
 

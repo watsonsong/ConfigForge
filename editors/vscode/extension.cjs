@@ -3,11 +3,14 @@ const vscode = require('vscode');
 const { LanguageClient, TransportKind, ErrorAction, CloseAction } = require('vscode-languageclient/node');
 
 let client;
+let watcher;
 let pending = Promise.resolve();
 
 async function stop() {
   const previous = client;
   client = undefined;
+  watcher?.dispose();
+  watcher = undefined;
   if (previous) await previous.dispose();
 }
 
@@ -16,11 +19,21 @@ async function start() {
   const config = vscode.workspace.getConfiguration('configforge');
   if (!vscode.workspace.isTrusted || !config.get('languageServer.enabled', true)) return;
   const command = config.get('languageServer.path', 'config-forge');
+  const projects = (vscode.workspace.workspaceFolders || []).flatMap(folder => {
+    const paths = vscode.workspace.getConfiguration('configforge', folder.uri)
+      .get('languageServer.projects', []);
+    const entries = paths.length ? paths : ['toml', 'yaml', 'yml', 'cfs'].map(ext => 'ConfigForge.' + ext);
+    return entries.map(name => vscode.Uri.joinPath(folder.uri, name).toString());
+  });
+  watcher = vscode.workspace.createFileSystemWatcher('**/*.{toml,yaml,yml,cfs}');
   client = new LanguageClient('configforge', 'ConfigForge CFS', {
     command, args: ['lsp'], transport: TransportKind.stdio
   }, {
+    initializationOptions: { projects },
+    synchronize: { fileEvents: watcher },
     documentSelector: [{ language: 'configforge-cfs', scheme: 'file' },
-                       { language: 'configforge-cfs', scheme: 'untitled' }],
+                       { language: 'configforge-cfs', scheme: 'untitled' },
+                       { scheme: 'file', pattern: '**/*.{toml,yaml,yml}' }],
     initializationFailedHandler: () => false,
     errorHandler: {
       error: () => ({ action: ErrorAction.Shutdown }),
@@ -40,6 +53,7 @@ function restart() {
 exports.activate = context => {
   context.subscriptions.push(
     vscode.workspace.onDidGrantWorkspaceTrust(restart),
+    vscode.workspace.onDidChangeWorkspaceFolders(restart),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('configforge.languageServer')) restart();
     })

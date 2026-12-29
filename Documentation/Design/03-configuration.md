@@ -893,6 +893,10 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 
 从配套示例 ZIP 解压出 `configforge-cfs.vsix`，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 `editor/ConfigForge.cfs`，通过「触发建议」选择 `collection` 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。
 
-在受信任的工作区中，扩展会自动启动 PATH 中的 `config-forge lsp --stdio`。也可将用户设置 `configforge.languageServer.path` 指向配套可执行文件的绝对路径。输入 `字段名: ` 后触发建议，可选择内置类型和本文件的 enum、struct。输入 `@range(1, ` 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 `configforge.languageServer.enabled`、工作区未受信任或 CLI 不可用时仍有静态支持。跨文件类型补全和跳转尚未实现。
+在受信任的工作区中，扩展会自动启动 PATH 中的 `config-forge lsp --stdio`。也可将用户设置 `configforge.languageServer.path` 指向配套可执行文件的绝对路径。输入 `字段名: ` 后触发建议，可选择内置类型以及本文件和直接导入文件中的 enum、struct。输入 `@range(1, ` 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 `configforge.languageServer.enabled`、工作区未受信任或 CLI 不可用时仍有静态支持。
+
+在示例包中打开 `editor/ConfigForge.cfs`，将光标放在 `state: State;` 的类型名上。悬停可以查看枚举值，F12 跳到 `Types.yaml`，在声明处用「查找所有引用」返回使用位置。CFS、TOML、YAML 可以相互引用。修改已打开文件时，语言服务优先使用未保存的内容。
+
+工作区根目录下的 `ConfigForge.toml`、`ConfigForge.yaml`、`ConfigForge.yml`、`ConfigForge.cfs` 可作为默认入口。若入口在子目录，可在文件夹设置中添加 `"configforge.languageServer.projects": ["editor/ConfigForge.cfs"]`。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。
 
 在示例根目录执行 `config-forge --project editor/ConfigForge.cfs --all-targets --dry-run`，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见[语言服务实现与后续计划](../Implementation/16-editor-language-service.md)。

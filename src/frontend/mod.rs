@@ -6,6 +6,7 @@
 mod graph;
 mod visibility;
 pub(crate) use graph::ModuleGraph;
+pub(crate) use visibility::type_references;
 mod cfs;
 pub(crate) use cfs::editor_tokens;
 mod domain;
