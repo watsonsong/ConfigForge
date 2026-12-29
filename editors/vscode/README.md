@@ -21,3 +21,9 @@ Only declarations in the same file and direct imports are visible. The server fo
 relative imports within a workspace folder. For nested projects, set
 `configforge.languageServer.projects` to an array of entry paths relative to the folder.
 Use the CLI dry run for full validation and data checks.
+
+## Editing types
+
+Press F2 on `State` to preview renaming a struct or enum across the loaded CFS, YAML and TOML import graph. Configure all relevant entry points first. Check the proposed edits and run a project dry run afterwards. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.
+
+Use **Format Document** in CFS. Try **Quick Fix** on `Stte` for spelling suggestions or on a type missing a direct import. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.

@@ -1,11 +1,15 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod rename;
+pub(super) use rename::Prepared;
+mod features;
 use super::{
     document::Document,
     hints,
     symbols::{self, Definition, Module},
 };
+pub(super) use features::TOKEN_TYPES;
 use lsp_types::{Position, Range, Uri};
 use serde_json::{Value, json};
 use std::{

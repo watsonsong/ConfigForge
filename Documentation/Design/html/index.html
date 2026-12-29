@@ -666,7 +666,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <tr>
 <td>编辑器支持</td>
 <td>Implemented MVP</td>
-<td><a href="#design-3-310-yaml-与-cfs-编辑器配置">YAML 关联与跨格式类型导航</a>、 <a href="#design-3-39-toml-编辑器配置">本地 JSON Schema 与 Taplo</a>、<a href="#design-7-运行校验器示例">可运行校验示例</a></td>
+<td><a href="#design-3-310-yaml-与-cfs-编辑器配置">跨格式类型导航、重命名和 CFS 编辑</a>、 <a href="#design-3-39-toml-编辑器配置">本地 JSON Schema 与 Taplo</a>、<a href="#design-7-运行校验器示例">可运行校验示例</a></td>
 </tr>
 <tr>
 <td>校验器目录</td>
@@ -2132,6 +2132,8 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <p>在受信任的工作区中，扩展会自动启动 PATH 中的 <code>config-forge lsp --stdio</code>。也可将用户设置 <code>configforge.languageServer.path</code> 指向配套可执行文件的绝对路径。输入 <code>字段名: </code> 后触发建议，可选择内置类型以及本文件和直接导入文件中的 enum、struct。输入 <code>@range(1, </code> 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 <code>configforge.languageServer.enabled</code>、工作区未受信任或 CLI 不可用时仍有静态支持。</p>
 <p>在示例包中打开 <code>editor/ConfigForge.cfs</code>，将光标放在 <code>state: State;</code> 的类型名上。悬停可以查看枚举值，F12 跳到 <code>Types.yaml</code>，在声明处用「查找所有引用」返回使用位置。CFS、TOML、YAML 可以相互引用。修改已打开文件时，语言服务优先使用未保存的内容。</p>
 <p>工作区根目录下的 <code>ConfigForge.toml</code>、<code>ConfigForge.yaml</code>、<code>ConfigForge.yml</code>、<code>ConfigForge.cfs</code> 可作为默认入口。若入口在子目录，可在文件夹设置中添加 <code>&quot;configforge.languageServer.projects&quot;: [&quot;editor/ConfigForge.cfs&quot;]</code>。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。</p>
+<p>将光标放在类型名 <code>State</code> 上，按 F2 输入 <code>ItemState</code>，选择预览即可核对 YAML 声明与 CFS 引用。重命名只覆盖已加载导入图内的 enum、struct 及其类型引用。先配置完整的工程入口，改名后执行一次工程预检。若类型有歧义、文件存在解析错误或预览期间内容已改变，请先修复或重新发起重命名。</p>
+<p>在 CFS 文件使用「格式化文档」统一缩进和空格。将 <code>State</code> 临时写成 <code>Stte</code>，用「快速修复」查看拼写建议。若当前文件缺少直接导入且已加载的依赖中只有一个无冲突候选，也会提供导入建议。语义染色默认启用，在 <code>[configforge-cfs]</code> 中设置 <code>&quot;editor.semanticHighlighting.enabled&quot;: false</code> 可保留基础染色。</p>
 <p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>

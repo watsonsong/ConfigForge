@@ -10,7 +10,7 @@ pub(super) struct Token<'a> {
     pub at: Marker,
 }
 
-pub(super) fn identifier(text: &str) -> bool {
+pub(crate) fn identifier(text: &str) -> bool {
     let mut chars = text.chars();
     chars.next().is_some_and(|c| c == '_' || c.is_alphabetic())
         && chars.all(|c| c == '_' || c.is_alphanumeric())

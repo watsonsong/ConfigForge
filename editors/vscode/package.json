@@ -1,8 +1,8 @@
 {
   "name": "configforge-cfs",
   "displayName": "ConfigForge CFS",
-  "description": "ConfigForge CFS highlighting, snippets, diagnostics and completion.",
-  "version": "0.3.0",
+  "description": "ConfigForge type navigation, rename, CFS formatting, semantic highlighting and quick fixes.",
+  "version": "0.1.0",
   "publisher": "configforge",
   "private": true,
   "license": "Apache-2.0",
@@ -70,6 +70,11 @@
           "scope": "resource",
           "description": "Project entry files relative to this workspace folder. Defaults to ConfigForge.toml, ConfigForge.yaml, ConfigForge.yml and ConfigForge.cfs."
         }
+      }
+    },
+    "configurationDefaults": {
+      "[configforge-cfs]": {
+        "editor.semanticHighlighting.enabled": true
       }
     }
   },

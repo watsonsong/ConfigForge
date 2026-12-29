@@ -7,6 +7,7 @@
     reason = "lsp_types::Uri equality, order and hash use only its immutable string, never the lazy authority cache"
 )]
 mod document;
+mod format;
 mod hints;
 mod symbols;
 mod workspace;
@@ -31,6 +32,9 @@ enum Phase {
 #[derive(Default)]
 struct Session {
     phase: Phase,
+    prepared: Option<workspace::Prepared>,
+    registrations: Vec<Value>,
+    refresh_sequence: Option<u64>,
     workspace: workspace::Workspace,
     published: HashMap<Uri, (i32, Vec<Value>)>,
     documents: HashMap<Uri, Document>,
@@ -46,9 +50,22 @@ pub(super) fn run() -> anyhow::Result<bool> {
             Message::Notification(n) if n.method == "exit" => {
                 return Ok(session.phase == Phase::Shutdown);
             }
+            Message::Notification(n)
+                if session.phase == Phase::Ready
+                    && n.method == "initialized"
+                    && !session.registrations.is_empty() =>
+            {
+                let registrations = std::mem::take(&mut session.registrations);
+                Message::Request(Request::new(
+                    "configforge-cfs".to_owned().into(),
+                    "client/registerCapability".into(),
+                    json!({"registrations":registrations}),
+                ))
+                .write(&mut output)?;
+            }
             Message::Notification(n) if session.phase == Phase::Ready => {
                 for reply in session.notify(n).unwrap_or_default() {
-                    Message::Notification(reply).write(&mut output)?;
+                    reply.write(&mut output)?;
                 }
             }
             _ => {}
@@ -67,18 +84,48 @@ impl Session {
             }
             self.workspace.initialize(&req.params);
             self.phase = Phase::Ready;
+            if req.params["capabilities"]["workspace"]["semanticTokens"]["refreshSupport"] == true {
+                self.refresh_sequence = Some(0);
+            }
+            let mut caps = json!({
+                "positionEncoding":"utf-16",
+                "textDocumentSync":{"openClose":true,"change":2},
+                "completionProvider":{"triggerCharacters":[":","@","="]},
+                "signatureHelpProvider":{"triggerCharacters":["(",","]},
+                "definitionProvider":true,"referencesProvider":true,
+                "hoverProvider":true,"documentSymbolProvider":true,
+                "renameProvider":{"prepareProvider":true},
+                "codeActionProvider":{"codeActionKinds":["quickfix"]}
+            });
+            let client = &req.params["capabilities"]["textDocument"];
+            let tokens = json!({"legend":{"tokenTypes":workspace::TOKEN_TYPES,"tokenModifiers":["declaration"]},"full":true});
+            // Scope providers to CFS on clients that support dynamic selectors.
+            for (feature, method, provider, mut options) in [
+                (
+                    "formatting",
+                    "textDocument/formatting",
+                    "documentFormattingProvider",
+                    json!({}),
+                ),
+                (
+                    "semanticTokens",
+                    "textDocument/semanticTokens",
+                    "semanticTokensProvider",
+                    tokens,
+                ),
+            ] {
+                if client[feature]["dynamicRegistration"] == true {
+                    options["documentSelector"] = json!([{"language":"configforge-cfs"}]);
+                    self.registrations.push(json!({"id":format!("configforge-{feature}"),"method":method,"registerOptions":options}));
+                } else {
+                    caps[provider] = options;
+                }
+            }
             return Response::new_ok(
                 id,
                 json!({
                     "serverInfo":{"name":"ConfigForge","version":env!("CARGO_PKG_VERSION")},
-                    "capabilities":{
-                        "positionEncoding":"utf-16",
-                        "textDocumentSync":{"openClose":true,"change":2},
-                        "completionProvider":{"triggerCharacters":[":","@","="]},
-                        "signatureHelpProvider":{"triggerCharacters":["(",","]},
-                        "definitionProvider":true,"referencesProvider":true,
-                        "hoverProvider":true,"documentSymbolProvider":true
-                    }
+                    "capabilities":caps
                 }),
             );
         }
@@ -93,6 +140,71 @@ impl Session {
             .as_bool()
             .unwrap_or(false);
         let result = match method {
+            "textDocument/prepareRename" | "textDocument/rename" => {
+                let Ok(p) =
+                    serde_json::from_value::<TextDocumentPositionParams>(req.params.clone())
+                else {
+                    return Response::new_err(id, -32602, "Expected a type position".into());
+                };
+                let uri = &p.text_document.uri;
+                if method == "textDocument/prepareRename" {
+                    self.prepared = self.workspace.prepare(uri, p.position, &self.documents);
+                    Some(self.prepared.as_ref().map_or(
+                        Value::Null,
+                        |t| json!({"range":t.range,"placeholder":t.name}),
+                    ))
+                } else {
+                    let Some(name) = req.params["newName"].as_str() else {
+                        return Response::new_err(id, -32602, "Expected newName".into());
+                    };
+                    let prior = self.prepared.take();
+                    match self.workspace.rename(
+                        uri,
+                        p.position,
+                        name,
+                        &self.documents,
+                        prior.as_ref(),
+                    ) {
+                        Ok(edit) => Some(edit),
+                        Err(reason) => return Response::new_err(id, -32803, reason.into()),
+                    }
+                }
+            }
+            "textDocument/formatting" => {
+                serde_json::from_value::<lsp_types::DocumentFormattingParams>(req.params)
+                    .ok()
+                    .map(|p| match self.documents.get(&p.text_document.uri) {
+                        Some(d) if d.cfs => json!(format::edits(&d.text, &p.options)),
+                        _ => Value::Null,
+                    })
+            }
+            "textDocument/semanticTokens/full" => {
+                serde_json::from_value::<lsp_types::SemanticTokensParams>(req.params)
+                    .ok()
+                    .map(|p| {
+                        let u = &p.text_document.uri;
+                        if self.documents.get(u).is_some_and(|d| d.cfs) {
+                            self.workspace.semantic(u)
+                        } else {
+                            Value::Null
+                        }
+                    })
+            }
+            "textDocument/codeAction" => {
+                serde_json::from_value::<lsp_types::CodeActionParams>(req.params)
+                    .ok()
+                    .map(|p| {
+                        let u = &p.text_document.uri;
+                        if p.context.only.is_some_and(|kinds| {
+                            !kinds.contains(&lsp_types::CodeActionKind::QUICKFIX)
+                        }) {
+                            return json!([]);
+                        }
+                        self.documents
+                            .get(u)
+                            .map_or(Value::Null, |doc| self.workspace.fixes(u, doc, p.range))
+                    })
+            }
             "textDocument/documentSymbol" => {
                 serde_json::from_value::<lsp_types::DocumentSymbolParams>(req.params)
                     .ok()
@@ -142,7 +254,7 @@ impl Session {
         }
     }
 
-    fn notify(&mut self, n: Notification) -> serde_json::Result<Vec<Notification>> {
+    fn notify(&mut self, n: Notification) -> serde_json::Result<Vec<Message>> {
         let mut refresh = true;
         match n.method.as_str() {
             "textDocument/didOpen" => {
@@ -196,10 +308,18 @@ impl Session {
             }
             keep
         });
+        let mut refresh_tokens = false;
         for uri in affected {
             if let Some(doc) = self.documents.get(&uri)
                 && self.workspace.get(&uri).is_some()
             {
+                // An unchanged open CFS document can acquire different type bindings
+                // when an imported file changes, without any local edit event.
+                refresh_tokens |= doc.cfs
+                    && self
+                        .published
+                        .get(&uri)
+                        .is_some_and(|(v, _)| *v == doc.version);
                 let current = (doc.version, self.workspace.diagnostics(&uri));
                 if self.published.get(&uri) != Some(&current) {
                     replies.push(publish(uri.clone(), Some(doc.version), current.1.clone()));
@@ -207,15 +327,24 @@ impl Session {
                 }
             }
         }
+        if refresh_tokens && let Some(seq) = &mut self.refresh_sequence {
+            *seq += 1;
+            replies.push(Message::Request(Request::new(
+                format!("refresh-{seq}").into(),
+                "workspace/semanticTokens/refresh".into(),
+                Value::Null,
+            )));
+        }
         Ok(replies)
     }
 }
 
-fn publish(uri: Uri, version: Option<i32>, diagnostics: Vec<Value>) -> Notification {
+fn publish(uri: Uri, version: Option<i32>, diagnostics: Vec<Value>) -> Message {
     Notification::new(
         "textDocument/publishDiagnostics".into(),
         json!({
             "uri":uri,"version":version,"diagnostics":diagnostics
         }),
     )
+    .into()
 }

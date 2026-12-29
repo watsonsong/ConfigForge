@@ -9,6 +9,7 @@ use crate::{
 };
 use lsp_types::{Position, Range, SymbolKind};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 pub(super) struct Definition {
@@ -29,8 +30,11 @@ pub(super) struct Module {
     pub definitions: Vec<Definition>,
     pub by_name: std::collections::HashMap<String, Option<usize>>,
     pub usages: Vec<Usage>,
+    pub members: Vec<(Range, SymbolKind)>,
     pub diagnostics: Vec<Value>,
     pub invalid: bool,
+    pub incomplete_ranges: bool,
+    pub digest: [u8; 32],
 }
 
 pub(super) fn frontend(path: &Path) -> Option<&'static dyn ConfigFrontend> {
@@ -107,7 +111,25 @@ impl Module {
             lines: text.split('\n').collect(),
             config: &config,
         };
-        let mut result = Self::default();
+        let mut result = Self {
+            digest: Sha256::digest(text.as_bytes()).into(),
+            ..Self::default()
+        };
+        if cfs {
+            for key in config.declaration_sources.keys() {
+                let mut parts = key.rsplit('/');
+                let Some(name) = parts.next() else { continue };
+                let kind = match parts.next() {
+                    Some("fields") => SymbolKind::PROPERTY,
+                    Some("values") => SymbolKind::ENUM_MEMBER,
+                    Some("tables") => SymbolKind::CLASS,
+                    _ => continue,
+                };
+                if let Some(range) = pos.range(key, name, 0) {
+                    result.members.push((range, kind));
+                }
+            }
+        }
         let mut occurrences = std::collections::HashMap::new();
         let mut define = |key: String, name: &str, kind, summary: String, desc: &Option<String>| {
             let count = occurrences.entry(key.clone()).or_insert(0);
@@ -122,6 +144,8 @@ impl Module {
                     kind,
                     description,
                 });
+            } else {
+                result.incomplete_ranges = true;
             }
             *count += 1;
         };
@@ -161,6 +185,8 @@ impl Module {
                     name: name.into(),
                     range,
                 });
+            } else {
+                result.incomplete_ranges = true;
             }
         });
         for (i, d) in result.definitions.iter().enumerate() {
@@ -185,6 +211,14 @@ impl Module {
                 })
                 .collect(),
         )
+    }
+
+    pub fn range_at(&self, p: Position) -> Option<Range> {
+        self.definitions
+            .iter()
+            .map(|d| d.range)
+            .chain(self.usages.iter().map(|u| u.range))
+            .find(|r| r.start <= p && p < r.end)
     }
 
     pub fn name_at(&self, p: Position) -> Option<&str> {

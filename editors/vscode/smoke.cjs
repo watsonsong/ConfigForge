@@ -34,6 +34,23 @@ async function check() {
   change.insert(doc.uri, end, 'State; }');
   assert(await vscode.workspace.applyEdit(change));
   await eventually(() => diagnostics().length === 0, 'Stale CFS diagnostics');
+  const formatted = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider',
+    doc.uri, { tabSize: 2, insertSpaces: true });
+  const formatting = new vscode.WorkspaceEdit();
+  formatting.set(doc.uri, formatted);
+  assert(await vscode.workspace.applyEdit(formatting));
+  assert(doc.getText().includes('  mode: State;'), JSON.stringify({ text: doc.getText(), formatted }));
+  const tokens = await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens', doc.uri);
+  assert(tokens?.data?.length >= 20);
+  const typo = new vscode.WorkspaceEdit();
+  const index = doc.getText().lastIndexOf('State');
+  const range = new vscode.Range(doc.positionAt(index), doc.positionAt(index + 5));
+  typo.replace(doc.uri, range, 'Stte');
+  assert(await vscode.workspace.applyEdit(typo));
+  await eventually(() => diagnostics().length > 0, 'Expected unknown type');
+  const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+    doc.uri, range, 'quickfix');
+  assert(actions.some(action => action.title.includes('Stte') && action.title.includes('State')));
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
@@ -45,6 +62,10 @@ async function checkImports() {
   const pos = main.positionAt(main.getText().indexOf('State') + 1);
   const definitions = () => vscode.commands.executeCommand('vscode.executeDefinitionProvider', main.uri, pos);
   await eventually(async () => (await definitions()).some(d => d.uri.fsPath === yaml.fsPath), 'Missing YAML definition');
+  const rename = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
+    main.uri, pos, 'NewState');
+  assert.equal(rename.get(main.uri)[0].newText, 'NewState');
+  assert.equal(rename.get(yaml)[0].newText, 'NewState');
   const types = await vscode.workspace.openTextDocument(yaml);
   await vscode.window.showTextDocument(types);
   const change = new vscode.WorkspaceEdit();

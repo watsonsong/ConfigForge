@@ -63,6 +63,10 @@ path = "schemas/configforge-project.schema.json"
 
 工作区根目录下的 `ConfigForge.toml`、`ConfigForge.yaml`、`ConfigForge.yml`、`ConfigForge.cfs` 可作为默认入口。若入口在子目录，可在文件夹设置中添加 `"configforge.languageServer.projects": ["editor/ConfigForge.cfs"]`。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。
 
+将光标放在类型名 `State` 上，按 F2 输入 `ItemState`，选择预览即可核对 YAML 声明与 CFS 引用。重命名只覆盖已加载导入图内的 enum、struct 及其类型引用。先配置完整的工程入口，改名后执行一次工程预检。若类型有歧义、文件存在解析错误或预览期间内容已改变，请先修复或重新发起重命名。
+
+在 CFS 文件使用「格式化文档」统一缩进和空格。将 `State` 临时写成 `Stte`，用「快速修复」查看拼写建议。若当前文件缺少直接导入且已加载的依赖中只有一个无冲突候选，也会提供导入建议。语义染色默认启用，在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
+
 纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。
 
 ## 核心能力

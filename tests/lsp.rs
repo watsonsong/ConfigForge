@@ -355,3 +355,207 @@ fn workspace_roots_isolate_bindings_and_ignore_unrelated_toml() {
     assert!(answer(&replies, 3).is_null());
     assert!(!replies.iter().any(|r| r["params"]["uri"] == unrelated));
 }
+
+fn rename(uri: &str, text: &str, id: i32, name: &str) -> Value {
+    let mut req = at(uri, text, "rename", id);
+    req["params"]["newName"] = json!(name);
+    req
+}
+
+fn actions(uri: &str, id: i32) -> Value {
+    json!({"id":id,"method":"textDocument/codeAction","params":{
+        "textDocument":{"uri":uri},
+        "range":{"start":{"line":0,"character":0},"end":{"line":20,"character":0}},
+        "context":{"diagnostics":[],"only":["quickfix"]}
+    }})
+}
+
+#[test]
+fn rename_preview_is_versioned_and_only_touches_bound_types() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.cfs"));
+    let other = file_uri(&root.join("Other.cfs"));
+    let yaml = root.join("Types.yaml");
+    let toml = root.join("Items.toml");
+    std::fs::write(&yaml, "enums: {State: [Ready]}").unwrap();
+    std::fs::write(&toml,"imports=['Types.yaml']\n[[structs]]\nname='Inventory'\nfields=[{name='State',type='State[]'}]").unwrap();
+    let source = "import \"Types.yaml\"; import \"Items.toml\";\n// State\nstruct Item { State: string = \"State\"; mode: State; }";
+    let messages = exchange(vec![
+        opened(&main, "cfs", source),
+        opened(&other, "cfs", "enum State { Busy }"),
+        at(&main, source, "prepareRename", 1),
+        rename(&main, source, 2, "Mode"),
+        rename(&main, source, 3, "Inventory"),
+        rename(&main, source, 4, "uint32"),
+        rename(&main, source, 5, "not valid"),
+        at(&main, source, "prepareRename", 6),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":main,"version":2},
+            "contentChanges":[{"text":format!("{source}\n")}]}}),
+        rename(&main, source, 7, "Mode"),
+    ]);
+    assert_eq!(answer(&messages, 1)["placeholder"], "State");
+    let changes = answer(&messages, 2)["documentChanges"].as_array().unwrap();
+    assert_eq!(changes.len(), 3);
+    for change in changes {
+        let doc = &change["textDocument"];
+        assert_ne!(doc["uri"], other);
+        assert_eq!(change["edits"].as_array().unwrap().len(), 1);
+        assert_eq!(change["edits"][0]["newText"], "Mode");
+        if doc["uri"] == main {
+            assert_eq!(doc["version"], 1);
+            assert_eq!(
+                change["edits"][0]["range"]["start"]["character"],
+                source.lines().last().unwrap().rfind("State").unwrap()
+            );
+        } else {
+            assert!(doc["version"].is_null());
+        }
+    }
+    for id in [3, 4, 5, 7] {
+        assert_eq!(
+            messages.iter().find(|m| m["id"] == id).unwrap()["error"]["code"],
+            -32803
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(yaml).unwrap(),
+        "enums: {State: [Ready]}"
+    );
+}
+
+#[test]
+fn cfs_format_semantic_tokens_and_fixes() {
+    let text = "enum State{Ready}\nstruct Item{mode:State;bad:Stte;}";
+    let format = json!({"id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":URI},"options":{"tabSize":2,"insertSpaces":true}}});
+    let tokens = json!({"id":2,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":URI}}});
+    let messages = exchange(vec![open(text), format, tokens, actions(URI, 3)]);
+    assert_eq!(
+        answer(&messages, 1)[0]["newText"],
+        "enum State {\n  Ready\n}\nstruct Item {\n  mode: State;\n  bad: Stte;\n}"
+    );
+    assert_eq!(
+        answer(&messages, 2)["data"],
+        json!([
+            0, 5, 5, 0, 1, 0, 6, 5, 3, 1, 1, 7, 4, 1, 1, 0, 5, 4, 2, 1, 0, 5, 5, 0, 0, 0, 6, 3, 2,
+            1
+        ])
+    );
+    let fix = &answer(&messages, 3)[0]["edit"]["documentChanges"][0];
+    assert_eq!(fix["textDocument"]["version"], 1);
+    assert_eq!(fix["edits"][0]["newText"], "State");
+    let missing = exchange(vec![
+        open("struct S { id: int // comment\n}"),
+        actions(URI, 1),
+    ]);
+    let edit = &answer(&missing, 1)[0]["edit"]["documentChanges"][0]["edits"][0];
+    assert_eq!(edit["newText"], ";", "{missing:?}");
+    assert_eq!(edit["range"]["start"], json!({"line":0,"character":18}));
+}
+
+#[test]
+fn suggest_direct_import_only_for_one_unambiguous_type() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.cfs"));
+    std::fs::write(root.join("Types.yml"), "enums: {State: [Ready]}").unwrap();
+    std::fs::write(root.join("Bridge.cfs"), "import \"Types.yml\";").unwrap();
+    let source = "import \"Bridge.cfs\";\r\nstruct S { mode: State; }";
+    let replies = exchange(vec![opened(&uri, "cfs", source), actions(&uri, 1)]);
+    assert_eq!(
+        answer(&replies, 1)[0]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+        "import \"Types.yml\";\r\n"
+    );
+    std::fs::write(
+        root.join("Bridge.cfs"),
+        "import \"Types.yml\"; import \"Another.cfs\";",
+    )
+    .unwrap();
+    std::fs::write(root.join("Another.cfs"), "enum State { Other }").unwrap();
+    let replies = exchange(vec![opened(&uri, "cfs", source), actions(&uri, 1)]);
+    assert_eq!(answer(&replies, 1), &json!([]));
+}
+
+#[test]
+fn cfs_providers_are_scoped_and_refresh_after_dependency_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.cfs"));
+    let child = root.join("Types.yaml");
+    std::fs::write(&child, "enums: {State: [Idle]}").unwrap();
+    let tokens = |id| json!({"method":"textDocument/semanticTokens/full","id":id,"params":{"textDocument":{"uri":main}}});
+    let messages = session(vec![
+        json!({"id":0,"method":"initialize","params":{"capabilities":{
+            "textDocument":{"formatting":{"dynamicRegistration":true},"semanticTokens":{"dynamicRegistration":true}},
+            "workspace":{"semanticTokens":{"refreshSupport":true}}
+        }}}),
+        json!({"method":"initialized","params":{}}),
+        opened(
+            &main,
+            "cfs",
+            "import \"Types.yaml\";\nstruct Item { mode: State; }",
+        ),
+        tokens(1),
+        opened(
+            &file_uri(&child),
+            "yaml",
+            "structs: {State: {fields: {id: int}}}",
+        ),
+        tokens(2),
+        json!({"id":3,"method":"textDocument/formatting","params":{"textDocument":{"uri":file_uri(&child)},"options":{"tabSize":2,"insertSpaces":true}}}),
+        json!({"id":4,"method":"shutdown"}),
+        json!({"method":"exit"}),
+    ]);
+    let registration = messages
+        .iter()
+        .find(|m| m["method"] == "client/registerCapability")
+        .unwrap();
+    let registrations = registration["params"]["registrations"].as_array().unwrap();
+    assert_eq!(registrations.len(), 2);
+    for r in registrations {
+        assert_eq!(
+            r["registerOptions"]["documentSelector"],
+            json!([{"language":"configforge-cfs"}])
+        );
+    }
+    assert!(
+        messages
+            .iter()
+            .any(|m| m["method"] == "workspace/semanticTokens/refresh")
+    );
+    assert_eq!(answer(&messages, 1)["data"][13], 0);
+    assert_eq!(answer(&messages, 2)["data"][13], 1);
+    assert!(answer(&messages, 3).is_null());
+}
+
+#[test]
+fn reject_ambiguous_or_unlocatable_references() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let main = file_uri(&root.join("ConfigForge.cfs"));
+    std::fs::write(root.join("Types.yml"), "enums: {State: [Idle]}").unwrap();
+    std::fs::write(root.join("Also.cfs"), "enum State { Other }").unwrap();
+    std::fs::write(
+        root.join("Escaped.toml"),
+        r#"imports=['Types.yml']
+[[structs]]
+name='Other'
+fields=[{name='mode',type="St\u0061te"}]
+"#,
+    )
+    .unwrap();
+    for file in ["Also.cfs", "Escaped.toml"] {
+        let text =
+            format!("import \"Types.yml\"; import \"{file}\"; struct Test {{ mode: State; }}");
+        let messages = exchange(vec![
+            opened(&main, "cfs", &text),
+            at(&main, &text, "prepareRename", 1),
+            rename(&main, &text, 2, "Mode"),
+        ]);
+        assert!(answer(&messages, 1).is_null());
+        assert_eq!(
+            messages.iter().find(|m| m["id"] == 2).unwrap()["error"]["code"],
+            -32803
+        );
+    }
+}

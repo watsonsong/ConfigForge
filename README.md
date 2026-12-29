@@ -64,6 +64,10 @@ In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH.
 
 Open `editor/ConfigForge.cfs` and press F12 on the type in `state: State;` to jump to `Types.yaml`. Hover shows the definition. Find All References lists bound uses in the loaded import graph. Type completion and navigation work across CFS, TOML and YAML for local and directly imported structs and enums. Set `configforge.languageServer.projects` to workspace-relative entry paths for nested projects. Use relative imports inside the same workspace folder.
 
+Press F2 on `State` to preview renaming a struct or enum across the loaded CFS, YAML and TOML import graph. Configure all relevant entry points first. Check the proposed edits and run a project dry run afterwards. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.
+
+Use **Format Document** in CFS. Try **Quick Fix** on `Stte` for spelling suggestions or on a type missing a direct import. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.
+
 Use `schema meta` for pure Meta declarations and `schema validator` for a
 single rule object. Use `schema project` for imported fragments with project
 settings or assets. Run a dry run for full validation.

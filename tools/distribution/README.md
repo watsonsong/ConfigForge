@@ -34,10 +34,12 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 In a trusted workspace the extension starts the matching CLI on PATH. Set
 `configforge.languageServer.path` to override it. Try signature help inside
 `@range(1, 100)`. Press F12 on State in the CFS field type to open its YAML definition.
+Use F2 to preview changing State to ItemState across both files. Try Format Document in CFS.
 
 在受信任的工作区打开 CFS 文件，扩展会自动启动 PATH 中的配套 CLI。可通过用户设置
 `configforge.languageServer.path` 指定绝对路径。在 `@range(1, 100)` 中体验参数提示。
 把光标放在 `state: State;` 的 State 上，按 F12 跳到 YAML 枚举定义，悬停查看枚举值。
+按 F2 预览将 State 改为 ItemState，核对 YAML 声明和 CFS 引用。可在 CFS 中试用「格式化文档」。
 
 ## Validator showcase / 校验器示例
 
