@@ -11,6 +11,8 @@ ConfigForge is a schema-driven game configuration export tool written in Rust. D
 
 Choose your platform from [Releases](https://github.com/watsonsong/ConfigForge/releases) or a successful main push in [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) (14 days). Unpack the archive inside the CI artifact. Add the extracted executable directory to PATH and keep `skills/config-forge/SKILL.md` alongside it under `skills/`. The Skill is optional and is not installed automatically.
 
+Platform archives include the [offline tutorial and manual](Documentation/Design/html/index.html), [Index Cookbook](Documentation/Guides/index-cookbook.md), [storage and troubleshooting guide](Documentation/Guides/index-operations.md) and [Skill index reference](skills/config-forge/references/indexes.md). Source links require a connection. Cargo examples require a source checkout.
+
 Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
 
 ```sh
@@ -97,7 +99,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 ## Find incoming references
 
-Use [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds two class levels, a quest and a game rule that reference class 1.
+Use [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds three class levels, a quest and a game rule that reference class 1.
 
 ```bash
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1

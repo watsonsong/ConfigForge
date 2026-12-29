@@ -1891,3 +1891,35 @@ fn writes_markdown_artifacts_to_sink() {
     assert!(temp_dir.path().join("docs/index.md").exists());
     assert!(temp_dir.path().join("docs/items.md").exists());
 }
+
+#[test]
+fn index_rules_follow_dependency_visibility_and_interval_defaults() {
+    let source = r#"
+[[tables]]
+name="offers"
+source="offers.csv"
+fields=[
+ {name="id",type="int",required=true},
+ {name="level",type="int",required=true},
+ {name="price",type="int",required=true,export_when={any=["server"]}}
+]
+indexes=[
+ {name="by_id",fields=["id"],unique=true},
+ {name="by_level",kind="interval",start="id",end="level"},
+ {name="by_price",fields=["level"],order_by=[{field="price",direction="desc"}],where={price=5}}
+]
+"#;
+    let doc = build_doc(source, &["client"]);
+    let indexes = &doc.tables[0].indexes;
+    assert_eq!(indexes.len(), 2);
+    assert_eq!(
+        indexes[1].rules,
+        "start=id, end=level, bounds=left_closed, overlap=forbid"
+    );
+    let mut options = schema_doc_options(&["client"]);
+    options.include_hidden = true;
+    let doc = build_doc_with_options(source, options);
+    let hidden = &doc.tables[0].indexes[2];
+    assert_eq!(hidden.visibility, "hidden");
+    assert_eq!(hidden.rules, r#"order_by=price desc; where={"price":5}"#);
+}

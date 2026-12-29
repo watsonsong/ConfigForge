@@ -136,8 +136,26 @@ pub(crate) fn verify_standard_generated_rust_runtime(
             .display()
             .to_string()
     );
-    fs::copy(harness_dir.join("lib.rs"), temp_dir.path().join("lib.rs"))
-        .expect("rust harness lib.rs should be copied");
+    // Compile the published Rust examples against the same eager and lazy readers.
+    let cookbook =
+        include_str!("../../../Documentation/Guides/index-cookbook.md").replace("\r\n", "\n");
+    let snippets = cookbook
+        .split("```rust\n")
+        .skip(1)
+        .map(|block| {
+            let (code, _) = block.split_once("\n```").expect("closed Rust example");
+            format!("{{\n{code}\n}}")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(snippets.len(), 6);
+    let harness = fs::read_to_string(harness_dir.join("lib.rs")).unwrap();
+    let marker = "fn assert_index_lessons(data: &impl GameDataAccess) {";
+    assert!(harness.contains(marker));
+    fs::write(
+        temp_dir.path().join("lib.rs"),
+        harness.replace(marker, &format!("{marker}\n{}", snippets.join("\n"))),
+    )
+    .unwrap();
     fs::copy(
         fixture_root.join("../../../runtime/rust/serde_json_reader/src/runtime_reader.rs"),
         temp_dir.path().join("json_runtime_reader.rs"),

@@ -612,20 +612,23 @@ fn push_table_indexes(body: &mut String, table: &SchemaTableDoc) {
         push_line(body, "<table>");
         push_line(
             body,
-            "<thead><tr><th>Name</th><th>Fields</th><th>Unique</th><th>Primary</th><th>Export</th><th>Description</th></tr></thead>",
+            "<thead><tr><th>Name</th><th>Fields</th><th>Unique</th><th>Primary</th><th>Export</th><th>Description</th><th>Query (Rust)</th><th>Rules</th><th>Storage</th></tr></thead>",
         );
         push_line(body, "<tbody>");
         for index in &table.indexes {
             push_line(
                 body,
                 &format!(
-                    "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                     escape_html(&index.name),
                     code_list(&index.fields),
                     yes_no(index.unique),
                     yes_no(index.primary),
                     badge(&index.visibility),
                     display_html(index.description.as_deref()),
+                    escape_html(&index.query),
+                    escape_html(&index.rules),
+                    escape_html(&index.storage),
                 ),
             );
         }
@@ -645,14 +648,14 @@ fn push_table_relations(body: &mut String, table: &SchemaTableDoc) {
         push_line(body, "<table>");
         push_line(
             body,
-            "<thead><tr><th>Field</th><th>Target</th><th>Cardinality</th><th>Allow Empty</th><th>Linked Helper</th><th>Export</th><th>Description</th></tr></thead>",
+            "<thead><tr><th>Field</th><th>Target</th><th>Cardinality</th><th>Allow Empty</th><th>Linked Helper</th><th>Export</th><th>Description</th><th>Reverse Helper (Rust)</th></tr></thead>",
         );
         push_line(body, "<tbody>");
         for relation in &table.relations {
             push_line(
                 body,
                 &format!(
-                    "<tr><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    "<tr><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                     escape_html(&relation.field),
                     escape_html(&relation.target),
                     escape_html(&relation.cardinality),
@@ -660,6 +663,7 @@ fn push_table_relations(body: &mut String, table: &SchemaTableDoc) {
                     display_code(relation.linked_helper.as_deref()),
                     badge(&relation.visibility),
                     display_html(relation.description.as_deref()),
+                    display_code(relation.reverse_helper.as_deref()),
                 ),
             );
         }

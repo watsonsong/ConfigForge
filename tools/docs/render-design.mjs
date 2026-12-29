@@ -7,10 +7,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const design = path.join(root, 'Documentation/Design');
 const files = ['README.md', ...readdirSync(design).filter(name => name.endsWith('.md') && name !== 'README.md').sort()];
 const cookbook = '../Guides/index-cookbook.md';
-files.splice(files.indexOf('04a-index.md') + 1, 0, cookbook);
+const operations = '../Guides/index-operations.md';
+files.splice(files.indexOf('04a-index.md') + 1, 0, cookbook, operations);
 // Derive anchors from chapter numbers so adding 09a does not renumber 10 and later.
 const ids = new Map(files.map(name => {
   if (name === 'README.md') return [name, 'design-0'];
+  if (name === operations) return [name, 'design-operations'];
   if (name === cookbook) return [name, 'design-cookbook'];
   const chapter = /^(\d{2})([a-z]?)-/.exec(name);
   if (!chapter) throw new Error('Expected a numbered Design topic: ' + name);

@@ -27,3 +27,19 @@ to validate event schedules, rank rewards, talent prerequisites and prize pools.
 ```sh
 config-forge --project standard/Validators.toml --target showcase --dry-run
 ```
+
+## Index walkthrough / 索引示例
+
+```sh
+config-forge --project standard/ConfigForge.toml --target schema_docs --dry-run
+```
+
+Remove `--dry-run` to write Markdown and HTML table pages. Compare
+`standard/out/schema_docs/loot_pools.md` and
+`standard/out/schema_docs_html/loot_pools.html`. Both show the weighted
+pool, reward group exclusion and level interval. The matching platform
+package contains `Documentation/Design/html/index.html` with offline labs 7–14.
+
+去掉 `--dry-run` 后对照上述两份掉落表文档。查看 by_family 的互斥组和
+by_eligible 的区间端点，再打开同版本平台包中的离线教程第 7～14 课。
+示例包只需安装同版本 CLI。Cookbook 中的 Cargo 测试命令在源码仓库运行。

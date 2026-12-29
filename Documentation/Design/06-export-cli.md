@@ -773,7 +773,7 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 
 ## 6.9 反向引用查询
 
-在仓库根目录执行以下示例，查询职业 1 的直接引用。标准工程返回两条 class_levels、一条 quests 和一条 game_rules 记录。
+在仓库根目录执行以下示例，查询职业 1 的直接引用。标准工程返回三条 class_levels、一条 quests 和一条 game_rules 记录。
 
 ```bash
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1

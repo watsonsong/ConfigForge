@@ -16,6 +16,7 @@ function discover(directory) {
   }
 }
 discover('Documentation');
+discover('skills/config-forge');
 const cache = new Map();
 function parse(file) {
   if (cache.has(file)) return cache.get(file);

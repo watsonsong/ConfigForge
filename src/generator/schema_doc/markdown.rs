@@ -262,20 +262,26 @@ pub fn render_schema_table_markdown(doc: &SchemaDoc, table: &SchemaTableDoc) -> 
     } else {
         push_line(
             &mut out,
-            "| Name | Fields | Unique | Primary | Export | Description |",
+            "| Name | Fields | Unique | Primary | Export | Description | Query (Rust) | Rules | Storage |",
         );
-        push_line(&mut out, "| --- | --- | --- | --- | --- | --- |");
+        push_line(
+            &mut out,
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        );
         for index in &table.indexes {
             push_line(
                 &mut out,
                 &format!(
-                    "| {} | {} | {} | {} | {} | {} |",
+                    "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
                     escape_markdown_table_cell(&index.name),
                     escape_markdown_table_cell(&index.fields.join(", ")),
                     yes_no(index.unique),
                     yes_no(index.primary),
                     escape_markdown_table_cell(&index.visibility),
                     display_cell(index.description.as_deref()),
+                    escape_markdown_table_cell(&index.query),
+                    escape_markdown_table_cell(&index.rules),
+                    escape_markdown_table_cell(&index.storage),
                 ),
             );
         }
@@ -289,14 +295,17 @@ pub fn render_schema_table_markdown(doc: &SchemaDoc, table: &SchemaTableDoc) -> 
     } else {
         push_line(
             &mut out,
-            "| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description |",
+            "| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description | Reverse Helper (Rust) |",
         );
-        push_line(&mut out, "| --- | --- | --- | --- | --- | --- | --- |");
+        push_line(
+            &mut out,
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        );
         for relation in &table.relations {
             push_line(
                 &mut out,
                 &format!(
-                    "| {} | {} | {} | {} | {} | {} | {} |",
+                    "| {} | {} | {} | {} | {} | {} | {} | {} |",
                     escape_markdown_table_cell(&relation.field),
                     escape_markdown_table_cell(&relation.target),
                     escape_markdown_table_cell(&relation.cardinality),
@@ -304,6 +313,7 @@ pub fn render_schema_table_markdown(doc: &SchemaDoc, table: &SchemaTableDoc) -> 
                     display_cell(relation.linked_helper.as_deref()),
                     escape_markdown_table_cell(&relation.visibility),
                     display_cell(relation.description.as_deref()),
+                    display_cell(relation.reverse_helper.as_deref()),
                 ),
             );
         }

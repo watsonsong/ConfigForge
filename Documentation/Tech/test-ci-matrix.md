@@ -19,6 +19,8 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 
 两个工作流共用 [打包 action](../../.github/actions/package/action.yml) 和 [Python 脚本](../../tools/distribution/package.py)。构建时 `CONFIG_FORGE_VERSION` 为 `dev-<12 位提交 SHA>` 或移除 v 前缀的 tag，本地未设置时 CLI 显示 Cargo 包版本。打包脚本使用 Python 3.11+ 的 tomllib，CI 固定 Python 3.12。每个平台在临时目录解压，检查版本与 Skill 链接，并在无工程目录执行 Skill 中的 schema 和 validators 查询。仅 Linux GNU 任务打包 examples，检查三份 Schema 与 CLI 输出的字节一致性、Taplo project Schema 相对路径和 include 覆盖范围，并执行示例与 Skill 中的工程命令。PR 只验证，main 与 tag 推送上传 Actions 产物并保留 14 天，正式下载使用 Release 附件。
 
+平台包包含双语 README、[Skill](../../skills/config-forge/SKILL.md)、[索引参考](../../skills/config-forge/references/indexes.md)、当前 Markdown 文档和离线 HTML。DevLogs 与源码引用指向构建提交。解压后检查手册章节与本地链接。examples 在临时解压副本中先验证预检没有输出，再生成两种 Schema Doc，核对互斥键、反查、存储和边界。CI 另用 Chrome 覆盖第 7～14 课。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
+
 CI / Release 的 Linux job 固定 `ubuntu-24.04`，避免 `ubuntu-latest` 自动迁移改变
 系统库和工具；quality 与 publish job 也使用该镜像。两个 workflow 的构建 runner /
 Rust target 必须保持一致；Release 另提供 Linux musl target：

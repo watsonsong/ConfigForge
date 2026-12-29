@@ -536,6 +536,24 @@ fn exports_non_unique_and_composite_indexes() {
 
 #[test]
 fn lua_index_capabilities_preserve_exact_lookups_and_skip_unsupported_indexes() {
+    let matrix = include_str!("../../../Documentation/Design/04a-index.md");
+    for (row, expected) in [
+        ("| `weighted` 总权重", "仅分组"),
+        ("| `interval` 区间", "跳过"),
+        ("| `ordered` 的 range", "无"),
+    ] {
+        assert_eq!(
+            matrix
+                .lines()
+                .find(|line| line.starts_with(row))
+                .unwrap()
+                .split('|')
+                .nth(8)
+                .unwrap()
+                .trim(),
+            expected
+        );
+    }
     let meta=MetaModel::from_toml_str(r#"
 [[tables]]
 name="items"

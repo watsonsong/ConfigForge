@@ -26,6 +26,8 @@
     <a href="#lab-exclusion"><b>10</b> 互斥抽取</a>
     <a href="#lab-intervals"><b>11</b> 有效区间</a>
     <a href="#lab-origins"><b>12</b> 反查来源</a>
+    <a href="#lab-dense"><b>13</b> 稠密槽位</a>
+    <a href="#lab-cost"><b>14</b> 抽取成本</a>
   </div>
   <!-- lessons -->
   <div class="sample">
@@ -121,6 +123,17 @@
         <label>前置任务<select id="prerequisite"><option value="5001">5001</option><option value="5003">5003</option></select></label>
         <label>目标<select id="questTarget"><option value="client">客户端</option><option value="server">服务端</option></select></label>
         <label>价格<select id="itemPrice"><option value="5">5</option><option value="8">8</option><option value="3">3</option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="dense" hidden>
+        <label>最小 ID<select id="lowId"><option>1</option><option>1001</option><option>-10</option></select></label>
+        <label>行数预设<select id="rowCount"><option value="3">3 · 职业表</option><option value="5000000">500 万 · 大表</option></select></label>
+        <label>跨度<input id="spanSize" type="number" min="1" max="100000000" value="3"></label>
+        <button type="button" id="spanLimit">填入上限</button>
+      </div>
+      <div class="indexLab" data-lessons="cost" hidden>
+        <label>池大小<select id="poolSize"><option>1000</option><option>3</option><option>100000</option></select></label>
+        <label>每次加载后抽数<select id="drawCount"><option>1</option><option>100</option><option>10000</option></select></label>
+        <label class="toggle"><input type="checkbox" id="dynamicPool">动态过滤候选</label>
       </div>
     </form>
     <div id="preview" aria-live="polite">

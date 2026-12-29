@@ -50,9 +50,9 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.steps{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
 .weights{display:flex;gap:8px;margin-bottom:14px}
-.weights input{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
+.weights input,#spanSize{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
 .indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}
 .indexLab button:disabled{opacity:.45;cursor:default}
 #comparison>div.hit{background:var(--mint);border-color:var(--teal)}
@@ -134,6 +134,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 .bottles svg{width:38px;min-width:0;min-height:38px}
 .insight blockquote{margin:10px 0}
 .insight blockquote p{margin:0}
+@media(max-width:980px){.steps{grid-template-columns:repeat(5,1fr)}}
 @media(max-width:850px){
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   .lesson ol{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:10px}
@@ -209,6 +210,8 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
     <a href="#lab-exclusion"><b>10</b> 互斥抽取</a>
     <a href="#lab-intervals"><b>11</b> 有效区间</a>
     <a href="#lab-origins"><b>12</b> 反查来源</a>
+    <a href="#lab-dense"><b>13</b> 稠密槽位</a>
+    <a href="#lab-cost"><b>14</b> 抽取成本</a>
   </div>
   <div id="lab-bare" class="lesson" hidden><h1>签到和副本都送药剂，为什么每天限领三瓶却能拿到四瓶？</h1><p>节日活动有两个奖励入口。签到送 2 瓶萤光药剂，通关副本再送 2 瓶。策划要求同一账号每天合计最多领 3 瓶，额度不足时只发剩余数量。两个入口都读到了上限 3，测试账号却拿到了 4 瓶。把两处数字搬进同一张表，为什么还会出错？</p>
 <ol>
@@ -300,6 +303,20 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <li><strong>沿外键反查</strong> 选择 2001 查看掉落池和条目号。再查 3002，空列表表示这份掉落表中没有它。</li>
 <li><strong>展开前置列表</strong> 查哪些任务把 5001 列为前置。切换客户端和服务端，观察 5002 的可见性。</li>
 <li><strong>限定静态条件</strong> 按价格查普通品质道具。价格 8 的药草仍在道具表中，却不在这个索引里。</li>
+</ol>
+</div>
+<div id="lab-dense" class="lesson" hidden><h1>三个职业编号，为什么会占用十二个槽位？</h1><p>标准工程的职业表用 dense 按 ID 查一行。直接寻址需要为最小和最大编号之间的空洞留位置。下面用独立的整数键模拟改表，不修改真实外键。</p>
+<ol>
+<li><strong>比较起点</strong> 将最小 ID 从 1 改到 1001，保持三行、跨度 3，观察槽位是否增加。</li>
+<li><strong>制造空洞</strong> 把跨度改为 12，再试 13。比较槽位利用率和四倍上限。</li>
+<li><strong>检查绝对上限</strong> 选大表预设，比较 16,777,216 与 16,777,217。再把跨度调到小于行数。</li>
+</ol>
+</div>
+<div id="lab-cost" class="lesson" hidden><h1>为一次抽奖预先求和，划算吗？</h1><p>如果一张表只有一个静态池，可以把每次从头找票的工作换成一次建表加多次二分。先估计操作量，再用项目数据测耗时。</p>
+<ol>
+<li><strong>只抽一次</strong> 比较线性最坏扫描次数和前缀和预处理、二分比较次数。</li>
+<li><strong>增加抽数</strong> 固定池大小，把抽数调到 10000。再扩大池，观察缓存空间。</li>
+<li><strong>改变候选</strong> 切换为动态过滤，检查静态累计值还能否直接用于本次抽取。</li>
 </ol>
 </div>
   <div class="sample">
@@ -395,6 +412,17 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
         <label>前置任务<select id="prerequisite"><option value="5001">5001</option><option value="5003">5003</option></select></label>
         <label>目标<select id="questTarget"><option value="client">客户端</option><option value="server">服务端</option></select></label>
         <label>价格<select id="itemPrice"><option value="5">5</option><option value="8">8</option><option value="3">3</option></select></label>
+      </div>
+      <div class="indexLab" data-lessons="dense" hidden>
+        <label>最小 ID<select id="lowId"><option>1</option><option>1001</option><option>-10</option></select></label>
+        <label>行数预设<select id="rowCount"><option value="3">3 · 职业表</option><option value="5000000">500 万 · 大表</option></select></label>
+        <label>跨度<input id="spanSize" type="number" min="1" max="100000000" value="3"></label>
+        <button type="button" id="spanLimit">填入上限</button>
+      </div>
+      <div class="indexLab" data-lessons="cost" hidden>
+        <label>池大小<select id="poolSize"><option>1000</option><option>3</option><option>100000</option></select></label>
+        <label>每次加载后抽数<select id="drawCount"><option>1</option><option>100</option><option>10000</option></select></label>
+        <label class="toggle"><input type="checkbox" id="dynamicPool">动态过滤候选</label>
       </div>
     </form>
     <div id="preview" aria-live="polite">
@@ -526,6 +554,16 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 </blockquote>
 <p><a href="#design-cookbook-12-从道具反查掉落来源">查询实例</a> · <a href="../../../tests/fixtures/standard_project/harness/rust/lib.rs">运行时测试</a></p>
 </div>
+<div class="insight" data-for="lab-dense" hidden><blockquote>
+<p>跨度由键的范围决定。稀疏键保留原编号并省略 dense。估算只计 64 位槽位，实际峰值还包含数据和其他索引。</p>
+</blockquote>
+<p><a href="#design-operations-13-连续-id-的存储成本">选型与复现</a> · <a href="#design-4a-rust-索引存储选择">存储规则</a></p>
+</div>
+<div class="insight" data-for="lab-cost" hidden><blockquote>
+<p>实验分别计算累加和比较次数，不预测毫秒数。真实表的每份前缀缓存按全表行数分配，实际收益由加载频率和调用方式决定。</p>
+</blockquote>
+<p><a href="#design-operations-14-权重池的构建和查询成本">实测与选型</a> · <a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">基准方法</a></p>
+</div>
 </section>
 
 <div class="layout">
@@ -538,6 +576,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <a href="#design-4">04. Meta 模型设计</a>
 <a href="#design-4a">04a. Index 索引设计</a>
 <a href="#design-cookbook">Index Cookbook · 六个运行时查询实例</a>
+<a href="#design-operations">Index 选型、性能与排错</a>
 <a href="#design-5">05. 数据视图与校验设计</a>
 <a href="#design-6">06. 导出与 CLI 设计</a>
 <a href="#design-7">07. 用户手册</a>
@@ -3575,7 +3614,7 @@ storage = &quot;prefix_sum&quot;
 </tbody></table>
 <p>稠密索引按当前目标可见行计算跨度 <code>max - min + 1</code>。跨度不能超过行数的 4 倍，也不能超过 16,777,216 个槽位。空表允许加载。导表及 Rust 加载都会检查上限。稀疏 ID 请省略 storage。仅需要访问连续的行序号时可使用 preserve_source_order。</p>
 <p>前缀和保留排序、过滤后的票号映射。空组、非正权重、总权重超出 i64 或票号越界的处理与线性单抽一致。动态过滤和无放回抽取会改变候选集合，仍按当次候选求和。</p>
-<p>同一张表内，键列、唯一性、存储形式、过滤、排序、列表展开和区间配置相同的索引自动复用底层行号，每个名字仍生成各自的方法。普通分组可以和加权分组共用行号。只有权重列也相同的前缀和索引才会共用累计值。详见<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">性能测试方法</a>。</p>
+<p>同一张表内，键列、唯一性、存储形式、过滤、排序、列表展开和区间配置相同的索引自动复用底层行号，每个名字仍生成各自的方法。普通分组可以和加权分组共用行号。只有权重列也相同的前缀和索引才会共用累计值。先看<a href="#design-operations">选型、实测与排错</a>，再按项目复测。详见<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">性能测试方法</a>。</p>
 </article>
 <article id="design-cookbook"><p class="source"><a href="../../Guides/index-cookbook.md">Markdown 源文档：../Guides/index-cookbook.md</a></p><h1 id="design-cookbook-index-cookbook--六个运行时查询实例">Index Cookbook · 六个运行时查询实例</h1>
 <p>用<a href="../../../tests/fixtures/standard_project/ConfigForge.toml">标准工程</a>的默认 client 目标复现第 7～12 课。不要附加 s1 标签，它会覆盖木材的价格。示例中的声明已经放进各表，复制到其他项目时放在对应 <code>[[tables]]</code> 下。Rust 片段假定 <code>data: &amp;impl GameDataAccess</code>，示例用 <code>unwrap()</code> 断言已知记录存在。业务代码需分别处理加载错误和未命中。</p>
@@ -3678,6 +3717,158 @@ assert_eq!(data.quests().unwrap().iter_by_prerequisite(5001).len(), 2);
 </code></pre>
 <p>价格 8 的药草品质为 3，所以仍可按 ID 查到，却不在普通品质价格索引中。客户端后继任务是 5002 和 5003，服务端过滤掉了 5002。倒排查询只表示直接依赖，是否解锁还需检查玩家状态。</p>
 <p><a href="#lab-lookup">互动教程</a> · <a href="#design-4a">索引设计</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a></p>
+</article>
+<article id="design-operations"><p class="source"><a href="../../Guides/index-operations.md">Markdown 源文档：../Guides/index-operations.md</a></p><h1 id="design-operations-index-选型性能与排错">Index 选型、性能与排错</h1>
+<p>先从<a href="#design-cookbook">查询实例</a>选择能表达业务规则的索引，再看<a href="#design-4a-跨语言索引能力矩阵">跨语言矩阵</a>。本页的存储选项和抽取方法面向 Rust。其他后端共用 Meta 时仍会执行导表校验。</p>
+<h2 id="design-operations-先确定查询范围">先确定查询范围</h2>
+<table>
+<thead>
+<tr>
+<th>业务问题</th>
+<th>首选</th>
+<th>容易忽略的区别</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>找一个道具，或找某池的第一个条目</td>
+<td>唯一键 id，或复合键 pool_id、entry_id</td>
+<td>池内编号单独使用会冲突</td>
+</tr>
+<tr>
+<td>找职业当前等级</td>
+<td>class_id 分组，按 min_exp 排序，取 floor</td>
+<td>全表 ordered 的相邻行可能属于另一职业</td>
+</tr>
+<tr>
+<td>找现在有效的所有奖励</td>
+<td>interval，允许重叠时遍历 active</td>
+<td>只查起点无法识别过期行</td>
+</tr>
+<tr>
+<td>抽两件不同类别的奖励</td>
+<td>weighted、distinct_by 和 choose_unique</td>
+<td>普通单抽不会自动去重</td>
+</tr>
+<tr>
+<td>按前置任务找后继，或按道具找掉落来源</td>
+<td>数组元素用 inverted，已有外键用 reverse_field</td>
+<td>两者都只查直接关系</td>
+</tr>
+<tr>
+<td>只收录某品质道具</td>
+<td>固定条件用 where</td>
+<td>玩家等级、已拥有物品等动态条件在调用时判断</td>
+</tr>
+</tbody></table>
+<p>在已解压的示例包根目录运行下列命令。第二条会写入 standard/out，打开 schema_docs/loot_pools.md 或 schema_docs_html/loot_pools.html。先看 Export，再对照 Query (Rust)、Rules 和 Storage。标准工程的 schema_docs 合并 client 与 server 标签，不能替代单端验证。</p>
+<pre><code class="language-sh">config-forge --project standard/ConfigForge.toml --target client --dry-run --diagnostic-format json
+config-forge --project standard/ConfigForge.toml --target schema_docs
+</code></pre>
+<h2 id="design-operations-13-连续-id-的存储成本">13 连续 ID 的存储成本</h2>
+<p><a href="#lab-dense">打开槽位实验</a>。classes 的 ID 为 1、2、3。平移为 1001、1002、1003 仍只需三个槽位。改成 1、2、12 则需要十二个槽位，刚好达到三行的限制。把 12 改为 13 就会失败。</p>
+<p>按目标可见行算跨度，必须同时满足跨度 ≤ 4 × 行数和跨度 ≤ 16,777,216。64 位环境中每槽位按 8 字节估算，不含行数据、容器头和额外排序结构。只想按来源行号访问时考虑 preserve_source_order。保留稀疏业务编号时省略 storage。</p>
+<h2 id="design-operations-14-权重池的构建和查询成本">14 权重池的构建和查询成本</h2>
+<p><a href="#lab-cost">打开权重成本实验</a>。先确认每次抽取的候选是否固定。小池、低频抽取可以先用默认线性实现。大池频繁单抽时，prefix_sum 将组内查找降为二分，读取总权重也能复用缓存。动态过滤和无放回仍需重算候选。两个权重索引的键、顺序、过滤等配置一致且权重列相同，可以共享前缀和，详见<a href="#design-4a-rust-索引存储选择">存储规则</a>。</p>
+<p>以下是 2026-12-29 在 macOS arm64 上运行一次<a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">百万行基准</a>的五轮中位数。精确查询为一百万次，权重查询为两万次，分成一千组，每组一千行。峰值为整个进程 RSS。只比较同一对场景，数值不作为 CI 性能门槛。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th align="right">构建 ms</th>
+<th align="right">整批查询 ms</th>
+<th align="right">峰值 MiB</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>哈希</td>
+<td align="right">27.109</td>
+<td align="right">49.774</td>
+<td align="right">100.5</td>
+</tr>
+<tr>
+<td>dense</td>
+<td align="right">1.626</td>
+<td align="right">8.974</td>
+<td align="right">39.8</td>
+</tr>
+<tr>
+<td>线性权重</td>
+<td align="right">6.673</td>
+<td align="right">38.751</td>
+<td align="right">48.1</td>
+</tr>
+<tr>
+<td>prefix_sum</td>
+<td align="right">17.235</td>
+<td align="right">6.200</td>
+<td align="right">55.7</td>
+</tr>
+<tr>
+<td>两个索引共享</td>
+<td align="right">16.764</td>
+<td align="right">6.211</td>
+<td align="right">55.7</td>
+</tr>
+<tr>
+<td>两个索引独立</td>
+<td align="right">29.409</td>
+<td align="right">5.069</td>
+<td align="right">79.3</td>
+</tr>
+</tbody></table>
+<p>本次前缀和多花约 10.6 ms 构建，整批查询节省约 32.6 ms。共享主要减少重复构建和内存，单次查询不保证更快。评估自己的项目时按一次加载到下一次重载之间的抽取量比较总耗时，并先核对查询结果。</p>
+<h2 id="design-operations-常见故障的复现与修复">常见故障的复现与修复</h2>
+<p>在副本中一次只改一处。对同一目标和标签重跑预检。运行时案例用固定票号复现，导表成功也要验证业务查询。</p>
+<table>
+<thead>
+<tr>
+<th>复现条件</th>
+<th>现象</th>
+<th>修复与复验</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>把第二个道具 ID 改成 2001</td>
+<td>CF_DATA_DUPLICATE_KEY</td>
+<td>核对主键、覆盖源与引用，恢复唯一 ID，再查 2001 和缺失的 404</td>
+</tr>
+<tr>
+<td>只在 server 导出权重列</td>
+<td>客户端缺少整个二级索引</td>
+<td>检查索引及依赖列的 export_when，核实目标语言，避免为补方法泄露服务端字段</td>
+</tr>
+<tr>
+<td>把池 100 改成 5、3、2</td>
+<td>比例不变，但 sum 校验失败</td>
+<td>恢复 50、30、20，核对项目 equals。另查单项非正、总和溢出或票号等于上界导致的 None</td>
+</tr>
+<tr>
+<td>池 100 按组抽三件</td>
+<td>只有两组，直接返回 None</td>
+<td>降为两件，两轮取票 0，应得 2001、2003</td>
+</tr>
+<tr>
+<td>游侠经验 400 用 next</td>
+<td>跳过相等行，结果为空</td>
+<td>当前等级用 floor，恰好命中三级</td>
+</tr>
+<tr>
+<td>三行的 ID 跨度达到 13</td>
+<td>spans too many slots</td>
+<td>省略 dense，保持外键不变，再验证首尾键和空洞</td>
+</tr>
+<tr>
+<td>池 100 改成 overlap = &quot;forbid&quot;</td>
+<td>overlapping intervals</td>
+<td>同时生效的奖励应允许重叠。闭区间 20 级命中三行，21 级零行</td>
+</tr>
+<tr>
+<td>以 3 为 ordered 范围上界</td>
+<td>部分后端包含 3，部分不含</td>
+<td>对 1、2、3 做端点测试，按矩阵处理。修改 interval.bounds 不会改变范围查询</td>
+</tr>
+</tbody></table>
+<p><a href="#design-4a">索引设计</a> · <a href="../../Guides/runtime-integration.md">运行时接入</a> · <a href="../../../tests/fixtures/standard_project/harness/rust/lib.rs">实战回归</a></p>
 </article>
 <article id="design-5"><p class="source"><a href="../05-data-validation.md">Markdown 源文档：05-data-validation.md</a></p><h1 id="design-5-05-数据视图与校验设计">05. 数据视图与校验设计</h1>
 <h2 id="design-5-51-数据视图">5.1 数据视图</h2>
@@ -5099,7 +5290,7 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 <li>多目标共用工具时保留全部原因。SDK 7 与 8 并存但实际选中 7 时指出版本选择问题。所有场景均验证无导出写入和自动安装。</li>
 </ul>
 <h2 id="design-6-69-反向引用查询">6.9 反向引用查询</h2>
-<p>在仓库根目录执行以下示例，查询职业 1 的直接引用。标准工程返回两条 class_levels、一条 quests 和一条 game_rules 记录。</p>
+<p>在仓库根目录执行以下示例，查询职业 1 的直接引用。标准工程返回三条 class_levels、一条 quests 和一条 game_rules 记录。</p>
 <pre><code class="language-bash">cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1 --diagnostic-format json
 </code></pre>
@@ -8999,15 +9190,15 @@ Generated at: 2026-06-07T12:34:56Z
 
 ## Indexes
 
-| Name | Fields | Unique | Primary | Export |
-| --- | --- | --- | --- | --- |
-| primary | id | yes | yes | all |
+| Name | Fields | Unique | Primary | Export | Description | Query (Rust) | Rules | Storage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| primary | id | yes | yes | all | - | unique / get | - | default |
 
 ## Relations
 
-| Field | Target | Cardinality | Linked Helper | Description |
-| --- | --- | --- | --- | --- |
-| class_id | classes.id | many-to-one | class | 关联职业 |
+| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description | Reverse Helper (Rust) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| class_id | classes.id | many-to-one | no | class | all | 关联职业 | - |
 </code></pre>
 <h3 id="design-11-11421-html-输出">11.4.2.1 HTML 输出</h3>
 <p><code>format = &quot;html&quot;</code> 使用与 Markdown 相同的 <code>SchemaDoc</code> normalized model，默认生成多页静态 HTML：一个 <code>index.html</code> 与每张可见 table 的 <code>&lt;table&gt;.html</code>。HTML renderer 当前使用内联 CSS，不引入外部 JS / CSS / CDN；所有 table name、field path、desc、validator summary、asset rules 等用户可控文本必须 HTML escape。</p>
@@ -9181,7 +9372,7 @@ Generated at: 2026-06-07T12:34:56Z
 </thead>
 <tbody><tr>
 <td><code>Name</code></td>
-<td>index 名称；primary index 标记为 <code>primary</code>。</td>
+<td>声明的索引名，主索引身份见 Primary。</td>
 </tr>
 <tr>
 <td><code>Fields</code></td>
@@ -9199,7 +9390,24 @@ Generated at: 2026-06-07T12:34:56Z
 <td><code>Export</code></td>
 <td>当前 target 可见性。</td>
 </tr>
+<tr>
+<td>Description</td>
+<td>声明说明。</td>
+</tr>
+<tr>
+<td>Query (Rust)</td>
+<td>查询类别和 Rust 操作摘要，不是生成方法签名。其他语言见<a href="#design-4a-跨语言索引能力矩阵">能力矩阵</a>。</td>
+</tr>
+<tr>
+<td>Rules</td>
+<td>ordered、组内排序方向、权重、互斥键、区间端点及默认边界、重叠策略和 where 常量。</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>未指定时显示 default，也可为 dense 或 prefix_sum。</td>
+</tr>
 </tbody></table>
+<p>Markdown 和 HTML 共用同一份索引描述。标签隐藏依赖列时默认省略索引，开启 include_hidden 后显示为 hidden。操作摘要仅描述声明，即使文档包含隐藏项也不保证生成方法。参见<a href="#design-operations-常见故障的复现与修复">排错案例</a>。</p>
 <p>ObjectTable 默认不支持 indexes，应输出 <code>No indexes</code>，并在 table summary 中标记 <code>ObjectTable</code>。</p>
 <h3 id="design-11-1145-relations-区域">11.4.5 Relations 区域</h3>
 <p>Relations 区域展示 FK 和生成 helper 相关信息：</p>
@@ -9221,6 +9429,10 @@ Generated at: 2026-06-07T12:34:56Z
 <tr>
 <td><code>Cardinality</code></td>
 <td><code>many-to-one</code>、<code>one-to-one</code>、<code>list-to-many</code> 等展示口径。</td>
+</tr>
+<tr>
+<td>Reverse Helper (Rust)</td>
+<td>目标行上声明的 reverse_field，未声明显示 <code>-</code>。</td>
 </tr>
 <tr>
 <td><code>Linked Helper</code></td>
@@ -9428,15 +9640,15 @@ title = &quot;Client Config Schema&quot;
 
 ## Indexes
 
-| Name | Fields | Unique | Primary | Export |
-| --- | --- | --- | --- | --- |
-| primary | id | yes | yes | all |
+| Name | Fields | Unique | Primary | Export | Description | Query (Rust) | Rules | Storage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| primary | id | yes | yes | all | - | unique / get | - | default |
 
 ## Relations
 
-| Field | Target | Cardinality | Linked Helper | Description |
-| --- | --- | --- | --- | --- |
-| class_id | classes.id | many-to-one | class | 关联职业 |
+| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description | Reverse Helper (Rust) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| class_id | classes.id | many-to-one | no | class | all | 关联职业 | - |
 
 ## Assets
 
@@ -10205,9 +10417,10 @@ function resetIndexLab(key) {
 
 function renderIndexLab(key) {
   byId('ticketBar').hidden = true;
-  const render = { lookup, growth, tickets, exclusion, intervals, origins }[key];
+  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost }[key];
   if (!render) return false;
   byId('carry').textContent = '标准工程 · 默认目标 client · 各节可独立重置';
+  if (key === 'dense' || key === 'cost') byId('carry').textContent = '存储实验 · 独立估算，不分配模拟表';
   render();
   return true;
 }
@@ -10380,7 +10593,42 @@ function origins() {
   }
 }
 
+function denseLimit() {
+  return Math.min(4 * num('rowCount'), 16777216);
+}
+
+function dense() {
+  const n = num('rowCount'), span = num('spanSize'), low = num('lowId');
+  const limit = denseLimit();
+  if (!Number.isInteger(span) || span < n || span > 100000000)
+    return displayRows('唯一整数键', '跨度无效', [], '请输入 ' + n + '～100000000 的整数',
+      '跨度小于行数时放不下所有唯一键。实验最大跨度为一亿。', true);
+  const ok = span <= limit;
+  displayRows('ID ' + low + ' … ' + (low + span - 1), ok ? '可用 dense' : '超过上限',
+    [['利用率', n + ' / ' + span, (100 * n / span).toFixed(1) + '%', ok],
+     ['空洞', span - n, '个槽位'],
+     ['槽位字节', span + ' × 8', span * 8]],
+    'min(' + n * 4 + ', 16777216) = ' + limit,
+    ok ? '最小键只影响偏移。每个空洞也要保留一个槽位。' : '跨度超过 ' + limit + '。保留业务 ID，省略 storage。', !ok);
+}
+
+function cost() {
+  const n = num('poolSize'), draws = num('drawCount');
+  const dynamic = byId('dynamicPool').checked;
+  const comparisons = Math.ceil(Math.log2(n + 1));
+  displayRows('单池 ' + n + ' 行 · ' + draws + ' 抽', dynamic ? '需重算候选' : '静态池',
+    [['线性', '最坏定位比较', n * draws],
+     ['前缀和', '建表累加', n],
+     ['二分', '最坏定位比较', dynamic ? '不适用' : comparisons * draws, !dynamic],
+     ['前缀缓存', '额外字节', n * 8]],
+    dynamic ? 'choose_filtered' : draws + ' × ' + comparisons + ' 次二分比较上限',
+    dynamic ? '过滤后需按实际候选重新累计，不能沿用原票号。' :
+      '假设一表一池。只比较定位步骤，线性法每次还需求总权重。累加和比较的耗时不同，不能直接相加预测性能。');
+}
+
 function initIndexLabs() {
+  byId('spanLimit').onclick = () => { byId('spanSize').value = denseLimit(); preview(); };
+  byId('rowCount').oninput = () => { byId('spanSize').value = num('rowCount'); };
   function restart() {
     picked = [];
     byId('drawTicket').value = 0;

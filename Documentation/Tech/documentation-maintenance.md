@@ -17,7 +17,7 @@
 
 ## Design HTML 生成
 
-[`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README、各专题和 Index Cookbook，沿用原有章节锚点。教程从两个奖励入口共用每日额度，讲到药剂数据的双端过滤与配套发布，再用标准工程演示六种索引查询场景。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
+[`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README、各专题、Index Cookbook 和索引选型排错指南，沿用原有章节锚点。教程从两个奖励入口共用每日额度，讲到药剂数据的双端过滤与配套发布，再用标准工程演示六个查询场景和两个存储实验。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
 
 在仓库根目录执行：
 
@@ -29,17 +29,19 @@ npm run docs:check --prefix tools/docs
 
 维护工具要求 Node.js 20+，使用 lockfile 固定的 Marked；不会修改 Rust/runtime 依赖。首次安装需要 npm 网络访问，安装后生成与检查均可离线执行。生成器先渲染 README，再按文件名排序收录 Design 根目录全部 Markdown。专题名使用两位编号和可选小写字母（如 `09c-expected-groups.md`），章节锚点沿用编号，插入子专题不会改变后续章节编号。输出统一使用 LF，不写时间戳；内部 Design 链接转换为页面锚点，其余相对链接调整到 HTML 所在目录。重复或缺失内部锚点导致失败。
 
+[示例校验](../../tools/docs/check-index-examples.mjs)随 docs:check 对比 Cookbook 的 TOML 与标准工程，并检查课程编号和入口。发布包保留本地 Markdown 和 HTML，源码引用在打包时改为构建提交的链接。
+
 HTML 页面离线可读，教程可用左右方向键翻页，手册检索框按章、二级与三级标题筛选。禁用脚本或打印时直接显示设计手册。Design 的 fenced text 流程图按原文保留。不要直接修改 HTML，刷新结果和源文件一起提交。
 
 ### 维护互动教程
 
-[渲染脚本](../../tools/docs/render-design.mjs)依次读取[入门讲义](../Guides/tutorial/README.md)和[索引进阶讲义](../Guides/tutorial/indexes.md)。每课保持二级标题、稳定的 `<!-- lesson id -->` 注释、一段引入、三至四项有序步骤、引用块小结和一行资料链接。第 7～12 课使用[标准工程](../../tests/fixtures/standard_project/)数据，脚本也会内联 [Cookbook](../Guides/index-cookbook.md)。修改样例后同时核对 Rust 运行时测试和离线模拟。
+[渲染脚本](../../tools/docs/render-design.mjs)依次读取[入门讲义](../Guides/tutorial/README.md)和[索引进阶讲义](../Guides/tutorial/indexes.md)。每课保持二级标题、稳定的 `<!-- lesson id -->` 注释、一段引入、三至四项有序步骤、引用块小结和一行资料链接。第 13～14 课只估算操作和空间。第 7～12 课使用[标准工程](../../tests/fixtures/standard_project/)数据，脚本也会内联 [Cookbook](../Guides/index-cookbook.md) 和[选型与排错](../Guides/index-operations.md)。修改样例后同时核对 Rust 运行时测试和离线模拟。
 
 [实验界面](../../tools/docs/tutorial.html)、[入门交互](../../tools/docs/design.js)、[索引实验](../../tools/docs/index-labs.js)和[样式](../../tools/docs/design.css)随构建内联。新增实验时在模板登记 `#lab-课号` 导航，补充预览状态与重置行为。检查真实规则时对照[目标过滤测试](../../tests/cli_integration/target_filtering.rs)和[外键测试](../../tests/cli_integration/relations.rs)。不从其他仓库读取数据或加载脚本。
 
 实验共用本页表单。翻页及往返设计手册时保留改动，刷新或“全部重来”恢复示例。“重置本节”只还原本节负责的输入，后续结果随之更新。新标签页打开单节时，跳过的前置步骤按有效样例处理。第 1～6 课中，前面已试过的错误会暂停相关演练，支持返回修改或在当前页直接修复。暂停是为让初学者沿用同一份数据，不能据此推断单独生成类型也需要通过整份数据校验。
 
-第 7～12 课独立于药剂示例。生成器读取标准工程中双表头、每行一条记录的 CSV。修改数据、讲义、交互或布局后，先重新生成 HTML，再从仓库根运行[浏览器回归测试](../../tools/docs/check-index-labs.mjs)。测试用独立配置启动无头 Chrome，检查两个窗口宽度下的导航、查询、错误与重置。非默认安装可通过环境变量 `CHROME` 指定可执行文件。
+第 7～14 课独立于药剂示例。生成器读取标准工程中双表头、每行一条记录的 CSV。修改数据、讲义、交互或布局后，先重新生成 HTML，再从仓库根运行[浏览器回归测试](../../tools/docs/check-index-labs.mjs)。测试用独立配置启动无头 Chrome，检查两个窗口宽度下的导航、查询、错误与重置。非默认安装可通过环境变量 `CHROME` 指定可执行文件。
 
 ```bash
 python3 tools/agent_work.py run -- node tools/docs/check-index-labs.mjs

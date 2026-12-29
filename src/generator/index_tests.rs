@@ -64,6 +64,42 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             .map(|file| file.content.as_str())
             .collect::<Vec<_>>()
             .join("\n");
+        let matrix = include_str!("../../Documentation/Design/04a-index.md");
+        let column = generators
+            .iter()
+            .position(|g| g.language() == lang)
+            .unwrap()
+            + 2;
+        let cell = |prefix: &str| {
+            matrix
+                .lines()
+                .find(|line| line.starts_with(prefix))
+                .unwrap()
+                .split('|')
+                .nth(column)
+                .unwrap()
+                .trim()
+        };
+        assert_eq!(
+            cell("| `weighted` 总权重"),
+            if lang == "rust" {
+                "支持"
+            } else {
+                "仅分组"
+            }
+        );
+        assert_eq!(
+            cell("| `interval` 区间"),
+            if lang == "rust" { "支持" } else { "跳过" }
+        );
+        assert_eq!(
+            cell("| `ordered` 的 range"),
+            match lang {
+                "rust" | "cpp" => "[lo, hi)",
+                "typescript" => "无",
+                _ => "[lo, hi]",
+            }
+        );
         let normalized = source.to_ascii_lowercase().replace('_', "");
         let check = |token: &str, expected: bool| {
             assert_eq!(normalized.contains(token), expected, "{lang}: {token}")

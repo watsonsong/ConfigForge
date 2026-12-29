@@ -22,9 +22,10 @@ function resetIndexLab(key) {
 
 function renderIndexLab(key) {
   byId('ticketBar').hidden = true;
-  const render = { lookup, growth, tickets, exclusion, intervals, origins }[key];
+  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost }[key];
   if (!render) return false;
   byId('carry').textContent = '标准工程 · 默认目标 client · 各节可独立重置';
+  if (key === 'dense' || key === 'cost') byId('carry').textContent = '存储实验 · 独立估算，不分配模拟表';
   render();
   return true;
 }
@@ -197,7 +198,42 @@ function origins() {
   }
 }
 
+function denseLimit() {
+  return Math.min(4 * num('rowCount'), 16777216);
+}
+
+function dense() {
+  const n = num('rowCount'), span = num('spanSize'), low = num('lowId');
+  const limit = denseLimit();
+  if (!Number.isInteger(span) || span < n || span > 100000000)
+    return displayRows('唯一整数键', '跨度无效', [], '请输入 ' + n + '～100000000 的整数',
+      '跨度小于行数时放不下所有唯一键。实验最大跨度为一亿。', true);
+  const ok = span <= limit;
+  displayRows('ID ' + low + ' … ' + (low + span - 1), ok ? '可用 dense' : '超过上限',
+    [['利用率', n + ' / ' + span, (100 * n / span).toFixed(1) + '%', ok],
+     ['空洞', span - n, '个槽位'],
+     ['槽位字节', span + ' × 8', span * 8]],
+    'min(' + n * 4 + ', 16777216) = ' + limit,
+    ok ? '最小键只影响偏移。每个空洞也要保留一个槽位。' : '跨度超过 ' + limit + '。保留业务 ID，省略 storage。', !ok);
+}
+
+function cost() {
+  const n = num('poolSize'), draws = num('drawCount');
+  const dynamic = byId('dynamicPool').checked;
+  const comparisons = Math.ceil(Math.log2(n + 1));
+  displayRows('单池 ' + n + ' 行 · ' + draws + ' 抽', dynamic ? '需重算候选' : '静态池',
+    [['线性', '最坏定位比较', n * draws],
+     ['前缀和', '建表累加', n],
+     ['二分', '最坏定位比较', dynamic ? '不适用' : comparisons * draws, !dynamic],
+     ['前缀缓存', '额外字节', n * 8]],
+    dynamic ? 'choose_filtered' : draws + ' × ' + comparisons + ' 次二分比较上限',
+    dynamic ? '过滤后需按实际候选重新累计，不能沿用原票号。' :
+      '假设一表一池。只比较定位步骤，线性法每次还需求总权重。累加和比较的耗时不同，不能直接相加预测性能。');
+}
+
 function initIndexLabs() {
+  byId('spanLimit').onclick = () => { byId('spanSize').value = denseLimit(); preview(); };
+  byId('rowCount').oninput = () => { byId('spanSize').value = num('rowCount'); };
   function restart() {
     picked = [];
     byId('drawTicket').value = 0;

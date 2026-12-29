@@ -195,15 +195,15 @@ Index 应包含：
 
 ## Indexes
 
-| Name | Fields | Unique | Primary | Export |
-| --- | --- | --- | --- | --- |
-| primary | id | yes | yes | all |
+| Name | Fields | Unique | Primary | Export | Description | Query (Rust) | Rules | Storage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| primary | id | yes | yes | all | - | unique / get | - | default |
 
 ## Relations
 
-| Field | Target | Cardinality | Linked Helper | Description |
-| --- | --- | --- | --- | --- |
-| class_id | classes.id | many-to-one | class | 关联职业 |
+| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description | Reverse Helper (Rust) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| class_id | classes.id | many-to-one | no | class | all | 关联职业 | - |
 ```
 
 ### 11.4.2.1 HTML 输出
@@ -353,11 +353,17 @@ Indexes 区域展示当前 target 中可用的索引：
 
 | 列 | 说明 |
 | --- | --- |
-| `Name` | index 名称；primary index 标记为 `primary`。 |
+| `Name` | 声明的索引名，主索引身份见 Primary。 |
 | `Fields` | index fields，复合索引用逗号连接。 |
 | `Unique` | 是否唯一。 |
 | `Primary` | 是否 primary。 |
 | `Export` | 当前 target 可见性。 |
+| Description | 声明说明。 |
+| Query (Rust) | 查询类别和 Rust 操作摘要，不是生成方法签名。其他语言见[能力矩阵](04a-index.md#跨语言索引能力矩阵)。 |
+| Rules | ordered、组内排序方向、权重、互斥键、区间端点及默认边界、重叠策略和 where 常量。 |
+| Storage | 未指定时显示 default，也可为 dense 或 prefix_sum。 |
+
+Markdown 和 HTML 共用同一份索引描述。标签隐藏依赖列时默认省略索引，开启 include_hidden 后显示为 hidden。操作摘要仅描述声明，即使文档包含隐藏项也不保证生成方法。参见[排错案例](../Guides/index-operations.md#常见故障的复现与修复)。
 
 ObjectTable 默认不支持 indexes，应输出 `No indexes`，并在 table summary 中标记 `ObjectTable`。
 
@@ -370,6 +376,7 @@ Relations 区域展示 FK 和生成 helper 相关信息：
 | `Field` | FK source field 或 source fields。 |
 | `Target` | `target_table.target_field` 或 `target_table(index_name)`。 |
 | `Cardinality` | `many-to-one`、`one-to-one`、`list-to-many` 等展示口径。 |
+| Reverse Helper (Rust) | 目标行上声明的 reverse_field，未声明显示 `-`。 |
 | `Linked Helper` | `linked_field` 或 generated relation helper 名称；未声明显示 `-`。 |
 | `Description` | FK 说明或 fallback。 |
 
@@ -573,15 +580,15 @@ title = "Client Config Schema"
 
 ## Indexes
 
-| Name | Fields | Unique | Primary | Export |
-| --- | --- | --- | --- | --- |
-| primary | id | yes | yes | all |
+| Name | Fields | Unique | Primary | Export | Description | Query (Rust) | Rules | Storage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| primary | id | yes | yes | all | - | unique / get | - | default |
 
 ## Relations
 
-| Field | Target | Cardinality | Linked Helper | Description |
-| --- | --- | --- | --- | --- |
-| class_id | classes.id | many-to-one | class | 关联职业 |
+| Field | Target | Cardinality | Allow Empty | Linked Helper | Export | Description | Reverse Helper (Rust) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| class_id | classes.id | many-to-one | no | class | all | 关联职业 | - |
 
 ## Assets
 

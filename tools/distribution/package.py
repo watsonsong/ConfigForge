@@ -3,6 +3,7 @@
 """Build and smoke-test a native distribution from the repository root."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+from urllib.parse import unquote
 
 
 def archive(directory, destination, fmt):
@@ -53,6 +55,65 @@ def check_schemas(binary, root):
         raise ValueError(f"Missing Taplo schema mapping for {sorted(inputs)}")
 
 
+def bundle_docs(root):
+    # Keep the manual and its Markdown sources offline. Point references to
+    # repository-only files at the exact revision used to build the binary.
+    revision = os.environ.get("GITHUB_SHA") or subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], text=True
+    ).strip()
+    docs = Path("Documentation")
+    pages = [docs / "Design/html/index.html", Path("README.md"), Path("README.zh-CN.md")]
+    pages.extend(p for p in docs.rglob("*.md") if "DevLogs" not in p.parts)
+    for page in pages:
+        (root / page).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(page, root / page)
+
+    def rewrite(match):
+        link = match[2]
+        if link.startswith(("#", "https:", "http:", "mailto:")):
+            return match[0]
+        name, sep, fragment = link.partition("#")
+        target = (page.parent / unquote(name)).resolve().relative_to(Path.cwd())
+        if (root / target).exists():
+            return match[0]
+        if not target.exists():
+            raise FileNotFoundError(f"{page}: {link}")
+        kind = "tree" if target.is_dir() else "blob"
+        return (match[1] + f"https://github.com/watsonsong/ConfigForge/{kind}/"
+                + revision + "/" + target.as_posix() + sep + fragment)
+
+    for page in pages:
+        pattern = r'(href=")([^"]+)' if page.suffix == ".html" else r'(\]\()([^()\s]+)(?=\))'
+        output = root / page
+        text = page.read_text(encoding="utf-8")
+        if page.suffix == ".md":
+            # Sample Markdown inside a fenced block has its own link targets.
+            parts = re.split(r"(?ms)(^```[^\n]*\n.*?^```[ \t]*$)", text)
+            content = "".join(part if i % 2 else re.sub(pattern, rewrite, part)
+                              for i, part in enumerate(parts))
+        else:
+            content = re.sub(pattern, rewrite, text)
+        output.write_text(content, encoding="utf-8", newline="\n")
+
+
+def check_manual(root):
+    manual = root / "Documentation/Design/html/index.html"
+    html = manual.read_text(encoding="utf-8")
+    for anchor in ("design-4a", "design-cookbook", "design-operations", "lab-dense", "lab-cost"):
+        if f'id="{anchor}"' not in html:
+            raise ValueError(f"Missing manual section {anchor}")
+    for readme in ("README.md", "README.zh-CN.md"):
+        text = (root / readme).read_text(encoding="utf-8")
+        for link in ("Documentation/Design/html/index.html", "skills/config-forge/references/indexes.md",
+                     "Documentation/Guides/index-operations.md", "Documentation/Guides/index-cookbook.md"):
+            if f"]({link})" not in text or not (root / link).is_file():
+                raise ValueError(f"{readme}: missing local link {link}")
+    for link in re.findall(r'href="([^"]+)"', html):
+        if not link.startswith(("#", "https:", "http:")):
+            if not (manual.parent / unquote(link.split("#")[0])).exists():
+                raise FileNotFoundError(link)
+
+
 def examples(work, destination, version, binary, guide):
     root = work / f"config-forge-{version}-examples"
     project = root / "standard"
@@ -71,8 +132,24 @@ def examples(work, destination, version, binary, guide):
     check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
     check_commands(binary, guide, unpacked / "standard")
+    check_commands(binary, guide.parent / "references/indexes.md", unpacked / "standard")
+    refs = json.loads(subprocess.check_output(
+        [binary, "refs", "--project", "ConfigForge.toml", "--target", "client",
+         "--table", "classes", "--key", "1", "--diagnostic-format", "json"],
+        cwd=unpacked / "standard"))
+    tables = sorted(entry["location"]["table"] for entry in refs["references"])
+    if tables != ["class_levels"] * 3 + ["game_rules", "quests"]:
+        raise ValueError(f"Update the README class 1 example: {tables}")
     if (unpacked / "standard/out").exists():
         raise RuntimeError("Example smoke test unexpectedly wrote outputs")
+    # Only the extracted temporary copy may receive generated artifacts.
+    subprocess.run([binary, "--project", "ConfigForge.toml", "--target", "schema_docs"],
+                   cwd=unpacked / "standard", check=True, stdout=subprocess.DEVNULL)
+    for page in ("schema_docs/loot_pools.md", "schema_docs_html/loot_pools.html"):
+        text = (unpacked / "standard/out" / page).read_text(encoding="utf-8")
+        for term in ("distinct_by=reward_group", "prefix_sum", "drop_entries", "bounds=closed"):
+            if term not in text:
+                raise RuntimeError(f"{page}: missing {term}")
 
 
 def package(args, work):
@@ -82,10 +159,12 @@ def package(args, work):
     name = f"config-forge-{version}-{args.platform}"
     root = work / name
     root.mkdir()
-    for path in (args.binary, "LICENSE", "README.md", "README.zh-CN.md"):
+    for path in (args.binary, "LICENSE"):
         shutil.copy(path, root)
     shutil.copytree("skills/config-forge", root / "skills/config-forge")
+    bundle_docs(root)
     unpacked = archive(root, args.output, "zip" if args.binary.suffix == ".exe" else "gztar")
+    check_manual(unpacked)
     binary = unpacked / args.binary.name
     actual = subprocess.check_output([binary, "--version"], cwd=unpacked, text=True)
     if actual.strip() != f"config-forge {version}":

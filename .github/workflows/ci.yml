@@ -45,6 +45,8 @@ jobs:
           npm ci --include=dev --ignore-scripts
           npm run schemas:check
           npm run docs:check
+      - name: Exercise offline index lessons in Chrome
+        run: python3 tools/agent_work.py run -- node tools/docs/check-index-labs.mjs
       - name: Check code formatting
         run: cargo fmt --all --check
       - name: Run clippy lints

@@ -698,6 +698,26 @@ fn standard_project_generated_code_loads_exported_runtime_data() {
     );
     assert!(meta_schema_index.contains("| game_rules | starter_item_ids | items | by_id | list-to-many | no | starter_items | all |"));
 
+    for (table, expected) in [
+        ("classes", "dense"),
+        ("class_levels", "order_by=min_exp asc"),
+        ("loot_pools", "weight=weight; distinct_by=reward_group"),
+        ("loot_pools", "prefix_sum"),
+        ("loot_pools", "bounds=closed, overlap=allow"),
+        ("loot_pools", "drop_entries"),
+        ("items", "where="),
+        ("quests", "inverted / element lookup"),
+    ] {
+        for (folder, ext) in [("schema_docs", "md"), ("schema_docs_html", "html")] {
+            let path = output_root.join(folder).join(format!("{table}.{ext}"));
+            let doc = fs::read_to_string(&path).unwrap();
+            assert!(
+                doc.contains(expected),
+                "{} missing {expected}",
+                path.display()
+            );
+        }
+    }
     let meta_schema_items = fs::read_to_string(output_root.join("schema_docs/items.md"))
         .expect("standard fixture meta schema items doc should be readable");
     assert!(meta_schema_items.contains("## Fragments"));

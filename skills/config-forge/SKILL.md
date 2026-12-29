@@ -33,6 +33,8 @@ cannot resolve imports, foreign keys or source values. Verify with a dry run.
 ## Edit and validate the project
 
 Read [source and schema guidance](references/sources.md) before editing.
+For indexes, query selection, weighted draws, runtime lookup failures and
+generated table documentation, read [index guidance](references/indexes.md).
 For deletion or key changes, query references **before** changing the source.
 An empty result covers only declared direct foreign keys visible to that target.
 Repeat `--key` in index order for composite keys.

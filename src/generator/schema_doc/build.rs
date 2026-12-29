@@ -363,14 +363,32 @@ fn index_docs(
                     .iter()
                     .all(|field| visible_fields.contains(field.meta.name.as_str()));
             let index_export_matches = index.meta.export_when.matches(&options.target_tags);
-            let index_visible =
-                index.meta.is_exported_for(&options.target_tags) && fields_documented;
+            let index_visible = index.meta.is_exported_for(&options.target_tags)
+                && table.meta.is_exported_for(&options.target_tags)
+                && index
+                    .meta
+                    .lookup_dependencies()
+                    .chain(index.meta.fields.iter().map(String::as_str))
+                    .all(|name| {
+                        table
+                            .meta
+                            .field(name)
+                            .is_some_and(|f| f.is_exported_for(&options.target_tags))
+                    });
             if !fields_documented
                 || !is_documented_exportable(index.meta.export, index_export_matches, options)
             {
                 return None;
             }
+            let (query, rules) = index_details(index.meta);
             Some(SchemaIndexDoc {
+                query,
+                rules,
+                storage: index
+                    .meta
+                    .storage
+                    .clone()
+                    .unwrap_or_else(|| "default".into()),
                 name: index.meta.name.clone(),
                 fields: index
                     .fields
@@ -438,6 +456,7 @@ fn relation_docs(
                 return None;
             }
             Some(SchemaRelationDoc {
+                reverse_helper: foreign_key.declared_at.reverse_field().map(str::to_owned),
                 field: foreign_key
                     .fields
                     .iter()
@@ -842,4 +861,72 @@ fn source_display(source: &SourceRef) -> String {
         Some(sheet) => format!("{} [sheet: {sheet}]", source.path),
         None => source.path.clone(),
     }
+}
+
+fn index_details(index: &crate::meta::IndexMeta) -> (String, String) {
+    let mut rules = Vec::new();
+    let mut query = match index.kind.as_deref() {
+        Some("interval") => {
+            rules.push(format!(
+                "start={}, end={}, bounds={}, overlap={}",
+                index.start.as_deref().unwrap_or_default(),
+                index.end.as_deref().unwrap_or_default(),
+                index.bounds.as_deref().unwrap_or("left_closed"),
+                index.overlap.as_deref().unwrap_or("forbid")
+            ));
+            if index.allow_overlap() {
+                "interval / active"
+            } else {
+                "interval / match"
+            }
+        }
+        Some("weighted") => {
+            rules.push(format!(
+                "weight={}",
+                index.weight.as_deref().unwrap_or_default()
+            ));
+            if !index.distinct_by.is_empty() {
+                rules.push(format!("distinct_by={}", index.distinct_by.join(", ")));
+            }
+            "weighted / group, choose, filtered, unique"
+        }
+        Some("inverted") => "inverted / element lookup",
+        _ if index.unique => "unique / get",
+        _ => "group / find, iter, random",
+    }
+    .to_owned();
+    if index.ordered {
+        rules.push("ordered=true".into());
+    }
+    if !index.order_by.is_empty() {
+        let columns = index
+            .order_by
+            .iter()
+            .map(|order| {
+                format!(
+                    "{} {}",
+                    order.field(),
+                    if order.descending() { "desc" } else { "asc" }
+                )
+            })
+            .collect::<Vec<_>>();
+        rules.push(format!("order_by={}", columns.join(", ")));
+    }
+    if index.ordered || !index.order_by.is_empty() {
+        query.push_str(", floor, ceil, prev, next, range");
+    }
+    if !index.filter.is_empty() {
+        rules.push(format!(
+            "where={}",
+            serde_json::to_string(&index.filter).expect("index filters contain only scalar values")
+        ));
+    }
+    (
+        query,
+        if rules.is_empty() {
+            "-".into()
+        } else {
+            rules.join("; ")
+        },
+    )
 }

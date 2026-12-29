@@ -4,7 +4,7 @@
 
 [多格式前端、直接导入与两仓迁移计划](Implementation/03a-frontends-and-modules.md)（TOML 已支持显式导入、直接可见与文件互引）
 
-[入门篇 01～06](Design/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Design/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。两篇均可离线操作，支持逐课重置。另见[入门讲义](Guides/tutorial/README.md)、[进阶讲义](Guides/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Guides/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
+[入门篇 01～06](Design/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Design/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。[存储篇 13～14](Design/html/index.html#lab-dense)演示跨度与抽取成本，配套[选型与排错](Guides/index-operations.md)。三篇均可离线操作，支持逐课重置。另见[入门讲义](Guides/tutorial/README.md)、[进阶讲义](Guides/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Guides/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
 
 | 读者 | 从这里开始 | 深入阅读 |
 | --- | --- | --- |

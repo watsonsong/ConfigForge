@@ -78,6 +78,9 @@ pub struct SchemaFieldDoc {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaIndexDoc {
+    pub query: String,
+    pub rules: String,
+    pub storage: String,
     pub name: String,
     pub fields: Vec<String>,
     pub unique: bool,
@@ -88,6 +91,7 @@ pub struct SchemaIndexDoc {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaRelationDoc {
+    pub reverse_helper: Option<String>,
     pub field: String,
     pub target_table: String,
     pub target_index: String,

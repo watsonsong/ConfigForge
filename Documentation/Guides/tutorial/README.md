@@ -1,6 +1,6 @@
 # ConfigForge 导出原理
 
-[继续学习第 7～12 课](indexes.md) · [打开互动索引实验](../../Design/html/index.html#lab-lookup)
+[继续学习第 7～14 课](indexes.md) · [打开互动索引实验](../../Design/html/index.html#lab-lookup)
 
 ## 签到和副本都送药剂，为什么每天限领三瓶却能拿到四瓶？
 <!-- lesson bare -->

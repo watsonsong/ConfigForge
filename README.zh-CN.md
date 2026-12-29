@@ -11,6 +11,8 @@ ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通
 
 从 [Releases](https://github.com/watsonsong/ConfigForge/releases) 或 [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) 的 main 成功推送记录下载对应平台包（CI 保留 14 天）。CI 下载后还需解压其中的归档。将可执行文件所在目录加入 PATH，保留其中的 `skills/config-forge/SKILL.md` 供 Agent 读取。Skill 不会自动安装。
 
+平台包附带[离线教程和手册](Documentation/Design/html/index.html)、[索引实战](Documentation/Guides/index-cookbook.md)、[选型与排错](Documentation/Guides/index-operations.md)及 [Skill 索引指南](skills/config-forge/references/indexes.md)。教程可离线使用。源码链接需要联网，Cargo 命令在源码仓库中运行。
+
 运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
 
 ```sh
@@ -90,7 +92,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 ## 反向引用查询
 
-使用 [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被两条职业等级记录、一条任务记录和一条全局规则引用。
+使用 [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被三条职业等级记录、一条任务记录和一条全局规则引用。
 
 ```bash
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
