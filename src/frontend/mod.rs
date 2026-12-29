@@ -3,6 +3,9 @@
 
 //! Shared input contracts and the standalone Meta loading facade.
 //! Project traversal and merging stay in the project module.
+mod graph;
+mod visibility;
+pub(crate) use graph::ModuleGraph;
 mod loader;
 mod model;
 mod toml_input;
@@ -82,6 +85,13 @@ pub trait ConfigFrontend: Send + Sync {
     fn parse(&self, source: &SourceFile<'_>) -> Result<ProjectFragment>;
     /// The standalone Meta API has a stricter schema than a project fragment.
     fn parse_meta(&self, source: &SourceFile<'_>) -> Result<MetaModel>;
+    /// Standalone Meta documents may import other Meta documents.
+    fn parse_meta_document(
+        &self,
+        source: &SourceFile<'_>,
+    ) -> Result<(Vec<std::path::PathBuf>, MetaModel)> {
+        Ok((Vec::new(), self.parse_meta(source)?))
+    }
 }
 
 pub struct FrontendRegistry {
@@ -198,7 +208,17 @@ impl FrontendRegistry {
     pub(crate) fn parse_project(&self, path: &Path) -> Result<ProjectFragment> {
         self.read(path, |parser, source| parser.parse(source))
     }
-    pub(crate) fn parse_meta(&self, path: &Path) -> Result<MetaModel> {
-        self.read(path, |parser, source| parser.parse_meta(source))
+    fn read_meta(&self, path: &Path) -> Result<ProjectConfig> {
+        let (imports, model) =
+            self.read(path, |parser, source| parser.parse_meta_document(source))?;
+        Ok(ProjectConfig {
+            imports,
+            enums: model.enums,
+            structs: model.structs,
+            tables: model.tables,
+            asset_kinds: model.asset_kinds,
+            declaration_sources: model.declaration_sources,
+            ..Default::default()
+        })
     }
 }

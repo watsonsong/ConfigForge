@@ -118,8 +118,8 @@ impl MetaModel {
 
 - `from_toml_str`：直接 TOML 反序列化为 `MetaModel`，随后执行 `finish_loading`。
 - `from_path`：读取指定 Meta TOML 文件并执行 `finish_loading`。
-- `from_paths`：合并多个显式传入的 Meta TOML 文件；不处理 imports。
-- Project Config 的 `imports` 递归、去重、片段合并由 Project 模块负责；Meta loader 只负责把已给定的 Meta 内容加载成 `MetaModel` 并完成 link/validate。
+- `from_paths`：按参数顺序保留显式文件的位置，递归读取独立 Meta imports，按规范路径去重并检查直接可见性。
+- 独立 Meta 和 Project 加载复用相同模块图。独立 Meta 文件只能包含 imports 和 Meta 声明，带 targets、project、assets 的片段使用 Project 入口。无文件上下文的 from_toml_str 仍只解析单份内存声明。
 - `merge_models`：按传入顺序合并 enums、structs、tables。
 - `finish_loading` / `MetaModel::finish_loading()`：统一复用 `MetaModel::link()` 的 link + validate 诊断生命周期，排序并去重后返回；该方法只返回已完成校验的 owned raw model，不保存 borrowed linked view。
 

@@ -752,7 +752,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id、aliases 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。</p>
 <p>动态库插件、plugin manifest、CLI plugin search path、通用能力 override/版本协议尚未实现。它们属于未来扩展，不能出现在当前可运行配置或命令中。Data/Code Artifact Toolkit 是内部复用工具，不是另一套 build-facing registry。</p>
 <h2 id="design-2-24-project-imports-与-meta-加载">2.4 Project imports 与 Meta 加载</h2>
-<p>Project Config 顶层 imports 递归导入同格式 TOML 片段，检测循环并稳定合并 Meta/targets；Meta 文件自身不声明 imports。Link 解析类型、index、FK 等引用并返回 linked view，raw MetaModel 保留 owned 声明。</p>
+<p>Project 与 Meta 文件均可显式导入。模块图允许互引，按声明所在文件检查直接可见性，按<a href="#design-3-文件导入与可见性">入口清单</a>合并 Meta。Link 解析类型、index、FK 等引用并返回 linked view，raw MetaModel 保留 owned 声明。</p>
 <p>当前只实现 TOML，不支持 XML，也不设计隐式 include 或未声明的 schema 扩展覆盖。具体重复声明与 merge 规则见 <a href="../../Implementation/03-project-module-detail-design.md">Project 实现</a>。</p>
 <h2 id="design-2-25-source-加载阶段">2.5 Source 加载阶段</h2>
 <p>本地 CSV/XLSX reader 读取物理表格并归一化为 raw DataTable；Lark / Google Sheet provider 尚未实现。</p>
@@ -878,9 +878,14 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>CLI 当前以 --diagnostic-format 选择 human 或 JSON 失败诊断；jsonl / summary 不属于当前选项。人类阅读的文件报告通过 --report 或 validation_report export task 输出。</p>
 </article>
 <article id="design-3"><p class="source"><a href="../03-configuration.md">Markdown 源文档：03-configuration.md</a></p><h1 id="design-3-03-配置文件设计">03. 配置文件设计</h1>
-<h2 id="design-3-多格式与导入范围已确认规则尚未实现">多格式与导入范围（已确认规则，尚未实现）</h2>
-<p>下一版采用显式导入、直接可见。每个文件只能使用本文件和直接导入文件声明的符号，入口导入的兄弟文件互不可见。允许文件互相导入，不提供 global 兼容模式。文件环不改变类型递归或业务数据校验规则。</p>
-<p>计划允许入口和片段分别选择 TOML、领域化 YAML 或 DSL。当前仍仅支持 TOML，合并后统一解析符号，Doctor 仍会拒绝文件环。下文描述现行契约。实施与迁移见<a href="../../Implementation/03a-frontends-and-modules.md">多格式前端与模块计划</a>。</p>
+<h2 id="design-3-文件导入与可见性">文件导入与可见性</h2>
+<p>配置按文件显式导入。每个文件可以引用自己的声明和直接导入文件的声明。根文件同时加载两个片段，两个片段也必须自行声明依赖。没有全局可见开关。允许相互导入和自导入，同一规范路径只读取一次。文件环不会放宽内联类型递归或数据校验规则。</p>
+<p>举例，入口按以下顺序声明模块。</p>
+<pre><code class="language-toml">imports = [&quot;Meta/Items.toml&quot;, &quot;Meta/Avatar.toml&quot;, &quot;Meta/Inventory.toml&quot;]
+</code></pre>
+<p>Items 引用 Inventory 的表，在 Items.toml 的第一个表头前写 <code>imports = [&quot;Inventory.toml&quot;]</code>。Avatar 只导入 Items 时可以使用 Items 的类型，但若自己写出 Inventory 的表名，仍需直接导入 Inventory。相对路径从声明所在文件的目录解析。缺少直接导入时，诊断列出引用、定义和建议路径。</p>
+<p><strong>声明顺序</strong>由入口清单决定。上例依次发布 Items、Avatar、Inventory 的声明。只靠嵌套导入发现的文件按广度优先首次出现顺序追加，根文件自身声明最后加入。各文件内保留声明顺序。项目设置、资源搜索路径和目标继续按深度优先完成顺序合并。迁移时建议保留完整入口清单，逐一补齐各片段依赖，再比较代码、数据和文档。</p>
+<p>当前内置 TOML 前端。其他格式见<a href="../../Implementation/03a-frontends-and-modules.md">前端与模块计划</a>。</p>
 <h2 id="design-3-文档导航">文档导航</h2>
 <ul>
 <li><a href="#design-3-31-配置层次">3.1 配置层次</a></li>
@@ -969,7 +974,7 @@ output = &quot;Generated/TypeScript&quot;
 <li>构建时根据 export task 对应 generator 的 requirements 自动判断是否需要 Data：只包含 MetaOnly generator 的 target 只加载 Meta；包含 MetaAndData generator 的 target 使用 <code>project.input</code> 加载 Data。</li>
 </ul>
 <h2 id="design-3-33-meta-文件">3.3 Meta 文件</h2>
-<p>Meta 片段只定义数据逻辑结构，可以被 Project Config 顶层 <code>imports</code> 直接导入。多个 Meta 片段中的 <code>enums</code>、<code>structs</code>、<code>tables</code> 会与 target 片段一起按统一 Project Config 格式合并。</p>
+<p>Meta 片段可声明顶层 <code>imports</code> 和数据逻辑结构，可以被 Project Config 顶层 <code>imports</code> 直接导入。多个 Meta 片段中的 <code>enums</code>、<code>structs</code>、<code>tables</code> 会与 target 片段一起按统一 Project Config 格式合并。</p>
 <p>TOML 示例：</p>
 <pre><code class="language-toml">[[tables]]
 name = &quot;items&quot;
@@ -4711,7 +4716,7 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 </ul>
 <h3 id="design-6-如何确定依赖">如何确定依赖</h3>
 <ol>
-<li>复用<a href="#design-3">工程加载规则</a>，从根文件按声明位置递归解析全部 <code>imports</code>，包括嵌套片段内的 Meta 和 target。按构建规则对重复导入去重，额外报告循环引用。列出读取的配置文件、目标声明来源，并在导入文件缺失时报告引用链。完整合并并链接 Meta，检查类型、索引、外键、Fragment 和资源类型引用。配置不完整时报告阻塞点，禁止推测语言或返回环境正常。</li>
+<li>复用<a href="#design-3">工程加载规则</a>，从根文件按声明位置递归解析全部 <code>imports</code>，包括嵌套片段内的 Meta 和 target。复用构建的直接可见性检查，允许文件互引，按规范路径去重。列出读取的配置文件、目标声明来源，并在导入文件缺失时报告引用链。完整合并并链接 Meta，检查类型、索引、外键、Fragment 和资源类型引用。配置不完整时报告阻塞点，禁止推测语言或返回环境正常。</li>
 <li>按所选 target 归一化 exports，使用注册生成器的输入要求、实际选项和生效标签规划。只对需要数据的任务检查 input 和可见 source 的存在性、可读性及 provider 前提。CSV/XLSX 使用内置读取器，无需 Excel。仅检查输出路径最近已有父目录的可访问性，不能据此保证写入成功。</li>
 <li>根据任务声明的验证方式选择工具。Meta 中出现语言名、存在其他 target 或同时导出某种数据格式，均不能单独触发对应语言或适配器检查。相同工具按工作目录、版本约束和用途复用探测，保留所有依赖它的 target、任务和声明来源。无关工具不探测、不显示、不计入跳过数。</li>
 <li>不运行构建任务、不主动下载依赖、不创建输出目录或发布产物。版本检查只调用绝对 PATH 目录中的固定工具，工作目录为工程根。应使用可信的 PATH 和工具链，外部工具自身可能更新缓存。探测固定工具的版本和本地依赖状态，限制执行时间，区分未找到、无法启动、版本不兼容和无法确认。检查通过不代表实际编译、数据校验或运行测试通过。</li>

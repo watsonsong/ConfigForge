@@ -1,10 +1,20 @@
 # 03. 配置文件设计
 
-## 多格式与导入范围（已确认规则，尚未实现）
+## 文件导入与可见性
 
-下一版采用显式导入、直接可见。每个文件只能使用本文件和直接导入文件声明的符号，入口导入的兄弟文件互不可见。允许文件互相导入，不提供 global 兼容模式。文件环不改变类型递归或业务数据校验规则。
+配置按文件显式导入。每个文件可以引用自己的声明和直接导入文件的声明。根文件同时加载两个片段，两个片段也必须自行声明依赖。没有全局可见开关。允许相互导入和自导入，同一规范路径只读取一次。文件环不会放宽内联类型递归或数据校验规则。
 
-计划允许入口和片段分别选择 TOML、领域化 YAML 或 DSL。当前仍仅支持 TOML，合并后统一解析符号，Doctor 仍会拒绝文件环。下文描述现行契约。实施与迁移见[多格式前端与模块计划](../Implementation/03a-frontends-and-modules.md)。
+举例，入口按以下顺序声明模块。
+
+```toml
+imports = ["Meta/Items.toml", "Meta/Avatar.toml", "Meta/Inventory.toml"]
+```
+
+Items 引用 Inventory 的表，在 Items.toml 的第一个表头前写 `imports = ["Inventory.toml"]`。Avatar 只导入 Items 时可以使用 Items 的类型，但若自己写出 Inventory 的表名，仍需直接导入 Inventory。相对路径从声明所在文件的目录解析。缺少直接导入时，诊断列出引用、定义和建议路径。
+
+**声明顺序**由入口清单决定。上例依次发布 Items、Avatar、Inventory 的声明。只靠嵌套导入发现的文件按广度优先首次出现顺序追加，根文件自身声明最后加入。各文件内保留声明顺序。项目设置、资源搜索路径和目标继续按深度优先完成顺序合并。迁移时建议保留完整入口清单，逐一补齐各片段依赖，再比较代码、数据和文档。
+
+当前内置 TOML 前端。其他格式见[前端与模块计划](../Implementation/03a-frontends-and-modules.md)。
 
 ## 文档导航
 
@@ -109,7 +119,7 @@ output = "Generated/TypeScript"
 
 ## 3.3 Meta 文件
 
-Meta 片段只定义数据逻辑结构，可以被 Project Config 顶层 `imports` 直接导入。多个 Meta 片段中的 `enums`、`structs`、`tables` 会与 target 片段一起按统一 Project Config 格式合并。
+Meta 片段可声明顶层 `imports` 和数据逻辑结构，可以被 Project Config 顶层 `imports` 直接导入。多个 Meta 片段中的 `enums`、`structs`、`tables` 会与 target 片段一起按统一 Project Config 格式合并。
 
 TOML 示例：
 

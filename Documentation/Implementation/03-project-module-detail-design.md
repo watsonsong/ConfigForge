@@ -1,6 +1,6 @@
 # 03. Project 模块详细设计
 
-下一版设计见[多格式前端与模块计划](03a-frontends-and-modules.md)。下文记录当前实现。
+分阶段设计见[多格式前端与模块计划](03a-frontends-and-modules.md)。下文记录当前实现。
 
 本文档描述 `src/project/` 的实现边界。Project 模块负责工程配置文件的读取、imports 合并、路径归一化、target 配置聚合和 Meta 抽取；它不负责任务执行，也不直接加载数据或生成产物。
 
@@ -45,17 +45,19 @@ ProjectConfig::from_path(root)
   -> FrontendRegistry -> ConfigFrontend::parse -> ProjectFragment
   -> recursively load imports relative to current file
   -> normalize paths relative to each declaring file
-  -> append fragment
-  -> merge fragments in load order
+  -> record edges, including self / back edges
+  -> validate direct references in the declaring file
+  -> merge declarations in entry order, settings in completion order
   -> validate duplicate target names
 ```
 
 合并规则：
 
-- `imports` 仅控制加载。普通加载按规范路径去重，遇到环也会跳过已访问文件。`doctor` 额外报告循环，因此构建成功不能证明导入无环。
+- [ModuleGraph](../../src/frontend/graph.rs) 以规范路径分配节点，在遍历子文件前登记 ID。重复访问直接复用节点并保留每条边。Doctor 与构建均允许文件环。
+- [可见性检查](../../src/frontend/visibility.rs) 在合并前按文件检查类型、片段、资源继承、外键与条件分支。只检查符号声明处的直接依赖。重复定义和未知符号保留链接器或原校验器诊断。参见[模块测试](../../tests/modules.rs)。
 - `project.name` / `desc` / `copyright` 后加载片段覆盖先加载片段的非空值。
-- `assets.case_sensitive` / `require_existing` / `root` 后加载片段覆盖先加载片段的非空值；`assets.search_paths` 按片段加载顺序 append。
-- `enums` / `structs` / `tables` / `asset_kinds` / `targets` 按片段加载顺序 append。
+- `assets.case_sensitive` / `require_existing` / `root` 后加载片段覆盖先加载片段的非空值；`assets.search_paths` 和 `targets` 按深度优先完成顺序追加。
+- `enums` / `structs` / `tables` / `asset_kinds` 以根文件显式清单为先，嵌套独有文件按广度优先追加，根内联声明最后合并。
 - 重复 table / enum / struct 等 Meta 语义错误不在 Project merge 阶段处理，而交由 Meta validate 输出 `MetaDiagnostic`。
 - 重复 target name 是 Project 层错误，因为 target 不属于 MetaModel。
 - 重复 asset search path name 和非 `filesystem` search path kind 是 Project 层错误；`asset_kind.search_paths` 引用未知 search path 也在 Project load 阶段报错，避免 runtime build 到 resolver 阶段才失败。

@@ -582,6 +582,7 @@ fn supports_imported_meta_files_before_linking_field_types() {
     fs::write(
         &root_path,
         r#"
+            imports = ["types.toml"]
             [[tables]]
             name = "items"
             source = "items.csv"
@@ -2662,6 +2663,7 @@ fn loads_multiple_meta_files_as_one_model() {
     fs::write(
         &root_path,
         r#"
+            imports = ["types.toml"]
             [[tables]]
             name = "items"
             source = "items.csv"

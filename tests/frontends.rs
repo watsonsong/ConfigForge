@@ -122,7 +122,7 @@ fn standalone_meta_uses_registered_parser_and_retains_strict_toml_contract() {
         "Mode"
     );
     let invalid = dir.path().join("bad.toml");
-    fs::write(&invalid, "imports=[]").unwrap();
+    fs::write(&invalid, "[project]").unwrap();
     assert!(matches!(
         MetaModel::from_path(invalid),
         Err(config_forge::ConfigForgeError::ParseMeta { .. })
@@ -236,7 +236,7 @@ fn legacy_export_options_preserve_nested_values_and_datetime() {
 }
 
 #[test]
-fn phase_one_preserves_postorder_deduplication_and_sibling_visibility() {
+fn entry_order_is_independent_of_imports_and_deduplication() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root.toml");
     fs::write(
@@ -252,7 +252,7 @@ fn phase_one_preserves_postorder_deduplication_and_sibling_visibility() {
     fs::write(
         dir.path().join("a.toml"),
         r#"
-        imports = ["shared.toml"]
+        imports = ["shared.toml","b.toml"]
         [project]
         name = "a"
         [[tables]]
@@ -278,7 +278,7 @@ fn phase_one_preserves_postorder_deduplication_and_sibling_visibility() {
             .iter()
             .map(|e| e.name.as_str())
             .collect::<Vec<_>>(),
-        ["Shared", "Mode"]
+        ["Mode", "Shared"]
     );
     MetaModel {
         enums: project.enums,

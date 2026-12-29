@@ -20,8 +20,8 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
         "enums": records("enum"),
         "asset_kinds": records("assetKind")
     });
+    props["imports"] = strings();
     if project {
-        props["imports"] = strings();
         props["project"] = object(
             json!({
                 "name": string(),

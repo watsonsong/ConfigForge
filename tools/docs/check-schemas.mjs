@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import Ajv from "ajv";
 import { parse } from "smol-toml";
 
@@ -27,14 +28,21 @@ function visit(value) {
     for (const child of Object.values(value)) visit(child);
 }
 for (const name of ["ConfigForge.toml", "Validators.toml"]) {
-    const config = parse(read(fixture + name));
-    check(project, config, name);
-    for (const path of config.imports) {
+    const seen = new Set();
+    function loadFragment(path) {
+        if (seen.has(path)) return;
+        seen.add(path);
         const fragment = parse(read(fixture + path));
         check(project, fragment, path);
-        if (!fragment.assets) check(meta, fragment, path);
+        if (path !== name && !fragment.assets && !fragment.targets && !fragment.project) {
+            check(meta, fragment, path);
+        }
         if (name === "Validators.toml") visit(fragment);
+        for (const child of fragment.imports ?? []) {
+            loadFragment(posix.join(posix.dirname(path), child));
+        }
     }
+    loadFragment(name);
 }
 check(project, parse(read("tests/fixtures/xlsx/ConfigForge.toml")), "xlsx");
 const documented = new Set();

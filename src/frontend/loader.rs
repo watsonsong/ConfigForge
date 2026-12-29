@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use crate::{
     ConfigForgeError, FrontendRegistry, Result,
@@ -28,7 +28,8 @@ impl MetaModel {
 
     /// Loads, merges, and validates multiple Meta files before returning the owned raw model.
     ///
-    /// Files are concatenated at the raw schema level; validation then runs on the merged
+    /// Explicit paths define declaration order, not visibility. Resolve each file’s direct
+    /// imports before merging. Validation then runs on the merged
     /// model so duplicate names and cross-file references are checked as one schema.
     pub fn from_paths<I, P>(paths: I) -> Result<Self>
     where
@@ -43,11 +44,17 @@ impl MetaModel {
         paths: I,
         registry: &FrontendRegistry,
     ) -> Result<Self> {
-        let mut loaded = Vec::new();
+        let mut graph = super::ModuleGraph::default();
+        let mut roots = Vec::new();
         for path in paths {
-            loaded.push(read_meta_file(path.as_ref(), registry)?);
+            roots.push(graph.discover(
+                path.as_ref(),
+                &|path| registry.read_meta(path),
+                &mut Vec::new(),
+            )?);
         }
-        finish_loading_model(merge_models(loaded))
+        let (meta, _) = graph.resolve(&roots, None)?;
+        meta.finish_loading()
     }
 
     /// Validates an already constructed raw Meta model and returns it unchanged on success.
@@ -57,41 +64,6 @@ impl MetaModel {
     pub fn finish_loading(self) -> Result<Self> {
         finish_loading_model(self)
     }
-}
-
-fn read_meta_file(path: &Path, registry: &FrontendRegistry) -> Result<MetaModel> {
-    let canonical_path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    registry.parse_meta(&canonical_path)
-}
-
-fn merge_models(models: Vec<MetaModel>) -> MetaModel {
-    let mut merged = MetaModel {
-        declaration_sources: Default::default(),
-        enums: Vec::new(),
-        structs: Vec::new(),
-        tables: Vec::new(),
-        asset_kinds: Vec::new(),
-    };
-
-    for mut model in models {
-        for (key, locations) in model.declaration_sources {
-            merged
-                .declaration_sources
-                .entry(key)
-                .or_default()
-                .extend(locations);
-        }
-        merged.enums.append(&mut model.enums);
-        merged.structs.append(&mut model.structs);
-        merged.tables.append(&mut model.tables);
-        merged.asset_kinds.append(&mut model.asset_kinds);
-    }
-
-    merged
 }
 
 fn finish_loading_model(model: MetaModel) -> Result<MetaModel> {

@@ -1,6 +1,8 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
 
+imports = ["common.toml", "items.toml", "characters.toml"]
+
 [[enums]]
 name = "QuestType"
 desc = "任务类型，用于区分主线、支线和日常内容。"

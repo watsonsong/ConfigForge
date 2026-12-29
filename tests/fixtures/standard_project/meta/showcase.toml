@@ -1,6 +1,8 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
 
+imports = ["items.toml"]
+
 [[tables]]
 name = "events"
 source = "events.csv"

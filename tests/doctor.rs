@@ -82,11 +82,7 @@ primary=true
     assert!(!root.join("sub/lua_out").exists());
     assert!(!root.join("sub/docs").exists());
     fs::write(root.join("sub/meta.toml"), "imports=['targets.toml']").unwrap();
-    assert!(
-        run(&["--target", "docs"], 1)
-            .to_string()
-            .contains("Circular import")
-    );
+    run(&["--target", "docs"], 0);
     fs::write(root.join("sub/meta.toml"), "imports=['missing.toml']").unwrap();
     assert!(
         run(&["--target", "docs"], 1)

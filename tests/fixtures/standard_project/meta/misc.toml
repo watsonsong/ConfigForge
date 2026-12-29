@@ -1,6 +1,8 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
 
+imports = ["common.toml", "items.toml", "characters.toml"]
+
 [[tables]]
 name = "game_rules"
 kind = "object"

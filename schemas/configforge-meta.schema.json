@@ -4767,6 +4767,12 @@
       },
       "type": "array"
     },
+    "imports": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "structs": {
       "items": {
         "$ref": "#/definitions/struct"
