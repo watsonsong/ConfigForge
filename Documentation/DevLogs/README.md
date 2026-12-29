@@ -4,6 +4,8 @@
 
 ## 评审与备选
 
+- [下载产物、发布流程与用户手册分工](distribution-review.md)
+
 - [工程评审与问题复现](2026-12-19-project-review.md)
 - [架构评估](2026-10-31-architecture-review.md) · [行为修复](2026-10-31-behavior-fixes.md) · [诊断验收](2026-10-31-diagnostics-verification.md)
 - [产品与工程备选](2026-12-19-design-candidates.md)

@@ -11,7 +11,7 @@ ConfigForge is a schema-driven game configuration export tool written in Rust. D
 
 Choose your platform from [Releases](https://github.com/watsonsong/ConfigForge/releases) or a successful main push in [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) (14 days). Unpack the archive inside the CI artifact. Add the extracted executable directory to PATH and keep `skills/config-forge/SKILL.md` alongside it under `skills/`. The Skill is optional and is not installed automatically.
 
-Platform archives include the [offline tutorial and manual](Documentation/Design/html/index.html), [Index Cookbook](Documentation/Guides/index-cookbook.md), [storage and troubleshooting guide](Documentation/Guides/index-operations.md) and [Skill index reference](skills/config-forge/references/indexes.md). Source links require a connection. Cargo examples require a source checkout.
+Platform archives include [the offline user manual](Documentation/Guides/html/index.html) as `index.html`. Download matching `config-forge-<version>-docs.zip`, `config-forge-<version>-skill.zip`, `config-forge-<version>-examples.zip` or `configforge-cfs-<version>.vsix` separately. Copy the entire config-forge Skill directory into your agent’s skills folder. Use one release or CI run for all components. Verify release files against SHA256SUMS.
 
 Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
 
@@ -58,7 +58,7 @@ In VS Code install Even Better TOML and YAML by Red Hat. Merge this mapping into
 }
 ```
 
-Extract `configforge-cfs.vsix` from the matching examples ZIP and select **Extensions → … → Install from VSIX**. Open `editor/ConfigForge.cfs`, trigger suggestions and insert the `collection` snippet. Tab moves between placeholders. The extension supports highlighting, comments, brackets, indentation and folding. Use the CLI for cross-file checks.
+Download the matching VSIX or extract `configforge-cfs.vsix` from the matching examples ZIP and select **Extensions → … → Install from VSIX**. Open `editor/ConfigForge.cfs`, trigger suggestions and insert the `collection` snippet. Tab moves between placeholders. The extension supports highlighting, comments, brackets, indentation and folding. Use the CLI for cross-file checks.
 
 In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH. Alternatively set `configforge.languageServer.path` to the matching executable. Get diagnostics, a top-level outline, local type completion after `:` and parameter hints inside `@range()` while editing. Disable `configforge.languageServer.enabled` to keep only static features.
 

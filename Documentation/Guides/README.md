@@ -1,6 +1,6 @@
 # 使用指南
 
-已有工程时，先在工程根目录找出 `ConfigForge.toml` 中要交付的目标。第一次使用可以照着[最小工程](../Design/07-user-manual-and-qa.md#71-最小用户工作流)创建 CSV、Meta、工程文件和图标。以下例子使用仓库里的[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)，从仓库根运行。
+已有工程时，先确认实际入口、目标和标签。使用发布包时见[安装、三种入口与 VS Code 练习](../Design/07-user-manual-and-qa.md#从下载包开始)。第一次使用可以照着[最小工程](../Design/07-user-manual-and-qa.md#71-最小用户工作流)创建 CSV、Meta、工程文件和图标。以下例子使用仓库里的[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)，从仓库根运行。
 
 要按业务场景选择索引，可先看 [Index Cookbook](index-cookbook.md)，再打开[进阶互动实验](../Design/html/index.html#lab-lookup)验证查询边界。存储选择、性能实测及常见错误见[索引排错](index-operations.md)。
 

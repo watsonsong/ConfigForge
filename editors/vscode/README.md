@@ -1,5 +1,7 @@
 # ConfigForge CFS
 
+Install the standalone `configforge-cfs-<version>.vsix` from the same release or CI run as the CLI using **Extensions → … → Install from VSIX**. The examples ZIP includes an identical copy. For development builds, match the run ID even when the extension version is unchanged. Open the offline manual in the platform archive for a guided exercise.
+
 Open a ConfigForge `.cfs` file or select **ConfigForge CFS** as the language.
 Use Ctrl+Space to insert a declaration such as `collection`. Tab moves between
 placeholders. Toggle line comments with the editor's Toggle Line Comment command.

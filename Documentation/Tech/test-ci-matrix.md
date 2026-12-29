@@ -15,11 +15,24 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 当前仓库配置的 workflow：
 
 - [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 15 的 ARM64 / Intel 两种 release binary，并运行各平台的核心测试。
-- [Release](../../.github/workflows/release.yml)：在 `v*.*.*` tag push 上构建上述平台，并额外构建 Linux x64 musl；打包后生成 SHA256 校验文件并发布 GitHub Release。默认 token 权限为 `contents: read`，仅发布 job 提升为 `contents: write`。发布 job 汇集五个平台归档与一个示例 ZIP，使用 sha256sum 逐个读取预期文件生成 SHA256SUMS，缺少任何文件则停止发布。
+- [Release](../../.github/workflows/release.yml) 在指定提交复用以上 CI，额外构建 Linux x64 musl 并解压验证。musl 不重复运行跨平台集成套件。质量检查使用相同 quick profile，独立运行时测试范围见上文。
 
-两个工作流共用 [打包 action](../../.github/actions/package/action.yml) 和 [Python 脚本](../../tools/distribution/package.py)。构建时 `CONFIG_FORGE_VERSION` 为 `dev-<12 位提交 SHA>` 或移除 v 前缀的 tag，本地未设置时 CLI 显示 Cargo 包版本。打包脚本使用 Python 3.11+ 的 tomllib，CI 固定 Python 3.12。每个平台在临时目录解压，检查版本与 Skill 链接，并在无工程目录执行 Skill 中的 schema 和 validators 查询。仅 Linux GNU 任务打包 examples，使用 Node.js 24 在 editors/vscode 依次执行 `npm ci --ignore-scripts`、`npm test`、`npm run package`，通过 TextMate 测试后将 VSIX 加入示例包。解压后检查扩展清单和贡献文件、YAML 关联、混合工程预检、五份 Schema 与 CLI 输出的字节一致性、Taplo project Schema 相对路径和 include 覆盖范围，并执行示例与 Skill 中的工程命令。PR 只验证，main 与 tag 推送上传 Actions 产物并保留 14 天，正式下载使用 Release 附件。
+### 下载与发布操作
 
-平台包包含双语 README、[Skill](../../skills/config-forge/SKILL.md)、[索引参考](../../skills/config-forge/references/indexes.md)、当前 Markdown 文档和离线 HTML。DevLogs 与源码引用指向构建提交。解压后检查手册章节与本地链接。examples 在临时解压副本中先验证预检没有输出，再生成两种 Schema Doc，核对互斥键、反查、存储和边界。CI 另用 Chrome 覆盖第 7～14 课。Ubuntu 质量检查确保 Lua 5.4 可用，执行生成的 Lua 模块，覆盖空键、位置参数和局部名称遮蔽。[矩阵测试](../../src/generator/index_tests.rs)按列名核对全部 11 行，结合[Lua 测试](../../src/generator/lua/tests.rs)和六个代码后端的接口断言。新增能力时同步扩展测试和[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
+[平台矩阵与清单](../../tools/distribution/release.py)定义五个目标。main 推送上传四个平台和 examples、docs、skill、VSIX 共八个产物，保留 14 天。PR 执行构建和验证，不上传。开发版使用 `dev-<12 位 SHA>`，VSIX 内部保留扩展清单版本，同一开发版本应按构建来源配对。正式版要求标签去掉 v 后与 Cargo、扩展源码和 VSIX 清单版本一致。构建环境变量 `CONFIG_FORGE_VERSION` 决定 CLI 版本，解压后检查实际输出。
+
+1. 更新 Cargo.toml、Cargo.lock、扩展 package.json 和 package-lock.json，确保目标提交已进入 main。稳定标签只接受 vX.Y.Z，相同标签串行执行。**推送标签会触发草稿流程**。只做本地检查时运行 `python3 -B -m unittest discover -s tools/distribution`，不会访问 GitHub。
+2. 在 Actions → Release → Run workflow 选择 main 和已有标签。`verify` 为默认，只重建、验收并保留 Actions 归档。可下载 release-vX.Y.Z 检查 9 个文件和 SHA256SUMS。在解压目录执行 `sha256sum -c SHA256SUMS` 或 `shasum -a 256 -c SHA256SUMS`。
+3. 标签推送或选择 `draft`，通过验收后创建 GitHub Release 草稿并回读附件。仅 release 任务拥有 contents: write。检查安装说明、变更记录与附件，可从 GitHub 手动发布。若希望使用工作流自动公开，选择 `publish`。它会在缺少草稿时新建并校验草稿，然后公开。仅该模式使用 production 环境。需要人工审批时，在仓库 Environments 中另设 required reviewers，工作流本身不配置审批人。
+4. 已有草稿时核对原标签提交、文件集合、每个附件和正文首行记录的清单摘要，保留已验证的原始字节。编辑说明时保留首行。遇到标签移动、缺件、摘要不符或已发布版本时停止。先人工核实原草稿，确需重建时撤销未公开的草稿后再运行。不可覆盖已公开版本。该流程不发布 Marketplace 或 crates.io。
+
+### 解压验收
+
+[打包 action](../../.github/actions/package/action.yml) 使用 Python 3.12 调用[脚本](../../tools/distribution/package.py)。平台包包含 CLI、许可证、双语安装说明、离线用户手册和完整 [Skill](../../skills/config-forge/SKILL.md)。独立 docs ZIP 根目录为 index.html 和 LICENSE，skill ZIP 根目录为 config-forge/。各平台检查本地锚点、Skill 引用及无工程 schema、validators 查询。
+
+仅 GNU 任务使用 Node 24 执行扩展单测和打包，复制同一 VSIX 到示例和独立下载。通过 [VS Code 宿主测试](../../tools/distribution/editor-smoke.sh) 用独立配置加载解包后的插件，检查 YAML 跳转和 CSV 修复。Linux CI 需要 xvfb-run 和 VS Code stable 下载，已有可执行文件时设置 CODE_BIN。解压 examples 后检查五份 Schema、Taplo 和 YAML 关联，执行 TOML、YAML、CFS 示例和 Skill 命令，复核 refs、预检无写出和两种 Schema Doc。
+
+CI 另用 Chrome 覆盖两版 HTML 的第 7～14 课。Ubuntu 质量检查确保 Lua 5.4 可用，执行生成的 Lua 模块，覆盖空键、位置参数和局部名称遮蔽。[矩阵测试](../../src/generator/index_tests.rs)按列名核对全部 11 行，结合[Lua 测试](../../src/generator/lua/tests.rs)和六个代码后端的接口断言。新增能力时同步扩展测试和[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
 
 CI / Release 的 Linux job 固定 `ubuntu-24.04`，避免 `ubuntu-latest` 自动迁移改变
 系统库和工具；quality 与 publish job 也使用该镜像。两个 workflow 的构建 runner /
@@ -28,6 +41,8 @@ Rust target 必须保持一致；Release 另提供 Linux musl target：
 | Runner | 架构 | Rust target | Artifact suffix |
 | --- | --- | --- | --- |
 | `ubuntu-24.04` | x64 | `x86_64-unknown-linux-gnu` | `linux-x64-gnu` |
+| `ubuntu-24.04` | x64 | `x86_64-unknown-linux-musl` | `linux-x64-musl`（仅 Release） |
+| `windows-latest` | x64 | `x86_64-pc-windows-msvc` | `windows-x64` |
 | `macos-15` | ARM64 | `aarch64-apple-darwin` | `macos-arm64` |
 | `macos-15-intel` | Intel x64 | `x86_64-apple-darwin` | `macos-x64` |
 

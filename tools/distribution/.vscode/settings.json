@@ -2,7 +2,9 @@
   "yaml.schemas": {
     "./schemas/configforge-yaml-project.schema.json": [
       "/editor/*.yaml",
-      "/editor/*.yml"
+      "/editor/*.yml",
+      "/yaml/*.yaml",
+      "/yaml/*.yml"
     ]
   }
 }

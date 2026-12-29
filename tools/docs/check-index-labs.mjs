@@ -19,6 +19,14 @@ function exercise() {
     el(id).value = value;
     el(id).dispatchEvent(new Event('input', {bubbles:true}));
   }
+  if (document.body.dataset.start) {
+    if (!el('lab').hidden || !el('design-0').textContent.includes('快速开始')) throw Error('Manual landing');
+    el('filterTitles').value = 'Agent Skill';
+    el('filterTitles').dispatchEvent(new Event('input'));
+    if (!el('empty').hidden) throw Error('Skill topic not searchable');
+    el('filterTitles').value = '';
+    el('filterTitles').dispatchEvent(new Event('input'));
+  }
   go('forgecheck');
   expect('next', '查询入口');
   go('lookup');
@@ -120,27 +128,29 @@ function exercise() {
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-const html = readFileSync(new URL('../../Documentation/Design/html/index.html', import.meta.url),'utf8');
-const page = path.join(dir, 'check.html');
-writeFileSync(page, html.replace('</body>', () => `<script>
-try { (${exercise})(); document.body.textContent = 'LABS_OK'; }
-catch(e) { document.body.textContent = 'LABS_FAILED ' + e.stack; }
-</script></body>`));
-// Chrome creates a private SingletonSocket directory under TMPDIR. The CI
-// job path plus Chrome's suffix exceeds Linux's 108-byte sun_path buffer.
-// Keep the profile and page in AGENT_WORK and shorten only Chrome's TMPDIR.
-const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
-for (const width of [1280,390]) {
-  const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
-    '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
-    '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
-  if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
-    const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
-    throw Error([
-      'Chrome failed at width ' + width + ' (' + reason + ')',
-      result.stderr?.slice(0, 4096),
-      result.stdout?.slice(-800),
-    ].join('\n'));
+for (const edition of ['Design', 'Guides']) {
+  const html = readFileSync(new URL(`../../Documentation/${edition}/html/index.html`, import.meta.url),'utf8');
+  const page = path.join(dir, 'check.html');
+  writeFileSync(page, html.replace('</body>', () => `<script>
+  try { (${exercise})(); document.body.textContent = 'LABS_OK'; }
+  catch(e) { document.body.textContent = 'LABS_FAILED ' + e.stack; }
+  </script></body>`));
+  // Chrome creates a private SingletonSocket directory under TMPDIR. The CI
+  // job path plus Chrome's suffix exceeds Linux's 108-byte sun_path buffer.
+  // Keep the profile and page in AGENT_WORK and shorten only Chrome's TMPDIR.
+  const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
+  for (const width of [1280,390]) {
+    const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
+      '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
+      '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+    if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
+      const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
+      throw Error([
+        'Chrome failed at width ' + width + ' (' + reason + ')',
+        result.stderr?.slice(0, 4096),
+        result.stdout?.slice(-800),
+      ].join('\n'));
+    }
+    console.log('Index lessons passed at width ' + width);
   }
-  console.log('Index lessons passed at width ' + width);
 }

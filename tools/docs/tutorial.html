@@ -188,7 +188,7 @@
       <div><strong>② 来源 · sources.xlsx</strong><small>invalid 工作表 · B3 是列名 id</small><samp id="physical"></samp></div>
       <div><strong>③ 导出结果</strong><span id="artifact"></span></div>
     </div>
-    <details><summary>怎样复现这份报告？</summary>
+    <details><summary>怎样从源码仓库复现这份报告？</summary>
       <p>复制<a href="../../../tests/fixtures/xlsx/sources.xlsx">测试工作簿</a>到独立目录。从<a href="../../../tests/cli_integration/xlsx.rs">工作簿测试</a>的 xlsx_cli_type_errors_include_sheet_and_physical_cell_in_all_reports 函数取出工程配置，保存为同目录的 ConfigForge.toml。用已安装的工具在该目录运行下面的命令。</p>
       <pre>config-forge --project ConfigForge.toml --target client --report json --report-output report.json</pre>
       <p>打开 report.json。先看 metadata.target，再看 issues 中的工作表、行和字段。表头在第 3 行，数据从第 5 行开始。修正副本后重复同一命令，检查 summary.error_count 和 out/items.json 中的编号。这里的 101 只用来验证整数能否通过。</p>

@@ -318,7 +318,8 @@ search.addEventListener('keydown', event => {
 function route() {
   let id;
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
-  const index = steps.findIndex(step => step.hash === '#' + (id || 'lab-bare'));
+  id ||= document.body.dataset.start || 'lab-bare';
+  const index = steps.findIndex(step => step.hash === '#' + id);
   document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
   byId('learn').hidden = false;
   byId('lab').hidden = index < 0;
@@ -362,7 +363,7 @@ window.addEventListener('keydown', event => {
   if (byId('lab').hidden || event.defaultPrevented || event.altKey || event.ctrlKey ||
       event.metaKey || event.shiftKey || event.target.closest('input, select, textarea')) return;
   const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-  const step = steps.findIndex(link => link.hash === (location.hash || '#lab-bare'));
+  const step = steps.findIndex(link => link.hash === (location.hash || '#' + (document.body.dataset.start || 'lab-bare')));
   if (offset && steps[step + offset]) {
     event.preventDefault();
     steps[step + offset].click();

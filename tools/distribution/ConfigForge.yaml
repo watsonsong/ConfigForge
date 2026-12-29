@@ -1,0 +1,16 @@
+project: { name: YamlExample, input: "." }
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields:
+      id: { type: uint32, range: [1, 100] }
+      state: State
+    indexes:
+      by_id: { fields: [id], unique: true, primary: true }
+imports: [Types.yaml]
+targets:
+  client:
+    tags: [client]
+    exports:
+      - { type: json, output: out }

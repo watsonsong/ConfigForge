@@ -1,5 +1,15 @@
 name: CI
+permissions:
+  contents: read
 on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
   push:
     branches: [ main ]
   pull_request:
@@ -12,8 +22,13 @@ jobs:
   quality-check:
     name: Quality checks (fmt, clippy, test)
     runs-on: ubuntu-24.04
+    outputs:
+      platforms: ${{ steps.matrix.outputs.platforms }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -25,6 +40,15 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - id: matrix
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "platforms=$(python tools/distribution/release.py matrix)" >> "$GITHUB_OUTPUT"
+      - name: Test release checks
+        run: python -m unittest discover -s tools/distribution
       - name: Install Node.js for TypeScript runtime tests
         uses: actions/setup-node@v7
         with:
@@ -84,27 +108,17 @@ jobs:
           cmake --build target/cpp-runtime --parallel 2
           ctest --test-dir target/cpp-runtime --output-on-failure
   build-cross-platform:
-    name: Build on ${{ matrix.os }}
+    name: Build ${{ matrix.suffix }}
     needs: quality-check
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            suffix: linux-x64-gnu
-          - os: macos-15
-            target: aarch64-apple-darwin
-            suffix: macos-arm64
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-            suffix: macos-x64
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            suffix: windows-x64
+      matrix: ${{ fromJSON(needs.quality-check.outputs.platforms) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -118,10 +132,16 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - name: Set distribution version
         shell: bash
-        run: echo "CONFIG_FORGE_VERSION=dev-${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "CONFIG_FORGE_VERSION=${VERSION:-dev-${GITHUB_SHA:0:12}}" >> "$GITHUB_ENV"
+      - name: Install musl tools
+        if: matrix.suffix == 'linux-x64-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build release binary
         run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Test platform behavior and core integrations
+        if: matrix.suffix != 'linux-x64-musl'
         run: cargo test --locked --target ${{ matrix.target }} --lib --test architecture --test lsp --test cli_integration --test runtime_compliance --test runtime_helper_release_metadata
       - uses: ./.github/actions/package
         with:

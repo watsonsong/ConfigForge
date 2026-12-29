@@ -14,11 +14,20 @@ is required.
 将同版本平台包解压，把可执行文件所在目录加入 PATH。在本说明所在目录运行上面的命令。
 去掉 `--dry-run` 可将产物写入 `standard/out/`。示例无需源码仓库。
 
+## YAML
+
+Compare yaml/ConfigForge.yaml and editor/ConfigForge.cfs. Both import Types.yaml.
+对比两个工程的字段、索引和目标。各自在独立目录使用相同的 CSV 和枚举。
+
+```sh
+config-forge --project yaml/ConfigForge.yaml --all-targets --dry-run
+```
+
 ## VS Code / 编辑器
 
 Open this folder as the workspace. Install Even Better TOML and YAML by Red Hat.
 The local `.taplo.toml` covers `standard/` and `.vscode/settings.json` maps
-`editor/*.yaml` and `editor/*.yml` to the bundled YAML project schema.
+YAML files under `editor/` and `yaml/` to the bundled YAML project schema.
 Use **Extensions → … → Install from VSIX** to install `configforge-cfs.vsix`.
 Open `editor/ConfigForge.cfs` and try Ctrl+Space for snippets. With the matching CLI on PATH, press F12 on `id` in `by_id(id)`, use Shift+F12 to find references, or trigger suggestions inside the parentheses for table fields. Hover over the index field for its type. Try changing it to `idd` and use Quick Fix to restore `id`. Foreign key type checks and asset default checks run while editing. Use the CLI for data and file checks. Validate with
 
@@ -83,7 +92,7 @@ Remove `--dry-run` to write Markdown and HTML table pages. Compare
 `standard/out/schema_docs/loot_pools.md` and
 `standard/out/schema_docs_html/loot_pools.html`. Both show the weighted
 pool, reward group exclusion and level interval. The matching platform
-package contains `Documentation/Design/html/index.html` with offline labs 7–14.
+package contains `index.html` with offline labs 7–14.
 
 去掉 `--dry-run` 后对照上述两份掉落表文档。查看 by_family 的互斥组和
 by_eligible 的区间端点，再打开同版本平台包中的离线教程第 7～14 课。

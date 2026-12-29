@@ -2,6 +2,32 @@
 
 从[最小工程](#71-最小用户工作流)开始，也可直接查看[常见操作](#72-用户常见任务)、[校验器示例](#运行校验器示例)或 [XLSX](#76-使用-xlsx-工作簿)。验收用例集中在 [QA 专题](12-qa.md)。
 
+## 从下载包开始
+
+解压适合当前平台的包，将可执行文件所在目录加入 PATH，用 `config-forge --version` 核对版本。已有工程时先看团队构建命令，沿用入口、目标和标签。没有工程时，可用下方 TOML 示例从零创建，或下载同一版本的 examples ZIP 直接试用。
+
+| 工程入口 | 如何选择 | 编辑辅助 |
+| --- | --- | --- |
+| TOML | 默认读取当前目录的 ConfigForge.toml | Taplo 关联 project 或 meta Schema |
+| [领域 YAML](03-configuration.md#领域-yaml) | 用 `--project ConfigForge.yaml` 指定，也支持 .yml | YAML 扩展关联 yaml-project 或 yaml-meta Schema |
+| [ConfigForge DSL](03-configuration.md#configforge-dsl) | 用 `--project ConfigForge.cfs` 指定 | ConfigForge CFS 扩展提供语法高亮和片段，语言服务需要配套 CLI |
+
+每个文件按自身后缀解析。跨格式导入时保留扩展名，检查使用处能否直接看到声明。改入口格式无需同时改写所有导入文件。
+
+### 在 VS Code 中修复一处数据错误
+
+使用包含 `editor/` 的示例包。在扩展面板选择「… → 从 VSIX 安装」，选择独立下载的 `configforge-cfs-<version>.vsix` 或示例包中的 `configforge-cfs.vsix`。用 VS Code 单独打开示例包的 `editor/` 文件夹，在受信任的工作区打开 `ConfigForge.cfs`。若只有高亮、无法跳转，在用户设置中将 `configforge.languageServer.path` 指向 CLI 的绝对路径。
+
+1. 在 `state: State;` 的类型名上按 F12，查看 Types.yaml 中的 Ready 和 Busy。
+2. 将 items.csv 最后一行的 Busy 改为 Bsy 并保存。运行命令面板中的 `ConfigForge: Validate Project Data and Assets`，在「问题」里定位错误。用快速修复或手动恢复 Busy，保存后重新检查。
+3. 在终端切回示例包根目录（editor 的上一级），执行下方命令。预期 client 预检成功，计划中包含 out/items.json，文件不会写出。要实际导出，确认输出位置后去掉 `--dry-run`。
+
+```sh
+config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
+```
+
+编辑器中的 Excel 预览为只读。复制候选值后，在原工作簿核对工作表、行和列，粘贴并保存，再运行校验。编辑器跳转只覆盖已加载的范围，交付前按实际目标和标签执行 CLI 预检。
+
 ## 7.1 最小用户工作流
 
 ### 1. 编写数据表

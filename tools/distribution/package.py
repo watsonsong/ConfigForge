@@ -13,7 +13,6 @@ import subprocess
 import tempfile
 import tomllib
 import zipfile
-from urllib.parse import unquote
 
 
 def archive(directory, destination, fmt):
@@ -44,7 +43,7 @@ def check_schemas(binary, root):
 
     settings = json.loads((root / ".vscode/settings.json").read_text(encoding="utf-8"))
     patterns = settings["yaml.schemas"]["./schemas/configforge-yaml-project.schema.json"]
-    if set(patterns) != {"/editor/*.yaml", "/editor/*.yml"}:
+    if set(patterns) != {"/editor/*.yaml", "/editor/*.yml", "/yaml/*.yaml", "/yaml/*.yml"}:
         raise ValueError("Invalid YAML schema association for editor example")
     with zipfile.ZipFile(root / "configforge-cfs.vsix") as vsix:
         package = json.loads(vsix.read("extension/package.json"))
@@ -72,63 +71,64 @@ def check_schemas(binary, root):
         raise ValueError(f"Missing Taplo schema mapping for {sorted(inputs)}")
 
 
-def bundle_docs(root):
-    # Keep the manual and its Markdown sources offline. Point references to
-    # repository-only files at the exact revision used to build the binary.
-    revision = os.environ.get("GITHUB_SHA") or subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], text=True
-    ).strip()
-    docs = Path("Documentation")
-    pages = [docs / "Design/html/index.html", Path("README.md"), Path("README.zh-CN.md")]
-    pages.extend(p for p in docs.rglob("*.md") if "DevLogs" not in p.parts)
-    for page in pages:
-        (root / page).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(page, root / page)
-
-    def rewrite(match):
-        link = match[2]
-        if link.startswith(("#", "https:", "http:", "mailto:")):
-            return match[0]
-        name, sep, fragment = link.partition("#")
-        target = (page.parent / unquote(name)).resolve().relative_to(Path.cwd())
-        if (root / target).exists():
-            return match[0]
-        if not target.exists():
-            raise FileNotFoundError(f"{page}: {link}")
-        kind = "tree" if target.is_dir() else "blob"
-        return (match[1] + f"https://github.com/watsonsong/ConfigForge/{kind}/"
-                + revision + "/" + target.as_posix() + sep + fragment)
-
-    for page in pages:
-        pattern = r'(href=")([^"]+)' if page.suffix == ".html" else r'(\]\()([^()\s]+)(?=\))'
-        output = root / page
-        text = page.read_text(encoding="utf-8")
-        if page.suffix == ".md":
-            # Sample Markdown inside a fenced block has its own link targets.
-            parts = re.split(r"(?ms)(^```[^\n]*\n.*?^```[ \t]*$)", text)
-            content = "".join(part if i % 2 else re.sub(pattern, rewrite, part)
-                              for i, part in enumerate(parts))
-        else:
-            content = re.sub(pattern, rewrite, text)
-        output.write_text(content, encoding="utf-8", newline="\n")
+def bundle_docs(root, version):
+    manual = Path("Documentation/Guides/html/index.html").read_text(encoding="utf-8")
+    manual = manual.replace("开发版 · 本地预览", f"ConfigForge {version}")
+    (root / "index.html").write_text(manual, encoding="utf-8", newline="\n")
 
 
-def check_manual(root):
-    manual = root / "Documentation/Design/html/index.html"
-    html = manual.read_text(encoding="utf-8")
-    for anchor in ("design-4a", "design-cookbook", "design-operations", "lab-dense", "lab-cost"):
+def check_manual(root, version):
+    html = (root / "index.html").read_text(encoding="utf-8")
+    for anchor in ("design-0", "design-4a", "design-7", "design-3", "design-6", "runtime",
+                   "design-cookbook", "design-operations", "lab-dense", "lab-cost"):
         if f'id="{anchor}"' not in html:
             raise ValueError(f"Missing manual section {anchor}")
-    for readme in ("README.md", "README.zh-CN.md"):
-        text = (root / readme).read_text(encoding="utf-8")
-        for link in ("Documentation/Design/html/index.html", "skills/config-forge/references/indexes.md",
-                     "Documentation/Guides/index-operations.md", "Documentation/Guides/index-cookbook.md"):
-            if f"]({link})" not in text or not (root / link).is_file():
-                raise ValueError(f"{readme}: missing local link {link}")
+    if f"ConfigForge {version}<" not in html or 'id="design-12"' in html:
+        raise ValueError("Wrong manual edition or version")
     for link in re.findall(r'href="([^"]+)"', html):
         if not link.startswith(("#", "https:", "http:")):
-            if not (manual.parent / unquote(link.split("#")[0])).exists():
+            raise FileNotFoundError(link)
+
+
+def shared_packages(destination, version, platform, binary):
+    prefix = f"config-forge-{version}"
+    shutil.copyfile("editors/vscode/configforge-cfs.vsix", destination / f"configforge-cfs-{version}.vsix")
+    skill = platform / "skills/config-forge"
+    for kind in ("docs", "skill"):
+        output = destination / f"{prefix}-{kind}.zip"
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive_file:
+            if kind == "docs":
+                archive_file.write(platform / "index.html", "index.html")
+                archive_file.write(platform / "LICENSE", "LICENSE")
+            else:
+                archive_file.write(platform / "LICENSE", "config-forge/LICENSE")
+                for file in sorted(skill.rglob("*")):
+                    if file.is_file():
+                        archive_file.write(file, file.relative_to(skill.parent))
+        unpacked = platform.parent / kind
+        shutil.unpack_archive(output, unpacked)
+        if kind == "docs":
+            check_manual(unpacked, version)
+        else:
+            check_skill(unpacked / "config-forge", binary)
+
+
+def check_skill(folder, binary):
+    guide = folder / "SKILL.md"
+    for page in folder.rglob("*.md"):
+        for link in re.findall(r'\]\(([^)]+)\)', page.read_text(encoding="utf-8")):
+            if not (page.parent / link).is_file():
                 raise FileNotFoundError(link)
+    for path in ("agents/openai.yaml", "references/indexes.md", "references/sources.md"):
+        if not (folder / path).is_file():
+            raise FileNotFoundError(path)
+    for reference in ("indexes.md", "sources.md"):
+        path = Path("references") / reference
+        if path.as_posix() not in guide.read_text(encoding="utf-8"):
+            raise ValueError(f"Missing Skill link to {reference}")
+        if (folder / path).read_bytes() != (Path("skills/config-forge") / path).read_bytes():
+            raise ValueError(f"Packaged {reference} differs from source")
+    check_commands(binary, guide, folder, queries=True)
 
 
 def examples(work, destination, version, binary, guide):
@@ -145,6 +145,11 @@ def examples(work, destination, version, binary, guide):
     shutil.copytree("tools/distribution/.vscode", root / ".vscode")
     shutil.copy(".vscode/extensions.json", root / ".vscode")
     shutil.copy("editors/vscode/configforge-cfs.vsix", root)
+    yaml = root / "yaml"
+    yaml.mkdir()
+    shutil.copy("tools/distribution/ConfigForge.yaml", yaml)
+    for name in ("Types.yaml", "items.csv"):
+        shutil.copy(Path("tests/fixtures/editor_project") / name, yaml)
     shutil.copytree("tests/fixtures/editor_navigation", root / "editor-navigation",
                     ignore=shutil.ignore_patterns("out", ".configforge"))
     shutil.copytree("tests/fixtures/editor_project", root / "editor",
@@ -155,6 +160,7 @@ def examples(work, destination, version, binary, guide):
     unpacked = archive(root, destination, "zip")
     check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
+    check_commands(binary, Path("Documentation/Guides/user-manual.md"), unpacked)
     check_commands(binary, guide, unpacked / "standard")
     check_commands(binary, guide.parent / "references/indexes.md", unpacked / "standard")
     refs = json.loads(subprocess.check_output(
@@ -186,24 +192,19 @@ def package(args, work):
     for path in (args.binary, "LICENSE"):
         shutil.copy(path, root)
     shutil.copytree("skills/config-forge", root / "skills/config-forge")
-    bundle_docs(root)
+    bundle_docs(root, version)
+    for readme in ("README.md", "README.zh-CN.md"):
+        shutil.copy(Path("tools/distribution/platform") / readme, root)
     unpacked = archive(root, args.output, "zip" if args.binary.suffix == ".exe" else "gztar")
-    check_manual(unpacked)
+    check_manual(unpacked, version)
     binary = unpacked / args.binary.name
     actual = subprocess.check_output([binary, "--version"], cwd=unpacked, text=True)
     if actual.strip() != f"config-forge {version}":
         raise RuntimeError(f"Unexpected binary version: {actual}")
     guide = unpacked / "skills/config-forge/SKILL.md"
-    for link in re.findall(r'\]\(([^)]+)\)', guide.read_text(encoding="utf-8")):
-        if not (guide.parent / link).is_file():
-            raise FileNotFoundError(link)
-    index_reference = guide.parent / "references/indexes.md"
-    if "references/indexes.md" not in guide.read_text(encoding="utf-8"):
-        raise ValueError("Missing Skill link to index guidance")
-    if index_reference.read_bytes() != Path("skills/config-forge/references/indexes.md").read_bytes():
-        raise ValueError("Packaged index guidance differs from its source")
-    check_commands(binary, guide, unpacked, queries=True)
+    check_skill(guide.parent, binary)
     if args.examples:
+        shared_packages(args.output, version, unpacked, binary)
         examples(work, args.output, version, binary, guide)
 
 

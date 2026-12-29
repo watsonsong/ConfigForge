@@ -11,7 +11,7 @@ ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通
 
 从 [Releases](https://github.com/watsonsong/ConfigForge/releases) 或 [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) 的 main 成功推送记录下载对应平台包（CI 保留 14 天）。CI 下载后还需解压其中的归档。将可执行文件所在目录加入 PATH，保留其中的 `skills/config-forge/SKILL.md` 供 Agent 读取。Skill 不会自动安装。
 
-平台包附带[离线教程和手册](Documentation/Design/html/index.html)、[索引实战](Documentation/Guides/index-cookbook.md)、[选型与排错](Documentation/Guides/index-operations.md)及 [Skill 索引指南](skills/config-forge/references/indexes.md)。教程可离线使用。源码链接需要联网，Cargo 命令在源码仓库中运行。
+平台包根目录的 `index.html` 是[离线用户手册](Documentation/Guides/html/index.html)。手册、Skill、示例和插件也可独立下载，分别为 `config-forge-<version>-docs.zip`、`config-forge-<version>-skill.zip`、`config-forge-<version>-examples.zip` 和 `configforge-cfs-<version>.vsix`。将完整的 config-forge 技能目录复制到 Agent 的技能目录。各组件使用同一版本或同一次 CI 构建，正式附件可用 SHA256SUMS 核对。
 
 运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
 
@@ -55,7 +55,7 @@ path = "schemas/configforge-project.schema.json"
 }
 ```
 
-从配套示例 ZIP 解压出 `configforge-cfs.vsix`，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 `editor/ConfigForge.cfs`，通过「触发建议」选择 `collection` 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。
+直接下载配套 VSIX 或从示例 ZIP 解压出 `configforge-cfs.vsix`，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 `editor/ConfigForge.cfs`，通过「触发建议」选择 `collection` 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。
 
 在受信任的工作区中，扩展会自动启动 PATH 中的 `config-forge lsp --stdio`。也可将用户设置 `configforge.languageServer.path` 指向配套可执行文件的绝对路径。输入 `字段名: ` 后触发建议，可选择内置类型以及本文件和直接导入文件中的 enum、struct。输入 `@range(1, ` 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 `configforge.languageServer.enabled`、工作区未受信任或 CLI 不可用时仍有静态支持。
 

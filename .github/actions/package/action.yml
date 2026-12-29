@@ -1,5 +1,5 @@
 name: Package ConfigForge
-description: Verify native archives and build one portable example on GNU Linux
+description: Verify native archives and build shared downloads on GNU Linux
 inputs:
   target:
     description: Native Rust target
@@ -36,17 +36,46 @@ runs:
         if [[ "$RUNNER_OS" == Windows ]]; then binary+=".exe"; fi
         if [[ "$PLATFORM" == linux-x64-gnu ]]; then options+=(--examples); fi
         python tools/distribution/package.py "$binary" "$PLATFORM" "${options[@]}"
+    - name: Exercise packed VSIX with the matching release CLI
+      if: inputs.platform == 'linux-x64-gnu'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        timeout 300 xvfb-run -a python tools/agent_work.py run -- bash tools/distribution/editor-smoke.sh \
+          "$PWD/target/$TARGET/release/config-forge" "target/distribution/configforge-cfs-$CONFIG_FORGE_VERSION.vsix"
     - uses: actions/upload-artifact@v7
-      if: github.event_name == 'push'
+      if: github.event_name != 'pull_request'
       with:
         name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-${{ inputs.platform }}
         path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-${{ inputs.platform }}.*
         if-no-files-found: error
         retention-days: 14
     - uses: actions/upload-artifact@v7
-      if: github.event_name == 'push' && inputs.platform == 'linux-x64-gnu'
+      if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
       with:
         name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-examples
         path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-examples.zip
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
+      with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-docs
+        path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-docs.zip
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
+      with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-skill
+        path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-skill.zip
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
+      with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-vsix
+        path: target/distribution/configforge-cfs-${{ env.CONFIG_FORGE_VERSION }}.vsix
         if-no-files-found: error
         retention-days: 14

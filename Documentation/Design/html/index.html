@@ -477,7 +477,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
       <div><strong>② 来源 · sources.xlsx</strong><small>invalid 工作表 · B3 是列名 id</small><samp id="physical"></samp></div>
       <div><strong>③ 导出结果</strong><span id="artifact"></span></div>
     </div>
-    <details><summary>怎样复现这份报告？</summary>
+    <details><summary>怎样从源码仓库复现这份报告？</summary>
       <p>复制<a href="../../../tests/fixtures/xlsx/sources.xlsx">测试工作簿</a>到独立目录。从<a href="../../../tests/cli_integration/xlsx.rs">工作簿测试</a>的 xlsx_cli_type_errors_include_sheet_and_physical_cell_in_all_reports 函数取出工程配置，保存为同目录的 ConfigForge.toml。用已安装的工具在该目录运行下面的命令。</p>
       <pre>config-forge --project ConfigForge.toml --target client --report json --report-output report.json</pre>
       <p>打开 report.json。先看 metadata.target，再看 issues 中的工作表、行和字段。表头在第 3 行，数据从第 5 行开始。修正副本后重复同一命令，检查 summary.error_count 和 out/items.json 中的编号。这里的 101 只用来验证整数能否通过。</p>
@@ -5563,12 +5563,49 @@ config-forge impact --current after.json --table items --key 17 --depth 4
 <h2 id="design-6-610-cli-分发与-agent-使用指南">6.10 CLI 分发与 Agent 使用指南</h2>
 <p>main 推送的试用包按平台和提交标识区分，保留 14 天，正式版本继续从 GitHub Releases 获取。两者使用相同的目录结构，包含可执行文件、许可证、中英文 README 和可选用的 <code>skills/config-forge/SKILL.md</code>。解压时不自动安装 Skill。</p>
 <p>Skill 面向在游戏工程中使用工具的 Agent，说明如何用 <code>schema</code> 和 <code>validators</code> 查询当前版本的配置结构及校验规则、确认项目与目标、用 <code>doctor</code> 检查环境、用 <code>--dry-run</code> 和 JSON 诊断定位错误、用 <code>refs</code> 评估引用影响，以及何时执行写入。仓库根目录的 AGENTS.md 继续服务于 ConfigForge 自身开发。</p>
-<p>根帮助注明 Skill 路径相对于可执行文件所在目录，提供 <code>config-forge --version</code> 方便核对版本。Skill 以独立文件随平台包交付。打包测试检查指南及其引用文件，并验证示例命令。</p>
+<p>根帮助注明 Skill 路径相对于可执行文件所在目录，提供 <code>config-forge --version</code> 方便核对版本。Skill 随平台包交付，也可独立下载完整目录 ZIP。平台包中的 index.html 与独立 docs ZIP 的离线用户手册保持一致。开发设计手册仅在源码仓库维护。打包测试检查指南及其引用文件，并验证示例命令。</p>
 <p>示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。</p>
-<p>示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 <code>--dry-run</code>。</p>
+<p>独立 VSIX 与示例内的扩展来自同一次打包。示例包包含独立 YAML 工程、editor-navigation 数据导航工程以及标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 <code>--dry-run</code>。</p>
 </article>
 <article id="design-7"><p class="source"><a href="../07-user-manual-and-qa.md">Markdown 源文档：07-user-manual-and-qa.md</a></p><h1 id="design-7-07-用户手册">07. 用户手册</h1>
 <p>从<a href="#design-7-71-最小用户工作流">最小工程</a>开始，也可直接查看<a href="#design-7-72-用户常见任务">常见操作</a>、<a href="#design-7-运行校验器示例">校验器示例</a>或 <a href="#design-7-76-使用-xlsx-工作簿">XLSX</a>。验收用例集中在 <a href="#design-12">QA 专题</a>。</p>
+<h2 id="design-7-从下载包开始">从下载包开始</h2>
+<p>解压适合当前平台的包，将可执行文件所在目录加入 PATH，用 <code>config-forge --version</code> 核对版本。已有工程时先看团队构建命令，沿用入口、目标和标签。没有工程时，可用下方 TOML 示例从零创建，或下载同一版本的 examples ZIP 直接试用。</p>
+<table>
+<thead>
+<tr>
+<th>工程入口</th>
+<th>如何选择</th>
+<th>编辑辅助</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TOML</td>
+<td>默认读取当前目录的 ConfigForge.toml</td>
+<td>Taplo 关联 project 或 meta Schema</td>
+</tr>
+<tr>
+<td><a href="#design-3-领域-yaml">领域 YAML</a></td>
+<td>用 <code>--project ConfigForge.yaml</code> 指定，也支持 .yml</td>
+<td>YAML 扩展关联 yaml-project 或 yaml-meta Schema</td>
+</tr>
+<tr>
+<td><a href="#design-3-configforge-dsl">ConfigForge DSL</a></td>
+<td>用 <code>--project ConfigForge.cfs</code> 指定</td>
+<td>ConfigForge CFS 扩展提供语法高亮和片段，语言服务需要配套 CLI</td>
+</tr>
+</tbody></table>
+<p>每个文件按自身后缀解析。跨格式导入时保留扩展名，检查使用处能否直接看到声明。改入口格式无需同时改写所有导入文件。</p>
+<h3 id="design-7-在-vs-code-中修复一处数据错误">在 VS Code 中修复一处数据错误</h3>
+<p>使用包含 <code>editor/</code> 的示例包。在扩展面板选择「… → 从 VSIX 安装」，选择独立下载的 <code>configforge-cfs-&lt;version&gt;.vsix</code> 或示例包中的 <code>configforge-cfs.vsix</code>。用 VS Code 单独打开示例包的 <code>editor/</code> 文件夹，在受信任的工作区打开 <code>ConfigForge.cfs</code>。若只有高亮、无法跳转，在用户设置中将 <code>configforge.languageServer.path</code> 指向 CLI 的绝对路径。</p>
+<ol>
+<li>在 <code>state: State;</code> 的类型名上按 F12，查看 Types.yaml 中的 Ready 和 Busy。</li>
+<li>将 items.csv 最后一行的 Busy 改为 Bsy 并保存。运行命令面板中的 <code>ConfigForge: Validate Project Data and Assets</code>，在「问题」里定位错误。用快速修复或手动恢复 Busy，保存后重新检查。</li>
+<li>在终端切回示例包根目录（editor 的上一级），执行下方命令。预期 client 预检成功，计划中包含 out/items.json，文件不会写出。要实际导出，确认输出位置后去掉 <code>--dry-run</code>。</li>
+</ol>
+<pre><code class="language-sh">config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
+</code></pre>
+<p>编辑器中的 Excel 预览为只读。复制候选值后，在原工作簿核对工作表、行和列，粘贴并保存，再运行校验。编辑器跳转只覆盖已加载的范围，交付前按实际目标和标签执行 CLI 预检。</p>
 <h2 id="design-7-71-最小用户工作流">7.1 最小用户工作流</h2>
 <h3 id="design-7-1-编写数据表">1. 编写数据表</h3>
 <p>此示例不预留第 2 行说明，因此下方显式设置 data_start_row = 2。</p>
@@ -11212,7 +11249,8 @@ search.addEventListener('keydown', event => {
 function route() {
   let id;
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
-  const index = steps.findIndex(step => step.hash === '#' + (id || 'lab-bare'));
+  id ||= document.body.dataset.start || 'lab-bare';
+  const index = steps.findIndex(step => step.hash === '#' + id);
   document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
   byId('learn').hidden = false;
   byId('lab').hidden = index < 0;
@@ -11256,7 +11294,7 @@ window.addEventListener('keydown', event => {
   if (byId('lab').hidden || event.defaultPrevented || event.altKey || event.ctrlKey ||
       event.metaKey || event.shiftKey || event.target.closest('input, select, textarea')) return;
   const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-  const step = steps.findIndex(link => link.hash === (location.hash || '#lab-bare'));
+  const step = steps.findIndex(link => link.hash === (location.hash || '#' + (document.body.dataset.start || 'lab-bare')));
   if (offset && steps[step + offset]) {
     event.preventDefault();
     steps[step + offset].click();

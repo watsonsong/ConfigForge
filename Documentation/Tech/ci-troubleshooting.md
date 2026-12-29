@@ -28,8 +28,8 @@ Action 自身的 Node 弃用 warning 与项目测试失败分开处理，先修�
 Action 自身的 Node runtime、项目 setup-node 提供的 Node 版本和 Actions Runner 版本分别管理。某次 run 的 warning/notice 数量与环境快照保留在 [文档审查日志](../DevLogs/phase-0010.md)，本节只维护当前约束。
 
 - 查官方 action.yml 的 runs.using 和 release notes，不用项目 node-version 或强制 runtime 环境变量掩盖 Action 弃用。
-- 当前 CI/Release 使用 checkout@v7、setup-node@v7、upload-artifact@v7、download-artifact@v8 和 action-gh-release@v3；这些版本使用 Node 24。升级时核对实际输入与权限约束。
-- 上传使用 archive: true，下载使用 merge-multiple: false，保持每个 artifact 独立目录及 archive/checksum 布局；发布步骤依赖此布局。
+- 当前 CI/Release 使用 checkout@v7、setup-node@v7、upload-artifact@v7 和 download-artifact@v8，发布步骤使用 GitHub CLI。升级时核对实际输入与权限约束。
+- 平台包与通用产物分别上传。Release 验收用 merge-multiple: true 汇集文件，按[预期清单](../../tools/distribution/release.py)校验后再次上传，发布只下载该汇总包。
 - Node 24 Action 至少要求 Actions Runner 2.327.1；checkout 跨 Docker 认证还要求 2.329.0。Self-hosted runner 升级 Action 前先核对 runner 版本。
 - Linux CI/Release 固定 ubuntu-24.04；OS label 仍会接收镜像每周更新。升级 OS 需验证完整矩阵并同步两个 workflow。
 - macOS ARM64 排队容量是 GitHub 服务问题，不能通过删除架构或关闭检查消除；持续影响交付时再评估服务容量或 runner 方案。
@@ -42,7 +42,7 @@ Action runtime、缓存服务、上传下载和 hosted image 的最终接入需�
 [setup-node 迁移说明](https://github.com/actions/setup-node/tree/v7)、
 [upload-artifact](https://github.com/actions/upload-artifact/tree/v7)、
 [download-artifact](https://github.com/actions/download-artifact/tree/v8) 与
-[Release Action](https://github.com/softprops/action-gh-release/tree/v3)，
+[GitHub CLI](https://cli.github.com/manual/gh_release_create)，
 不要仅根据 major 数字推断 runtime 或输入兼容性。
 
 ## 已验证的失败模式与预防规则

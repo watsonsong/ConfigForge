@@ -5,8 +5,12 @@ description: Edit, validate, troubleshoot or export game configuration in a Conf
 
 # ConfigForge
 
+Use the complete config-forge directory from the matching Skill ZIP or platform
+package, including agents and references. If the CLI and Skill come from different
+builds, check the installed help and schemas before relying on an example.
+
 Locate the project's pinned executable and check `config-forge --version`. Read
-the selected project entry (default ConfigForge.toml), its direct imports, the selected target's exports and any tag overrides.
+the selected project entry (default ConfigForge.toml, explicit --project for .yaml, .yml or .cfs), its direct imports, the selected target's exports and any tag overrides.
 Use the project's actual target names and paths. If several targets are affected,
 validate each. Examples are a separate download and are never required.
 
@@ -30,7 +34,8 @@ config-forge validators list
 config-forge validators describe range
 ```
 
-For editor setup, inspect existing Taplo rules before changing them. Keep
+For editor setup, inspect existing Taplo and YAML schema associations. For
+VS Code diagnostics and mixed imports, see [source guidance](references/sources.md). Keep
 schema files synchronized with the project's CLI version. Schema checks
 cannot resolve imports, foreign keys or source values. Verify with a dry run.
 

@@ -1,4 +1,4 @@
-# 文档维护与 Design HTML
+# 文档维护与离线 HTML
 
 ## 职责与阅读入口
 
@@ -17,6 +17,8 @@
 
 ## Design HTML 生成
 
+同一条构建命令更新两份离线文件。面向下载用户的[用户版](../Guides/html/index.html)默认打开[快速开始](../Guides/user-manual.md)，目录由[生成器](../../tools/docs/render-design.mjs)中的 editions 显式选择。按任务维护安装、三种入口、VS Code、Agent 和升级步骤。共享语法、CLI、校验器、数据字典、运行时与索引章节直接引用现有 Markdown。发布包只复制用户版并填入 CLI 版本。内部开发链接在用户版保留文字，选入章节的跳转使用本地锚点。新增章节时核对两版目录、离线命令和实际打包内容。
+
 [`Design/html/index.html`](../Design/html/index.html) 内含[互动教程](../Design/html/index.html#lab-bare)和[设计手册](../Design/html/index.html#design-0)。手册完整收录 Design README、各专题、Index Cookbook 和索引选型排错指南，沿用原有章节锚点。教程从两个奖励入口共用每日额度，讲到药剂数据的双端过滤与配套发布，再用标准工程演示六个查询场景和两个存储实验。模拟只展示案例中的字段和文件，不能替代 CLI 验证。工程实际生成的表文档另见 [schema_doc](../Design/11-schema-doc-generator.md)。
 
 在仓库根目录执行：
@@ -29,9 +31,9 @@ npm run docs:check --prefix tools/docs
 
 维护工具要求 Node.js 20+，使用 lockfile 固定的 Marked；不会修改 Rust/runtime 依赖。首次安装需要 npm 网络访问，安装后生成与检查均可离线执行。生成器先渲染 README，再按文件名排序收录 Design 根目录全部 Markdown。专题名使用两位编号和可选小写字母（如 `09c-expected-groups.md`），章节锚点沿用编号，插入子专题不会改变后续章节编号。输出统一使用 LF，不写时间戳；内部 Design 链接转换为页面锚点，其余相对链接调整到 HTML 所在目录。重复或缺失内部锚点导致失败。
 
-[示例校验](../../tools/docs/check-index-examples.mjs)随 docs:check 对比 Cookbook 的 TOML 与标准工程，并检查课程编号和入口。发布包保留本地 Markdown 和 HTML，源码引用在打包时改为构建提交的链接。
+[示例校验](../../tools/docs/check-index-examples.mjs)随 docs:check 对比 Cookbook 的 TOML 与标准工程，并检查课程编号和入口。两版保留互动教程。设计版继续链接仓库 Markdown 与源码，用户版独立运行，示例命令从 examples 解压目录执行。
 
-HTML 页面离线可读，教程可用左右方向键翻页，手册检索框按章、二级与三级标题筛选。禁用脚本或打印时直接显示设计手册。Design 的 fenced text 流程图按原文保留。不要直接修改 HTML，刷新结果和源文件一起提交。
+HTML 页面离线可读，教程可用左右方向键翻页，手册检索框按章、二级与三级标题筛选。禁用脚本或打印时直接显示对应手册。Design 的 fenced text 流程图按原文保留。不要直接修改 HTML，刷新结果和源文件一起提交。
 
 ### 维护互动教程
 

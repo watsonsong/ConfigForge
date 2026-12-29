@@ -834,8 +834,8 @@ main 推送的试用包按平台和提交标识区分，保留 14 天，正式�
 
 Skill 面向在游戏工程中使用工具的 Agent，说明如何用 `schema` 和 `validators` 查询当前版本的配置结构及校验规则、确认项目与目标、用 `doctor` 检查环境、用 `--dry-run` 和 JSON 诊断定位错误、用 `refs` 评估引用影响，以及何时执行写入。仓库根目录的 AGENTS.md 继续服务于 ConfigForge 自身开发。
 
-根帮助注明 Skill 路径相对于可执行文件所在目录，提供 `config-forge --version` 方便核对版本。Skill 以独立文件随平台包交付。打包测试检查指南及其引用文件，并验证示例命令。
+根帮助注明 Skill 路径相对于可执行文件所在目录，提供 `config-forge --version` 方便核对版本。Skill 随平台包交付，也可独立下载完整目录 ZIP。平台包中的 index.html 与独立 docs ZIP 的离线用户手册保持一致。开发设计手册仅在源码仓库维护。打包测试检查指南及其引用文件，并验证示例命令。
 
 示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。
 
-示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 `--dry-run`。
+独立 VSIX 与示例内的扩展来自同一次打包。示例包包含独立 YAML 工程、editor-navigation 数据导航工程以及标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 `--dry-run`。
