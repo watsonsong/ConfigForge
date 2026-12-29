@@ -1,6 +1,6 @@
 # 03a. 多格式前端、直接导入与迁移计划
 
-**状态**　P0 已建立[对照基线](../DevLogs/frontend-baseline.md)，P1 已落地[前端注册与 TOML 隔离](03-project-module-detail-design.md#33-文件前端)。P2 已实现[直接可见与文件互引](../Design/03-configuration.md#文件导入与可见性)。TOML 迁移随 P2 完成。P3 已实现[领域 YAML](../Design/03-configuration.md#领域-yaml)，原计划中的 YAML 阶段前移。P4 已实现 [ConfigForge DSL](../Design/03-configuration.md#configforge-dsl)。
+**状态**　P0 已建立[对照基线](../DevLogs/frontend-baseline.md)，P1 已落地[前端注册与 TOML 隔离](03-project-module-detail-design.md#33-文件前端)。P2 已实现[直接可见与文件互引](../Design/03-configuration.md#文件导入与可见性)。TOML 迁移随 P2 完成。P3 已实现[领域 YAML](../Design/03-configuration.md#领域-yaml)，原计划中的 YAML 阶段前移。P4 已实现 [ConfigForge DSL](../Design/03-configuration.md#configforge-dsl)。P5 已在 GameConfig 接入三格式入口与混合片段，见第 6 节。
 
 ## 1. 决策与范围
 
@@ -126,29 +126,24 @@ polymorphic collection items {
 
 ## 6. GameConfig 迁移清单
 
-按当前 ConfigForge.toml 可达的 8 个 Meta 文件、25 张表统计。十处外部类型或目标表引用合并为六条边，涉及五个文件，无文件环。保留入口原有八项作为构建清单。以下均是文件顶层写法，必须放在第一个 TOML 表头之前。
+GameConfig 使用 bfb98c4 工具锁。保留 ConfigForge.toml 的八项清单和工作簿，试点切换 Attributes.yaml、Items.cfs。25 张表的外部引用仍为六条直接依赖，无文件环。TOML 的 imports 放在第一个表头之前，CFS 每条 import 单独书写。
 
-| Meta 文件 | 应增加的声明 | 依据 |
+| 文件 | 直接导入 | 依据 |
 | --- | --- | --- |
-| Attributes.toml | 无 | CombatAttributes 只使用基础类型 |
-| Inventory.toml | `imports = ["Attributes.toml"]` | role_levels 和 enhancement_levels 的 attributes |
-| Items.toml | `imports = ["Attributes.toml", "Inventory.toml"]` | 两个 CombatAttributes 片段，weapon_types 和 belt_layouts 外键 |
-| Avatar.toml | `imports = ["Items.toml"]` | item_appearances.item_id |
-| Face.toml | `imports = ["Avatar.toml"]` | avatar_parameters、appearances |
-| Market.toml | `imports = ["Items.toml"]` | market_rules.item_id |
+| Attributes.yaml | 无 | CombatAttributes 只使用基础类型 |
+| Inventory.toml | Attributes.yaml | role_levels 和 enhancement_levels 的 attributes |
+| Items.cfs | Attributes.yaml、Inventory.toml | 两个 CombatAttributes 片段，weapon_types 和 belt_layouts 外键 |
+| Avatar.toml | Items.cfs | item_appearances.item_id |
+| Face.toml | Avatar.toml | avatar_parameters、appearances |
+| Market.toml | Items.cfs | market_rules.item_id |
 | CampShop.toml、Rules.toml | 无 | 尚无跨文件声明引用 |
 
-Items 的强化材料引用本表，Inventory 的 affix 关系在文件内。CampShop 中的 item_id、currency_id 暂无显式外键，不推断新业务规则。未导入的 Economy.toml 仍排除，禁止扫描整个目录自动参与链接。
+Items 的强化材料引用本表，Inventory 的 affix 关系在文件内。未导入的 Economy.toml 仍排除。复制文件用于隔离构建，不会将目录中的所有文件加入声明图。
 
-**最值得提前验证的是声明顺序。** 当前入口先列 Items，后列 Inventory。按现有递归完成顺序，增加导入后 Inventory 将提前到 Items 之前，连带影响 Avatar、Face 的相对位置。先用旧版工具对补边前后做隔离对照，再用新版构建已补边的同一份配置。分开审查顺序变化和前端迁移差异。若涉及序号、二进制布局或客户端接口变化，阻断切换并设计显式稳定顺序，不能直接更新快照掩盖变化。
-
-| 配套项 | 影响与操作 |
-| --- | --- |
-| .taplo.toml、Schemas | Meta 绑定已接受 imports。同步生成物或对完整片段匹配 project Schema。YAML 增加映射，DSL 单独提供语法检查 |
-| Tools/ConfigForge.lock.json、Tools/toolchain.py | 当前按提交和平台摘要校验。先验证确定版本，再配套升级锁文件及可用包，不绕过检查 |
-| Tools/export.py、Tools/review.py | copy_inputs 已整体复制 Meta、Data，但入口固定为 ConfigForge.toml，监听只涵盖 TOML Meta 等现有输入。混用前扩展后缀与变动检测，切根前统一传递入口。若导入 Meta 外目录，暂存和基线也须覆盖，禁止遗漏输入或越界复制 |
-| Tools/source_audit.py、测试与说明 | 改写固定 Items.toml 提示，更新导出、Review、监听和双端生成测试。保留 Face、Market 业务锁与现有工作簿 |
-| server、client 与文档 | 在隔离目录比较 Rust、Unreal、双端 JSON、Schema 文档、关系快照及过滤结果。确认没有意外导出、字段变更或丢表后再发布 |
+- GameConfig 脚本从工程根目录选择唯一的 ConfigForge.toml、ConfigForge.yaml、ConfigForge.yml 或 ConfigForge.cfs。多入口时传 --project。此策略属于 GameConfig 包装脚本，ConfigForge CLI 自身默认仍为 ConfigForge.toml。
+- Tools/project_inputs.py 为复制和监听提供相同的文件集合。保存相对路径，拒绝符号链接。导出、失败重试、双端快照和引用查询使用同一入口，--base-project 支持独立指定基线目录或入口文件。
+- TOML 和 YAML 各有工程与独立 Meta Schema，CFS 调用锁定 CLI 校验。Face、Market 业务锁和双端发布回滚保持原有约束。
+- 对照时固定工具版本和数据，分别导出迁移前的纯 TOML 与迁移后的配置，按相对路径和 SHA-256 核对 26 份服务端、20 份客户端、45 份文档和 3 份 Review 快照。源码基线评审覆盖逻辑差异，运行时文件比较需使用快照。发布清单单独记录工具版本。
 
 ## 7. 分阶段实施与放行条件
 
@@ -162,7 +157,7 @@ P0 和 P1 的实际验收范围见文首记录。直接可见与 TOML 迁移在 
 | P2 TOML 项目迁移 | GameConfig 先在旧工具下补六条边，再切换新工具锁。保持工作簿、根文件格式及目标不变 | 两仓 CI 和隔离导出对照通过，Review 无未解释的语义差异。此阶段可单独发布直接导入契约 |
 | P3 领域 YAML | YAML 前端、名称映射、简写、完整参数、项目与导出配置、位置映射、编辑器 Schema | 独立 YAML 根与 TOML 混合可构建。Items 全量样例展开后与 TOML 等价。拒绝重复键和冲突简写 |
 | P4 DSL | 语法规范、解析与恢复、AST 转换、受限规则、配置块、通用 Validator、文档描述 | DSL 可独立作根；用 Items 验证片段、外键、条件、算术与类型复用，非法表达式准确定位 |
-| P5 混合发布 | 三格式交叉矩阵、项目脚本、手册和分文件迁移指南。可选试点 Attributes.yaml 与 Items.cfs | 全链路生成和双端消费通过。监听、隔离复制、快照、回退演练通过。保留纯 TOML 项目的正常使用 |
+| P5 混合发布 | 三格式交叉矩阵、项目脚本、手册和分文件迁移指南。已试点 Attributes.yaml 与 Items.cfs | 全链路生成和双端消费通过。监听、隔离复制、快照、回退演练通过。保留纯 TOML 项目的正常使用 |
 
 **成本集中点**　P1 和 P2 影响面最大，取决于公开类型兼容和引用覆盖。TOML 迁移配置编辑量小，联调风险取决于顺序。P3 可复用 YAML 语法生态，主要投入在规范化与定位。P4 需独立维护语法和错误恢复，长期投入最高。完整 LSP、格式化器和自动转换工具单独估算，不作为直接导入上线依赖。
 
