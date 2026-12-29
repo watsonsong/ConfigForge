@@ -14,6 +14,31 @@ is required.
 将同版本平台包解压，把可执行文件所在目录加入 PATH。在本说明所在目录运行上面的命令。
 去掉 `--dry-run` 可将产物写入 `standard/out/`。示例无需源码仓库。
 
+## VS Code / 编辑器
+
+Open this folder as the workspace. Install Even Better TOML and YAML by Red Hat.
+The local `.taplo.toml` covers `standard/` and `.vscode/settings.json` maps
+`editor/*.yaml` and `editor/*.yml` to the bundled YAML project schema.
+Use **Extensions → … → Install from VSIX** to install `configforge-cfs.vsix`.
+Open `editor/ConfigForge.cfs` and try Ctrl+Space for snippets. Validate with
+
+在 VS Code 中打开本目录，安装 Even Better TOML 和 Red Hat YAML。TOML 关联见
+`.taplo.toml`，YAML 关联见 `.vscode/settings.json`。从扩展面板的「…」选择
+「从 VSIX 安装」，选本目录的 `configforge-cfs.vsix`。打开 `editor/Types.yaml`
+检查枚举定义，再打开 `editor/ConfigForge.cfs` 体验染色和代码片段。跨文件检查请运行
+
+```sh
+config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
+```
+
+In a trusted workspace the extension starts the matching CLI on PATH. Set
+`configforge.languageServer.path` to override it. Try signature help inside
+`@range(1, 100)`. The editor analyses each CFS file independently.
+
+在受信任的工作区打开 CFS 文件，扩展会自动启动 PATH 中的配套 CLI。可通过用户设置
+`configforge.languageServer.path` 指定绝对路径。在 `@range(1, 100)` 中体验参数提示。
+当前补全只识别本文件定义的类型，示例中的跨文件 State 引用由上述预检命令验证。
+
 ## Validator showcase / 校验器示例
 
 Open the extracted folder containing this README in a Taplo-enabled editor.

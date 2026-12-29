@@ -1,0 +1,100 @@
+{
+  "CFS import": {
+    "prefix": "import",
+    "body": [
+      "import \"${1:Types.yaml}\";"
+    ]
+  },
+  "CFS project": {
+    "prefix": "project",
+    "body": [
+      "project {",
+      "\tname = \"${1:Game}\";",
+      "\tinput = \"${2:Data}\";",
+      "}"
+    ]
+  },
+  "CFS target": {
+    "prefix": "target",
+    "body": [
+      "target ${1:client} {",
+      "\ttags = [$1];",
+      "\texport json { output = \"${2:out}\"; }",
+      "}"
+    ]
+  },
+  "CFS export": {
+    "prefix": "export",
+    "body": [
+      "export ${1:json} { output = \"${2:out}\"; }"
+    ]
+  },
+  "CFS defaults": {
+    "prefix": "defaults",
+    "body": [
+      "defaults {",
+      "\trequired = ${1|true,false|};",
+      "}"
+    ]
+  },
+  "CFS enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:State} { ${2:Ready}, ${3:Busy} }"
+    ]
+  },
+  "CFS struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Stats} {",
+      "\t${2:hp}: ${3:uint32};",
+      "}"
+    ]
+  },
+  "CFS collection": {
+    "prefix": "collection",
+    "body": [
+      "collection ${1:items} {",
+      "\tsource csv(\"$1.csv\");",
+      "\t${2:id}: uint32;",
+      "\tprimary unique index by_id($2);",
+      "}"
+    ]
+  },
+  "CFS source": {
+    "prefix": "source",
+    "body": [
+      "source csv(\"${1:items.csv}\");"
+    ]
+  },
+  "CFS xlsx": {
+    "prefix": "xlsx",
+    "body": [
+      "source xlsx(\"${1:Items.xlsx}\", \"${2:Items}\");"
+    ]
+  },
+  "CFS index": {
+    "prefix": "index",
+    "body": [
+      "primary unique index ${1:by_id}(${2:id});"
+    ]
+  },
+  "CFS range": {
+    "prefix": "range",
+    "body": [
+      "@range(${1:1}, ${2:100})"
+    ]
+  },
+  "CFS ref": {
+    "prefix": "ref",
+    "body": [
+      "@ref(${1:items})"
+    ]
+  },
+  "CFS length": {
+    "prefix": "length",
+    "body": [
+      "@length(min = ${1:1}, max = ${2:32})"
+    ]
+  }
+}

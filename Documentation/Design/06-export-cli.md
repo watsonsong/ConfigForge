@@ -630,6 +630,9 @@ config-forge --project ConfigForge.toml --all-targets
 | 参数 | 说明 |
 | --- | --- |
 | `--project <FILE>` | Project Config 路径。 |
+| `--restrict-imports` | 限制为入口目录内的相对导入。 |
+| `--isolate-inputs` | 包含导入限制，并要求数据和资源根目录是工程内已存在的相对目录。 |
+| `--allow-legacy-toml` | 将无后缀或未注册后缀的旧配置按 TOML 解析。 |
 | `--target <NAME>` | 要构建的 target 名称，可重复指定。 |
 | `--all-targets` | 构建全部目标，与 `--target` 互斥。 |
 | `--tag <TAG>` | 可重复，追加到 target tags，影响可见性及 override source selection。 |
@@ -693,15 +696,25 @@ config-forge validators list --format markdown > validators.md
 
 ### 6.6.3 生成配置 Schema
 
-无需工程或数据源。命令将一份独立的 JSON Schema 输出到 stdout，适用于 [TOML 配置](03-configuration.md#39-toml-编辑器配置)。三条命令可分别执行。
+无需工程或数据源。命令将一份独立的 JSON Schema 输出到 stdout，适用于 [TOML](03-configuration.md#39-toml-编辑器配置) 和 [YAML](03-configuration.md#310-yaml-与-cfs-编辑器配置)。以下命令可分别执行。
 
 ```bash
 config-forge schema project > configforge-project.schema.json
 config-forge schema meta > configforge-meta.schema.json
 config-forge schema validator > configforge-validator.schema.json
+config-forge schema yaml-project > configforge-yaml-project.schema.json
+config-forge schema yaml-meta > configforge-yaml-meta.schema.json
 ```
 
 `validators list --format json` 提供可阅读的规则目录。这里的 `schema validator` 生成机器可验证的单条规则约束。两者都独立于生成游戏数据表文档的 `schema_doc` 任务。
+
+### 6.6.4 CFS 语言服务
+
+```sh
+config-forge lsp --stdio
+```
+
+供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的 CFS 文档，以 shutdown 请求和 exit 通知结束。当前服务只分析内存中的单个文件，不跟随导入，不读取数据源，不生成产物。[VS Code 配置和使用](03-configuration.md#310-yaml-与-cfs-编辑器配置)。
 
 ## 6.7 退出码
 
@@ -815,4 +828,4 @@ Skill 面向在游戏工程中使用工具的 Agent，说明如何用 `schema` �
 
 示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。
 
-示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema 和 Taplo 配置，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，逐字节比对三份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 `--dry-run`。
+示例包包含标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 `--dry-run`。

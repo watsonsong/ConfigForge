@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod lexer;
+pub(crate) use lexer::editor_tokens;
 mod syntax;
 use super::{
     ConfigFrontend, FrontendDescriptor, ProjectFragment, SourceFile, domain, domain::error,

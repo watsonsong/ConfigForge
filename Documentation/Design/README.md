@@ -23,7 +23,7 @@
 | scalar/list default | Stable | 支持 primitive / enum scalar default；支持 primitive / enum list default。复杂 struct/table default 当前不支持。 |
 | target tags / export_when / row_export | Stable | 已接入 validation、runtime export 和 codegen target-aware 视图。 |
 | asset validation / completion / manifest | Implemented MVP | [资源专题](08-asset-validation-and-manifest.md#82-当前状态)涵盖目标可见性、引用补齐、嵌套字段和 JSON / Unreal CSV 清单。 |
-| TOML 编辑器支持 | Implemented MVP | [本地 JSON Schema 与 Taplo](03-configuration.md#39-toml-编辑器配置)、[可运行校验示例](07-user-manual-and-qa.md#运行校验器示例) |
+| 编辑器支持 | Implemented MVP | [YAML 关联与 CFS 单文件语言服务](03-configuration.md#310-yaml-与-cfs-编辑器配置)、 [本地 JSON Schema 与 Taplo](03-configuration.md#39-toml-编辑器配置)、[可运行校验示例](07-user-manual-and-qa.md#运行校验器示例) |
 | 校验器目录 | Implemented MVP | [离线查询、JSON 元数据和 Markdown 参考手册](06-export-cli.md#662-查询内置校验器) |
 | validators | Implemented MVP | 已注册规则见 [按作用域分类的清单](09-builtin-validators.md#94-当前规则分层)；基础 required/type/enum/unique/FK 仍由 validation 主流程或专门模块执行，尚未全部迁移为 registry implicit validators。专题设计见 [`09-builtin-validators.md`](09-builtin-validators.md)。 |
 | [跨表关联计数与序列覆盖](09c-expected-groups.md) | Implemented MVP | `group_count` 沿命名外键检查每条可见主记录，包括没有明细的组。`continuous` 按主记录的固定或动态边界检查完整序列。两者共享复合唯一索引和报告模板。见[实现设计](../Implementation/15-expected-group-validation.md)。 |

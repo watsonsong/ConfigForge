@@ -277,7 +277,7 @@ unique = true
 primary = true
 ```
 
-当前仅支持 TOML。XML 示例和命名映射草案不属于当前配置契约。
+上例使用 TOML，另支持 YAML 和 CFS。XML 示例和命名映射草案不属于当前配置契约。
 
 命名约定：
 
@@ -848,7 +848,7 @@ export = false
 
 ## 3.9 TOML 编辑器配置
 
-配置文件使用 TOML。编辑器读取 JSON Schema Draft 7，提供键名、枚举值、必填项和部分参数组合的提示。仓库和示例 ZIP 均附带离线 Schema。用支持 Taplo 的编辑器打开仓库根目录或解压后的示例包根目录，使其发现 `.taplo.toml`。各文档只引用文件内的 definitions，可独立复制。
+VS Code 安装 Even Better TOML 并打开工程根目录。编辑器读取 JSON Schema Draft 7，提供键名、枚举值、必填项和部分参数组合的提示。仓库和示例 ZIP 均附带离线 Schema。用支持 Taplo 的编辑器打开仓库根目录或解压后的示例包根目录，使其发现 `.taplo.toml`。各文档只引用文件内的 definitions，可独立复制。
 
 | 配置对象 | Schema | 应用范围 |
 | --- | --- | --- |
@@ -866,3 +866,33 @@ path = "schemas/configforge-project.schema.json"
 ```
 
 编辑器逐个文件检查。生成器的专属导出选项保留开放，字段类型允许自定义 Enum 和 Struct 名。跨文件引用、字段兼容性、动态默认值、大小关系、运行时数据与目标过滤仍需执行 `--dry-run`。生成命令见 [CLI](06-export-cli.md#663-生成配置-schema)。
+
+## 3.10 YAML 与 CFS 编辑器配置
+
+从工程根目录运行以下命令，升级 CLI 后重新生成。示例 ZIP 已包含五份 Schema 和两套关联配置，打开解压后的 README 所在目录即可发现配置。
+
+```sh
+mkdir -p schemas
+config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
+```
+
+在 VS Code 中安装 Even Better TOML 和 Red Hat YAML。按实际路径和大小写调整匹配规则，把下面的关联并入工程根目录的 `.vscode/settings.json`。独立 Meta 可改用 `schema yaml-meta` 生成的 Schema，避免同一文件同时匹配两套规则。
+
+```json
+{
+  "yaml.schemas": {
+    "./schemas/configforge-yaml-project.schema.json": [
+      "/ConfigForge.yaml", "/ConfigForge.yml",
+      "/meta/**/*.yaml", "/meta/**/*.yml"
+    ]
+  }
+}
+```
+
+在匹配的 YAML 文件顶层触发建议，应能看到 `tables`。若没有提示，检查工作区根目录、扩展启用状态、路径大小写和其他 Schema 关联。含 imports 的片段使用 project 版本。
+
+从配套示例 ZIP 解压出 `configforge-cfs.vsix`，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 `editor/ConfigForge.cfs`，通过「触发建议」选择 `collection` 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。
+
+在受信任的工作区中，扩展会自动启动 PATH 中的 `config-forge lsp --stdio`。也可将用户设置 `configforge.languageServer.path` 指向配套可执行文件的绝对路径。输入 `字段名: ` 后触发建议，可选择内置类型和本文件的 enum、struct。输入 `@range(1, ` 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 `configforge.languageServer.enabled`、工作区未受信任或 CLI 不可用时仍有静态支持。跨文件类型补全和跳转尚未实现。
+
+在示例根目录执行 `config-forge --project editor/ConfigForge.cfs --all-targets --dry-run`，检查 CFS 表能否引用 YAML 枚举并读取 CSV。参见[语言服务实现与后续计划](../Implementation/16-editor-language-service.md)。

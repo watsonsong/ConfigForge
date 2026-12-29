@@ -122,7 +122,7 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Test platform behavior and core integrations
-        run: cargo test --locked --target ${{ matrix.target }} --lib --test architecture --test cli_integration --test runtime_compliance --test runtime_helper_release_metadata
+        run: cargo test --locked --target ${{ matrix.target }} --lib --test architecture --test lsp --test cli_integration --test runtime_compliance --test runtime_helper_release_metadata
       - uses: ./.github/actions/package
         with:
           target: ${{ matrix.target }}

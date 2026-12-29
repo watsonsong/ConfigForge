@@ -1,0 +1,7 @@
+node_modules/**
+test.cjs
+package-lock.json
+*.vsix
+extension.cjs
+smoke.cjs
+build.cjs

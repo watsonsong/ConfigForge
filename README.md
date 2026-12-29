@@ -5,7 +5,7 @@
 
 # ConfigForge
 
-ConfigForge is a schema-driven game configuration export tool written in Rust. Define schemas in TOML Meta files, validate designer-authored CSV/XLSX data, and generate runtime data, typed access code, and supporting documents from the same definitions.
+ConfigForge is a schema-driven game configuration export tool written in Rust. Define schemas in TOML, YAML or CFS files, validate designer-authored CSV/XLSX data, and generate runtime data, typed access code, and supporting documents from the same definitions.
 
 ## Download and run
 
@@ -30,6 +30,7 @@ Examples ZIP already includes the schemas and Taplo configuration.
 ```sh
 mkdir -p schemas
 config-forge schema project > schemas/configforge-project.schema.json
+config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 config-forge validators list
 config-forge validators describe range
 ```
@@ -43,6 +44,23 @@ include = ["ConfigForge.toml", "meta/*.toml"]
 [rule.schema]
 path = "schemas/configforge-project.schema.json"
 ```
+
+In VS Code install Even Better TOML and YAML by Red Hat. Merge this mapping into the workspace root's `.vscode/settings.json`. Adjust case and paths to match your imports. For standalone Meta files use `schema yaml-meta` with a separate, non-overlapping pattern.
+
+```json
+{
+  "yaml.schemas": {
+    "./schemas/configforge-yaml-project.schema.json": [
+      "/ConfigForge.yaml", "/ConfigForge.yml",
+      "/meta/**/*.yaml", "/meta/**/*.yml"
+    ]
+  }
+}
+```
+
+Extract `configforge-cfs.vsix` from the matching examples ZIP and select **Extensions → … → Install from VSIX**. Open `editor/ConfigForge.cfs`, trigger suggestions and insert the `collection` snippet. Tab moves between placeholders. The extension supports highlighting, comments, brackets, indentation and folding. Use the CLI for cross-file checks.
+
+In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH. Alternatively set `configforge.languageServer.path` to the matching executable. Get diagnostics, a top-level outline, local type completion after `:` and parameter hints inside `@range()` while editing. Disable `configforge.languageServer.enabled` to keep only static features. Cross-file completion and navigation are pending.
 
 Use `schema meta` for pure Meta declarations and `schema validator` for a
 single rule object. Use `schema project` for imported fragments with project

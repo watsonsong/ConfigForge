@@ -1,0 +1,29 @@
+{
+  "name": "ConfigForge CFS",
+  "scopeName": "source.cfs",
+  "patterns": [
+    { "name": "comment.line.documentation.cfs", "match": "///.*$" },
+    { "name": "comment.line.double-slash.cfs", "match": "//.*$" },
+    {
+      "name": "string.quoted.double.cfs", "begin": "\"", "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.cfs", "match": "\\\\(?:u[0-9a-fA-F]{4}|.)" }]
+    },
+    {
+      "match": "\\b(enum|struct|collection|table|object|fragment|asset_kind|target|index)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": { "name": "storage.type.cfs" },
+        "2": { "name": "entity.name.type.cfs" }
+      }
+    },
+    { "name": "entity.other.attribute-name.cfs", "match": "@[\\p{L}_][\\p{L}\\p{N}_]*" },
+    { "name": "variable.other.property.cfs", "match": "\\b[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*[:=](?!=))" },
+    { "name": "keyword.control.cfs", "match": "\\b(import|project|assets|defaults|export|source|override_source|with|rules|validate|requires|excludes)\\b" },
+    { "name": "storage.modifier.cfs", "match": "\\b(primary|unique|polymorphic)\\b" },
+    { "name": "storage.type.cfs", "match": "\\b(enum|struct|collection|table|object|fragment|asset_kind|target|index)\\b" },
+    { "name": "constant.language.boolean.cfs", "match": "\\b(true|false)\\b" },
+    { "name": "constant.numeric.cfs", "match": "(?<!\\w)-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b" },
+    { "name": "support.function.cfs", "match": "\\b[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()" },
+    { "name": "support.type.cfs", "match": "\\b(u?int(?:32|64)?|i64|bool|string|text|asset|float|color|vector[234](?:_int)?)\\b" },
+    { "name": "keyword.operator.cfs", "match": "[<>!=]=?|[+*]" }
+  ]
+}

@@ -16,3 +16,7 @@ lcov.info
 
 # Disposable agent jobs
 /.agent-work/
+/editors/vscode/node_modules/
+/editors/vscode/*.vsix
+/editors/vscode/LICENSE
+/editors/vscode/dist/

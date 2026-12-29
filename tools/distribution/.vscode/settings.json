@@ -1,0 +1,8 @@
+{
+  "yaml.schemas": {
+    "./schemas/configforge-yaml-project.schema.json": [
+      "/editor/*.yaml",
+      "/editor/*.yml"
+    ]
+  }
+}

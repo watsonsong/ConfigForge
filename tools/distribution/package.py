@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+import zipfile
 from urllib.parse import unquote
 
 
@@ -40,6 +41,22 @@ def check_schemas(binary, root):
         expected = subprocess.check_output([binary, "schema", kind], cwd=root)
         if path.read_bytes() != expected:
             raise RuntimeError(f"{path.name} differs from config-forge schema {kind}")
+
+    settings = json.loads((root / ".vscode/settings.json").read_text(encoding="utf-8"))
+    patterns = settings["yaml.schemas"]["./schemas/configforge-yaml-project.schema.json"]
+    if set(patterns) != {"/editor/*.yaml", "/editor/*.yml"}:
+        raise ValueError("Invalid YAML schema association for editor example")
+    with zipfile.ZipFile(root / "configforge-cfs.vsix") as vsix:
+        package = json.loads(vsix.read("extension/package.json"))
+        if not vsix.read("extension/" + package["main"].removeprefix("./")):
+            raise ValueError("Missing CFS language client")
+        manifest = package["contributes"]
+        language = manifest["languages"][0]
+        if ".cfs" not in language["extensions"]:
+            raise ValueError("Missing CFS association")
+        for file in (language["configuration"], manifest["grammars"][0]["path"],
+                     manifest["snippets"][0]["path"]):
+            json.loads(vsix.read("extension/" + file.removeprefix("./")))
 
     config = tomllib.loads((root / ".taplo.toml").read_text(encoding="utf-8"))
     project_schema = Path("schemas/configforge-project.schema.json")
@@ -125,6 +142,11 @@ def examples(work, destination, version, binary, guide):
         shutil.copy(fixture / config, project)
     shutil.copytree("schemas", root / "schemas")
     shutil.copy("tools/distribution/.taplo.toml", root)
+    shutil.copytree("tools/distribution/.vscode", root / ".vscode")
+    shutil.copy(".vscode/extensions.json", root / ".vscode")
+    shutil.copy("editors/vscode/configforge-cfs.vsix", root)
+    shutil.copytree("tests/fixtures/editor_project", root / "editor",
+                    ignore=shutil.ignore_patterns("out", ".configforge"))
     for folder in ("Content", "data", "i18n", "meta"):
         shutil.copytree(fixture / folder, project / folder)
 

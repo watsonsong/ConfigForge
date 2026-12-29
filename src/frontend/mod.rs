@@ -7,6 +7,7 @@ mod graph;
 mod visibility;
 pub(crate) use graph::ModuleGraph;
 mod cfs;
+pub(crate) use cfs::editor_tokens;
 mod domain;
 mod loader;
 mod model;

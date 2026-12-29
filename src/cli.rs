@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod lsp;
 mod review;
 mod validators;
 
@@ -22,7 +23,7 @@ use crate::{
 #[command(
     name = "config-forge",
     version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Generate TOML and YAML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Start the CFS language server with config-forge lsp --stdio. Generate TOML and YAML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -300,7 +301,18 @@ struct Inputs {
     #[command(flatten)]
     loading: LoadOptions,
 }
+#[derive(Parser)]
+#[command(
+    bin_name = "config-forge lsp",
+    about = "Serve CFS editor requests over standard input/output"
+)]
+struct Lsp {
+    /// Use LSP framing over stdin and stdout.
+    #[arg(long, required = true)]
+    stdio: bool,
+}
 enum Request {
+    Lsp,
     Inputs(Inputs),
     Frontends,
     Snapshot(review::Snapshot),
@@ -314,7 +326,9 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "inputs") {
+        if args.get(1).is_some_and(|s| s == "lsp") {
+            Lsp::try_parse_from(&args[1..]).map(|_| Self::Lsp)
+        } else if args.get(1).is_some_and(|s| s == "inputs") {
             Inputs::try_parse_from(&args[1..]).map(Self::Inputs)
         } else if args.get(1).is_some_and(|s| s == "frontends") {
             Frontends::try_parse_from(&args[1..]).map(|_| Self::Frontends)
@@ -351,6 +365,7 @@ impl Request {
                 );
                 Ok(true)
             }
+            Self::Lsp => lsp::run(),
             Self::Frontends => {
                 println!(
                     "{}",
@@ -496,7 +511,9 @@ pub fn run_main() -> ExitCode {
         Request::Snapshot(c) => c.diagnostic_format,
         Request::Diff(c) => c.diagnostic_format,
         Request::Impact(c) => c.diagnostic_format,
-        Request::Inputs(_) | Request::Frontends | Request::Schema(_) => CliDiagnosticFormat::Human,
+        Request::Lsp | Request::Inputs(_) | Request::Frontends | Request::Schema(_) => {
+            CliDiagnosticFormat::Human
+        }
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,

@@ -36,7 +36,7 @@
 
 Project 与 Meta 文件均可显式导入。模块图允许互引，按声明所在文件检查直接可见性，按[入口清单](03-configuration.md#文件导入与可见性)合并 Meta。Link 解析类型、index、FK 等引用并返回 linked view，raw MetaModel 保留 owned 声明。
 
-当前只实现 TOML，不支持 XML，也不设计隐式 include 或未声明的 schema 扩展覆盖。具体重复声明与 merge 规则见 [Project 实现](../Implementation/03-project-module-detail-design.md)。
+当前支持 TOML、YAML 和 CFS，不支持 XML，也不设计隐式 include 或未声明的 schema 扩展覆盖。具体重复声明与 merge 规则见 [Project 实现](../Implementation/03-project-module-detail-design.md)。
 
 ## 2.5 Source 加载阶段
 

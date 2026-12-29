@@ -87,14 +87,16 @@ npm run docs:cli --prefix tools/docs
 - 对照 [生成器索引](../Implementation/10-build-module-detail-design.md#内置生成器索引)与当前 CLI 输出的 project Schema，检查配置标识和别名集合。用[引擎映射示例](../Design/13-engine-mappings.md)的 TOML 和 CSV 在临时目录预览所有目标。
 - 读取[用户手册](../Design/07-user-manual-and-qa.md)中三个文件名下方的 CSV 和 TOML 代码块，在独立临时目录准备占位资源并运行 doctor 和 dry-run，再对标准校验器示例执行 dry-run。命令采用固定参数，不执行 Markdown 中的任意脚本。修改示例文件名、目标或命令时同步更新检查。
 
-## TOML Schema 更新与校验
+## TOML 与 YAML Schema 更新与校验
 
-`schemas/` 中三份文件是有意纳入版本管理的编辑器输入，可随示例 ZIP 一起分发。修改字段结构、导出类型或校验器时，从仓库根目录重新生成并检查。
+`schemas/` 中五份文件是有意纳入版本管理的编辑器输入，可随示例 ZIP 一起分发。修改字段结构、导出类型或校验器时，从仓库根目录重新生成并检查。
 
 ```bash
 cargo run --quiet -- schema project > schemas/configforge-project.schema.json
 cargo run --quiet -- schema meta > schemas/configforge-meta.schema.json
 cargo run --quiet -- schema validator > schemas/configforge-validator.schema.json
+cargo run --quiet -- schema yaml-project > schemas/configforge-yaml-project.schema.json
+cargo run --quiet -- schema yaml-meta > schemas/configforge-yaml-meta.schema.json
 npm ci --prefix tools/docs --include=dev --ignore-scripts
 npm run schemas:check --prefix tools/docs
 cargo test --test cli_integration validators::

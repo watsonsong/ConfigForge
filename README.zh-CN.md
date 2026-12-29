@@ -5,7 +5,7 @@
 
 # ConfigForge
 
-ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通过 TOML Meta 定义数据结构，校验策划维护的 CSV/XLSX 数据，并从同一份定义生成运行时数据、类型安全的访问代码和辅助文档。
+ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通过 TOML、YAML 或 CFS 定义数据结构，校验策划维护的 CSV/XLSX 数据，并从同一份定义生成运行时数据、类型安全的访问代码和辅助文档。
 
 ## 下载与试用
 
@@ -28,6 +28,7 @@ config-forge --project standard/ConfigForge.toml --target client --dry-run
 ```sh
 mkdir -p schemas
 config-forge schema project > schemas/configforge-project.schema.json
+config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 config-forge validators list
 config-forge validators describe range
 ```
@@ -40,6 +41,23 @@ include = ["ConfigForge.toml", "meta/*.toml"]
 [rule.schema]
 path = "schemas/configforge-project.schema.json"
 ```
+
+在 VS Code 中安装 Even Better TOML 和 Red Hat YAML。按实际路径和大小写调整匹配规则，把下面的关联并入工程根目录的 `.vscode/settings.json`。独立 Meta 可改用 `schema yaml-meta` 生成的 Schema，避免同一文件同时匹配两套规则。
+
+```json
+{
+  "yaml.schemas": {
+    "./schemas/configforge-yaml-project.schema.json": [
+      "/ConfigForge.yaml", "/ConfigForge.yml",
+      "/meta/**/*.yaml", "/meta/**/*.yml"
+    ]
+  }
+}
+```
+
+从配套示例 ZIP 解压出 `configforge-cfs.vsix`，在 VS Code 扩展面板选择「… → 从 VSIX 安装」。打开 `editor/ConfigForge.cfs`，通过「触发建议」选择 `collection` 模板，用 Tab 切换占位符。扩展提供染色、行注释、括号配对、缩进、折叠和代码片段。
+
+在受信任的工作区中，扩展会自动启动 PATH 中的 `config-forge lsp --stdio`。也可将用户设置 `configforge.languageServer.path` 指向配套可执行文件的绝对路径。输入 `字段名: ` 后触发建议，可选择内置类型和本文件的 enum、struct。输入 `@range(1, ` 可查看第二个参数。编辑未保存的内容也能看到语法诊断和顶层声明大纲。关闭 `configforge.languageServer.enabled`、工作区未受信任或 CLI 不可用时仍有静态支持。跨文件类型补全和跳转尚未实现。
 
 纯 Meta 声明可用 `schema meta`，单条校验规则对象可用 `schema validator`。包含工程设置或 assets 的导入片段使用 `schema project`。编辑后仍需运行 `--dry-run` 完成校验。
 

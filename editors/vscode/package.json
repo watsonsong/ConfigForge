@@ -1,0 +1,81 @@
+{
+  "name": "configforge-cfs",
+  "displayName": "ConfigForge CFS",
+  "description": "ConfigForge CFS highlighting, snippets, diagnostics and completion.",
+  "version": "0.2.0",
+  "publisher": "configforge",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": "https://github.com/watsonsong/ConfigForge.git",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "scripts": {
+    "test": "node test.cjs",
+    "prepackage": "node -e \"require('node:fs').copyFileSync('../../LICENSE','LICENSE')\" && npm run build",
+    "package": "vsce package --no-dependencies --out configforge-cfs.vsix",
+    "build": "node build.cjs"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "configforge-cfs",
+        "aliases": [
+          "ConfigForge CFS",
+          "cfs"
+        ],
+        "extensions": [
+          ".cfs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "configforge-cfs",
+        "scopeName": "source.cfs",
+        "path": "./syntaxes/cfs.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "configforge-cfs",
+        "path": "./snippets/cfs.json"
+      }
+    ],
+    "configuration": {
+      "title": "ConfigForge",
+      "properties": {
+        "configforge.languageServer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the CFS language service in trusted workspaces."
+        },
+        "configforge.languageServer.path": {
+          "type": "string",
+          "scope": "machine",
+          "default": "config-forge",
+          "description": "Path to a ConfigForge executable supporting lsp --stdio."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "vscode-languageclient": "9.0.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  },
+  "main": "./dist/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Only static language features are available until the workspace is trusted."
+    }
+  }
+}

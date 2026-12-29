@@ -17,6 +17,21 @@ pub(super) fn identifier(text: &str) -> bool {
 }
 
 pub(super) fn lex<'a>(source: &SourceFile<'a>) -> Result<Vec<Token<'a>>> {
+    scan(source, false)
+}
+
+// Keep usable tokens around an incomplete edit. Never pass these to the build parser.
+pub(crate) fn editor_tokens(text: &str) -> Vec<&str> {
+    let source = SourceFile::new(std::path::Path::new("editor.cfs"), text);
+    scan(&source, true)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|token| token.text)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn scan<'a>(source: &SourceFile<'a>, editing: bool) -> Result<Vec<Token<'a>>> {
     let mut tokens = Vec::new();
     let mut stack = Vec::new();
     let mut end = Marker { line: 1, column: 1 };
@@ -33,7 +48,7 @@ pub(super) fn lex<'a>(source: &SourceFile<'a>) -> Result<Vec<Token<'a>>> {
             if c.is_whitespace() {
                 emit = false
             } else if rest.starts_with("//") {
-                if rest.starts_with("///") {
+                if editing || rest.starts_with("///") {
                     tokens.push(Token { text: rest, at })
                 }
                 break;
@@ -51,7 +66,7 @@ pub(super) fn lex<'a>(source: &SourceFile<'a>) -> Result<Vec<Token<'a>>> {
                         _ => {}
                     }
                 }
-                if !closed {
+                if !closed && !editing {
                     return Err(error(source, at, "unterminated CFS string", None));
                 }
             } else if c == '_' || c.is_alphabetic() {
@@ -70,19 +85,19 @@ pub(super) fn lex<'a>(source: &SourceFile<'a>) -> Result<Vec<Token<'a>>> {
                 }
             } else if "<>=!".contains(c) {
                 chars.next_if(|(_, x)| *x == '=');
-            } else if "({[".contains(c) {
+            } else if !editing && "({[".contains(c) {
                 if stack.len() >= 48 {
                     return Err(error(source, at, "CFS nesting exceeds 48", None));
                 }
                 stack.push((c, at));
-            } else if ")}]".contains(c) {
+            } else if !editing && ")}]".contains(c) {
                 let Some((open, pos)) = stack.pop() else {
                     return Err(error(source, at, "unexpected closing delimiter", None));
                 };
                 if !matches!((open, c), ('(', ')') | ('{', '}') | ('[', ']')) {
                     return Err(error(source, at, "mismatched closing delimiter", Some(pos)));
                 }
-            } else if !";:,.@*+".contains(c) {
+            } else if !editing && !";:,.@*+".contains(c) {
                 return Err(error(
                     source,
                     at,
