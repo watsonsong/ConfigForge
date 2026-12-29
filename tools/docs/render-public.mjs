@@ -87,6 +87,11 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
   const links = '[English](' + wiki + 'Home-en) · ' + scenarios.map(([id, {zh}]) =>
     '[' + zh[0].split(' · ')[0] + '](' + wiki + pageName(id) + ')').join(' · ') + '\n\n';
   for (const name of ['Home', '_Sidebar']) output.set(name, links + output.get(name));
+  for (const name of ['Home','Home-en']) {
+    const path = name==='Home' ? 'Quick-Start' : 'EN-Quick-Start';
+    const title = name==='Home' ? '用 CLI 导出并读回铁剑' : 'Export and read the sword with the CLI';
+    output.set(name, label + ' · [' + title + '](' + wiki + path + ')\n\n' + output.get(name));
+  }
   const brand = 'https://raw.githubusercontent.com/watsonsong/ConfigForge/' + (version ? 'v' + version : 'main') + '/docs/brand/';
   output.set('Home', '<img src="' + brand + 'configforge-icon.svg" width="88" alt="">\n\n' + output.get('Home'));
   output.set('Home-en', output.get('Home-en').replace('# ConfigForge\n',

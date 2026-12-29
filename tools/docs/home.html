@@ -2,14 +2,22 @@
   <div class="intro">
     <div class="pitch">
       <small>CONFIGFORGE　/　游戏配置工具</small>
-      <a class="language" lang="en" href="https://watsonsong.github.io/ConfigForge/en/">English ↗</a>
-      <h1>从一张表，<br>到<span>游戏里的数据</span></h1>
-      <p>用 ConfigForge DSL 定义一张表，分别生成客户端和服务端的数据与访问代码。试着隐藏外观 17，看看哪个目标会报错。</p>
+      <h1>从一把铁剑，<br>到<span>游戏里的数据</span></h1>
+      <p>用 ConfigForge DSL 定义道具。把攻击力改成 150，看看哪行出错。修复为 15，再按 ID 读回游戏数据。</p>
       <div class="actions">
-        <a href="#lab-sword">试改一张表 →</a>
+        <a href="#lab-sword">动手改铁剑 →</a>
         <a href="#design-0">快速开始</a>
-        <a href="https://github.com/watsonsong/ConfigForge/releases/latest">下载工具 ↓</a>
+        <a href="https://github.com/watsonsong/ConfigForge/releases/latest">下载工具</a>
       </div>
+    </div>
+    <!-- sword -->
+  </div>
+  <section class="proof"><!-- highlights --></section>
+  <section class="explore splitDemo">
+    <div><small>CLIENT / SERVER　双端校验</small>
+      <h2>同一张表，为什么只在客户端报错？</h2>
+      <p>将药剂引用的外观 17 设为仅服务端可见。切换目标，对比字段过滤和外键检查，再修复引用。</p>
+      <a href="#lab-visibility">进入双端实验 →</a>
     </div>
     <div class="workbench">
       <div class="item"><span id="sampleIcon"></span><div><strong>萤光药剂</strong><br>items · 导出模拟</div>
@@ -27,8 +35,7 @@
       <button id="restoreSkin" hidden>修复 · 让客户端也能读取外观 17</button>
       <a href="#lab-visibility" id="studyLink">检查引用为什么失效 →</a>
     </div>
-  </div>
-  <section class="proof"><!-- highlights --></section>
+  </section>
   <section class="explore"><!-- editor -->
     <a href="#design-0-用-cfs-导出一把铁剑">导出铁剑 →</a>　<a href="#design-0-读回刚刚导出的铁剑">读回攻击力 →</a>　<a href="#runtime">运行游戏代码 →</a>
     <p><a href="#dsl">DSL 语法 →</a>　<a href="#first-project-在-vs-code-中修复一处数据错误">安装扩展与配置编辑器 →</a></p>
@@ -52,13 +59,13 @@
     <small>BENCHMARK　/　标准负载</small>
     <!-- evidence -->
   </section>
-  <section class="explore">
+  <section class="explore" id="case-gallery">
     <small>GAME EXAMPLES　/　标准工程</small>
     <h2>用示例工程验证游戏规则</h2>
     <div class="cases" role="group" aria-label="选择游戏案例"><!-- game-cases --></div>
     <p id="caseIntro"></p>
     <!-- case-preview -->
-    <a id="caseLink">在线查看完整配置、报错与运行代码 ↗</a>
+    <a id="caseLink">查看配置、报错与运行代码 →</a>
   </section>
   <section class="explore">
     <small>PLAYGROUND　/　互动教程</small>

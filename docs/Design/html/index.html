@@ -247,6 +247,11 @@ main :target:is(h2,h3,h4,h5,h6){background:#fff2c2;color:#102d45;box-shadow:inse
 @media(max-width:540px){header:has(.switchDocs) .wordmark{font-size:0;gap:0}header:has(.switchDocs) .wordmark img{display:block}}
 @media print{.shareTopic,.shareNotice,.switchDocs{display:none}}
 article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
+a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
+.packageCheck{padding:12px 16px;border-radius:10px;background:#e9f7f5;margin-bottom:18px;overflow-wrap:anywhere}
+.packageCheck summary{cursor:pointer;color:#066e69;font-weight:600}
+.packageCheck label,.packageCheck input{display:block;max-width:100%;margin:10px 0}
+.packageCheck pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;color:#dff8f5;background:#102d45}
 </style>
 </head>
 <body>
@@ -284,7 +289,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
   <div id="lab-sword" class="lesson" hidden><h1>改一把铁剑的攻击力，游戏怎么知道？</h1><p>道具表的一行代表一把武器。编号 id 让程序找到铁剑，名称 name 用来显示，攻击力 attack 决定界面上显示的数值。每一列叫作字段。这里规定攻击力必须是 1 到 99 的整数。</p>
 <ol>
 <li><strong>改表</strong> 把攻击力从 10 改成 15。编号仍是 1001，这还是同一把剑。另一把武器需要不同的编号。</li>
-<li><strong>检查再导出</strong> 点击“试填 abc”。文字不满足整数规则，所以无法生成新数据。改回 15，观察右侧生成的文本。这个把表格转成程序能读取的数据的过程叫导表。</li>
+<li><strong>检查再导出</strong> 点击“试填 150”。攻击力超过 99，预览提示 <code>field.range_violation</code>，停止导出。改回 15，观察右侧生成的文本。这个把表格转成程序能读取的数据的过程叫导表。</li>
 <li><strong>游戏读取</strong> 按 1001 找到这条记录，读取 attack，界面显示攻击力 +15。这里直接模拟重新加载，实际游戏需要加载新产物才会变化。</li>
 </ol>
 </div>
@@ -430,7 +435,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
       <div data-lessons="sword">
         <label for="attack">铁剑 1001 · 攻击力 attack</label>
         <input id="attack" value="10" maxlength="10" autocomplete="off">
-        <div class="choices"><button type="button" id="invalidAttack">试填 abc</button>
+        <div class="choices"><button type="button" id="invalidAttack">试填 150</button>
         <button type="button" id="validAttack">填入 15</button></div>
       </div>
       <div data-lessons="bare">
@@ -959,6 +964,66 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
 <p>在 Pages 和离线手册验证目标小节进入前三项，错误码精确查询首项命中。增加章节链接复制、同一任务中英文切换和返回搜索位置。Wiki 使用原生锚点。记录页面大小和检索耗时的基线，再决定是否拆分资源，保留单文件离线使用方式。</p>
 <p>本地实现复用术语表、诊断注册表和中英文分章内容。常用问法按任务组合关键词，精确错误码和粘贴日志中的已知错误码优先。搜索在浏览器本地执行，后退恢复查询和列表位置。标题旁的链接按钮只复制线上地址，单文件不暴露本机路径。相同锚点及明确配对的小节直接切换语言，其他位置回到对应章节。离线保留中文实验和英文讲义，英文交互控件由 Pages 分章提供。</p>
 <p>README 面向首次访问者。中英文首屏共用快速开始的铁剑示例，演示 DSL 范围约束、错误定位、JSON 与 Lua 模块生成、游戏按主键查询。导出种类、校验器数量和构建实测与首页同源，区分单行示例和批量测试。读者再按改表、分组校验、错误定位、运行时接入跳转至相应章节。编辑器细节收起，避免挡住源码试用入口。检查范围及基线见<a href="../../Tech/documentation-maintenance.md#搜索错误码与复制">文档维护指南</a>。</p>
+<h3 id="design-0-第七阶段--从公开入口到可验证的游戏数据">第七阶段 · 从公开入口到可验证的游戏数据</h3>
+<p><strong>7.1、7.2 已在本地实施，公开部署待验证。7.3、7.4 为后续建议。</strong> 评估基于 <code>cae6b39</code> 的 README、本地 Pages 与 Wiki 生成物、离线手册和匿名访问抽查。线上状态以发布时复测为准。继续复用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">现有生成和发布流程</a>。不增加独立教程副本。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>读者在这里完成什么</th>
+<th>复用来源</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>README</td>
+<td>判断是否适合自己的游戏，找到能运行的版本</td>
+<td>铁剑示例、导出与校验清单、同一组实测</td>
+</tr>
+<tr>
+<td>GitHub Pages</td>
+<td>体验一次错误和修复，下载匹配示例，分享具体操作</td>
+<td>标准工程、互动课和双语分章</td>
+</tr>
+<tr>
+<td>Wiki</td>
+<td>在仓库中快速查命令、规则和错误，按需进入实验</td>
+<td>同一任务目录、参数及诊断定义、稳定章节地址</td>
+</tr>
+<tr>
+<td>离线 HTML</td>
+<td>无网络时完成阅读、查错和已下载工程的验证</td>
+<td>与发行包逐字节一致的单文件手册、已内嵌的案例</td>
+</tr>
+</tbody></table>
+<h4 id="design-0-71--p0-首次发布前也有可用入口">7.1 · P0 首次发布前也有可用入口</h4>
+<p>抽查时 <a href="https://watsonsong.github.io/ConfigForge/">Pages 首页</a> 和双语分章样本返回 404，<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a> 跳回仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新发行版</a> 落在列表。公开 API 显示 Pages 尚未启用，Wiki 已启用，但没有验证到可读首页。README 的主要入口依赖这些地址。现有发布工作流只部署最新正式标签，主分支可能先于发布包加入新命令。</p>
+<ul>
+<li>首先在两个 README 的铁剑命令前放置可用路径。开发版指向同一次成功的 main CI 产物和仓库内快速开始，提供源码构建备选。把后面的 Cargo 快速上手明确命名为源码开发入口。稳定版根据实际包内清单展示支持的命令。用缺少 <code>cases/read_sword.lua</code> 的旧包做反例。</li>
+<li>复用<a href="../../Tech/documentation-maintenance.md">首次上线步骤</a>检查 Pages 来源、Wiki 初始化与发布权限。保留正式标签和手册一致性检查。部署后由独立检查验证最终 URL、页面标题、版本、示例包清单和章节锚点，识别返回 200 但落在仓库或下载列表的情况。外网检查与本地生成分离。</li>
+<li><strong>验收</strong>　无正式版时，从中英文 README 各走通一条可用试用路径。正式发布后，匿名访问两种语言首页、Wiki、快速开始和下载，取同版 CLI 与示例，完成 15 → 越界 150 → 16。发布设置、推送和部署另行执行。</li>
+</ul>
+<p>本地实现将 README 首屏指向同一次 main CI 的平台和示例附件、源码试用和仓库内手册。源码脚本复用打包测试的铁剑检查。两种语言的快速开始可在浏览器内读取 <code>examples.json</code>，核对手册版本并列出匹配的命令。发布后独立检查 Pages、Wiki 和最新发行版的实际落点，验证网页包和完整包。未替用户修改仓库设置或发版。</p>
+<h4 id="design-0-72--p0-让读者从铁剑进入完整游戏工程">7.2 · P0 让读者从铁剑进入完整游戏工程</h4>
+<p>中文产品页和中英文分章首页共用铁剑预览，支持越界、修复和按 ID 读取的浏览器模拟。第二个实验演示双端可见性。首页直接给出删除道具时的受影响行、空掉落池漏检和多语言接入入口。离线案例按页面标识跳入正文，切换语言后仍可返回原案例。</p>
+<ul>
+<li>两种语言都以铁剑为默认新手路径。保留双端可见性作为第二个独立实验，入口明确写出任务。用同一份 CFS、CSV 和读取脚本展示范围错误、修复、生成模块和按 ID 取值。标明浏览器模拟与本地 CLI 实际执行的边界。</li>
+<li>用现有章节目录和案例清单解析“当前环境能打开的目标”。断网时优先跳内嵌案例、语言版本和本地小节。下载、源码及复制线上链接保留明确标识。Wiki 给出可直接照做的静态步骤。将“已有数据但读到旧值”引到退出状态、产物路径、版本和重新加载检查。</li>
+<li><strong>验收</strong>　桌面与窄屏分别从两种语言入口进入铁剑，再任选一个标准工程案例。禁用网络打开单文件，五个案例均能查到配置、预期错误、修复和运行结果。已有同版工具、示例与依赖时可在本地复跑。保留原有外部分享地址。</li>
+</ul>
+<h4 id="design-0-73--p1-让两种语言都能查到准确操作">7.3 · P1 让两种语言都能查到准确操作</h4>
+<p>以 <code>target/documentation-coverage.json</code> 中的 15 个构建选项逐一查询 Pages 索引，英文有 8 个没有结果，包括 <code>--jobs</code> 和 <code>--write-mode</code>。中文 <code>--jobs</code> 及 <code>--report-output</code> 首项落在错误字典。30 对分章中有 17 对没有显式小节配对，部分英文页只有章级摘要。先看读者能否完成任务，避免以翻译字数衡量覆盖。</p>
+<ul>
+<li>从 CLI 帮助和现有选项表生成双语选项索引，复用参数含义、默认行为和示例。先补写盘保护、并发、报告、目标可见性和输入限制。精确选项先到定义，真实报错仍优先到错误码。不同标题按任务标识配对，明确没有对应小节时的回退。</li>
+<li>扩充<a href="../../../tools/docs/check-search.mjs">固定查询集</a>，加入“改完表游戏里还是旧数据”“怎么安装 VS Code 插件”“Excel 公式没更新”及对应英文问题。答案尚缺时先补正文。复用本地检索，不引入在线服务。</li>
+<li><strong>验收</strong>　中英文 Pages 和离线检索中，当前 CLI 的全部构建选项首项命中定义，常见问法前三项到达可操作小节。逐项保留诊断注册表的精确和粘贴查询测试。跨语言切换后可直接看到对应命令或步骤。</li>
+</ul>
+<h4 id="design-0-74--p1-缩短-wiki-查阅路径并复测分享体验">7.4 · P1 缩短 Wiki 查阅路径并复测分享体验</h4>
+<p>Wiki 共用侧栏以中文为主，英文读者主要靠 Home-en。参数页超过千行，CLI、数据模型、校验器等长页定位成本较高。Pages 分章已有规范地址和语言互链，可直接复用。</p>
+<ul>
+<li>从任务目录生成紧凑双语侧栏和页内目录，优先列出导出、报错、查引用、运行时四类任务。中英文页脚都保留版本、返回目录和对应实验。先改善导航，再根据实际查找结果决定是否拆页，保持已分享地址有效。</li>
+<li>复用品牌素材、章节标题和摘要生成分享预览信息。测试键盘导航、窄屏长命令与表格、复制失败时手动选择、后退恢复和打印。避免将单文件体积和交互脚本带到所有独立章节。</li>
+<li><strong>验收</strong>　从任一语言的 Wiki 首页两次导航内到达常用任务，长页目录能定位具体小节。从离线复制出的链接在对应公开页面落到同一内容。发布后按相同任务复测，保留已有站点地图、版本一致性与重复同步检查。</li>
+</ul>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -10290,6 +10355,32 @@ function fragmentRules(presence, on) {
       invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
 }
 
+function mountSword(form) {
+  const en = form.lang === 'en';
+  const field = form.elements.namedItem('attack');
+  const output = form.querySelector('output');
+  const {item:id,name} = form.dataset;
+  function update() {
+    const attack = field.value.trim();
+    const valid = validSwordAttack(attack);
+    output.classList.toggle('conflict', !valid);
+    output.textContent = valid
+      ? 'items.json\n' + JSON.stringify({id,name,attack}) +
+        '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
+      : (en ? 'Export stopped · items.csv row 2' : '停止导出 · items.csv 第 2 行') +
+        '\nattack · field.range_violation\n' + (en ? 'Enter an integer from 1 to 99.' : '请输入 1 到 99 的整数。');
+  }
+  for (const button of form.querySelectorAll('[data-value]')) button.onclick = () => {
+    field.value = button.dataset.value;
+    update();
+  };
+  form.oninput = update;
+  form.onreset = () => queueMicrotask(update);
+  form.onsubmit = event => event.preventDefault();
+  form.hidden = false;
+  update();
+}
+
 'use strict';
 const pool100 = labData.drops.filter(r => r.pool_id === 100);
 const valueOfInput = id => byId(id).value;
@@ -10860,8 +10951,8 @@ function preview() {
       caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
       rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],
       label:ok ? '导出预览' : '停止导出',
-      output:ok ? JSON.stringify({id:'1001',name:'铁剑',attack}) : 'items.attack 需要 1～99 的整数',
-      explanation:ok ? '游戏展示 · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
+      output:ok ? JSON.stringify({id:'1001',name:'Iron Sword',attack}) : 'items.csv 第 2 行 · attack · field.range_violation · 需要 1～99 的整数',
+      explanation:ok ? '游戏模拟 · get_by_id(1001) · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
     });
   }
   if (active === 'lab-bare') return limits();
@@ -10875,7 +10966,7 @@ byId('controls').addEventListener('input', event => {
   preview();
 });
 byId('resetLesson').addEventListener('click', resetLesson);
-for (const [id, value] of [['invalidAttack','abc'],['validAttack','15']]) {
+for (const [id, value] of [['invalidAttack','150'],['validAttack','15']]) {
   byId(id).onclick = () => { byId('attack').value = value; preview(); };
 }
 function freshStart() {
@@ -10990,13 +11081,14 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home';
+    home.hidden = id !== 'home' && id !== 'case-gallery';
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      window.scrollTo(0, 0);
+      if (id === 'case-gallery') byId(id).scrollIntoView();
+      else window.scrollTo(0, 0);
       return;
     }
   }
@@ -11067,6 +11159,7 @@ route();
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
     [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
     [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
     [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
     [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],
@@ -11114,6 +11207,51 @@ route();
     parent.append(node);
     return node;
   };
+
+  // Only display trusted commands from the guide. Never execute manifest contents.
+  const [build, ...reads] = ["config-forge --project sword/ConfigForge.cfs --target client","lua cases/read_sword.lua 15","python3 cases/read_sword.py 15"];
+  const quickStarts = local ? document.querySelectorAll('article[data-page$="/quick-start/"]') :
+    document.querySelector('link[rel=canonical]')?.href.endsWith('/quick-start/') ? [document.querySelector('main')] : [];
+  for (const article of quickStarts) {
+    const en = local ? article.lang === 'en' : english();
+    const t = (zh,us) => en ? us : zh;
+    const box = make(article,'details','','packageCheck');
+    article.querySelector('h1').after(box);
+    make(box,'summary',t('已有示例包？检查本地可用命令','Already downloaded examples? Check available commands'));
+    const label = make(box,'label',t('选择解压后的 examples.json，仅在本机读取。','Select the extracted examples.json. It stays on your device.'));
+    const file = make(label,'input');
+    file.type = 'file';
+    file.accept = '.json';
+    const status = make(box,'div');
+    status.setAttribute('role','status');
+    const version = document.querySelector(local ? 'header .meta' : 'main small')?.textContent.match(/^ConfigForge (\S+)$/)?.[1];
+    file.onchange = async () => {
+      status.replaceChildren();
+      const selected = file.files[0];
+      if (!selected) return;
+      try {
+        if (selected.size > 65536) throw Error();
+        const data = JSON.parse(await selected.text());
+        if (file.files[0] !== selected) return;
+        if (typeof data.version !== 'string' || !data.version || !Array.isArray(data.projects) ||
+            !Array.isArray(data.readers) || data.cwd !== '.') throw Error();
+        if (version && version !== data.version) {
+          status.textContent = t('手册与示例版本不符，请使用同版下载包。','Version mismatch. Use the examples for this manual.') + ' ' + version + ' ≠ ' + data.version;
+          return;
+        }
+        if (!data.projects.includes(build.split(' ')[2])) throw Error();
+        const commands = reads.filter(cmd => data.readers.includes(cmd.split(' ')[1]));
+        make(status,'p',t('核对 config-forge --version 应为 ','Match config-forge --version to ')+data.version);
+        make(status,'pre',build);
+        if (commands.length) {
+          make(status,'p',t('导出成功后任选一种读取方式','After a successful export, choose one reader'));
+          for (const cmd of commands) make(status,'pre',cmd);
+        } else make(status,'p',t('按随包说明查看 JSON。','Check the JSON using the bundled guide.'));
+      } catch {
+        if (file.files[0] === selected) status.textContent = t('无法识别铁剑工程，请检查 examples.json。','No sword project found. Check examples.json.');
+      }
+    };
+  }
 
   // Keep controls outside the code so manual selection and clipboard text agree.
   for (const code of document.querySelectorAll('pre > code')) {
@@ -11174,6 +11312,28 @@ route();
   // Each standalone page has one canonical URL. The manual uses article
   // routes instead of leaking a file path or a local preview address.
   const canonical = document.querySelector('link[rel=canonical]')?.href;
+  if (local && canonical && location.protocol==='file:') {
+    const chapters = new Map([...document.querySelectorAll('article[data-page]')].map(el=>[el.dataset.page,el]));
+    const pinned = document.querySelector('header .meta')?.textContent.startsWith('ConfigForge ');
+    for (const a of document.querySelectorAll('a[href^="https://"]')) {
+      const url = new URL(a.href);
+      if (!pinned &&
+          (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
+           url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
+        a.href = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
+      const chapter = chapters.get(route);
+      if (chapter) a.href = '#'+chapter.id;
+      else if (route==='zh-CN/') {
+        a.href = '#design-0';
+        a.textContent = '打开本地手册 →';
+      } else {
+        const note = a.closest('[lang]')?.lang==='en' ? 'Online' : '需联网';
+        if (!a.textContent.includes('↗')) a.dataset.online = note;
+        a.title = note;
+      }
+    }
+  }
   const peers = JSON.parse(document.getElementById('peerMap')?.textContent || '{}');
   const switcher = local ? (canonical && make(document.querySelector('header'),'a','','switchDocs')) :
     document.querySelector('header a[lang]');
@@ -11192,7 +11352,8 @@ route();
     }
     const parent = current?.closest('article,.lesson');
     const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
-    switcher.href = '#' + target;
+    switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
+      new URL('en/',canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
     switcher.textContent = label('English','中文');
     switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');

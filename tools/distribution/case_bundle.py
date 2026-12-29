@@ -118,9 +118,15 @@ def check_examples(root, binary, version, full=False, *, lua=None):
             raise ValueError(f"Quick Start command missing for {args}")
         subprocess.run([binary, *args], cwd=root, check=True, stdout=subprocess.DEVNULL)
 
+    check_sword(root, binary, lua)
+    print(f"PASS {manifest['package']} {version} - sword 15 -> invalid 150 -> 16 -> 15")
+
+
+def check_sword(root, binary, lua=None):
+    guide = (ROOT / "docs/Manual/README.md").read_text(encoding="utf-8").splitlines()
     csv = root / "sword/items.csv"
     original = csv.read_bytes()
-    build = [binary, *commands[SWORD]]
+    build = [binary, "--project", SWORD, *SHARED[SWORD]]
 
     def read(attack, success=True):
         for file in ("init.lua", "items.lua"):
@@ -157,7 +163,6 @@ def check_examples(root, binary, version, full=False, *, lua=None):
         csv.write_bytes(original)
     subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)
     read(15)
-    print(f"PASS {manifest['package']} {version} - sword 15 -> invalid 150 -> 16 -> 15")
 
 
 def bundle(output):

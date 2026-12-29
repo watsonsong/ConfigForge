@@ -29,3 +29,29 @@ function fragmentRules(presence, on) {
     (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
       invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
 }
+
+function mountSword(form) {
+  const en = form.lang === 'en';
+  const field = form.elements.namedItem('attack');
+  const output = form.querySelector('output');
+  const {item:id,name} = form.dataset;
+  function update() {
+    const attack = field.value.trim();
+    const valid = validSwordAttack(attack);
+    output.classList.toggle('conflict', !valid);
+    output.textContent = valid
+      ? 'items.json\n' + JSON.stringify({id,name,attack}) +
+        '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
+      : (en ? 'Export stopped · items.csv row 2' : '停止导出 · items.csv 第 2 行') +
+        '\nattack · field.range_violation\n' + (en ? 'Enter an integer from 1 to 99.' : '请输入 1 到 99 的整数。');
+  }
+  for (const button of form.querySelectorAll('[data-value]')) button.onclick = () => {
+    field.value = button.dataset.value;
+    update();
+  };
+  form.oninput = update;
+  form.onreset = () => queueMicrotask(update);
+  form.onsubmit = event => event.preventDefault();
+  form.hidden = false;
+  update();
+}

@@ -17,6 +17,7 @@ export function finder(rows, glossary) {
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
     [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
     [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
     [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
     [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],

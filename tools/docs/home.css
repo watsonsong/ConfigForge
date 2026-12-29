@@ -1,11 +1,12 @@
 @media screen{.landing .layout{display:none}}
 @media print{#home{display:none}}
+#case-gallery{scroll-margin-top:78px}
 #home{scroll-margin-top:68px;background:radial-gradient(ellipse 60% 530px at 82% 8%,#dcf6ef,transparent),linear-gradient(#f6fafa,#fff 620px)}
 #home>div,#home>section,#home>footer{width:min(1120px,90%);margin:auto}
 #home a{text-decoration:none}
 #home a:hover{text-decoration:underline}
 #home small{color:var(--teal);font:700 12px var(--mono);letter-spacing:1.6px}
-.intro{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
+.intro,.splitDemo{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
 .pitch h1{font-size:clamp(36px,4.65vw,64px);letter-spacing:-.055em;line-height:1.22;margin:20px 0}
 .pitch h1 span{color:var(--teal)}
 .pitch p{font-size:18px;max-width:27em;color:var(--muted);margin:0 0 32px}
@@ -43,7 +44,7 @@
 #home footer{padding:24px 0 36px;font-size:14px}
 #home footer strong{margin-right:auto}
 @media(max-width:920px){
-  .intro{grid-template-columns:1fr;gap:32px}
+  .intro,.splitDemo{grid-template-columns:1fr;gap:32px}
   #home>div,#home>section,#home>footer{max-width:620px}
   .courses,.manualLinks{grid-template-columns:repeat(2,1fr)}
 }
@@ -57,7 +58,6 @@
   .courses a{padding:14px}.intro{padding:32px 0}
 }
 
-.language{margin-left:12px;font:600 14px system-ui}
 .cases{display:flex;gap:10px;flex-wrap:wrap}
 .cases button{flex:1 1 165px;text-align:left;border:1px solid #bbd8d5;border-radius:12px;background:#f3faf9;padding:15px;color:#14415a;font-size:17px;font-weight:650}
 .cases button[aria-pressed=true]{background:#075e5a;color:white;border-color:#075e5a}

@@ -1,3 +1,4 @@
+import { swordCommand, swordRead } from './game-cases.mjs';
 import { finder } from './search.mjs';
 import hljs from 'highlight.js';
 import { readFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ const glossary = asset('../../docs/glossary.md').split('\n').filter(line=>line.s
     .map(term=>term.toLowerCase()).filter(term=>term.length>=2))]];
 });
 export const readerScript = asset('reader.js')
+  .replace('/* swordCommands */[]', () => JSON.stringify([swordCommand,swordRead('lua'),swordRead('py')]).replaceAll('<','\\u003c'))
   .replace('/* finder */', () => finder.toString())
   .replace('/* glossary */[]', () => JSON.stringify(glossary).replaceAll('<','\\u003c'));
 export const searchIndex = rows => finder(rows,glossary);

@@ -257,8 +257,8 @@ function preview() {
       caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
       rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],
       label:ok ? '导出预览' : '停止导出',
-      output:ok ? JSON.stringify({id:'1001',name:'铁剑',attack}) : 'items.attack 需要 1～99 的整数',
-      explanation:ok ? '游戏展示 · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
+      output:ok ? JSON.stringify({id:'1001',name:'Iron Sword',attack}) : 'items.csv 第 2 行 · attack · field.range_violation · 需要 1～99 的整数',
+      explanation:ok ? '游戏模拟 · get_by_id(1001) · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
     });
   }
   if (active === 'lab-bare') return limits();
@@ -272,7 +272,7 @@ byId('controls').addEventListener('input', event => {
   preview();
 });
 byId('resetLesson').addEventListener('click', resetLesson);
-for (const [id, value] of [['invalidAttack','abc'],['validAttack','15']]) {
+for (const [id, value] of [['invalidAttack','150'],['validAttack','15']]) {
   byId(id).onclick = () => { byId('attack').value = value; preview(); };
 }
 function freshStart() {
@@ -387,13 +387,14 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home';
+    home.hidden = id !== 'home' && id !== 'case-gallery';
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      window.scrollTo(0, 0);
+      if (id === 'case-gallery') byId(id).scrollIntoView();
+      else window.scrollTo(0, 0);
       return;
     }
   }

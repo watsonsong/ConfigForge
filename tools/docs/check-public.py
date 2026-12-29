@@ -17,6 +17,7 @@ os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
 from case_bundle import SHARED, FULL_ONLY, READERS
+from verify_publication import check_page, check_archive
 
 class Page(HTMLParser):
     def __init__(self, file):
@@ -165,6 +166,25 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     assert "game-systems.zip" not in released and "/releases/latest" not in released
     assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in released
     check_site(public / "pages", version)
+    # Check the anonymous deployment probes without making network requests.
+    site = "https://watsonsong.github.io/ConfigForge/"
+    for slug, anchor in [("", "lab-sword"), ("en/", ""), ("zh-CN/", ""),
+                         ("en/quick-start/", "read-back-the-exported-sword"),
+                         ("zh-CN/quick-start/", "读回刚刚导出的铁剑"),
+                         ("en/errors/", "fieldrange_violation"), ("zh-CN/errors/", "fieldrange_violation")]:
+        page = (public / "pages" / slug / "index.html").read_bytes()
+        check_page(site+slug, site+slug, "ConfigForge "+version, anchor,
+                   get=lambda url: (url, page))
+    for target, marker, anchor in [(site, version, ""), (site+"en/", "v99.0.0", ""),
+                                   (site+"en/", version, "missing-topic")]:
+        try:
+            check_page(site+"en/", site+"en/", marker, anchor, get=lambda url: (target, page))
+        except ValueError:
+            continue
+        raise AssertionError("A wrong landing page, version or anchor passed")
+    check_archive((public / "pages/game-systems.zip").read_bytes(), version, False)
+    for name in ("Home.md", "Home-en.md"):
+        assert "ConfigForge "+version in (public / "wiki" / name).read_text(encoding="utf8")
     env["DOCS_VERSION"] = "1.2.4"
     rejected = subprocess.run(command, env=env, capture_output=True)
     assert rejected.returncode and b"differs from tagged manual" in rejected.stderr

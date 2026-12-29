@@ -247,14 +247,20 @@ main :target:is(h2,h3,h4,h5,h6){background:#fff2c2;color:#102d45;box-shadow:inse
 @media(max-width:540px){header:has(.switchDocs) .wordmark{font-size:0;gap:0}header:has(.switchDocs) .wordmark img{display:block}}
 @media print{.shareTopic,.shareNotice,.switchDocs{display:none}}
 article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
+a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
+.packageCheck{padding:12px 16px;border-radius:10px;background:#e9f7f5;margin-bottom:18px;overflow-wrap:anywhere}
+.packageCheck summary{cursor:pointer;color:#066e69;font-weight:600}
+.packageCheck label,.packageCheck input{display:block;max-width:100%;margin:10px 0}
+.packageCheck pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;color:#dff8f5;background:#102d45}
 @media screen{.landing .layout{display:none}}
 @media print{#home{display:none}}
+#case-gallery{scroll-margin-top:78px}
 #home{scroll-margin-top:68px;background:radial-gradient(ellipse 60% 530px at 82% 8%,#dcf6ef,transparent),linear-gradient(#f6fafa,#fff 620px)}
 #home>div,#home>section,#home>footer{width:min(1120px,90%);margin:auto}
 #home a{text-decoration:none}
 #home a:hover{text-decoration:underline}
 #home small{color:var(--teal);font:700 12px var(--mono);letter-spacing:1.6px}
-.intro{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
+.intro,.splitDemo{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
 .pitch h1{font-size:clamp(36px,4.65vw,64px);letter-spacing:-.055em;line-height:1.22;margin:20px 0}
 .pitch h1 span{color:var(--teal)}
 .pitch p{font-size:18px;max-width:27em;color:var(--muted);margin:0 0 32px}
@@ -292,7 +298,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
 #home footer{padding:24px 0 36px;font-size:14px}
 #home footer strong{margin-right:auto}
 @media(max-width:920px){
-  .intro{grid-template-columns:1fr;gap:32px}
+  .intro,.splitDemo{grid-template-columns:1fr;gap:32px}
   #home>div,#home>section,#home>footer{max-width:620px}
   .courses,.manualLinks{grid-template-columns:repeat(2,1fr)}
 }
@@ -306,7 +312,6 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
   .courses a{padding:14px}.intro{padding:32px 0}
 }
 
-.language{margin-left:12px;font:600 14px system-ui}
 .cases{display:flex;gap:10px;flex-wrap:wrap}
 .cases button{flex:1 1 165px;text-align:left;border:1px solid #bbd8d5;border-radius:12px;background:#f3faf9;padding:15px;color:#14415a;font-size:17px;font-weight:650}
 .cases button[aria-pressed=true]{background:#075e5a;color:white;border-color:#075e5a}
@@ -364,6 +369,17 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
 .demo[data-lesson] legend{font-weight:700;margin-bottom:12px}
 .demo[data-lesson] input:not([type=checkbox]){box-sizing:border-box;width:9em;max-width:100%;padding:7px;border-radius:5px;border:1px solid #83b5bd;background:#fff;color:#102d45;font:inherit}
 .demo[data-lesson] output{display:block;overflow-wrap:anywhere;margin-top:14px}
+.demo.swordDemo{min-width:0;box-shadow:0 14px 36px #102d451a}
+.swordDemo legend{width:100%;font-size:18px}
+.swordDemo legend span{float:right;color:#b2c6d4;font:13px/2 system-ui}
+.swordRule,.swordDemo output{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+.swordRule{color:#b2c6d4;margin-bottom:14px}
+.swordRule b{color:#aef1df;display:block}
+.swordDemo .options button,.swordNext button{margin:0}
+.demo.swordDemo input[name=attack]{width:4em}
+.swordDemo button[data-value="150"]{border-color:#ffbe80;color:#ffdaa4}
+.swordNext{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px}
+.swordNext a{color:#aef1df;font:600 14px system-ui}
 </style>
 <meta name="description" content="ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。">
 <link rel="canonical" href="https://watsonsong.github.io/ConfigForge/">
@@ -404,7 +420,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
   <div id="lab-sword" class="lesson" hidden><h1>改一把铁剑的攻击力，游戏怎么知道？</h1><p>道具表的一行代表一把武器。编号 id 让程序找到铁剑，名称 name 用来显示，攻击力 attack 决定界面上显示的数值。每一列叫作字段。这里规定攻击力必须是 1 到 99 的整数。</p>
 <ol>
 <li><strong>改表</strong> 把攻击力从 10 改成 15。编号仍是 1001，这还是同一把剑。另一把武器需要不同的编号。</li>
-<li><strong>检查再导出</strong> 点击“试填 abc”。文字不满足整数规则，所以无法生成新数据。改回 15，观察右侧生成的文本。这个把表格转成程序能读取的数据的过程叫导表。</li>
+<li><strong>检查再导出</strong> 点击“试填 150”。攻击力超过 99，预览提示 <code>field.range_violation</code>，停止导出。改回 15，观察右侧生成的文本。这个把表格转成程序能读取的数据的过程叫导表。</li>
 <li><strong>游戏读取</strong> 按 1001 找到这条记录，读取 attack，界面显示攻击力 +15。这里直接模拟重新加载，实际游戏需要加载新产物才会变化。</li>
 </ol>
 </div>
@@ -550,7 +566,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
       <div data-lessons="sword">
         <label for="attack">铁剑 1001 · 攻击力 attack</label>
         <input id="attack" value="10" maxlength="10" autocomplete="off">
-        <div class="choices"><button type="button" id="invalidAttack">试填 abc</button>
+        <div class="choices"><button type="button" id="invalidAttack">试填 150</button>
         <button type="button" id="validAttack">填入 15</button></div>
       </div>
       <div data-lessons="bare">
@@ -826,14 +842,30 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
   <div class="intro">
     <div class="pitch">
       <small>CONFIGFORGE　/　游戏配置工具</small>
-      <a class="language" lang="en" href="https://watsonsong.github.io/ConfigForge/en/">English ↗</a>
-      <h1>从一张表，<br>到<span>游戏里的数据</span></h1>
-      <p>用 ConfigForge DSL 定义一张表，分别生成客户端和服务端的数据与访问代码。试着隐藏外观 17，看看哪个目标会报错。</p>
+      <h1>从一把铁剑，<br>到<span>游戏里的数据</span></h1>
+      <p>用 ConfigForge DSL 定义道具。把攻击力改成 150，看看哪行出错。修复为 15，再按 ID 读回游戏数据。</p>
       <div class="actions">
-        <a href="#lab-sword">试改一张表 →</a>
+        <a href="#lab-sword">动手改铁剑 →</a>
         <a href="#design-0">快速开始</a>
-        <a href="https://github.com/watsonsong/ConfigForge/releases/latest">下载工具 ↓</a>
+        <a href="https://github.com/watsonsong/ConfigForge/releases/latest">下载工具</a>
       </div>
+    </div>
+    <form class="demo swordDemo" data-lesson="sword" data-item="1001" data-name="Iron Sword" lang="zh-CN" hidden>
+    <fieldset><legend>铁剑 · 1001 <span>浏览器模拟</span></legend>
+    <div class="swordRule">ConfigForge.cfs　<b>attack: uint32 @range(1, 99);</b></div>
+    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="10"></label>
+    <button type="button" data-value="150">试错 150</button>
+    <button type="button" data-value="15">修复 15</button></div>
+    <output class="card" aria-live="polite"></output>
+    <div class="swordNext"><button type="reset">重置</button>
+    <a href="#design-0">用 CLI 导出并读回 →</a></div></fieldset></form>
+  </div>
+  <section class="proof"><div class="proofLinks"><a href="#editing"><strong>3 张表 · 4 处引用 ↗</strong>删掉铁矿石前，查到受影响的 CSV 行。</a><a href="#design-9c"><strong>34 种内置校验器 ↗</strong>发现权重求和漏检的空掉落池。</a><a href="#runtime"><strong>14 种导出类型 ↗</strong>用生成的 C# 或 C++ 代码查出任务消耗。</a></div></section>
+  <section class="explore splitDemo">
+    <div><small>CLIENT / SERVER　双端校验</small>
+      <h2>同一张表，为什么只在客户端报错？</h2>
+      <p>将药剂引用的外观 17 设为仅服务端可见。切换目标，对比字段过滤和外键检查，再修复引用。</p>
+      <a href="#lab-visibility">进入双端实验 →</a>
     </div>
     <div class="workbench">
       <div class="item"><span id="sampleIcon"></span><div><strong>萤光药剂</strong><br>items · 导出模拟</div>
@@ -851,8 +883,7 @@ article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
       <button id="restoreSkin" hidden>修复 · 让客户端也能读取外观 17</button>
       <a href="#lab-visibility" id="studyLink">检查引用为什么失效 →</a>
     </div>
-  </div>
-  <section class="proof"><div class="proofLinks"><a href="#editing"><strong>3 张表 · 4 处引用 ↗</strong>删掉铁矿石前，查到受影响的 CSV 行。</a><a href="#design-9b"><strong>34 种内置校验器 ↗</strong>导出前检查失效引用和掉落权重总和。</a><a href="#runtime"><strong>14 种导出类型 ↗</strong>用生成的 C# 或 C++ 代码查出任务消耗。</a></div></section>
+  </section>
   <section class="explore"><h2>用 ConfigForge DSL 定义铁剑</h2><p>在 ConfigForge.cfs 中把攻击力限制在 <strong>1 到 99</strong>，用唯一索引防止道具编号重复。</p><pre class="cfs"><code class="language-cfs"><span class="cfs-storage">collection</span> <span class="cfs-entity">items</span> {
     <span class="cfs-keyword">source</span> <span class="cfs-support">csv</span>(<span class="cfs-string">"items.csv"</span>);
     <span class="cfs-variable">id</span>: <span class="cfs-support">uint32</span>;
@@ -893,7 +924,7 @@ python3 tools/benchmark.py heavy --jobs 1 4 --repeat 6 --verify-json
 python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
     <a href="https://github.com/watsonsong/ConfigForge/blob/main/tools/docs/benchmark.json">采样记录 ↗</a></details>
   </section>
-  <section class="explore">
+  <section class="explore" id="case-gallery">
     <small>GAME EXAMPLES　/　标准工程</small>
     <h2>用示例工程验证游戏规则</h2>
     <div class="cases" role="group" aria-label="选择游戏案例"><button type="button" data-case="inventory" aria-pressed="false">道具与背包<span>1001 块铁矿石要占几格？</span></button><button type="button" data-case="targets" aria-pressed="false">双端配置<span>为什么客户端通过，服务端却失败？</span></button><button type="button" data-case="leveling" aria-pressed="false">职业成长<span>350 点经验能升几级？</span></button><button type="button" data-case="loot" aria-pressed="false">副本掉落<span>等级、权重与互斥奖励</span></button><button type="button" data-case="quests" aria-pressed="false">任务解锁<span>完成新手任务后能接什么？</span></button></div>
@@ -903,7 +934,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
     <div class="options"></div><div class="diagram"></div>
     <output id="result" for="query"></output>
     <button type="button" id="resetCase">重置示例</button></section>
-    <a id="caseLink">在线查看完整配置、报错与运行代码 ↗</a>
+    <a id="caseLink">查看配置、报错与运行代码 →</a>
   </section>
   <section class="explore">
     <small>PLAYGROUND　/　互动教程</small>
@@ -1083,6 +1114,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 </tr>
 </tbody></table>
 <h3 id="design-0-选对示例包">选对示例包</h3>
+<p><strong>没有正式版时</strong>　登录 GitHub，从 <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush">main 的 CI 构建</a>选同一次成功运行的 <code>config-forge-dev-&lt;sha&gt;-&lt;平台&gt;</code> 和 <code>config-forge-dev-&lt;sha&gt;-examples</code>，解开两层归档。若附件过期，可在源码仓库根目录运行 <code>cargo build --locked</code> 和 <code>python3 tools/distribution/try_sword.py</code>。脚本在临时目录验证下方的铁剑工程。</p>
 <p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载入门与运行时示例</a>即可从铁剑学到读取游戏数据。<a href="https://github.com/watsonsong/ConfigForge/releases/latest">完整发行版</a>的 <code>examples.zip</code> 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 <code>examples.json</code> 所在目录执行命令。核对其中的 <code>version</code> 与 <code>config-forge --version</code>，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。</p>
 <h2 id="design-0-用-cfs-导出一把铁剑">用 CFS 导出一把铁剑</h2>
 <p>只需 CLI。在空目录下新建 <code>sword/</code>，把下列两个 UTF-8 文件放进去。两种示例包都已包含这个目录。命令都在 <strong>sword 的上一级</strong> 执行。</p>
@@ -1118,14 +1150,14 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <li>改回 15，重新导出。给命令追加 <code>--dry-run</code> 可只做预检。游戏需要重新加载数据才会生效。</li>
 </ol>
 <h2 id="design-0-读回刚刚导出的铁剑">读回刚刚导出的铁剑</h2>
-<p>一次构建同时写出 JSON 和 Lua 模块。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 <code>cases/</code> 复制到 <code>sword/</code> 旁边。</p>
+<p>本版一次构建同时写出 JSON 和 Lua 模块。旧包先查 <code>examples.json</code> 的 <code>readers</code>，只运行清单内的脚本。缺少 Lua 示例时可用 Python 检查 JSON。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 <code>cases/</code> 复制到 <code>sword/</code> 旁边。</p>
 <p><strong>Lua 5.3+ · 调用生成的查询代码</strong>　<code>lua_table</code> 把数据和索引写入 <code>sword/out/game/</code>。脚本将 <code>sword/out/</code> 加入模块搜索路径，通过 <code>by_id</code> 生成的 <code>get_by_id(1001)</code> 取出铁剑。运行后应看到 <code>Iron Sword</code> 和 <code>15</code>。</p>
 <pre class="syntax"><code class="language-sh">lua cases/read_sword.lua 15</code></pre>
 <p><strong>Python 3.9+ · 检查 JSON</strong>　Windows 可用 <code>py -3</code> 代替 <code>python3</code>。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 15</code></pre>
 <p>看到 <code>PASS sword · Iron Sword · id=1001 · attack=15</code> 后，把 <code>sword/items.csv</code> 的攻击力改成 <strong>16</strong>，重新执行上面的导出命令。确认退出成功，再运行下方检查。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 16</code></pre>
-<p>参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。</p>
+<p><strong>读到旧值？</strong> 参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。</p>
 <h2 id="design-0-下一步">下一步</h2>
 <ul>
 <li><strong>在游戏中读取</strong>　进入<a href="#runtime">运行时接入</a>，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。</li>
@@ -15613,6 +15645,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 </tr>
 </tbody></table>
 </article><article id="en-quick-start" lang="en" data-page="en/quick-start/" hidden><h1>Export your first sword with ConfigForge DSL</h1><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the sword and runtime examples</a> for the sword and runtime readers. For editor projects, get the full examples archive from the <a href="https://github.com/watsonsong/ConfigForge/releases/latest">matching release</a>. Compare <code>config-forge --version</code> with <code>version</code> in <code>examples.json</code>. For development builds use the CLI and examples from one CI run. Run commands beside <code>examples.json</code>.</p>
+<p>Before the first release, sign in and get the platform and examples artifacts from the same successful <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush">main CI run</a>. Unpack both layers. If the artifacts expired, run <code>cargo build --locked</code> and <code>python3 tools/distribution/try_sword.py</code> from the repository root for a temporary demo.</p>
 <p>Install the CLI from a platform archive, add it to PATH and run <code>config-forge --version</code>. Create a sword directory with two UTF-8 files or use sword/ from the matching examples archive. No editor extension is required.</p>
 <h3 id="en-quick-start-sworditemscsv">sword/items.csv</h3><pre class="syntax"><code class="language-csv">id<span class="hljs-punctuation">,</span>name<span class="hljs-punctuation">,</span>attack
 <span class="hljs-number">1001</span><span class="hljs-punctuation">,</span>Iron Sword<span class="hljs-punctuation">,</span><span class="hljs-number">15</span></code></pre>
@@ -15638,14 +15671,14 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <h3 id="en-quick-start-export-and-test-the-limit">Export and test the limit</h3><p>Run from the parent of sword/. Row two holds data immediately after the header.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> sword/ConfigForge.cfs <span class="hljs-attr">--target</span> client</code></pre>
 <p>Check <code>sword/out/items.json</code> for ID 1001 and <code>&quot;attack&quot;: &quot;15&quot;</code> in rows. Change 15 to 150 and retry. Expect <code>field.range_violation</code> on row 2. Restore 15 and rerun. Add <code>--dry-run</code> to check without writing. Reload the output in your game.</p>
-<h3 id="en-quick-start-read-back-the-exported-sword">Read back the exported sword</h3><p>One build produces both JSON and a Lua module. Pick either check from the examples root. If you created <code>sword/</code> by hand, copy <code>cases/</code> beside it.</p>
+<h3 id="en-quick-start-read-back-the-exported-sword">Read back the exported sword</h3><p>One build produces both JSON and a Lua module. Pick a script listed in <code>examples.json</code> under <code>readers</code>. If an older archive lacks Lua, use the JSON check. Run from the examples root. If you created <code>sword/</code> by hand, copy <code>cases/</code> beside it.</p>
 <p><strong>Lua 5.3+ · Use the generated lookup.</strong> The <code>lua_table</code> export writes data and indexes to <code>sword/out/game/</code>. The script adds <code>sword/out/</code> to the module path and calls <code>get_by_id(1001)</code> generated from <code>by_id</code>. Expect <code>Iron Sword</code> and <code>15</code>.</p>
 <pre class="syntax"><code class="language-sh">lua cases/read_sword.lua 15</code></pre>
 <p><strong>Python 3.9+ · Check the JSON.</strong></p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 15</code></pre>
 <p>Expect <code>PASS sword · Iron Sword · id=1001 · attack=15</code>. Change attack to <strong>16</strong> in <code>sword/items.csv</code>, repeat the export and check its exit status. Then run the next command.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/read_sword.py 16</code></pre>
-<p>The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.</p>
+<p><strong>Still seeing the old value?</strong> The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.</p>
 <p>Continue with <a href="#en-dsl">DSL fields and indexes</a> or <a href="#en-runtime">choose a generated reader</a>. The standard project adds cross-table lookups.</p>
 </article>
 <article id="en-first-project" lang="en" data-page="en/first-project/" hidden><h1>Extend a project with assets and tags</h1><p>For a new CFS project start with Quick start. This compatibility example uses TOML. Create a new folder. Save these three files relative to it. The first row holds column names, so this example explicitly reads records starting at row two.</p>
@@ -21808,7 +21841,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <p>Interactive lessons in Chinese</p>
 <p><a href="#lab-enums">enums</a> · <a href="#lab-costs">costs</a> · <a href="#lab-fragments">fragments</a></p>
 </article>
-<article id="en-inventory" lang="en" data-page="en/inventory/" hidden><h1>Inventory · How many slots for 1,001 ore?</h1><p>Materials, weapons and armor share one item table. Only materials have a stack limit. Top up an existing stack of iron ore (2001) before using an empty slot.</p>
+<article id="en-inventory" lang="en" data-page="en/inventory/" hidden><h1>Inventory · How many slots for 1,001 ore?</h1><p><a href="#case-gallery">Back to game demos (Chinese) ↑</a></p><p>Materials, weapons and armor share one item table. Only materials have a stack limit. Top up an existing stack of iron ore (2001) before using an empty slot.</p>
 <h2 id="en-inventory-run-independently">Run independently</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the game examples</a> (ZIP)</p>
 <p>Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py inventory <span class="hljs-attr">--output</span> demo-inventory</code></pre>
@@ -21931,7 +21964,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">Full schema</a> · <a href="#lab-lookup">Interactive lab (Chinese)</a></p>
 </article>
-<article id="en-targets" lang="en" data-page="en/targets/" hidden><h1>Client and server · A reference that disappears</h1><p>Quest 5003 is shared, 5002 is client-only and 5004 is server-only. Export one table twice and check each view after filtering.</p>
+<article id="en-targets" lang="en" data-page="en/targets/" hidden><h1>Client and server · A reference that disappears</h1><p><a href="#case-gallery">Back to game demos (Chinese) ↑</a></p><p>Quest 5003 is shared, 5002 is client-only and 5004 is server-only. Export one table twice and check each view after filtering.</p>
 <h2 id="en-targets-run-independently">Run independently</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the game examples</a> (ZIP)</p>
 <p>Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py targets <span class="hljs-attr">--output</span> demo-targets</code></pre>
@@ -22056,7 +22089,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">Full schema</a> · <a href="#lab-visibility">Interactive lab (Chinese)</a></p>
 </article>
-<article id="en-leveling" lang="en" data-page="en/leveling/" hidden><h1>Progression · Which level at 350 XP?</h1><p>Group rows by class. Find the highest threshold at or below current XP and the next strictly higher threshold. Use the difference to display progress.</p>
+<article id="en-leveling" lang="en" data-page="en/leveling/" hidden><h1>Progression · Which level at 350 XP?</h1><p><a href="#case-gallery">Back to game demos (Chinese) ↑</a></p><p>Group rows by class. Find the highest threshold at or below current XP and the next strictly higher threshold. Use the difference to display progress.</p>
 <h2 id="en-leveling-run-independently">Run independently</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the game examples</a> (ZIP)</p>
 <p>Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py leveling <span class="hljs-attr">--output</span> demo-leveling</code></pre>
@@ -22182,7 +22215,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">Full schema</a> · <a href="#lab-growth">Interactive lab (Chinese)</a></p>
 </article>
-<article id="en-loot" lang="en" data-page="en/loot/" hidden><h1>Dungeon loot · Eligibility, weights and exclusion</h1><p>Filter by level before drawing. Ore and wood share a reward group in pool 100. Herbs form another group. Drawing ore must exclude wood from the next draw.</p>
+<article id="en-loot" lang="en" data-page="en/loot/" hidden><h1>Dungeon loot · Eligibility, weights and exclusion</h1><p><a href="#case-gallery">Back to game demos (Chinese) ↑</a></p><p>Filter by level before drawing. Ore and wood share a reward group in pool 100. Herbs form another group. Drawing ore must exclude wood from the next draw.</p>
 <h2 id="en-loot-run-independently">Run independently</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the game examples</a> (ZIP)</p>
 <p>Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py loot <span class="hljs-attr">--output</span> demo-loot</code></pre>
@@ -22331,7 +22364,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">Full schema</a> · <a href="#lab-intervals">Interactive lab (Chinese)</a></p>
 </article>
-<article id="en-quests" lang="en" data-page="en/quests/" hidden><h1>Quest unlocks · What opens after the first quest?</h1><p>Client quests 5002 and 5003 require 5001. Look up successors, then check all prerequisites, level, class and completion state.</p>
+<article id="en-quests" lang="en" data-page="en/quests/" hidden><h1>Quest unlocks · What opens after the first quest?</h1><p><a href="#case-gallery">Back to game demos (Chinese) ↑</a></p><p>Client quests 5002 and 5003 require 5001. Look up successors, then check all prerequisites, level, class and completion state.</p>
 <h2 id="en-quests-run-independently">Run independently</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">Download the game examples</a> (ZIP)</p>
 <p>Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py quests <span class="hljs-attr">--output</span> demo-quests</code></pre>
@@ -22477,7 +22510,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">Full schema</a> · <a href="#lab-origins">Interactive lab (Chinese)</a></p>
 </article>
-<article id="zh-CN-inventory" lang="zh-CN" data-page="zh-CN/inventory/"><h1>道具与背包 · 1001 块铁矿石要占几格？</h1><p>同一张道具表合并材料、武器和护甲。只有材料有堆叠上限。背包收到铁矿石 2001 时，先补满已有堆叠，再用空格。</p>
+<article id="zh-CN-inventory" lang="zh-CN" data-page="zh-CN/inventory/"><h1>道具与背包 · 1001 块铁矿石要占几格？</h1><p><a href="#case-gallery">返回游戏案例 ↑</a></p><p>同一张道具表合并材料、武器和护甲。只有材料有堆叠上限。背包收到铁矿石 2001 时，先补满已有堆叠，再用空格。</p>
 <h2 id="zh-CN-inventory-独立运行">独立运行</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载标准工程和案例</a> (ZIP)</p>
 <p>安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py inventory <span class="hljs-attr">--output</span> demo-inventory</code></pre>
@@ -22600,7 +22633,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">完整表定义</a> · <a href="#lab-lookup">互动实验</a></p>
 </article>
-<article id="zh-CN-targets" lang="zh-CN" data-page="zh-CN/targets/"><h1>双端配置 · 为什么客户端通过，服务端却失败？</h1><p>任务 5003 两端共用，5002 仅客户端可见，5004 仅服务端可见。用同一张表分别导出两端，逐个检查过滤后仍然存在的任务。</p>
+<article id="zh-CN-targets" lang="zh-CN" data-page="zh-CN/targets/"><h1>双端配置 · 为什么客户端通过，服务端却失败？</h1><p><a href="#case-gallery">返回游戏案例 ↑</a></p><p>任务 5003 两端共用，5002 仅客户端可见，5004 仅服务端可见。用同一张表分别导出两端，逐个检查过滤后仍然存在的任务。</p>
 <h2 id="zh-CN-targets-独立运行">独立运行</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载标准工程和案例</a> (ZIP)</p>
 <p>安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py targets <span class="hljs-attr">--output</span> demo-targets</code></pre>
@@ -22725,7 +22758,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">完整表定义</a> · <a href="#lab-visibility">互动实验</a></p>
 </article>
-<article id="zh-CN-leveling" lang="zh-CN" data-page="zh-CN/leveling/"><h1>职业成长 · 350 点经验能升几级？</h1><p>按职业分组，在累计经验不超过玩家当前经验的记录里取最大门槛。再找严格大于当前经验的下一条，计算还差多少经验。</p>
+<article id="zh-CN-leveling" lang="zh-CN" data-page="zh-CN/leveling/"><h1>职业成长 · 350 点经验能升几级？</h1><p><a href="#case-gallery">返回游戏案例 ↑</a></p><p>按职业分组，在累计经验不超过玩家当前经验的记录里取最大门槛。再找严格大于当前经验的下一条，计算还差多少经验。</p>
 <h2 id="zh-CN-leveling-独立运行">独立运行</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载标准工程和案例</a> (ZIP)</p>
 <p>安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py leveling <span class="hljs-attr">--output</span> demo-leveling</code></pre>
@@ -22851,7 +22884,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">完整表定义</a> · <a href="#lab-growth">互动实验</a></p>
 </article>
-<article id="zh-CN-loot" lang="zh-CN" data-page="zh-CN/loot/"><h1>副本掉落 · 等级、权重与互斥奖励</h1><p>先按等级找候选，再按权重抽取。池 100 中矿石和木材同组，药草单独成组。抽到矿石后，下一次要排除整个组。</p>
+<article id="zh-CN-loot" lang="zh-CN" data-page="zh-CN/loot/"><h1>副本掉落 · 等级、权重与互斥奖励</h1><p><a href="#case-gallery">返回游戏案例 ↑</a></p><p>先按等级找候选，再按权重抽取。池 100 中矿石和木材同组，药草单独成组。抽到矿石后，下一次要排除整个组。</p>
 <h2 id="zh-CN-loot-独立运行">独立运行</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载标准工程和案例</a> (ZIP)</p>
 <p>安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py loot <span class="hljs-attr">--output</span> demo-loot</code></pre>
@@ -23000,7 +23033,7 @@ include!(<span class="hljs-string">&quot;example.rs&quot;</span>);
 }</code></pre>
 <p><a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/meta/">完整表定义</a> · <a href="#lab-intervals">互动实验</a></p>
 </article>
-<article id="zh-CN-quests" lang="zh-CN" data-page="zh-CN/quests/"><h1>任务解锁 · 完成新手任务后能接什么？</h1><p>客户端任务 5002 和 5003 都要求完成 5001。倒排索引找出受影响的后继，再核对全部前置、玩家等级、职业和完成记录。</p>
+<article id="zh-CN-quests" lang="zh-CN" data-page="zh-CN/quests/"><h1>任务解锁 · 完成新手任务后能接什么？</h1><p><a href="#case-gallery">返回游戏案例 ↑</a></p><p>客户端任务 5002 和 5003 都要求完成 5001。倒排索引找出受影响的后继，再核对全部前置、玩家等级、职业和完成记录。</p>
 <h2 id="zh-CN-quests-独立运行">独立运行</h2><p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载标准工程和案例</a> (ZIP)</p>
 <p>安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py quests <span class="hljs-attr">--output</span> demo-quests</code></pre>
@@ -23179,6 +23212,32 @@ function fragmentRules(presence, on) {
   return presence.flatMap(r => ['requires','excludes'].flatMap(op =>
     (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
       invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
+}
+
+function mountSword(form) {
+  const en = form.lang === 'en';
+  const field = form.elements.namedItem('attack');
+  const output = form.querySelector('output');
+  const {item:id,name} = form.dataset;
+  function update() {
+    const attack = field.value.trim();
+    const valid = validSwordAttack(attack);
+    output.classList.toggle('conflict', !valid);
+    output.textContent = valid
+      ? 'items.json\n' + JSON.stringify({id,name,attack}) +
+        '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
+      : (en ? 'Export stopped · items.csv row 2' : '停止导出 · items.csv 第 2 行') +
+        '\nattack · field.range_violation\n' + (en ? 'Enter an integer from 1 to 99.' : '请输入 1 到 99 的整数。');
+  }
+  for (const button of form.querySelectorAll('[data-value]')) button.onclick = () => {
+    field.value = button.dataset.value;
+    update();
+  };
+  form.oninput = update;
+  form.onreset = () => queueMicrotask(update);
+  form.onsubmit = event => event.preventDefault();
+  form.hidden = false;
+  update();
 }
 
 'use strict';
@@ -23659,6 +23718,8 @@ function mountCase(spec,rows) {
 }
 // Use the tutorial's example row, visibility rule and live form selections.
 function setupHome() {
+  mountSword(byId('home').querySelector('.swordDemo'));
+  const offline = location.protocol === 'file:';
   const privacy = byId('onlyServer');
   const client = byId('showClient');
   const server = byId('showServer');
@@ -23682,7 +23743,8 @@ function setupHome() {
     const spec = labData.cases[id];
     caseButtons.forEach(b => b.setAttribute('aria-pressed',b === button));
     byId('caseIntro').textContent = spec.intro;
-    byId('caseLink').href = 'https://watsonsong.github.io/ConfigForge/zh-CN/' + id + '/';
+    const page = document.querySelector('article[data-page="zh-CN/'+id+'/"]');
+    byId('caseLink').href = offline ? '#'+page.id : page.dataset.page;
     mountCase(spec,labData[spec.field]);
   }
   caseButtons.forEach(button => button.onclick = () => chooseCase(button));
@@ -24034,8 +24096,8 @@ function preview() {
       caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
       rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],
       label:ok ? '导出预览' : '停止导出',
-      output:ok ? JSON.stringify({id:'1001',name:'铁剑',attack}) : 'items.attack 需要 1～99 的整数',
-      explanation:ok ? '游戏展示 · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
+      output:ok ? JSON.stringify({id:'1001',name:'Iron Sword',attack}) : 'items.csv 第 2 行 · attack · field.range_violation · 需要 1～99 的整数',
+      explanation:ok ? '游戏模拟 · get_by_id(1001) · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
     });
   }
   if (active === 'lab-bare') return limits();
@@ -24049,7 +24111,7 @@ byId('controls').addEventListener('input', event => {
   preview();
 });
 byId('resetLesson').addEventListener('click', resetLesson);
-for (const [id, value] of [['invalidAttack','abc'],['validAttack','15']]) {
+for (const [id, value] of [['invalidAttack','150'],['validAttack','15']]) {
   byId(id).onclick = () => { byId('attack').value = value; preview(); };
 }
 function freshStart() {
@@ -24164,13 +24226,14 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home';
+    home.hidden = id !== 'home' && id !== 'case-gallery';
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      window.scrollTo(0, 0);
+      if (id === 'case-gallery') byId(id).scrollIntoView();
+      else window.scrollTo(0, 0);
       return;
     }
   }
@@ -24241,6 +24304,7 @@ route();
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
     [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /cli 总体形式|dry-run|^$/],
     [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
     [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|^$/],
     [/循环|环路|cycle|cyclic/, /任务|前置|quest|prerequisite/, 'relations', /prevent cycles|循环|环路/],
@@ -24288,6 +24352,51 @@ route();
     parent.append(node);
     return node;
   };
+
+  // Only display trusted commands from the guide. Never execute manifest contents.
+  const [build, ...reads] = ["config-forge --project sword/ConfigForge.cfs --target client","lua cases/read_sword.lua 15","python3 cases/read_sword.py 15"];
+  const quickStarts = local ? document.querySelectorAll('article[data-page$="/quick-start/"]') :
+    document.querySelector('link[rel=canonical]')?.href.endsWith('/quick-start/') ? [document.querySelector('main')] : [];
+  for (const article of quickStarts) {
+    const en = local ? article.lang === 'en' : english();
+    const t = (zh,us) => en ? us : zh;
+    const box = make(article,'details','','packageCheck');
+    article.querySelector('h1').after(box);
+    make(box,'summary',t('已有示例包？检查本地可用命令','Already downloaded examples? Check available commands'));
+    const label = make(box,'label',t('选择解压后的 examples.json，仅在本机读取。','Select the extracted examples.json. It stays on your device.'));
+    const file = make(label,'input');
+    file.type = 'file';
+    file.accept = '.json';
+    const status = make(box,'div');
+    status.setAttribute('role','status');
+    const version = document.querySelector(local ? 'header .meta' : 'main small')?.textContent.match(/^ConfigForge (\S+)$/)?.[1];
+    file.onchange = async () => {
+      status.replaceChildren();
+      const selected = file.files[0];
+      if (!selected) return;
+      try {
+        if (selected.size > 65536) throw Error();
+        const data = JSON.parse(await selected.text());
+        if (file.files[0] !== selected) return;
+        if (typeof data.version !== 'string' || !data.version || !Array.isArray(data.projects) ||
+            !Array.isArray(data.readers) || data.cwd !== '.') throw Error();
+        if (version && version !== data.version) {
+          status.textContent = t('手册与示例版本不符，请使用同版下载包。','Version mismatch. Use the examples for this manual.') + ' ' + version + ' ≠ ' + data.version;
+          return;
+        }
+        if (!data.projects.includes(build.split(' ')[2])) throw Error();
+        const commands = reads.filter(cmd => data.readers.includes(cmd.split(' ')[1]));
+        make(status,'p',t('核对 config-forge --version 应为 ','Match config-forge --version to ')+data.version);
+        make(status,'pre',build);
+        if (commands.length) {
+          make(status,'p',t('导出成功后任选一种读取方式','After a successful export, choose one reader'));
+          for (const cmd of commands) make(status,'pre',cmd);
+        } else make(status,'p',t('按随包说明查看 JSON。','Check the JSON using the bundled guide.'));
+      } catch {
+        if (file.files[0] === selected) status.textContent = t('无法识别铁剑工程，请检查 examples.json。','No sword project found. Check examples.json.');
+      }
+    };
+  }
 
   // Keep controls outside the code so manual selection and clipboard text agree.
   for (const code of document.querySelectorAll('pre > code')) {
@@ -24348,6 +24457,28 @@ route();
   // Each standalone page has one canonical URL. The manual uses article
   // routes instead of leaking a file path or a local preview address.
   const canonical = document.querySelector('link[rel=canonical]')?.href;
+  if (local && canonical && location.protocol==='file:') {
+    const chapters = new Map([...document.querySelectorAll('article[data-page]')].map(el=>[el.dataset.page,el]));
+    const pinned = document.querySelector('header .meta')?.textContent.startsWith('ConfigForge ');
+    for (const a of document.querySelectorAll('a[href^="https://"]')) {
+      const url = new URL(a.href);
+      if (!pinned &&
+          (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
+           url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
+        a.href = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
+      const chapter = chapters.get(route);
+      if (chapter) a.href = '#'+chapter.id;
+      else if (route==='zh-CN/') {
+        a.href = '#design-0';
+        a.textContent = '打开本地手册 →';
+      } else {
+        const note = a.closest('[lang]')?.lang==='en' ? 'Online' : '需联网';
+        if (!a.textContent.includes('↗')) a.dataset.online = note;
+        a.title = note;
+      }
+    }
+  }
   const peers = JSON.parse(document.getElementById('peerMap')?.textContent || '{}');
   const switcher = local ? (canonical && make(document.querySelector('header'),'a','','switchDocs')) :
     document.querySelector('header a[lang]');
@@ -24366,7 +24497,8 @@ route();
     }
     const parent = current?.closest('article,.lesson');
     const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
-    switcher.href = '#' + target;
+    switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
+      new URL('en/',canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
     switcher.textContent = label('English','中文');
     switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');

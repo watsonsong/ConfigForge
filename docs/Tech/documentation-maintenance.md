@@ -21,6 +21,10 @@
 
 `check-cases.py` 在解压的示例包中用 Python 检查 JSON，用 Lua 5.3+ 调用生成的模块。覆盖正常读取、预期值与旧数据不一致、越界输入、修复及还原。
 
+首次发布前，两份 README 优先使用仓库内相对链接和 main CI 的成功推送。下载对应平台和 examples 两个附件，解开外层归档后核对版本。CI 附件不可用时，在仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。[源码试用](../../tools/distribution/try_sword.py)在临时目录复用打包器的读回检查。非默认构建位置用 `--cli` 指定可执行文件。
+
+快速开始中的本地清单检查仅读取用户选择的 `examples.json`，从已收录的手册命令中选出包内存在的脚本。清单内容不上传、不执行。开发版源码手册没有固定版本时展示所需版本，已固定的发行或 CI 手册遇到不匹配版本则提示换包。仍需核对本机 CLI 版本。
+
 ## Wiki、Pages 与离线手册
 
 [产品分工](../Design/README.md#用户文档的统一发布)对应一份[章节目录](../../tools/docs/manual.mjs)。每项指定 Markdown、HTML 锚点、Wiki slug。保留已有地址。用户版章节裁剪、示例路径替换先执行一次，再由 HTML 和 [Wiki 生成器](../../tools/docs/render-public.mjs)共享。课程从同一份讲义提取，Wiki 用在线实验链接替换课程标记。未选入的内部资料只保留文字。
@@ -42,11 +46,13 @@ python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
 
 [首页模板](../../tools/docs/home.html)从生成器复用章节导航和讲义标题。每个 data-topic 指定一组的首课，后续课自动归入这组。[首页交互](../../tools/docs/home.js)与第三课共用字段投影逻辑和目标选择，样式见[首页样式](../../tools/docs/home.css)。修改后重新生成 HTML，执行下文浏览器回归。测试通过固定宽度 iframe 验证真实视口、首页与手册入口、字段切换、错误恢复和分组导航。
 
+铁剑预览由 [game-cases.mjs](../../tools/docs/game-cases.mjs)读取快速开始和 Lua 脚本，由 [queries.js](../../tools/docs/queries.js)处理浏览器模拟。根页与分章首页先试填 150 再恢复 15。五个案例在 file 协议使用 `data-page` 查找本地正文，在线打开规范分章。浏览器测试覆盖新旧清单、错误恢复、两种语言的案例内容和返回路径。
+
 ### 双语章节和工程案例
 
 - [共享目录](../../tools/docs/manual.mjs)的 Wiki slug 同时决定 Pages 的小写路径。保留已有 slug，新增主题同步在[英文讲义](../Manual/english.md)添加二级标题，格式为 `## Quick-Start | English title`。讲义中的双花括号引用[公共片段](../../tools/docs/guides.mjs)，不复制 CSV、CLI 命令或生成代码。缺页、重复主题和缺失片段都会中止生成。
 - [分章生成器](../../tools/docs/chapters.mjs)在 pages 下生成两种语言的目录、章节、案例、共享 CSS 和 sitemap.xml。根目录 index.html 仍与正式版单文件手册逐字节相同。只替换根文件会遗漏分章内容，部署使用整个 pages 目录。站点地图提交地址为 https://watsonsong.github.io/ConfigForge/sitemap.xml 。
-- 本地预览可打开 `target/public-docs/pages/en/index.html` 或 `target/public-docs/pages/zh-CN/index.html`。线上独立链接使用目录地址。Wiki 的 Home-en 与 EN- 前缀页由英文讲义生成。单文件手册访问分章和英文指南的链接指向正式站。
+- 本地预览可打开 `target/public-docs/pages/en/index.html` 或 `target/public-docs/pages/zh-CN/index.html`。线上独立链接使用目录地址。Wiki 的 Home-en 与 EN- 前缀页由英文讲义生成。单文件优先打开内嵌章节和英文讲义，下载和仓库链接需联网。
 - 案例共享[标准工程](../../tests/fixtures/standard_project/)、[查询示例](../Manual/index-cookbook.md)和[查询逻辑](../../tools/docs/queries.js)。运行 `npm run docs:cli --prefix tools/docs` 对照实际导出的 JSON，修改副本中的门槛和区间后重验。浏览器测试覆盖中英文案例与目录。发布测试检查静态正文链接、语言互链、canonical 和站点地图。
 
 ### 手册覆盖与首页证据
@@ -63,6 +69,8 @@ python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
 2. Settings → Pages 的 Source 选择 GitHub Actions。允许 main 部署到 github-pages 环境，确认 Actions 可以写入 Wiki。站点根地址为 https://watsonsong.github.io/ConfigForge/ 。
 3. 从 main 运行 Release 的 publish 模式。推送标签、verify 和 draft 不部署。发布成功后，[文档工作流](../../.github/workflows/documentation.yml)核对最新发布标签、主线提交和发行说明中的提交标记，从该标签验证 Wiki 和 HTML。公开站点使用正式 docs.zip 内的 index.html，逐字节对照失败时两个渠道均停止。
 4. Pages 和 Wiki 分别部署。失败后可重跑失败的 job，或从 main 单独运行 Publish documentation，填写当前最新正式标签。不会重发二进制。第一阶段只同步正式标签，正文勘误随下一版交付。上线后检查首页版本、Wiki 导航、实验直达与下载包。
+
+部署成功后 `verify-public` 使用[匿名检查脚本](../../tools/docs/verify_publication.py)核对最终地址、标题、版本、关键锚点和两种 ZIP 的清单。等待缓存更新后也可运行 `python3 tools/docs/verify_publication.py vX.Y.Z` 单独复查。脚本只读，不触发部署。首次发布前运行 `check-public.py` 使用本地生成物和错误跳转样本测试同一检查逻辑。
 
 ## Design HTML 生成
 
@@ -156,7 +164,7 @@ cargo test --test cli_integration validators::
 
 ### 游戏案例与下载包
 
-在 [案例清单](../../tools/distribution/cases/scenarios.json) 维护中英文问题、预期结果、错误码及 CSV 物理行号（含表头和说明行）。标准工程维护表、类型和校验器，同名 Rust 文件维护运行时断言。首页 CFS 示例取自编辑器工程。生成器使用 Python 3 打包，Pages 的 game-systems.zip 和发布版 examples 共用 [打包函数](../../tools/distribution/case_bundle.py)。不要手改生成的 Wiki 或复制标准工程到文档目录。
+在 [案例清单](../../tools/distribution/cases/scenarios.json) 维护中英文问题、预期结果、错误码及 CSV 物理行号（含表头和说明行）。标准工程维护表、类型和校验器，同名 Rust 文件维护运行时断言。首页铁剑 CFS 示例取自快速开始。生成器使用 Python 3 打包，Pages 的 game-systems.zip 和发布版 examples 共用 [打包函数](../../tools/distribution/case_bundle.py)。不要手改生成的 Wiki 或复制标准工程到文档目录。
 
 在仓库根目录构建调试版 CLI 并运行 `npm run docs:public --prefix tools/docs` 后，执行 `python3 tools/agent_work.py run -- python3 tools/docs/check-cases.py`。检查器解压实际下载包，逐项执行独立入口。浏览器检查负责中英文滑块和窄屏布局，不能代替真实导出。新增系统时同步更新章节预览、链接检查和运行清单。
 
@@ -164,7 +172,7 @@ cargo test --test cli_integration validators::
 
 CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语法](../../editors/vscode/syntaxes/cfs.tmLanguage.json)，在 HTML 内输出带样式的文本。调整语法规则时同时检查 [渲染器](../../tools/docs/cfs.mjs) 对规则结构的支持，运行 docs:check 和 Chrome 颜色检查。Wiki 保留源代码，配色由平台决定。
 
-[图标](../brand/configforge-icon.svg) 嵌入单文件手册，分章页面共用一份静态资源。中文入口搭配本地化标题，英文 README 和 Wiki 首页采用[横幅](../brand/configforge-banner.svg)。Wiki 按发布标签引用仓库资源。
+[图标](../brand/configforge-icon.svg) 嵌入单文件手册，分章页面共用一份静态资源。中英文 README 使用图标和文字标题，英文 Wiki 首页采用[横幅](../brand/configforge-banner.svg)。Wiki 按发布标签引用仓库资源。
 
 ### DSL 入门与任务导航
 

@@ -1,5 +1,7 @@
 // Use the tutorial's example row, visibility rule and live form selections.
 function setupHome() {
+  mountSword(byId('home').querySelector('.swordDemo'));
+  const offline = location.protocol === 'file:';
   const privacy = byId('onlyServer');
   const client = byId('showClient');
   const server = byId('showServer');
@@ -23,7 +25,8 @@ function setupHome() {
     const spec = labData.cases[id];
     caseButtons.forEach(b => b.setAttribute('aria-pressed',b === button));
     byId('caseIntro').textContent = spec.intro;
-    byId('caseLink').href = 'https://watsonsong.github.io/ConfigForge/zh-CN/' + id + '/';
+    const page = document.querySelector('article[data-page="zh-CN/'+id+'/"]');
+    byId('caseLink').href = offline ? '#'+page.id : page.dataset.page;
     mountCase(spec,labData[spec.field]);
   }
   caseButtons.forEach(button => button.onclick = () => chooseCase(button));

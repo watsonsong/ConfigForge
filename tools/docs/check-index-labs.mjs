@@ -33,10 +33,31 @@ function exercise() {
     const note = document.querySelector('.measureNote');
     if (parseFloat(getComputedStyle(note).fontSize) >= parseFloat(getComputedStyle(document.body).fontSize))
       throw Error('Missing caption hierarchy');
-    for (const button of document.querySelectorAll('[data-case]')) {
+    const demo = el('home').querySelector('.swordDemo');
+    demo.querySelector('[data-value="150"]').click();
+    if (!demo.innerText.includes('field.range_violation')) throw Error('Sword range check');
+    demo.querySelector('[data-value="15"]').click();
+    if (!demo.innerText.includes('get_by_id(1001) → Iron Sword +15')) throw Error('Sword readback');
+    const cases = document.querySelectorAll('[data-case]');
+    if (cases.length !== 5) throw Error('Missing demos');
+    for (const button of cases) {
       button.click();
-      if (!el('result').textContent || !el('caseLink').href.endsWith('/' + button.dataset.case + '/') ||
-          document.documentElement.scrollWidth > innerWidth) throw Error('Offline preview: ' + button.dataset.case);
+      const id = button.dataset.case;
+      if (!el('result').textContent || el('caseLink').hash !== '#zh-CN-' + id ||
+          document.documentElement.scrollWidth > innerWidth) throw Error('Offline preview: ' + id);
+      for (const lang of ['zh-CN','en']) {
+        const article = el(lang+'-'+id);
+        location.hash = article.id;
+        window.dispatchEvent(new Event('hashchange'));
+        if (article.hidden || !article.offsetWidth || !article.innerText.includes('cases/run.py '+id) ||
+            !article.innerText.includes('PASS ') || !article.querySelector('.language-toml') ||
+            !article.querySelector('.language-rust')) throw Error('Incomplete local case '+article.id);
+        if (lang==='zh-CN' && document.querySelector('.switchDocs').hash !== '#en-'+id)
+          throw Error('Offline language peer '+id);
+      }
+      el('en-'+id).querySelector('[href="#case-gallery"]').click();
+      route();
+      if (el('home').hidden || button.getAttribute('aria-pressed')!=='true') throw Error('Case return '+id);
     }
     const links = [...el('home').querySelectorAll('.proofLinks a')];
     if (links.length !== 3 || links.some(link => !el(link.hash.slice(1))) ||
@@ -259,8 +280,8 @@ async function exerciseLesson() {
   };
   if (form('sword')) {
     change('sword','attack','15','+15');
-    change('sword','attack','150','Export stopped');
-    change('sword','attack','abc','Export stopped');
+    change('sword','attack','150','field.range_violation');
+    change('sword','attack','abc','field.range_violation');
     change('sword','attack','16','+16');
   }
   if (form('kind')) {
@@ -274,7 +295,7 @@ async function exerciseLesson() {
     change('fragments','stack',true,'stack excludes attributes');
   }
   for (const entry of document.querySelectorAll('form[data-lesson]')) {
-    entry.querySelector('button').click();
+    entry.querySelector('button[type=reset]').click();
     await Promise.resolve();
     if (entry.querySelector('.conflict') || document.documentElement.scrollWidth > innerWidth)
       throw Error('Lesson reset or width: ' + entry.dataset.lesson);
@@ -338,6 +359,32 @@ const browser = process.env.CHROME || (process.platform === 'darwin'
 async function exerciseReader(edition) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
+  if (edition==='Manual' || edition.endsWith('/quick-start')) {
+    const input = pick('.packageCheck input');
+    const manifest = {cwd:'.',version:'0.0.1',projects:['sword/ConfigForge.cfs'],readers:['cases/read_sword.py']};
+    const check = async data => {
+      const files = new DataTransfer();
+      const json = JSON.stringify(data);
+      files.items.add(new File([json],'examples.json'));
+      input.files = files.files;
+      // Avoid a race between Blob IPC and headless Chrome's virtual clock.
+      input.files[0].text = async () => json;
+      await input.onchange();
+      return input.closest('details').querySelector('[role=status]').textContent;
+    };
+    const old = await check(manifest);
+    const pinned = pick('main small')?.textContent.match(/^ConfigForge (\S+)$/)?.[1];
+    if (pinned) {
+      if (!old.includes('≠') || old.includes('read_sword')) throw Error('Mismatched version');
+      manifest.version = pinned;
+    }
+    const compatible = await check(manifest);
+    if (compatible.includes('read_sword.lua') || !compatible.includes('read_sword.py 15')) throw Error('Old manifest '+compatible);
+    manifest.readers.push('cases/read_sword.lua','unsafe.sh');
+    const current = await check(manifest);
+    if (!current.includes('read_sword.lua 15') || current.includes('unsafe.sh')) throw Error('Unexpected commands');
+    if ((await check({})).includes('read_sword')) throw Error('Stale command list');
+  }
   const copy = pick('.codeTools button');
   if (!copy) throw Error('Missing copy button');
   let copied;
@@ -416,7 +463,7 @@ async function exerciseReader(edition) {
   }
 }
 
-const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
+const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/quick-start','zh-CN/quick-start','en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
   writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
@@ -438,8 +485,9 @@ for (const edition of process.argv.includes('--manual-only') ? ['Manual'] : ['De
       if (new Set(colors).size !== colors.length) throw Error('Missing CFS colors');
     }
     if (${isCase}) {
+      if (${!edition.includes('/')} && !document.querySelector('form.swordDemo')) throw Error('No sword preview');
       await (${exerciseLesson})();
-      if (${edition !== 'en/modeling' && !edition.endsWith('/runtime')}) (${exerciseCase})();
+      if (${edition !== 'en/modeling' && !edition.endsWith('/runtime') && !edition.endsWith('/quick-start')}) (${exerciseCase})();
     } else (${exercise})();
     await (${exerciseReader})(${JSON.stringify(edition)});
     parent.postMessage('LABS_OK', '*');
@@ -456,7 +504,7 @@ for (const edition of process.argv.includes('--manual-only') ? ['Manual'] : ['De
       </script><iframe width="${width}" height="900" src="exercise.html?${width}"></iframe>`);
     const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
       '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
-      '--virtual-time-budget=1000','--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+      '--virtual-time-budget=3000','--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
     if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
       const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
       throw Error([

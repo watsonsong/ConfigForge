@@ -155,8 +155,8 @@ export function highlights(en, data, href) {
   const cards = [
     ['Editing', en ? `${hits.length} references in ${tables} tables` : `${tables} 张表 · ${hits.length} 处引用`,
       en ? 'Trace Iron Ore to the affected CSV rows before deleting it.' : '删掉铁矿石前，查到受影响的 CSV 行。'],
-    ['Validation-Recipes', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
-      en ? 'Catch bad references and incorrect weight totals before export.' : '导出前检查失效引用和掉落权重总和。'],
+    ['Group-Coverage', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
+      en ? 'Find empty loot pools that a weight sum misses.' : '发现权重求和漏检的空掉落池。'],
     ['Runtime', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
       en ? 'Resolve a quest cost in C# or C++ with generated readers.' : '用生成的 C# 或 C++ 代码查出任务消耗。']
   ];

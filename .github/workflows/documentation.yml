@@ -97,3 +97,15 @@ jobs:
             git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "ConfigForge $TAG"
             git push
           fi
+  verify-public:
+    needs: [pages, wiki]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify anonymous access and matching examples
+        run: python3 tools/docs/verify_publication.py "$TAG"

@@ -7,29 +7,42 @@
 
 用 **ConfigForge DSL**（`.cfs`）定义游戏表，校验 CSV 和 Excel，为客户端与服务端生成数据和访问代码。
 
-[产品首页](https://watsonsong.github.io/ConfigForge/) · [分章阅读](https://watsonsong.github.io/ConfigForge/zh-CN/) · [游戏案例](https://watsonsong.github.io/ConfigForge/zh-CN/leveling/) · [互动体验](https://watsonsong.github.io/ConfigForge/#lab-sword) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki)
+[从源码试用](#从源码试用铁剑) · [快速开始](docs/Manual/README.md) · [游戏案例](tools/distribution/cases/README.md) · [离线手册](docs/Manual/html/index.html)（下载原文件后打开）
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 种导出类型](https://watsonsong.github.io/ConfigForge/zh-CN/runtime/)** · **[34 个内置校验器](https://watsonsong.github.io/ConfigForge/zh-CN/validators/)** · **[100,000 行校验与 JSON 导出实测 · 0.60 s (4 线程)](#构建性能)**
+**[14 种导出类型](#核心能力)** · **[34 个内置校验器](#查询内置校验器)** · **[100,000 行校验与 JSON 导出实测 · 0.60 s (4 线程)](#构建性能)**
 
 ## 一把铁剑，从表格到游戏
 
 | 步骤 | 道具 1001 · Iron Sword |
 | --- | --- |
 | 定义 DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
-| 校验 CSV | 第 2 行将攻击力填为 150，触发 [`field.range_violation`](https://watsonsong.github.io/ConfigForge/zh-CN/errors/#fieldrange_violation)，改回 **15** 后通过 |
+| 校验 CSV | 第 2 行将攻击力填为 150，触发 `field.range_violation`，改回 **15** 后通过 |
 | 生成数据与代码 | `items.json` + `game/items.lua` · 含主键查询 |
 | 游戏读取 | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
 
-从同一个 [Release](https://github.com/watsonsong/ConfigForge/releases) 下载平台包和 `config-forge-<version>-examples.zip`，将 CLI 加入 PATH。在示例包根目录运行，第二行需要 Lua 5.3+。
+**下载试用**　登录 GitHub，打开 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)。选一次成功运行，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。附件过期或没有账号时可[直接从源码试用](#从源码试用铁剑)。
+
+解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。正式版可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。
+
+先导出。退出成功后，若清单 `readers` 含 `cases/read_sword.lua` 且已安装 Lua 5.3+，再执行第二行。
 
 ```sh
 config-forge --project sword/ConfigForge.cfs --target client
 lua cases/read_sword.lua 15
 ```
 
-没有 Lua？用 `python3 cases/read_sword.py 15` 验证 JSON。[完整 DSL 和错误演示](https://watsonsong.github.io/ConfigForge/zh-CN/quick-start/) · [查看 Lua 读取脚本](tools/distribution/cases/read_sword.lua)
+没有 Lua 或旧包不含 Lua 脚本时，若清单含 `cases/read_sword.py`，用 `python3 cases/read_sword.py 15` 验证 JSON。更早版本请按随包手册操作。
+
+### 从源码试用铁剑
+
+在源码仓库根目录用 Rust 和 Python 3.9+ 运行。脚本从手册提取 DSL 与 CSV，在临时目录验证导出、越界和恢复。有 Lua 时还会运行[生成代码的查询示例](tools/distribution/cases/read_sword.lua)。
+
+```sh
+cargo build --locked
+python3 tools/distribution/try_sword.py
+```
 
 ## 构建性能
 
@@ -44,7 +57,7 @@ lua cases/read_sword.lua 15
 
 <!-- /generated:sword -->
 
-## 下载与试用
+## 更多下载与示例
 
 运行 `config-forge --version`，与 `examples.json` 核对版本。下文的 Cargo 命令适用于源码仓库。
 
@@ -59,10 +72,10 @@ lua cases/read_sword.lua 15
 
 | 游戏任务 | 操作示例 |
 | --- | --- |
-| 删除道具 | [查出哪些表仍在引用它](https://watsonsong.github.io/ConfigForge/zh-CN/editing/) |
-| 发现没有明细的掉落池 | [补上求和校验漏掉的空组](https://watsonsong.github.io/ConfigForge/zh-CN/group-coverage/) |
-| 构建失败 | [按错误码定位原因和修复方法](https://watsonsong.github.io/ConfigForge/zh-CN/errors/) |
-| 在游戏中读取数据 | [按语言运行接入示例](https://watsonsong.github.io/ConfigForge/zh-CN/runtime/) |
+| 删除道具 | [查出哪些表仍在引用它](docs/Manual/editing.md) |
+| 发现没有明细的掉落池 | [补上求和校验漏掉的空组](tools/distribution/cases/README.md#empty-groups--空分组) |
+| 构建失败 | [按错误码定位原因和修复方法](docs/Manual/errors.md) |
+| 在游戏中读取数据 | [按语言运行接入示例](docs/Manual/runtime-integration.md) |
 
 ## 核心能力
 
@@ -73,7 +86,7 @@ lua cases/read_sword.lua 15
 - Rust、C++、Unreal C++、C#、Java、TypeScript 访问代码；Lua 内嵌数据附带访问 helper。各 backend 边界见 [能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
 - HTML/Markdown/JSON/CSV 验证报告与 Markdown/HTML schema 文档，包含表关系和 source map。
 
-## 快速上手
+## 从源码构建标准工程
 
 在仓库根目录运行标准参考工程。Cargo 使用 `rust-toolchain.toml` 固定的 Rust 工具链，安装方式见 [开发环境](docs/Tech/development-environment.md)。
 

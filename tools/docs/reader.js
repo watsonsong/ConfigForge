@@ -13,6 +13,51 @@
     return node;
   };
 
+  // Only display trusted commands from the guide. Never execute manifest contents.
+  const [build, ...reads] = /* swordCommands */[];
+  const quickStarts = local ? document.querySelectorAll('article[data-page$="/quick-start/"]') :
+    document.querySelector('link[rel=canonical]')?.href.endsWith('/quick-start/') ? [document.querySelector('main')] : [];
+  for (const article of quickStarts) {
+    const en = local ? article.lang === 'en' : english();
+    const t = (zh,us) => en ? us : zh;
+    const box = make(article,'details','','packageCheck');
+    article.querySelector('h1').after(box);
+    make(box,'summary',t('已有示例包？检查本地可用命令','Already downloaded examples? Check available commands'));
+    const label = make(box,'label',t('选择解压后的 examples.json，仅在本机读取。','Select the extracted examples.json. It stays on your device.'));
+    const file = make(label,'input');
+    file.type = 'file';
+    file.accept = '.json';
+    const status = make(box,'div');
+    status.setAttribute('role','status');
+    const version = document.querySelector(local ? 'header .meta' : 'main small')?.textContent.match(/^ConfigForge (\S+)$/)?.[1];
+    file.onchange = async () => {
+      status.replaceChildren();
+      const selected = file.files[0];
+      if (!selected) return;
+      try {
+        if (selected.size > 65536) throw Error();
+        const data = JSON.parse(await selected.text());
+        if (file.files[0] !== selected) return;
+        if (typeof data.version !== 'string' || !data.version || !Array.isArray(data.projects) ||
+            !Array.isArray(data.readers) || data.cwd !== '.') throw Error();
+        if (version && version !== data.version) {
+          status.textContent = t('手册与示例版本不符，请使用同版下载包。','Version mismatch. Use the examples for this manual.') + ' ' + version + ' ≠ ' + data.version;
+          return;
+        }
+        if (!data.projects.includes(build.split(' ')[2])) throw Error();
+        const commands = reads.filter(cmd => data.readers.includes(cmd.split(' ')[1]));
+        make(status,'p',t('核对 config-forge --version 应为 ','Match config-forge --version to ')+data.version);
+        make(status,'pre',build);
+        if (commands.length) {
+          make(status,'p',t('导出成功后任选一种读取方式','After a successful export, choose one reader'));
+          for (const cmd of commands) make(status,'pre',cmd);
+        } else make(status,'p',t('按随包说明查看 JSON。','Check the JSON using the bundled guide.'));
+      } catch {
+        if (file.files[0] === selected) status.textContent = t('无法识别铁剑工程，请检查 examples.json。','No sword project found. Check examples.json.');
+      }
+    };
+  }
+
   // Keep controls outside the code so manual selection and clipboard text agree.
   for (const code of document.querySelectorAll('pre > code')) {
     const pre = code.parentElement;
@@ -72,6 +117,28 @@
   // Each standalone page has one canonical URL. The manual uses article
   // routes instead of leaking a file path or a local preview address.
   const canonical = document.querySelector('link[rel=canonical]')?.href;
+  if (local && canonical && location.protocol==='file:') {
+    const chapters = new Map([...document.querySelectorAll('article[data-page]')].map(el=>[el.dataset.page,el]));
+    const pinned = document.querySelector('header .meta')?.textContent.startsWith('ConfigForge ');
+    for (const a of document.querySelectorAll('a[href^="https://"]')) {
+      const url = new URL(a.href);
+      if (!pinned &&
+          (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
+           url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
+        a.href = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
+      const chapter = chapters.get(route);
+      if (chapter) a.href = '#'+chapter.id;
+      else if (route==='zh-CN/') {
+        a.href = '#design-0';
+        a.textContent = '打开本地手册 →';
+      } else {
+        const note = a.closest('[lang]')?.lang==='en' ? 'Online' : '需联网';
+        if (!a.textContent.includes('↗')) a.dataset.online = note;
+        a.title = note;
+      }
+    }
+  }
   const peers = JSON.parse(document.getElementById('peerMap')?.textContent || '{}');
   const switcher = local ? (canonical && make(document.querySelector('header'),'a','','switchDocs')) :
     document.querySelector('header a[lang]');
@@ -90,7 +157,8 @@
     }
     const parent = current?.closest('article,.lesson');
     const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
-    switcher.href = '#' + target;
+    switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
+      new URL('en/',canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
     switcher.textContent = label('English','中文');
     switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');

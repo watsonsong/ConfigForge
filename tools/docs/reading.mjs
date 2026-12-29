@@ -62,7 +62,9 @@ export function offlineChapters(catalog, records, site, assets, sources) {
         if (!target) return 'href="'+url.href+'"';
         return 'href="#'+target+(url.hash && !target.startsWith('lab-') ? '-'+decodeURIComponent(url.hash.slice(1)) : '')+'"';
       });
-    sections.push(`<article id="${id}" lang="${english?'en':'zh-CN'}" data-page="${relative}"${english?' hidden':''}><h1>${title}</h1>${html}</article>`);
+    const back = !catalog.some(([, ,page])=>page===key) ?
+      '<p><a href="#case-gallery">'+(english?'Back to game demos (Chinese)':'返回游戏案例')+' ↑</a></p>' : '';
+    sections.push(`<article id="${id}" lang="${english?'en':'zh-CN'}" data-page="${relative}"${english?' hidden':''}><h1>${title}</h1>${back}${html}</article>`);
   }
   // Cross-links to other courses do not establish lesson ownership.
   for (const [name,id] of catalog.filter(([,id])=>id.startsWith('lab-'))) {

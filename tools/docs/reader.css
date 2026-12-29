@@ -51,3 +51,8 @@ main :target:is(h2,h3,h4,h5,h6){background:#fff2c2;color:#102d45;box-shadow:inse
 @media(max-width:540px){header:has(.switchDocs) .wordmark{font-size:0;gap:0}header:has(.switchDocs) .wordmark img{display:block}}
 @media print{.shareTopic,.shareNotice,.switchDocs{display:none}}
 article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
+a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
+.packageCheck{padding:12px 16px;border-radius:10px;background:#e9f7f5;margin-bottom:18px;overflow-wrap:anywhere}
+.packageCheck summary{cursor:pointer;color:#066e69;font-weight:600}
+.packageCheck label,.packageCheck input{display:block;max-width:100%;margin:10px 0}
+.packageCheck pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;color:#dff8f5;background:#102d45}

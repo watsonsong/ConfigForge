@@ -7,29 +7,42 @@
 
 Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate data and access code for client and server.
 
-[English guides](https://watsonsong.github.io/ConfigForge/en/) · [Game example](https://watsonsong.github.io/ConfigForge/en/loot/) · [Interactive tutorial](https://watsonsong.github.io/ConfigForge/en/tutorial/) · [Runtime readers](https://watsonsong.github.io/ConfigForge/en/runtime/) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki/Home-en)
+[Try from source](#try-the-sword-from-source) · [Game examples](tools/distribution/cases/README.md) · [Offline manual](docs/Manual/html/index.html) (download the raw file, open it and select English)
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 export types](https://watsonsong.github.io/ConfigForge/en/runtime/)** · **[34 built-in validators](https://watsonsong.github.io/ConfigForge/en/validators/)** · **[100,000 rows validated and exported to JSON · 0.60 s (4 workers)](#build-performance)**
+**[14 export types](#features)** · **[34 built-in validators](#browse-built-in-validators)** · **[100,000 rows validated and exported to JSON · 0.60 s (4 workers)](#build-performance)**
 
 ## One iron sword, from spreadsheet to game
 
 | Step | Item 1001 · Iron Sword |
 | --- | --- |
 | Define the DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
-| Validate CSV | Setting attack to 150 on row 2 triggers [`field.range_violation`](https://watsonsong.github.io/ConfigForge/en/errors/#fieldrange_violation). Set attack to **15** to pass. |
+| Validate CSV | Setting attack to 150 on row 2 triggers `field.range_violation`. Set attack to **15** to pass. |
 | Generate data and code | `items.json` + `game/items.lua` · includes a primary-key lookup |
 | Read in Lua | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
 
-Get the CLI and `config-forge-<version>-examples.zip` from the same [release](https://github.com/watsonsong/ConfigForge/releases). Put the CLI on PATH and run from the examples root. The second line needs Lua 5.3+.
+**Download a build.** Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. For expired artifacts or access without an account, [try the source checkout](#try-the-sword-from-source).
+
+Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).
+
+Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.
 
 ```sh
 config-forge --project sword/ConfigForge.cfs --target client
 lua cases/read_sword.lua 15
 ```
 
-Without Lua, run `python3 cases/read_sword.py 15` to check the JSON. [Full DSL and validation walkthrough](https://watsonsong.github.io/ConfigForge/en/quick-start/) · [Lua reader](tools/distribution/cases/read_sword.lua)
+Without Lua or its script, if `cases/read_sword.py` is listed, run `python3 cases/read_sword.py 15` to verify JSON. For older packages follow the bundled manual.
+
+### Try the sword from source
+
+From the repository root with Rust and Python 3.9+, run the following. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).
+
+```sh
+cargo build --locked
+python3 tools/distribution/try_sword.py
+```
 
 ## Build performance
 
@@ -44,7 +57,7 @@ The first workload checks keys, references and group totals. The second emits th
 
 <!-- /generated:sword -->
 
-## Download and run
+## More downloads and examples
 
 Check `config-forge --version` against `examples.json`. The Cargo commands below require a source checkout.
 
@@ -59,10 +72,10 @@ Platform archives include [the offline user manual](docs/Manual/html/index.html)
 
 | Try a game task | See how it works |
 | --- | --- |
-| Remove an item | [Find tables that still reference it](https://watsonsong.github.io/ConfigForge/en/editing/) |
-| Check a loot pool with no entries | [Catch groups that a sum check misses](https://watsonsong.github.io/ConfigForge/en/group-coverage/) |
-| Investigate a failed build | [Look up the diagnostic code](https://watsonsong.github.io/ConfigForge/en/errors/) |
-| Load exported data in a game | [Run a reader in your language](https://watsonsong.github.io/ConfigForge/en/runtime/) |
+| Remove an item | [Find tables that still reference it](#find-incoming-references) |
+| Check a loot pool with no entries | [Catch groups that a sum check misses](tools/distribution/cases/README.md#empty-groups--空分组) |
+| Investigate a failed build | [Look up the diagnostic code](src/diagnostic/code.rs) |
+| Load exported data in a game | [Run a reader in your language](tools/distribution/cases/README.md) |
 
 ## Features
 
@@ -73,7 +86,7 @@ Platform archives include [the offline user manual](docs/Manual/html/index.html)
 - Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
 - HTML/Markdown/JSON/CSV validation reports and Markdown/HTML schema documentation with table relationships and source maps.
 
-## Quick start
+## Build the standard project from source
 
 Run the standard reference project from the repository root. Cargo uses the Rust toolchain pinned in `rust-toolchain.toml`; setup details are in the [development environment guide](docs/Tech/development-environment.md).
 

@@ -1,7 +1,7 @@
 import { updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
-import { scenarios, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
+import { scenarios, swordPanel, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
 import {userSource, evidence, highlights} from './reference.mjs';
 import { taskStart, chapters as manual, tutorials, navigationTitle } from './manual.mjs';
 import { renderPublic, sourceUrl } from './render-public.mjs';
@@ -180,6 +180,7 @@ function render({ user, chapters, output: relative }) {
   if (user) labData.cases = Object.fromEntries(scenarios.map(([id,{zh}]) =>
     [id,{...caseSettings(pageName(id),false,labData),intro:zh[1]}]));
   const home = user ? asset('home.html')
+    .replace('<!-- sword -->', () => swordPanel(false,'#design-0'))
     .replace('<!-- highlights -->', () => highlights(false, labData, key =>
       '#' + manual.find(([, , page]) => page === key)[1]))
     .replace('<!-- editor -->', () => editorIntro(false))

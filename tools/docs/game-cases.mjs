@@ -42,3 +42,22 @@ export function caseView(en) {
     <output id="result" for="query"></output>
     <button type="button" id="resetCase">${en?'Reset':'重置示例'}</button></section>`;
 }
+
+// One widget for the product page, both guide indexes and the English lesson.
+export function swordPanel(en, walkthrough) {
+  const [id,name,attack] = swordCsv.split('\n')[1].split(',');
+  const t = (zh,us) => en ? us : zh;
+  const field = landingCfs.match(/attack: [^;]+;/)[0];
+  const lookup = sourceFile('read_sword.lua').match(/get_by_id\(\d+\)/)[0];
+  if (!field.includes('@range(1, 99)') || lookup !== 'get_by_id('+id+')')
+    throw Error('Sword preview must match the DSL and generated lookup');
+  return `<form class="demo swordDemo" data-lesson="sword" data-item="${id}" data-name="${name}" lang="${en?'en':'zh-CN'}" hidden>
+    <fieldset><legend>${t('铁剑','Iron Sword')} · ${id} <span>${t('浏览器模拟','Browser simulation')}</span></legend>
+    <div class="swordRule">ConfigForge.cfs　<b>${field}</b></div>
+    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="10"></label>
+    <button type="button" data-value="150">${t('试错','Try')} 150</button>
+    <button type="button" data-value="${attack}">${t('修复','Fix')} ${attack}</button></div>
+    <output class="card" aria-live="polite"></output>
+    <div class="swordNext"><button type="reset">${t('重置','Reset')}</button>
+    <a href="${walkthrough}">${t('用 CLI 导出并读回','Export and read with the CLI')} →</a></div></fieldset></form>`;
+}

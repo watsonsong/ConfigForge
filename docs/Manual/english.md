@@ -4,6 +4,8 @@
 
 {{runtimeDownload}} for the sword and runtime readers. For editor projects, get the full examples archive from the {{fullRelease}}. Compare `config-forge --version` with `version` in `examples.json`. For development builds use the CLI and examples from one CI run. Run commands beside `examples.json`.
 
+Before the first release, sign in and get the platform and examples artifacts from the same successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Unpack both layers. If the artifacts expired, run `cargo build --locked` and `python3 tools/distribution/try_sword.py` from the repository root for a temporary demo.
+
 Install the CLI from a platform archive, add it to PATH and run `config-forge --version`. Create a sword directory with two UTF-8 files or use sword/ from the matching examples archive. No editor extension is required.
 
 ### sword/items.csv
@@ -24,7 +26,7 @@ Check `sword/out/items.json` for ID 1001 and `"attack": "15"` in rows. Change 15
 
 ### Read back the exported sword
 
-One build produces both JSON and a Lua module. Pick either check from the examples root. If you created `sword/` by hand, copy `cases/` beside it.
+One build produces both JSON and a Lua module. Pick a script listed in `examples.json` under `readers`. If an older archive lacks Lua, use the JSON check. Run from the examples root. If you created `sword/` by hand, copy `cases/` beside it.
 
 **Lua 5.3+ · Use the generated lookup.** The `lua_table` export writes data and indexes to `sword/out/game/`. The script adds `sword/out/` to the module path and calls `get_by_id(1001)` generated from `by_id`. Expect `Iron Sword` and `15`.
 
@@ -38,7 +40,7 @@ Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16
 
 {{readChanged}}
 
-The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
+**Still seeing the old value?** The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
 
 Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The standard project adds cross-table lookups.
 

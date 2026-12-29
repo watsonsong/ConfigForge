@@ -27,3 +27,14 @@
 .demo[data-lesson] legend{font-weight:700;margin-bottom:12px}
 .demo[data-lesson] input:not([type=checkbox]){box-sizing:border-box;width:9em;max-width:100%;padding:7px;border-radius:5px;border:1px solid #83b5bd;background:#fff;color:#102d45;font:inherit}
 .demo[data-lesson] output{display:block;overflow-wrap:anywhere;margin-top:14px}
+.demo.swordDemo{min-width:0;box-shadow:0 14px 36px #102d451a}
+.swordDemo legend{width:100%;font-size:18px}
+.swordDemo legend span{float:right;color:#b2c6d4;font:13px/2 system-ui}
+.swordRule,.swordDemo output{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+.swordRule{color:#b2c6d4;margin-bottom:14px}
+.swordRule b{color:#aef1df;display:block}
+.swordDemo .options button,.swordNext button{margin:0}
+.demo.swordDemo input[name=attack]{width:4em}
+.swordDemo button[data-value="150"]{border-color:#ffbe80;color:#ffdaa4}
+.swordNext{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px}
+.swordNext a{color:#aef1df;font:600 14px system-ui}

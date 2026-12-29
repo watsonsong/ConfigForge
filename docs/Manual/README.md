@@ -18,6 +18,8 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 
 ### 选对示例包
 
+**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。若附件过期，可在源码仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。脚本在临时目录验证下方的铁剑工程。
+
 [下载入门与运行时示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)即可从铁剑学到读取游戏数据。[完整发行版](https://github.com/watsonsong/ConfigForge/releases/latest)的 `examples.zip` 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
 
 ## 用 CFS 导出一把铁剑
@@ -69,7 +71,7 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 ## 读回刚刚导出的铁剑
 
-一次构建同时写出 JSON 和 Lua 模块。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 `cases/` 复制到 `sword/` 旁边。
+本版一次构建同时写出 JSON 和 Lua 模块。旧包先查 `examples.json` 的 `readers`，只运行清单内的脚本。缺少 Lua 示例时可用 Python 检查 JSON。任选一种方式验证，在示例包根目录执行。手动建表时可将包里的 `cases/` 复制到 `sword/` 旁边。
 
 **Lua 5.3+ · 调用生成的查询代码**　`lua_table` 把数据和索引写入 `sword/out/game/`。脚本将 `sword/out/` 加入模块搜索路径，通过 `by_id` 生成的 `get_by_id(1001)` 取出铁剑。运行后应看到 `Iron Sword` 和 `15`。
 
@@ -89,7 +91,7 @@ python3 cases/read_sword.py 15
 python3 cases/read_sword.py 16
 ```
 
-参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。
+**读到旧值？** 参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。
 
 ## 下一步
 

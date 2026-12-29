@@ -1,7 +1,7 @@
 import { checkSearch } from './check-search.mjs';
 import { pairHeadings } from './reading.mjs';
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
-import { editorIntro, caseSettings, caseView, swordCsv } from './game-cases.mjs';
+import { editorIntro, caseSettings, caseView, swordPanel } from './game-cases.mjs';
 import { evidence, highlights } from './reference.mjs';
 import { Marked } from 'marked';
 import { readFileSync } from 'node:fs';
@@ -28,13 +28,12 @@ function englishLesson(key, html, data) {
   const widget = (id, title, inputs) => `<form class="demo" data-lesson="${id}" hidden>
     <fieldset><legend>${title}</legend><div class="options">${inputs}</div></fieldset>
     <output class="card" aria-live="polite"></output><button type="reset">Reset</button></form>`;
-  const [id,name] = swordCsv.split('\n')[1].split(',');
-  const model = {sword:{id,name}, kinds:data.kinds, items:data.items, minimum:data.minimum, presence:data.presence};
+  const model = {kinds:data.kinds, items:data.items, minimum:data.minimum, presence:data.presence};
   const weapon = data.variants.find(row => row.path === 'weapons.csv');
   const fragments = [...new Set(data.variants.flatMap(row => row.fragments))].map(part =>
     `<label><input type="checkbox" name="${escape(part)}" ${weapon.fragments.includes(part)?'checked':''}>${escape(part)}</label>`).join('');
   const panels = {
-    sword:widget('sword','Preview a sword export',field('attack',10)),
+    sword:swordPanel(true,'../quick-start/'),
     targets:demo('Targets',true,data),
     kind:widget('kind','Quest 5001 · ' + data.kinds.map(k=>escape(k.name)).join(' / '),field('quest_type','story')),
     cost:widget('cost','Quest 5002 · second cost',field('item_id',data.costs[1].item_id) + field('amount',data.costs[1].amount)),
@@ -59,9 +58,9 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
     const searchRows = [];
     const en = lang === 'en';
     const other = en ? 'zh-CN' : 'en';
-    const heading = en ? 'Game configuration from spreadsheets to runtime' : '游戏配置开发指南';
-    const intro = en ? 'Start with a sword in ConfigForge DSL. Validate CSV and Excel data. Generate matching game data and typed access code for your client and server.' :
-      '从 ConfigForge DSL 定义一把铁剑开始，校验游戏配置，导出客户端和服务端数据与类型安全的访问代码。';
+    const heading = en ? 'From an iron sword to game data' : '从一把铁剑到游戏数据';
+    const intro = en ? 'Set attack to 150 to catch a bad CSV value. Fix it to 15 and look up the sword by ID. The browser simulates the result. Run the CLI to generate files.' :
+      '把攻击力改成 150，看看哪行出错。修复为 15，再按 ID 读回铁剑。浏览器仅模拟结果，实际生成文件请运行 CLI。';
     const link = key => '[' + (en && key === 'Configuration' ? 'Project files and imports' : titleOf(lang, key)) + '](' + wiki + key + ')';
     const list = keys => [...keys].map(key => '- ' + link(key)).join('\n');
     const groups = tasks.map(g => [en ? g.en : g.zh, g.entries.map(row => row[2])]);
@@ -121,10 +120,13 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           (key === cases.keys().next().value ? (en ? 'Game examples' : '工程案例') : '')});
       if (en) article = englishLesson(key, article, labData);
       if (!key) {
-        const heading = escape(titleOf(lang, 'Leveling'));
-        article = article.replace('</p>', () => '</p><h2>' + heading + '</h2>' + demo('Leveling', en, labData));
+        const targets = en ? 'Why does a quest disappear on the server?' : '为什么同一个任务在服务端消失了？';
+        article = article.replace('</p>', () => '</p>' + swordPanel(en,'quick-start/') + highlights(en,labData,page=>base+url(lang,page)) +
+          '<h2>'+targets+'</h2><p>'+(en ? 'Switch targets and break a prerequisite to see which side fails validation.' :
+          '切换客户端和服务端，再试着制造失效的前置任务引用。')+'</p>' +
+          demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +
+          `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en));
       }
-      if (!key) article = article.replace('</p>', () => '</p>' + editorIntro(en));
       if (cases.has(key)) article = article.replace('</p>', () => '</p>' + demo(key, en, labData));
       indexArticle(searchRows,relative,title,article,cases.has(key));
       const paragraphs = [...article.matchAll(/<p>(.*?)<\/p>/gs)]
@@ -134,7 +136,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const alternate = languages.map(l => `<link rel="alternate" hreflang="${l}" href="${site + url(l,key)}">`).join('\n');
       const nav = keys => [...keys].map(k => `<a href="${base + url(lang,k)}"${key===k?' aria-current="page"':''}>${escape(titleOf(lang,k))}</a>`).join('');
       const switcher = `<a lang="${other}" href="${base + url(other,key)}">${en?'简体中文':'English'}</a>`;
-      const lab = en ? 'Interactive tutorial' : '互动教程';
+      const lab = en ? 'Try the sword' : '动手改铁剑';
       const preview = `<script>
 if (location.protocol === 'file:') {
   for (const a of document.links) {
@@ -159,7 +161,6 @@ ${alternate}
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>
 ${!key ? `<div class="buttons"><a href="${base + url(lang,'Quick-Start')}">${en?'Quick start':'快速开始'} →</a><a href="${en ? base + url(lang, 'Tutorial') : base + '#lab-sword'}">${lab}</a></div>` : ''}
 ${headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
-${key ? '' : highlights(en, labData, page => base + url(lang, page))}
 ${article}
 ${key ? '' : evidence(en)}
 <footer><a href="${repo}/releases/latest">${en?'Download CLI and examples':'下载 CLI 和示例'}</a> · <a href="${repo}">GitHub</a></footer></main>
