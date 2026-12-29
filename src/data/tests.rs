@@ -219,12 +219,12 @@ fn csv_reader_reports_empty_file_and_ragged_rows() {
 }
 
 #[test]
-fn data_load_plan_reads_legacy_and_canonical_sources() {
+fn data_load_plan_reads_implicit_and_explicit_csv_providers() {
     let meta = MetaModel::from_toml_str(
         r#"
             [[tables]]
-            name = "legacy_items"
-            sources = [{ path = "legacy_items.csv" }]
+            name = "plain_items"
+            sources = [{ path = "plain_items.csv" }]
 
             [[tables.fields]]
             name = "id"
@@ -244,9 +244,9 @@ fn data_load_plan_reads_legacy_and_canonical_sources() {
     let plan = DataLoadPlan::from_meta_model(&meta).expect("plan should build");
 
     assert_eq!(plan.sources().len(), 2);
-    assert_eq!(plan.sources()[0].table_name, "legacy_items");
+    assert_eq!(plan.sources()[0].table_name, "plain_items");
     assert_eq!(plan.sources()[0].provider, DataProvider::Csv);
-    assert_eq!(plan.sources()[0].path, PathBuf::from("legacy_items.csv"));
+    assert_eq!(plan.sources()[0].path, PathBuf::from("plain_items.csv"));
     assert_eq!(plan.sources()[0].header_row, 1);
     assert_eq!(plan.sources()[0].data_start_row, 3);
     assert_eq!(
