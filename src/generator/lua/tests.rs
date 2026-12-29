@@ -153,8 +153,8 @@ fn exports_collection_rows_with_metatable_and_indexes() {
     assert!(content.contains(
         "setmetatable({ [1] = 2001, [2] = \"Iron Ore\", [3] = { max_stack = 999 }, }, ROW_MT)"
     ));
-    assert!(content.contains("function T.get_by_id(id)"));
-    assert!(content.contains("return by_id[id]"));
+    assert!(content.contains("function T.get_by_id(k1)"));
+    assert!(content.contains("return lookup[k1]"));
 }
 
 #[test]
@@ -528,32 +528,15 @@ fn exports_non_unique_and_composite_indexes() {
     let ArtifactContent::Text(content) = &class_levels.content else {
         panic!("text artifact")
     };
-    assert!(content.contains("function T.get_by_class_level(class_id, level)"));
-    assert!(content.contains("return level_1[level]"));
-    assert!(content.contains("function T.get_by_class(class_id)"));
+    assert!(content.contains("function T.get_by_class_level(k1, k2)"));
+    assert!(content.contains("return level_1[k2]"));
+    assert!(content.contains("function T.get_by_class(k1)"));
     assert!(content.contains("bucket[#bucket + 1] = row"));
 }
 
 #[test]
 fn lua_index_capabilities_preserve_exact_lookups_and_skip_unsupported_indexes() {
-    let matrix = include_str!("../../../Documentation/Design/04a-index.md");
-    for (row, expected) in [
-        ("| `weighted` 总权重", "仅分组"),
-        ("| `interval` 区间", "跳过"),
-        ("| `ordered` 的 range", "无"),
-    ] {
-        assert_eq!(
-            matrix
-                .lines()
-                .find(|line| line.starts_with(row))
-                .unwrap()
-                .split('|')
-                .nth(8)
-                .unwrap()
-                .trim(),
-            expected
-        );
-    }
+    crate::generator::index_tests::check_matrix("lua");
     let meta=MetaModel::from_toml_str(r#"
 [[tables]]
 name="items"
@@ -625,7 +608,7 @@ indexes=[
         for name in ["id", "pool", "sorted", "level"] {
             assert!(code.contains(&format!("function T.get_by_{name}(")));
         }
-        if let Some(lua) = ["lua", "lua5.4", "lua5.3"]
+        if let Some(lua) = ["lua5.4", "lua5.3", "lua", "lua5.5", "luajit"]
             .into_iter()
             .find(|cmd| std::process::Command::new(cmd).arg("-v").output().is_ok())
         {
@@ -697,5 +680,169 @@ unique=true
             expect_single_diagnostic(error).code,
             CF_GENERATOR_UNSUPPORTED_DATA_INPUT
         );
+    }
+}
+
+fn export_index_case(indexes: &str) -> crate::Result<String> {
+    let meta = MetaModel::from_toml_str(&format!(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[
+ {{name="id",type="int",required=true}},
+ {{name="code",type="int",required=false}},
+ {{name="level_1",type="bool",required=false}}
+]
+indexes=[{indexes}]
+"#
+    ))
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let rows = [
+        ("1", "", "false"),
+        ("2", "0", ""),
+        ("3", "7", "false"),
+        ("4", "8", "true"),
+    ]
+    .map(|(id, code, flag)| {
+        BTreeMap::from([
+            ("id".into(), id.into()),
+            ("code".into(), code.into()),
+            ("level_1".into(), flag.into()),
+        ])
+    });
+    let data = DataSet::new(vec![DataTable::new("items", rows.into())]);
+    let tags = TargetTags::empty();
+    let view = TypedExportView::for_target(&linked, &data, &tags).unwrap();
+    let files = LuaTableExporter.export(
+        std::path::Path::new("out"),
+        &lua_task(),
+        &linked,
+        &tags,
+        &view,
+    )?;
+    let ArtifactContent::Text(code) = &files
+        .iter()
+        .find(|a| a.path.ends_with("items.lua"))
+        .unwrap()
+        .content
+    else {
+        panic!()
+    };
+    Ok(code.clone())
+}
+
+#[test]
+fn lua_index_optional_keys_and_private_names() {
+    let code = export_index_case(
+        r#"
+ {name="code",fields=["code"],unique=true},
+ {name="rows",fields=["code"]},
+ {name="k1",fields=["level_1"]},
+ {name="level_1",fields=["code","level_1"]},
+ {name="lookup",fields=["level_1","code"],unique=true},
+ {name="T",fields=["id"],unique=true,primary=true}
+"#,
+    )
+    .unwrap();
+    assert!(code.contains("k1 ~= nil and k2 ~= nil"));
+    if let Some(lua) = ["lua5.4", "lua5.3", "lua", "lua5.5", "luajit"]
+        .into_iter()
+        .find(|cmd| std::process::Command::new(cmd).arg("-v").output().is_ok())
+    {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("items.lua"), code).unwrap();
+        let result = std::process::Command::new(lua)
+            .current_dir(dir.path())
+            .args([
+                "-e",
+                r#"
+local t=dofile("items.lua")
+assert(#t.rows==4 and t.get_t(1)==t.rows[1])
+assert(t.get_code(nil)==nil and t.get_code(0)==t.rows[2])
+assert(t.get_rows(0)[1]==t.rows[2] and t.get_rows(nil)==nil)
+assert(#t.get_k1(false)==2 and t.get_k1(false)[1]==t.rows[1])
+assert(t.get_level_1(nil,false)==nil and t.get_level_1(0,nil)==nil)
+assert(t.get_level_1(7,false)[1]==t.rows[3])
+assert(t.get_lookup(true,8)==t.rows[4] and t.get_lookup(false,nil)==nil)
+"#,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn lua_index_rejects_missing_primary_components_and_duplicate_helpers() {
+    for (indexes, reason) in [
+        (
+            r#"{name="pk",fields=["code"],unique=true,primary=true}"#,
+            "code",
+        ),
+        (
+            r#"{name="pk",fields=["id","level_1"],unique=true,primary=true}"#,
+            "level_1",
+        ),
+        (
+            r#"{name="ByCode",fields=["id"]},{name="bycode",fields=["code"]}"#,
+            "get_bycode",
+        ),
+    ] {
+        let err = expect_single_diagnostic(export_index_case(indexes).unwrap_err());
+        assert_eq!(err.code, CF_GENERATOR_UNSUPPORTED_DATA_INPUT);
+        assert!(err.message.contains(reason), "{err:?}");
+    }
+}
+
+#[test]
+fn lua_linked_helper_rejects_unavailable_target_index() {
+    let meta=MetaModel::from_toml_str(r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[
+ {name="id",type="int",required=true},
+ {name="code",type="int",required=true},
+ {name="parent",type="int",required=true,foreign_key={target_table="items",target_index="by_code",linked_field="owner"}}
+]
+indexes=[
+ {name="by_id",fields=["id"],unique=true,primary=true},
+ {name="by_code",fields=["code"],unique=true,export_when={any=["server"]}}
+]
+"#).unwrap();
+    let linked = meta.link().unwrap();
+    let data = DataSet::new(vec![DataTable::new(
+        "items",
+        vec![BTreeMap::from([
+            ("id".into(), "1".into()),
+            ("code".into(), "2".into()),
+            ("parent".into(), "2".into()),
+        ])],
+    )]);
+    for target in ["client", "server"] {
+        let tags = TargetTags::new([target]);
+        let view = TypedExportView::for_target(&linked, &data, &tags).unwrap();
+        let result = LuaTableExporter.export(
+            std::path::Path::new("out"),
+            &lua_task(),
+            &linked,
+            &tags,
+            &view,
+        );
+        if target == "client" {
+            assert!(
+                expect_single_diagnostic(result.unwrap_err())
+                    .message
+                    .contains("items.by_code")
+            );
+        } else {
+            result.unwrap();
+        }
     }
 }

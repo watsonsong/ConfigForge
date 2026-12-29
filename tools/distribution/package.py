@@ -173,6 +173,11 @@ def package(args, work):
     for link in re.findall(r'\]\(([^)]+)\)', guide.read_text(encoding="utf-8")):
         if not (guide.parent / link).is_file():
             raise FileNotFoundError(link)
+    index_reference = guide.parent / "references/indexes.md"
+    if "references/indexes.md" not in guide.read_text(encoding="utf-8"):
+        raise ValueError("Missing Skill link to index guidance")
+    if index_reference.read_bytes() != Path("skills/config-forge/references/indexes.md").read_bytes():
+        raise ValueError("Packaged index guidance differs from its source")
     check_commands(binary, guide, unpacked, queries=True)
     if args.examples:
         examples(work, args.output, version, binary, guide)

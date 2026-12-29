@@ -3413,6 +3413,40 @@ desc = &quot;按物品 ID 精确查找。&quot;
 <li><code>ordered = true</code> 请求按 <code>fields</code> 的声明顺序做字典序边界查询。TypeScript 和 Lua 只提供精确查询。</li>
 <li>ordered index 的推荐运行时结构是一次构建后排序的数组（<code>Vec&lt;(Key, RowHandle)&gt;</code> / <code>std::vector&lt;std::pair&lt;Key, RowHandle&gt;&gt;</code> / array），而不是红黑树或其它以频繁插入删除为目标的在线结构。ConfigForge 生成数据加载后默认只读，构建阶段一次性 sort 更符合读取多、修改少的场景。</li>
 </ul>
+<h3 id="design-4a-命名与键顺序">命名与键顺序</h3>
+<p>建议以 by_ 开头，按查询含义命名，如 <code>by_id</code>、<code>by_class_level</code> 和 <code>by_pool</code>。同一个 <code>fields</code> 中的列不能重复。不同索引可以复用列。比如池内条目用 <code>[&quot;pool_id&quot;, &quot;entry_id&quot;]</code>，写成 <code>[&quot;pool_id&quot;, &quot;pool_id&quot;]</code> 会触发 <code>CF_META_DUPLICATE_FIELD_NAME</code>。该检查在生成代码前执行。</p>
+<p>索引名参与生成 API。重命名或调整复合键顺序前，检查 primary_index、外键 target_index、业务调用和 refs 参数。Lua 按位置传参，索引可以与字段同名，内部存储不使用业务名。可见方法名归一化后必须唯一，例如 ByCode 和 bycode 都生成 get_bycode，Lua 导出会拒绝冲突。</p>
+<h3 id="design-4a-空值与缺失键">空值与缺失键</h3>
+<p>先看目标过滤和默认值解析后的实际记录。CSV 空格或空单元格的输入语义由字段解析规则决定，不能只看单元格外观。跨语言共享的键优先使用必填标量，主键每一列都应有值。</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>数值 0、布尔 false、已解析为字符串的空串</td>
+<td>有效的标量值。Lua 只检查 nil，不以真假或长度判断缺失。</td>
+</tr>
+<tr>
+<td>多行缺失同一可选唯一键</td>
+<td>导表仍对完整键判重。两个相同缺失分量且其余分量相同的键会冲突，不能依靠运行时跳过来规避。</td>
+</tr>
+<tr>
+<td>Lua 主键任一分量缺失</td>
+<td>导出报错，指出表、索引、字段及从 1 开始的导出行序号。补值后重新导出。</td>
+</tr>
+<tr>
+<td>Lua 二级索引任一分量缺失</td>
+<td>唯一和非唯一索引都跳过该行，原行及其他完整索引保留。查询含 nil 的键返回 nil。</td>
+</tr>
+<tr>
+<td>Rust 普通可选标量键</td>
+<td>使用 Option 表示，可按 None 和 Some(value) 分开查询。其他后端的缺失键行为不作统一保证，按生成签名和实际读取器验证。</td>
+</tr>
+</tbody></table>
+<p>例如 <code>by_pair(code, enabled)</code> 中，缺少 code 的行仍可按完整 ID 查到。Lua 不把该行放入 by_pair，而 code 为 0、enabled 为 false 的行能用 <code>get_by_pair(0, false)</code> 查到。</p>
 <h2 id="design-4a-有序查询">有序查询</h2>
 <ul>
 <li>未声明 <code>ordered</code> 时等价于 <code>ordered = false</code>。</li>
@@ -3474,7 +3508,7 @@ export_when = { any = [&quot;server&quot;] }
 </code></pre>
 <p>加权索引是非唯一二级索引，支持复合分组键。<code>weight</code> 引用本表必填整数字段。目标隐藏分组键或权重字段时，代码生成跳过整个索引。省略 <code>kind</code> 和 <code>weight</code> 保持普通索引行为。</p>
 <p>Rust 保留 <code>find_by_pool</code> 和 <code>iter_by_pool</code>，增加 <code>total_weight_by_pool(pool_id) -&gt; Option&lt;i64&gt;</code> 和 <code>choose_by_pool(pool_id, draw)</code>。其他语言仅提供原有分组查询。调用方提供 <code>FnOnce(i64) -&gt; i64</code>，按传入上界从半开区间 <code>[0, total)</code> 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 <code>None</code>，不调用 draw。合法组即使只有一行也调用一次，越界返回 <code>None</code>。</p>
-<p>Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。</p>
+<p>Rust 为有分组键的非唯一索引提供等概率抽取。省略 fields 的全表 interval 只提供区间匹配，不生成 random。过滤抽取和无放回抽取仅用于 weighted。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。</p>
 <table>
 <thead>
 <tr>
@@ -3550,7 +3584,7 @@ target_table = &quot;items&quot;
 linked_field = &quot;item&quot;
 reverse_field = &quot;shop_goods&quot;
 </code></pre>
-<p><code>item.shop_goods(&amp;data)?</code> 返回引用此道具的所有商品行，类型为 <code>Vec&lt;&amp;GoodsRow&gt;</code>（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 <code>reverse_field</code>，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。</p>
+<p><code>item.shop_goods(&amp;data)?</code> 返回引用此道具的所有商品行，类型为 <code>Vec&lt;&amp;GoodsRow&gt;</code>（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 <code>reverse_field</code>，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。来源表、外键、来源字段、目标表、目标唯一索引及其键字段均须对当前目标可见。Schema Doc 的 hidden 或 internal 行只供审阅，不代表可调用。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。</p>
 <h2 id="design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</h2>
 <p>表中列出显式声明的 CollectionTable 索引。标准 C++ 与 Unreal C++ 分列。Lua 指 <code>lua_table</code> 内嵌数据模块。以下按目标可见、字段类型可用、使用默认命名说明。</p>
 <table>
@@ -3627,7 +3661,7 @@ reverse_field = &quot;shop_goods&quot;
 <td>仅分组</td>
 </tr>
 <tr>
-<td>非唯一索引等概率随机</td>
+<td>非唯一索引等概率随机（有分组键）</td>
 <td>支持</td>
 <td>无</td>
 <td>无</td>
@@ -3683,7 +3717,7 @@ reverse_field = &quot;shop_goods&quot;
 <li>主索引或主键列隐藏会报错。二级索引自身不可见，或键、排序、权重、互斥、过滤、端点任一依赖列隐藏，均跳过该索引。跨端共用 Meta 时，可用 <code>export_when</code> 限定索引目标。</li>
 <li><strong>端点示例</strong>：键为 1、2、3 时，范围参数 (1, 3) 在 Rust 和标准 C++ 返回 1、2，在 Unreal C++、C# 和 Java 返回 1、2、3。请传入 lo ≤ hi。<code>kind = &quot;interval&quot;</code> 的 <code>bounds</code> 只控制点落入区间的规则，不改变 ordered 的范围查询。</li>
 </ul>
-<p>验证见<a href="../../../src/generator/index_tests.rs">六种代码生成器对照</a>和 <a href="../../../src/generator/lua/tests.rs">Lua 导出与执行测试</a>。</p>
+<p>测试按语言表头核对矩阵每一行，并在同一批测试中检查生成的查询接口。验证见<a href="../../../src/generator/index_tests.rs">六种代码生成器对照</a>和 <a href="../../../src/generator/lua/tests.rs">Lua 导出与执行测试</a>。</p>
 <h2 id="design-4a-rust-索引存储选择">Rust 索引存储选择</h2>
 <p>默认精确查询使用哈希表，默认加权单抽按组内顺序线性扫描。需要优化时给索引增加 <code>storage</code>，查询方法和返回值保持不变。其他语言沿用各自的存储实现。存储选择不改变数据文件内容。</p>
 <pre><code class="language-toml">[[tables.indexes]]
@@ -3934,6 +3968,26 @@ config-forge --project standard/ConfigForge.toml --target schema_docs
 </tr>
 </thead>
 <tbody><tr>
+<td>把复合键写成两次 pool_id</td>
+<td>CF_META_DUPLICATE_FIELD_NAME</td>
+<td>恢复 pool_id、entry_id 两列，检查关联和调用参数顺序</td>
+</tr>
+<tr>
+<td>两个 Lua 索引命名为 ByCode 和 bycode</td>
+<td>归一化后产生相同的 get_bycode</td>
+<td>取不同名称，更新调用者，再实际加载模块</td>
+</tr>
+<tr>
+<td>可选键缺失，Lua 查不到某行</td>
+<td>二级索引省略不完整键，主键缺失则导出失败</td>
+<td>先按完整主键查原行，区分 nil、0 和 false，见<a href="#design-4a-空值与缺失键">空值规则</a></td>
+</tr>
+<tr>
+<td>外键依赖仅服务端可见的目标索引</td>
+<td>客户端文档默认省略该关系，代码生成可能报错</td>
+<td>按同一组标签检查两端表、字段和目标索引，必要时只在服务端导出外键</td>
+</tr>
+<tr>
 <td>把第二个道具 ID 改成 2001</td>
 <td>CF_DATA_DUPLICATE_KEY</td>
 <td>核对主键、覆盖源与引用，恢复唯一 ID，再查 2001 和缺失的 404</td>
@@ -4219,7 +4273,7 @@ default = 1
 <h2 id="design-5-57-index-validation">5.7 Index Validation</h2>
 <p>检查：</p>
 <ul>
-<li>index 字段存在；</li>
+<li>index 字段存在，同一 fields 不得重复列，否则报告 <code>CF_META_DUPLICATE_FIELD_NAME</code>。不同索引可共享列，详见<a href="#design-4a-命名与键顺序">命名与键顺序</a>。</li>
 <li>index 字段类型可作为 key；</li>
 <li>unique index 在当前验证视图中无重复 key；</li>
 <li>主索引必须唯一。目标隐藏主索引或其键字段时报告可见性错误。隐藏的二级索引不参与当前目标的判重。</li>
@@ -4242,7 +4296,7 @@ default = 1
 <li>非空 FK 必须解析到一条 target record。</li>
 </ul>
 <p>默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象。详见<a href="../../Implementation/11-foreign-key-detail-design.md#1172-full-validation-与-target-validation">外键校验范围</a>。</p>
-<p>字段 <code>unique</code>、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 <code>01</code>、<code>1</code>、<code>+1</code> 会冲突，布尔值 <code>1</code> 与 <code>true</code> 也会冲突。希望保留前导零差异的标识符应使用 <code>string</code>。重复项使用 <code>CF_DATA_DUPLICATE_KEY</code>，诊断保留输入写法。</p>
+<p>可选键缺失不豁免唯一性校验，见<a href="#design-4a-空值与缺失键">空值与缺失键</a>。字段 <code>unique</code>、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 <code>01</code>、<code>1</code>、<code>+1</code> 会冲突，布尔值 <code>1</code> 与 <code>true</code> 也会冲突。希望保留前导零差异的标识符应使用 <code>string</code>。重复项使用 <code>CF_DATA_DUPLICATE_KEY</code>，诊断保留输入写法。</p>
 <p>FK 与 override 的匹配继续沿用原始文本。例如，整数外键 <code>01</code> 不匹配目标记录 <code>1</code>，主表、覆盖表和引用列应使用一致的写法。内置校验器的 group/order key 保留 resolved scalar export string 语义。</p>
 <p>FK 上的 <code>linked_field</code> 不引入新的数据校验规则；它只是要求生成代码为已校验通过的 FK 关系生成关联访问和缓存 API。Validation 仍只检查 source fields、target table/index、类型兼容、empty/partial key 与 target record 是否存在。若某个 target 中 FK 因 <code>export_when</code> 不匹配、source/target 字段不可见或 target row 被 <code>row_export</code> 过滤而不进入 ExportView，则对应 <code>linked_field</code> helper 也不得进入该 target 的 generated API。换言之，<code>linked_field</code> 的可见性完全继承 FK 本身在当前 ExportView 中的可见性，不应让运行时代码访问到当前 target 未导出的表、字段或行。</p>
 <p>生成代码的 lazy relation getter 可以在运行时做防御性检查，但不替代导出前 validation：如果 validated artifact 中 relation lookup 失败，通常表示 runtime data 与 generated code 版本不匹配、手工篡改了数据文件，或业务跳过了 validation。此时 generated helper 应返回错误 / throw，而不是把缺失目标当成 optional empty。只有 <code>allow_empty = true</code> 且 source key 全空时才是合法空关系。</p>
@@ -9549,7 +9603,7 @@ Generated at: 2026-06-07T12:34:56Z
 <td>FK 说明或 fallback。</td>
 </tr>
 </tbody></table>
-<p>字段级 FK、table-level FK、ObjectTable 作为 FK source、list scalar FK 都应能映射到统一 relation 行。target table / target index 在当前 target 不可见时，若 include_hidden=false 则隐藏；若 include_hidden=true 则标记为 <code>not available for this target</code>。</p>
+<p>字段级 FK、table-level FK、ObjectTable 作为 FK source、list scalar FK 都应能映射到统一 relation 行。关系同时检查来源表、来源字段、外键、目标表、目标索引、目标键列及其依赖。任一环节受标签过滤时默认省略，include_hidden 打开时标记 hidden。任一环节 export=false 时还需 include_internal，标记 internal。两类限制并存时必须同时满足相应的展示选项。入向关系与关系图沿用相同结果。可见的外键指向隐藏索引时，代码生成仍可能报错，需调整外键的 export_when。</p>
 <h3 id="design-11-1146-asset-与-pot-摘要">11.4.6 Asset 与 POT 摘要</h3>
 <p>为解决跨团队常见问题，单表文档应额外提供两个可选摘要：</p>
 <pre><code class="language-markdown">## Assets

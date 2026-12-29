@@ -1923,3 +1923,73 @@ indexes=[
     assert_eq!(hidden.visibility, "hidden");
     assert_eq!(hidden.rules, r#"order_by=price desc; where={"price":5}"#);
 }
+
+#[test]
+fn relation_docs_check_every_dependency_before_showing_reverse_helpers() {
+    for part in [
+        "source_table",
+        "source_key",
+        "fk",
+        "target_table",
+        "target_key",
+        "target_index",
+    ] {
+        for internal in [false, true] {
+            let flag = |name| {
+                if name != part {
+                    ""
+                } else if internal {
+                    ",export=false"
+                } else {
+                    ",export_when={any=[\"server\"]}"
+                }
+            };
+            let table_flag = |name| flag(name).trim_start_matches(',');
+            let source = format!(
+                r#"
+[[tables]]
+name="items"
+source="items.csv"
+{}
+fields=[{{name="id",type="int",required=true}},{{name="code",type="int",required=true{}}}]
+indexes=[{{name="by_id",fields=["id"],unique=true,primary=true}},{{name="by_code",fields=["code"],unique=true{}}}]
+[[tables]]
+name="drops"
+source="drops.csv"
+{}
+fields=[{{name="id",type="int",required=true}},{{name="item",type="int",required=true{},foreign_key={{target_table="items",target_index="by_code",reverse_field="drop_entries"{}}}}}]
+indexes=[{{name="by_id",fields=["id"],unique=true,primary=true}}]
+"#,
+                table_flag("target_table"),
+                flag("target_key"),
+                flag("target_index"),
+                table_flag("source_table"),
+                flag("source_key"),
+                flag("fk")
+            );
+            let mut options = schema_doc_options(&["client"]);
+            let doc = build_doc_with_options(&source, options.clone());
+            assert!(doc.tables.iter().all(|t| t.relations.is_empty()), "{part}");
+            options.include_internal = internal;
+            options.include_hidden = !internal;
+            let doc = build_doc_with_options(&source, options);
+            let drops = doc.tables.iter().find(|t| t.name == "drops").unwrap();
+            let relation = &drops.relations[0];
+            assert_eq!(
+                relation.visibility,
+                if internal { "internal" } else { "hidden" },
+                "{part}"
+            );
+            for text in [
+                render_schema_table_markdown(&doc, drops),
+                render_schema_table_html(&doc, drops, "index.html"),
+            ] {
+                assert!(text.contains("drop_entries") && text.contains(&relation.visibility));
+            }
+            if !internal {
+                let server = build_doc(&source, &["server"]);
+                assert_eq!(server.tables[1].relations.len(), 1);
+            }
+        }
+    }
+}

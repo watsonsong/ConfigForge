@@ -231,7 +231,7 @@ runtime payload 应固定 fragment 表达方式。第一阶段推荐直接用 fr
 
 检查：
 
-- index 字段存在；
+- index 字段存在，同一 fields 不得重复列，否则报告 `CF_META_DUPLICATE_FIELD_NAME`。不同索引可共享列，详见[命名与键顺序](04a-index.md#命名与键顺序)。
 - index 字段类型可作为 key；
 - unique index 在当前验证视图中无重复 key；
 - 主索引必须唯一。目标隐藏主索引或其键字段时报告可见性错误。隐藏的二级索引不参与当前目标的判重。
@@ -256,7 +256,7 @@ runtime payload 应固定 fragment 表达方式。第一阶段推荐直接用 fr
 
 默认 FK 在当前验证视图中解析。因此 shipping target 中被过滤掉的目标记录不会作为 shipping ExportView 中的可引用对象。详见[外键校验范围](../Implementation/11-foreign-key-detail-design.md#1172-full-validation-与-target-validation)。
 
-字段 `unique`、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 `01`、`1`、`+1` 会冲突，布尔值 `1` 与 `true` 也会冲突。希望保留前导零差异的标识符应使用 `string`。重复项使用 `CF_DATA_DUPLICATE_KEY`，诊断保留输入写法。
+可选键缺失不豁免唯一性校验，见[空值与缺失键](04a-index.md#空值与缺失键)。字段 `unique`、主索引和其他唯一索引按当前视图内的类型化标量值判重，复合键逐分量比较。整数 `01`、`1`、`+1` 会冲突，布尔值 `1` 与 `true` 也会冲突。希望保留前导零差异的标识符应使用 `string`。重复项使用 `CF_DATA_DUPLICATE_KEY`，诊断保留输入写法。
 
 FK 与 override 的匹配继续沿用原始文本。例如，整数外键 `01` 不匹配目标记录 `1`，主表、覆盖表和引用列应使用一致的写法。内置校验器的 group/order key 保留 resolved scalar export string 语义。
 

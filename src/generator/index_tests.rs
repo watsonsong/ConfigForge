@@ -64,42 +64,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             .map(|file| file.content.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let matrix = include_str!("../../Documentation/Design/04a-index.md");
-        let column = generators
-            .iter()
-            .position(|g| g.language() == lang)
-            .unwrap()
-            + 2;
-        let cell = |prefix: &str| {
-            matrix
-                .lines()
-                .find(|line| line.starts_with(prefix))
-                .unwrap()
-                .split('|')
-                .nth(column)
-                .unwrap()
-                .trim()
-        };
-        assert_eq!(
-            cell("| `weighted` 总权重"),
-            if lang == "rust" {
-                "支持"
-            } else {
-                "仅分组"
-            }
-        );
-        assert_eq!(
-            cell("| `interval` 区间"),
-            if lang == "rust" { "支持" } else { "跳过" }
-        );
-        assert_eq!(
-            cell("| `ordered` 的 range"),
-            match lang {
-                "rust" | "cpp" => "[lo, hi)",
-                "typescript" => "无",
-                _ => "[lo, hi]",
-            }
-        );
+        check_matrix(lang);
         let normalized = source.to_ascii_lowercase().replace('_', "");
         let check = |token: &str, expected: bool| {
             assert_eq!(normalized.contains(token), expected, "{lang}: {token}")
@@ -113,7 +78,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
         ] {
             check(token, true);
         }
-        for token in ["bychance", "byrank", "bydistinct"] {
+        for token in ["bychance", "byrank", "bydistinct", "randombywindow("] {
             check(token, false);
         }
         for token in ["lowerboundbylevel(", "upperboundbylevel(", "rangebylevel("] {
@@ -128,6 +93,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             "lastbylevel(",
             "rangebysorted(",
             "randombypool(",
+            "randombyperiod(",
             "choosebypool(",
             "totalweightbypool(",
             "choosefilteredbypool(",
@@ -162,5 +128,64 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             "typescript" => {}
             _ => panic!("unexpected generator {lang}"),
         }
+    }
+}
+
+// Keep the matrix and the generated API checks in the same backend tests.
+// Resolve by header so reordering the generators never reassigns a language.
+pub(super) fn check_matrix(lang: &str) {
+    let (header, bound, range) = match lang {
+        "rust" => ("Rust", "后缀迭代器", "[lo, hi)"),
+        "cpp" => ("C++", "行指针", "[lo, hi)"),
+        "cpp_unreal" => ("Unreal C++", "行指针", "[lo, hi]"),
+        "csharp" => ("C#", "位置", "[lo, hi]"),
+        "java" => ("Java", "位置", "[lo, hi]"),
+        "typescript" => ("TypeScript", "仅精确", "无"),
+        "lua" => ("Lua", "仅精确", "无"),
+        _ => panic!("missing matrix column for {lang}"),
+    };
+    let matrix = include_str!("../../Documentation/Design/04a-index.md");
+    let mut lines = matrix
+        .lines()
+        .skip_while(|line| !line.starts_with("| 查询或声明"));
+    let column = lines
+        .next()
+        .unwrap()
+        .split('|')
+        .position(|s| s.trim() == header)
+        .unwrap();
+    let rows = lines
+        .skip(1)
+        .take_while(|line| line.starts_with('|'))
+        .collect::<Vec<_>>();
+    let rust = |fallback| if lang == "rust" { "支持" } else { fallback };
+    let cases = [
+        ("单列或复合键", "支持"),
+        ("非唯一精确分组", "支持"),
+        ("`ordered` 的 lower", bound),
+        ("`ordered` 的 range", range),
+        ("floor / ceil", rust("无")),
+        ("`order_by`", rust("仅分组")),
+        ("非唯一索引等概率随机", rust("无")),
+        ("`weighted`", rust("仅分组")),
+        ("`interval`", rust("跳过")),
+        ("外键 `reverse_field`", rust("无")),
+        ("`dense`", rust("默认存储")),
+    ];
+    assert_eq!(
+        rows.len(),
+        cases.len(),
+        "check newly documented capabilities"
+    );
+    for (label, expected) in cases {
+        let row = rows
+            .iter()
+            .find(|line| line.split('|').nth(1).unwrap().trim().starts_with(label))
+            .unwrap_or_else(|| panic!("missing {label}"));
+        assert_eq!(
+            row.split('|').nth(column).unwrap().trim(),
+            expected,
+            "{lang}: {label}"
+        );
     }
 }

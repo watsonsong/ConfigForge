@@ -2888,3 +2888,32 @@ indexes=[{{name='test',fields=['id'],{options}}}]
         );
     }
 }
+
+#[test]
+fn index_columns_must_be_distinct_within_each_key() {
+    for (fields, valid) in [
+        (r#""id","id""#, false),
+        (r#""id","code","id""#, false),
+        (r#""id","code""#, true),
+    ] {
+        let errors = diagnostics(&format!(
+            r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[{{name="id",type="int",required=true}},{{name="code",type="int",required=true}}]
+indexes=[{{name="by_id",fields=["id"],unique=true}},{{name="by_pair",fields=[{fields}]}}]
+"#
+        ));
+        if valid {
+            assert!(errors.is_empty(), "{errors:?}");
+        } else {
+            assert!(errors.iter().any(|e| {
+                e.code == MetaDiagnosticCode::DuplicateFieldName
+                    && ["items", "by_pair", "id"]
+                        .iter()
+                        .all(|part| e.message.contains(part))
+            }));
+        }
+    }
+}

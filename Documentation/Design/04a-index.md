@@ -36,6 +36,26 @@ desc = "按物品 ID 精确查找。"
 - `ordered = true` 请求按 `fields` 的声明顺序做字典序边界查询。TypeScript 和 Lua 只提供精确查询。
 - ordered index 的推荐运行时结构是一次构建后排序的数组（`Vec<(Key, RowHandle)>` / `std::vector<std::pair<Key, RowHandle>>` / array），而不是红黑树或其它以频繁插入删除为目标的在线结构。ConfigForge 生成数据加载后默认只读，构建阶段一次性 sort 更符合读取多、修改少的场景。
 
+### 命名与键顺序
+
+建议以 by_ 开头，按查询含义命名，如 `by_id`、`by_class_level` 和 `by_pool`。同一个 `fields` 中的列不能重复。不同索引可以复用列。比如池内条目用 `["pool_id", "entry_id"]`，写成 `["pool_id", "pool_id"]` 会触发 `CF_META_DUPLICATE_FIELD_NAME`。该检查在生成代码前执行。
+
+索引名参与生成 API。重命名或调整复合键顺序前，检查 primary_index、外键 target_index、业务调用和 refs 参数。Lua 按位置传参，索引可以与字段同名，内部存储不使用业务名。可见方法名归一化后必须唯一，例如 ByCode 和 bycode 都生成 get_bycode，Lua 导出会拒绝冲突。
+
+### 空值与缺失键
+
+先看目标过滤和默认值解析后的实际记录。CSV 空格或空单元格的输入语义由字段解析规则决定，不能只看单元格外观。跨语言共享的键优先使用必填标量，主键每一列都应有值。
+
+| 情况 | 处理 |
+|---|---|
+| 数值 0、布尔 false、已解析为字符串的空串 | 有效的标量值。Lua 只检查 nil，不以真假或长度判断缺失。 |
+| 多行缺失同一可选唯一键 | 导表仍对完整键判重。两个相同缺失分量且其余分量相同的键会冲突，不能依靠运行时跳过来规避。 |
+| Lua 主键任一分量缺失 | 导出报错，指出表、索引、字段及从 1 开始的导出行序号。补值后重新导出。 |
+| Lua 二级索引任一分量缺失 | 唯一和非唯一索引都跳过该行，原行及其他完整索引保留。查询含 nil 的键返回 nil。 |
+| Rust 普通可选标量键 | 使用 Option 表示，可按 None 和 Some(value) 分开查询。其他后端的缺失键行为不作统一保证，按生成签名和实际读取器验证。 |
+
+例如 `by_pair(code, enabled)` 中，缺少 code 的行仍可按完整 ID 查到。Lua 不把该行放入 by_pair，而 code 为 0、enabled 为 false 的行能用 `get_by_pair(0, false)` 查到。
+
 ## 有序查询
 
 - 未声明 `ordered` 时等价于 `ordered = false`。
@@ -88,7 +108,7 @@ export_when = { any = ["server"] }
 
 Rust 保留 `find_by_pool` 和 `iter_by_pool`，增加 `total_weight_by_pool(pool_id) -> Option<i64>` 和 `choose_by_pool(pool_id, draw)`。其他语言仅提供原有分组查询。调用方提供 `FnOnce(i64) -> i64`，按传入上界从半开区间 `[0, total)` 抽取。空组、非正权重或总和超出 i64 时两种加权方法都返回 `None`，不调用 draw。合法组即使只有一行也调用一次，越界返回 `None`。
 
-Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。
+Rust 为有分组键的非唯一索引提供等概率抽取。省略 fields 的全表 interval 只提供区间匹配，不生成 random。过滤抽取和无放回抽取仅用于 weighted。调用方负责均匀生成半开区间内的整数，生成代码不保存随机状态。
 
 | 方法 | 行为 |
 |---|---|
@@ -166,7 +186,7 @@ linked_field = "item"
 reverse_field = "shop_goods"
 ```
 
-`item.shop_goods(&data)?` 返回引用此道具的所有商品行，类型为 `Vec<&GoodsRow>`（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 `reverse_field`，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。
+`item.shop_goods(&data)?` 返回引用此道具的所有商品行，类型为 `Vec<&GoodsRow>`（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 `reverse_field`，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。来源表、外键、来源字段、目标表、目标唯一索引及其键字段均须对当前目标可见。Schema Doc 的 hidden 或 internal 行只供审阅，不代表可调用。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。
 
 ## 跨语言索引能力矩阵
 
@@ -180,7 +200,7 @@ reverse_field = "shop_goods"
 | `ordered` 的 range | [lo, hi) | [lo, hi) | [lo, hi] | [lo, hi] | [lo, hi] | 无 | 无 |
 | floor / ceil、prev / next、first / last | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
 | `order_by` 组内排序及边界查询 | 支持 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 |
-| 非唯一索引等概率随机 | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
+| 非唯一索引等概率随机（有分组键） | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
 | `weighted` 总权重、单抽、过滤、无放回和 `distinct_by` | 支持 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 | 仅分组 |
 | `interval` 区间、`inverted` 倒排、非空 `where` | 支持 | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 |
 | 外键 `reverse_field` 反向方法 | 支持 | 无 | 无 | 无 | 无 | 无 | 无 |
@@ -191,7 +211,7 @@ reverse_field = "shop_goods"
 - 主索引或主键列隐藏会报错。二级索引自身不可见，或键、排序、权重、互斥、过滤、端点任一依赖列隐藏，均跳过该索引。跨端共用 Meta 时，可用 `export_when` 限定索引目标。
 - **端点示例**：键为 1、2、3 时，范围参数 (1, 3) 在 Rust 和标准 C++ 返回 1、2，在 Unreal C++、C# 和 Java 返回 1、2、3。请传入 lo ≤ hi。`kind = "interval"` 的 `bounds` 只控制点落入区间的规则，不改变 ordered 的范围查询。
 
-验证见[六种代码生成器对照](../../src/generator/index_tests.rs)和 [Lua 导出与执行测试](../../src/generator/lua/tests.rs)。
+测试按语言表头核对矩阵每一行，并在同一批测试中检查生成的查询接口。验证见[六种代码生成器对照](../../src/generator/index_tests.rs)和 [Lua 导出与执行测试](../../src/generator/lua/tests.rs)。
 
 ## Rust 索引存储选择
 

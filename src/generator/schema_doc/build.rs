@@ -424,34 +424,37 @@ fn relation_docs(
         .foreign_keys
         .iter()
         .filter_map(|foreign_key| {
-            let target_table_documented = linked_meta
-                .table(foreign_key.target_table_name)
-                .is_some_and(|target_table| {
-                    is_documented_exportable(
-                        target_table.meta.export,
-                        target_table.meta.export_when.matches(&options.target_tags),
-                        options,
-                    )
-                });
-            let target_table_visible = linked_meta
-                .table(foreign_key.target_table_name)
-                .is_some_and(|target_table| {
-                    target_table.meta.is_exported_for(&options.target_tags)
-                });
-            let source_fields_documented = foreign_key
-                .fields
-                .iter()
-                .all(|field| visible_fields.contains(field.meta.name.as_str()));
-            let relation_visible = foreign_key.is_exported_for(&options.target_tags)
-                && target_table_visible
-                && source_fields_documented;
-            if !target_table_documented
-                || !source_fields_documented
-                || !is_documented_exportable(
-                    foreign_key.export,
-                    foreign_key.export_when.matches(&options.target_tags),
-                    options,
-                )
+            let target = linked_meta.table(foreign_key.target_table_name)?;
+            let index = target.index(foreign_key.target_index_name)?;
+            // Inclusion in an expanded manual does not make the helper callable.
+            let mut exported = true;
+            let mut visible = true;
+            let mut include = |export: bool, condition: &ExportCondition| {
+                let matches = condition.matches(&options.target_tags);
+                exported &= export;
+                visible &= export && matches;
+                is_documented_exportable(export, matches, options)
+            };
+            if !include(table.meta.export, &table.meta.export_when)
+                || !include(foreign_key.export, foreign_key.export_when)
+                || !include(target.meta.export, &target.meta.export_when)
+                || !include(index.meta.export, &index.meta.export_when)
+                || !foreign_key.fields.iter().all(|f| {
+                    visible_fields.contains(f.meta.name.as_str())
+                        && include(f.meta.export, &f.meta.export_when)
+                })
+                || !index
+                    .meta
+                    .fields
+                    .iter()
+                    .map(String::as_str)
+                    .chain(index.meta.lookup_dependencies())
+                    .all(|name| {
+                        target
+                            .meta
+                            .field(name)
+                            .is_some_and(|f| include(f.export, &f.export_when))
+                    })
             {
                 return None;
             }
@@ -470,11 +473,7 @@ fn relation_docs(
                 allow_empty: foreign_key.allow_empty,
                 linked_helper: foreign_key.linked_field.map(str::to_owned),
                 description: foreign_key.desc.map(str::to_owned),
-                visibility: export_visibility(
-                    foreign_key.export,
-                    foreign_key.export_when,
-                    relation_visible,
-                ),
+                visibility: export_visibility(exported, foreign_key.export_when, visible),
             })
         })
         .collect()

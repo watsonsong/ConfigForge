@@ -714,8 +714,8 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         CF_META_DUPLICATE_FIELD_NAME,
         "meta",
         "Meta 字段名重复",
-        "同一 table 或 struct 中存在重复字段名，导致数据列映射或类型展开存在歧义。",
-        Some("检查 fields.name，确保字段名在所属对象内唯一。"),
+        "同一对象声明了重名字段，或同一索引的键列列表重复引用了字段。",
+        Some("检查对象的字段声明和索引的 fields，删除同一列表内的重复字段。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(

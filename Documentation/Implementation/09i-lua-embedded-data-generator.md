@@ -252,13 +252,15 @@ Lua 值序列化规则：
 local T = {}
 T.rows = rows
 
-local by_id = {}
-for _, row in ipairs(rows) do
-  by_id[row[FIELD.id]] = row
-end
-
-function T.get_by_id(id)
-  return by_id[id]
+do
+  local lookup = {}
+  for _, row in ipairs(rows) do
+    local k1 = row[FIELD.id]
+    lookup[k1] = row
+  end
+  function T.get_by_id(k1)
+    return lookup[k1]
+  end
 end
 
 return T
@@ -274,25 +276,29 @@ return T
 - 在计算嵌套键深度前跳过 interval（含无分组键的情况）、inverted 和带非空 where 的整个索引，不生成错误的全量分组。ordered 保留精确查询，order_by 和 weighted 按源行顺序保留普通分组。dense 与 prefix_sum 不改变 Lua 容器，reverse_field 不生成反向方法。
 - 见[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)和 [Lua 实际导出测试](../../src/generator/lua/tests.rs)。
 
-复合 unique 示例：
+导出前检查主键值和归一化后的可见方法名。索引名与列名可以相同，rows、k1、level_1 等名称不会遮蔽内部变量。每个访问器闭包捕获独立的 lookup，按键位置接收参数。外键 linked_field 引用的目标表、索引和键字段也必须可见。
+
+含可选字段的复合唯一二级索引示例。任一分量为 nil 时跳过该行，保留 0、false 和实际空串。导表判重仍独立执行，详见[空值与缺失键](../Design/04a-index.md#空值与缺失键)。
 
 ```lua
-local by_class_level = {}
-for _, row in ipairs(rows) do
-  local k1 = row[FIELD.class_id]
-  local k2 = row[FIELD.level]
-  local level_1 = by_class_level[k1]
-  if level_1 == nil then
-    level_1 = {}
-    by_class_level[k1] = level_1
+do
+  local lookup = {}
+  for _, row in ipairs(rows) do
+    local k1, k2 = row[FIELD.class_id], row[FIELD.level]
+    if k1 ~= nil and k2 ~= nil then
+      local level_1 = lookup[k1]
+      if level_1 == nil then
+        level_1 = {}
+        lookup[k1] = level_1
+      end
+      level_1[k2] = row
+    end
   end
-  level_1[k2] = row
-end
-
-function T.get_by_class_level(class_id, level)
-  local level_1 = by_class_level[class_id]
-  if level_1 == nil then return nil end
-  return level_1[level]
+  function T.get_by_class_level(k1, k2)
+    local level_1 = lookup[k1]
+    if level_1 == nil then return nil end
+    return level_1[k2]
+  end
 end
 ```
 

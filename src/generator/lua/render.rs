@@ -164,7 +164,7 @@ fn render_collection_table(
         target_tags,
         RowValueAccess::Collection,
     )?);
-    content.push_str(&render_indexes(table_meta, &bindings, target_tags)?);
+    content.push_str(&render_indexes(table_meta, &bindings, rows, target_tags)?);
     content.push_str("return T\n");
     Ok(content)
 }
@@ -349,6 +349,23 @@ fn render_relation_helpers(
                     "Check foreign key target index visibility before Lua export.",
                 )
             })?;
+        if !target_table.meta.is_exported_for(target_tags)
+            || !target_index.meta.is_exported_for(target_tags)
+            || target_index
+                .fields
+                .iter()
+                .any(|f| !f.meta.is_exported_for(target_tags))
+        {
+            return Err(lua_input_error(
+                format!(
+                    "lua_table foreign key `{}` cannot access target index `{}.{}` for this target",
+                    foreign_key.name, target_table.meta.name, target_index.meta.name
+                ),
+                foreign_key.name,
+                "visible target table, index and key fields",
+                "Align the foreign key export_when with its target.",
+            ));
+        }
         let target_accessor = table_accessor_name(target_table);
         let target_index_accessor = sanitize_identifier(&format!("get_{}", target_index.meta.name));
         let source_exprs = relation_source_exprs(table_meta, foreign_key, bindings, access)?;
@@ -499,9 +516,11 @@ fn value_expr_for_field(
 fn render_indexes(
     table_meta: &LinkedTableMeta<'_>,
     bindings: &[LuaFieldBinding<'_>],
+    rows: &[BTreeMap<String, ExportedValue>],
     target_tags: &TargetTags,
 ) -> Result<String> {
     let mut content = String::new();
+    let mut helpers = std::collections::BTreeSet::new();
     let primary = table_meta.primary_index().map(|idx| idx.meta.name.as_str());
     for index in &table_meta.indexes {
         let spec = index.meta;
@@ -541,29 +560,63 @@ fn render_indexes(
             }
             continue;
         };
-        let index_name = sanitize_identifier(&spec.name);
         let function_name = sanitize_identifier(&format!("get_{}", spec.name));
-        content.push_str(&format!("local {index_name} = {{}}\n"));
-        content.push_str("for _, row in ipairs(rows) do\n");
-        for (level, field_index) in field_indices.iter().enumerate() {
-            content.push_str(&format!("  local k{} = row[{}]\n", level + 1, field_index));
+        if !helpers.insert(function_name.clone()) {
+            return Err(lua_input_error(
+                format!(
+                    "lua_table table `{}` has duplicate index helper `{function_name}`",
+                    table_meta.meta.name
+                ),
+                &spec.name,
+                "distinct Lua accessor names",
+                "Rename one of the visible indexes.",
+            ));
         }
-        if index.meta.unique || index.meta.primary {
-            render_unique_index_insert(&mut content, &index_name, field_indices.len());
+        if is_primary {
+            for (i, row) in rows.iter().enumerate() {
+                if let Some(field) = spec.fields.iter().find(|name| !row.contains_key(*name)) {
+                    return Err(lua_input_error(
+                        format!(
+                            "lua_table table `{}` primary index `{}` missing field `{field}` at exported row {}",
+                            table_meta.meta.name,
+                            spec.name,
+                            i + 1
+                        ),
+                        &spec.name,
+                        "complete primary key",
+                        "Supply a value for every primary key field.",
+                    ));
+                }
+            }
+        }
+        // Only the public accessor uses a user-derived identifier. Each closure
+        // captures its own lookup, independent of row, field and index names.
+        content.push_str("do\nlocal lookup = {}\nfor _, row in ipairs(rows) do\n");
+        let args = (1..=field_indices.len())
+            .map(|n| format!("k{n}"))
+            .collect::<Vec<_>>();
+        for (arg, field_index) in args.iter().zip(&field_indices) {
+            content.push_str(&format!("  local {arg} = row[{field_index}]\n"));
+        }
+        let guard = !is_primary && index.fields.iter().any(|f| !f.meta.required);
+        if guard {
+            let present = args
+                .iter()
+                .map(|arg| format!("{arg} ~= nil"))
+                .collect::<Vec<_>>();
+            content.push_str(&format!("  if {} then\n", present.join(" and ")));
+        }
+        if spec.unique || is_primary {
+            render_unique_index_insert(&mut content, "lookup", args.len());
         } else {
-            render_multi_index_insert(&mut content, &index_name, field_indices.len());
+            render_multi_index_insert(&mut content, "lookup", args.len());
+        }
+        if guard {
+            content.push_str("  end\n");
         }
         content.push_str("end\n\n");
-        render_index_accessor(
-            &mut content,
-            &function_name,
-            &index_name,
-            &index
-                .fields
-                .iter()
-                .map(|field| sanitize_identifier(&field.meta.name))
-                .collect::<Vec<_>>(),
-        );
+        render_index_accessor(&mut content, &function_name, "lookup", &args);
+        content.push_str("end\n\n");
     }
     Ok(content)
 }

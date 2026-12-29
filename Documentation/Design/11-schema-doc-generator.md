@@ -380,7 +380,7 @@ Relations 区域展示 FK 和生成 helper 相关信息：
 | `Linked Helper` | `linked_field` 或 generated relation helper 名称；未声明显示 `-`。 |
 | `Description` | FK 说明或 fallback。 |
 
-字段级 FK、table-level FK、ObjectTable 作为 FK source、list scalar FK 都应能映射到统一 relation 行。target table / target index 在当前 target 不可见时，若 include_hidden=false 则隐藏；若 include_hidden=true 则标记为 `not available for this target`。
+字段级 FK、table-level FK、ObjectTable 作为 FK source、list scalar FK 都应能映射到统一 relation 行。关系同时检查来源表、来源字段、外键、目标表、目标索引、目标键列及其依赖。任一环节受标签过滤时默认省略，include_hidden 打开时标记 hidden。任一环节 export=false 时还需 include_internal，标记 internal。两类限制并存时必须同时满足相应的展示选项。入向关系与关系图沿用相同结果。可见的外键指向隐藏索引时，代码生成仍可能报错，需调整外键的 export_when。
 
 ### 11.4.6 Asset 与 POT 摘要
 

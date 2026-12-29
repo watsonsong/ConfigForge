@@ -6198,3 +6198,26 @@ indexes=[{name="by_id",fields=["id"],storage="dense",unique=true}]
         );
     }
 }
+
+#[test]
+fn optional_unique_index_checks_missing_components_before_lua_export() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[{name="code",type="int",required=false},{name="flag",type="bool",required=true}]
+indexes=[{name="by_pair",fields=["code","flag"],unique=true}]
+"#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let rows = [("", "false"), ("0", "false"), ("", "true"), ("", "false")].map(|(code, flag)| {
+        BTreeMap::from([("code".into(), code.into()), ("flag".into(), flag.into())])
+    });
+    let data = DataSet::new(vec![DataTable::new("items", rows.into())]);
+    let report = validation_report_error(validate_data_set_with_report(&linked, &data));
+    assert_eq!(report.issues.len(), 1, "{report:?}");
+    assert_eq!(report.issues[0].code, CF_DATA_DUPLICATE_KEY);
+    assert_eq!(report.issues[0].related_locations[0].row_index, Some(0));
+}

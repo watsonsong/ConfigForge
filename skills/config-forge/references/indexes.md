@@ -27,12 +27,34 @@ for sparse IDs. Use prefix_sum for repeated draws from a stable pool when
 the extra 8 bytes per table row per distinct prefix array are acceptable.
 It does not accelerate dynamically filtered or without-replacement draws.
 
+## Before changing an index
+
+- Check each of fields, order_by and distinct_by for repeated columns. Do not
+  repeat a group key in order_by. Other indexes can reuse the same columns.
+  CF_META_DUPLICATE_FIELD_NAME can identify a repeated key field.
+- Prefer by_id, by_class_level or by_pool. Renaming or reordering a key affects
+  generated calls, primary_index, target_index and composite refs arguments.
+  Check callers before making the change. Lua normalizes accessor names, so
+  ByCode and bycode collide. Matching an index name to a column is allowed.
+- Prefer required scalar keys across backends. Inspect resolved values after
+  defaults. Lua rejects missing primary key components at export. A nil component
+  skips the whole secondary key but keeps the row. Zero, false and an actual
+  empty string remain keys. Two equal incomplete unique keys still fail export
+  validation. Rust can use None for ordinary optional keys. Check other readers
+  individually. An ungrouped interval has no random method.
+- Check the source table and columns, FK, target table, unique index and its
+  key fields under the same tags. Expanded documentation can show hidden or
+  internal relations without making their helpers available.
+
 For a missing method, check target visibility of the table, index and every
 dependency, including sort, weight, distinct, filter and endpoint fields. For
 a duplicate key inspect all key components and effective overrides. For a
 missing row check target filtering and where before modifying data. Re-run
 the project's dry run and verify a known hit, miss and boundary in the actual
-reader. Never change IDs or weaken validation merely to pass an example.
+reader. Report three stages separately: export or dry run, generated code
+compilation or Lua module loading, and query results. For Lua test a missing
+component, 0 and false. A successful dry run does not execute a reader.
+Never change IDs or weaken validation merely to pass an example.
 
 From the optional standard example directory, preview both schema renderers.
 Remove --dry-run only when writing the output is intended. Compare

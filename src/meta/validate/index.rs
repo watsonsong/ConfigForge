@@ -86,7 +86,17 @@ pub(super) fn validate_indexes<'a>(
             ));
         }
 
+        let mut key_columns = BTreeSet::new();
         for field_name in &index.fields {
+            if !key_columns.insert(field_name) {
+                diagnostics.push(MetaDiagnostic::new(
+                    MetaDiagnosticCode::DuplicateFieldName,
+                    format!(
+                        "table `{}` index `{}` repeats key field `{field_name}`",
+                        table.name, index.name
+                    ),
+                ));
+            }
             if !field_names.contains(field_name.as_str()) {
                 diagnostics.push(MetaDiagnostic::new(
                     MetaDiagnosticCode::MissingFieldReference,

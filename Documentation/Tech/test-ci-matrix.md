@@ -19,7 +19,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 
 两个工作流共用 [打包 action](../../.github/actions/package/action.yml) 和 [Python 脚本](../../tools/distribution/package.py)。构建时 `CONFIG_FORGE_VERSION` 为 `dev-<12 位提交 SHA>` 或移除 v 前缀的 tag，本地未设置时 CLI 显示 Cargo 包版本。打包脚本使用 Python 3.11+ 的 tomllib，CI 固定 Python 3.12。每个平台在临时目录解压，检查版本与 Skill 链接，并在无工程目录执行 Skill 中的 schema 和 validators 查询。仅 Linux GNU 任务打包 examples，检查三份 Schema 与 CLI 输出的字节一致性、Taplo project Schema 相对路径和 include 覆盖范围，并执行示例与 Skill 中的工程命令。PR 只验证，main 与 tag 推送上传 Actions 产物并保留 14 天，正式下载使用 Release 附件。
 
-平台包包含双语 README、[Skill](../../skills/config-forge/SKILL.md)、[索引参考](../../skills/config-forge/references/indexes.md)、当前 Markdown 文档和离线 HTML。DevLogs 与源码引用指向构建提交。解压后检查手册章节与本地链接。examples 在临时解压副本中先验证预检没有输出，再生成两种 Schema Doc，核对互斥键、反查、存储和边界。CI 另用 Chrome 覆盖第 7～14 课。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
+平台包包含双语 README、[Skill](../../skills/config-forge/SKILL.md)、[索引参考](../../skills/config-forge/references/indexes.md)、当前 Markdown 文档和离线 HTML。DevLogs 与源码引用指向构建提交。解压后检查手册章节与本地链接。examples 在临时解压副本中先验证预检没有输出，再生成两种 Schema Doc，核对互斥键、反查、存储和边界。CI 另用 Chrome 覆盖第 7～14 课。Ubuntu 质量检查确保 Lua 5.4 可用，执行生成的 Lua 模块，覆盖空键、位置参数和局部名称遮蔽。[矩阵测试](../../src/generator/index_tests.rs)按列名核对全部 11 行，结合[Lua 测试](../../src/generator/lua/tests.rs)和六个代码后端的接口断言。新增能力时同步扩展测试和[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
 
 CI / Release 的 Linux job 固定 `ubuntu-24.04`，避免 `ubuntu-latest` 自动迁移改变
 系统库和工具；quality 与 publish job 也使用该镜像。两个 workflow 的构建 runner /

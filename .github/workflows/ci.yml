@@ -51,6 +51,13 @@ jobs:
         run: cargo fmt --all --check
       - name: Run clippy lints
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Ensure Lua index tests execute generated modules
+        run: |
+          if ! command -v lua5.4 >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y lua5.4
+          fi
+          lua5.4 -v
       - name: Run unit, integration, and runtime tests
         run: cargo test --locked
       - name: Check documented CLI and manual examples

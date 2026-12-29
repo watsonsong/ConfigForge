@@ -49,6 +49,10 @@ config-forge --project standard/ConfigForge.toml --target schema_docs
 
 | 复现条件 | 现象 | 修复与复验 |
 |---|---|---|
+| 把复合键写成两次 pool_id | CF_META_DUPLICATE_FIELD_NAME | 恢复 pool_id、entry_id 两列，检查关联和调用参数顺序 |
+| 两个 Lua 索引命名为 ByCode 和 bycode | 归一化后产生相同的 get_bycode | 取不同名称，更新调用者，再实际加载模块 |
+| 可选键缺失，Lua 查不到某行 | 二级索引省略不完整键，主键缺失则导出失败 | 先按完整主键查原行，区分 nil、0 和 false，见[空值规则](../Design/04a-index.md#空值与缺失键) |
+| 外键依赖仅服务端可见的目标索引 | 客户端文档默认省略该关系，代码生成可能报错 | 按同一组标签检查两端表、字段和目标索引，必要时只在服务端导出外键 |
 | 把第二个道具 ID 改成 2001 | CF_DATA_DUPLICATE_KEY | 核对主键、覆盖源与引用，恢复唯一 ID，再查 2001 和缺失的 404 |
 | 只在 server 导出权重列 | 客户端缺少整个二级索引 | 检查索引及依赖列的 export_when，核实目标语言，避免为补方法泄露服务端字段 |
 | 把池 100 改成 5、3、2 | 比例不变，但 sum 校验失败 | 恢复 50、30、20，核对项目 equals。另查单项非正、总和溢出或票号等于上界导致的 None |
