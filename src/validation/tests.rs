@@ -47,7 +47,6 @@ fn memory_cell_source(column_index: usize, column_name: &str) -> CellSourceInfo 
 
 fn validate_error(result: Result<()>) -> String {
     match result.unwrap_err() {
-        ConfigForgeError::Validation(message) => message,
         ConfigForgeError::ValidationReport(report) => report.error_messages().join("; "),
         error => panic!("expected validation error, got {error}"),
     }
@@ -587,10 +586,6 @@ fn rejects_invalid_type() {
             export: true,
             export_when: ExportCondition::default(),
             validators: vec![],
-            tool_only: None,
-            filter_field: None,
-            validator_only: None,
-            field_number: None,
             unique: true,
             foreign_key: None,
             color_format: None,
@@ -659,10 +654,6 @@ fn applies_defaults_before_required_and_type_validation() {
             export: true,
             export_when: ExportCondition::default(),
             validators: vec![],
-            tool_only: None,
-            filter_field: None,
-            validator_only: None,
-            field_number: None,
             unique: false,
             foreign_key: None,
             color_format: None,
@@ -1061,10 +1052,6 @@ fn validates_enum_values() {
             export: true,
             export_when: ExportCondition::default(),
             validators: vec![],
-            tool_only: None,
-            filter_field: None,
-            validator_only: None,
-            field_number: None,
             unique: false,
             foreign_key: None,
             color_format: None,
@@ -5106,7 +5093,6 @@ fn table_order_helper_stably_sorts_rows_by_scalar_field() {
     let ordered = order_by.sort_rows(table_view, rows);
     let ordered_indexes = ordered.iter().map(|row| row.row_index).collect::<Vec<_>>();
 
-    assert_eq!(order_by.field(), "level");
     assert_eq!(ordered_indexes, vec![1, 2, 0]);
 }
 

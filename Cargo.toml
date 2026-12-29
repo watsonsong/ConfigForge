@@ -13,7 +13,7 @@ readme = "README.md"
 keywords = ["game-development", "configuration", "code-generation", "ai-driven", "schema-validation"]
 categories = ["game-development", "config", "development-tools::build-utils", "encoding"]
 exclude = [
-  "/Documentation",
+  "/docs",
   "/tests",
   "/.github",
   "/runtime",

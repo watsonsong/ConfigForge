@@ -74,11 +74,6 @@ pub enum ConfigForgeError {
         source: rmp_serde::encode::Error,
     },
 
-    #[error("validation failed: {0}")]
-    /// Legacy unstructured validation fallback. Prefer `ValidationReport` for
-    /// new ConfigForge-produced business validation errors.
-    Validation(String),
-
     #[error("validation failed: {}", format_diagnostic_report(.0))]
     ValidationReport(DiagnosticReport<Diagnostic>),
 }
@@ -111,7 +106,6 @@ impl ConfigForgeError {
                     d.message.insert_str(0, &prefix);
                 }
             }
-            Self::Validation(message) => message.insert_str(0, &import_prefix(&chain)),
             _ => {}
         }
         self
@@ -132,7 +126,6 @@ impl ConfigForgeError {
             Self::Serialize(_) | Self::SerializeMessagePack { .. } => {
                 (CF_OUTPUT_SERIALIZE_FAILED, None, "artifact")
             }
-            Self::Validation(_) => (CF_BUILD_INVALID_CONFIG, None, "validation"),
         };
         let mut location = DiagnosticLocation {
             source_path: path.cloned(),
@@ -216,8 +209,6 @@ mod tests {
 
     use super::*;
 
-    const LEGACY_VALIDATION_FALLBACK_BASELINE: usize = 3;
-
     #[test]
     fn parser_and_serialization_errors_have_machine_codes_and_available_positions() {
         use crate::diagnostic::code::{
@@ -283,17 +274,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_validation_fallback_debt_does_not_increase() {
-        let source_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let count = count_legacy_validation_fallbacks(&source_root);
-
-        assert!(
-            count <= LEGACY_VALIDATION_FALLBACK_BASELINE,
-            "legacy validation fallback count increased: {count} > {LEGACY_VALIDATION_FALLBACK_BASELINE}; use structured diagnostics for new ConfigForge-produced business errors"
-        );
-    }
-
-    #[test]
     fn diagnostic_module_does_not_depend_on_meta_module() {
         let diagnostic_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("src")
@@ -305,26 +285,6 @@ mod tests {
         ];
 
         assert_no_forbidden_markers(&diagnostic_root, &forbidden_markers);
-    }
-
-    fn count_legacy_validation_fallbacks(path: &Path) -> usize {
-        if path.is_dir() {
-            return fs::read_dir(path)
-                .unwrap_or_else(|error| panic!("failed to read `{}`: {error}", path.display()))
-                .map(|entry| {
-                    let entry = entry.expect("source directory entry should be readable");
-                    count_legacy_validation_fallbacks(&entry.path())
-                })
-                .sum();
-        }
-        if path.extension().and_then(|extension| extension.to_str()) != Some("rs") {
-            return 0;
-        }
-        let content = fs::read_to_string(path)
-            .unwrap_or_else(|error| panic!("failed to read `{}`: {error}", path.display()));
-        content
-            .match_indices(concat!("ConfigForgeError", "::", "Validation", "("))
-            .count()
     }
 
     fn assert_no_forbidden_markers(path: &Path, forbidden_markers: &[&str]) {

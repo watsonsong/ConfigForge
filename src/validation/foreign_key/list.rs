@@ -96,22 +96,7 @@ pub(super) fn validate_list_foreign_key_row(
         raw,
         None,
         ValueSourceKind::ExplicitCell,
-    )
-    .map_err(|error| match error {
-        ConfigForgeError::Validation(message) => foreign_key_source_type_error(
-            source_table_meta,
-            row_number,
-            foreign_key,
-            list_field.meta.name.as_str(),
-            message.replace(
-                " field `",
-                &format!(" foreign key `{}` source field `", foreign_key.name),
-            ),
-            raw,
-            "list value containing scalar foreign key elements",
-        ),
-        other => other,
-    })?;
+    )?;
     validate_list_elements(
         source_table_meta,
         row_number,

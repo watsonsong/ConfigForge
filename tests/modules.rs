@@ -277,9 +277,7 @@ fn isolated_inputs_check_every_declaring_file_and_all_roots() {
     .unwrap();
     let mid = root.join("modules/mid.yaml");
     let registry = config_forge::FrontendRegistry::default();
-    let loader = config_forge::ProjectLoader::new(&registry)
-        .isolate_inputs()
-        .strict_formats();
+    let loader = config_forge::ProjectLoader::new(&registry).isolate_inputs();
     for path in [
         "../../outside".into(),
         root.join("Data").display().to_string(),

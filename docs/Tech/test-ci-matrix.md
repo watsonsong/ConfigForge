@@ -1,0 +1,144 @@
+# Test and CI Matrix
+
+本文定义 ConfigForge 本地测试、quick CI、full CI / nightly 的工具链要求、skip / fail-fast 策略，以及 generated-code runtime harness 与 runtime adapter compliance runner 的覆盖矩阵。详细环境安装见 [`development-environment.md`](development-environment.md)。
+
+排错顺序与历次失败提炼出的开发注意事项见 [`ci-troubleshooting.md`](ci-troubleshooting.md)。
+
+## Current GitHub Actions workflows
+
+CI quality job 还通过 CMake 拉取固定版本的 RapidJSON / msgpack-cxx，编译 C++17 runtime adapters 并运行 CTest 的 smoke、compliance 和 install/find_package 检查。
+
+CI quality job 安装 Node.js 24，使用 npm ci --include=dev 安装 TypeScript workspace 锁定依赖，运行五个 package 的 typecheck/build 与真实 MessagePack backend 测试，并将本地 tsc 提供给生成代码和 compliance harness。
+
+CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、严格 Clippy 和单元测试；这些 crate 不属于根 workspace，根 cargo test 不会执行它们自己的单元测试。
+
+当前仓库配置的 workflow：
+
+- [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 26 ARM64、macOS 15 Intel 的 release binary，并运行各平台的核心测试。
+- [Release](../../.github/workflows/release.yml) 在指定提交复用以上 CI，额外构建 Linux x64 musl 并解压验证。musl 不重复运行跨平台集成套件。质量检查使用相同 quick profile，独立运行时测试范围见上文。
+
+### 下载与发布操作
+
+[平台矩阵与清单](../../tools/distribution/release.py)定义五个目标。main 推送上传四个平台和 examples、docs、skill、VSIX 共八个产物，保留 14 天。PR 执行构建和验证，不上传。开发版使用 `dev-<12 位 SHA>`，VSIX 内部保留扩展清单版本，同一开发版本应按构建来源配对。正式版要求标签去掉 v 后与 Cargo、扩展源码和 VSIX 清单版本一致。构建环境变量 `CONFIG_FORGE_VERSION` 决定 CLI 版本，解压后检查实际输出。
+
+1. 更新 Cargo.toml、Cargo.lock、扩展 package.json 和 package-lock.json，确保目标提交已进入 main。稳定标签只接受 vX.Y.Z，相同标签串行执行。**推送标签会触发草稿流程**。只做本地检查时运行 `python3 -B -m unittest discover -s tools/distribution`，不会访问 GitHub。
+2. 在 Actions → Release → Run workflow 选择 main 和已有标签。`verify` 为默认，只重建、验收并保留 Actions 归档。可下载 release-vX.Y.Z 检查 9 个文件和 SHA256SUMS。在解压目录执行 `sha256sum -c SHA256SUMS` 或 `shasum -a 256 -c SHA256SUMS`。
+3. 标签推送或选择 `draft`，通过验收后创建 GitHub Release 草稿并回读附件。仅 release 任务拥有 contents: write。检查安装说明、变更记录与附件，可从 GitHub 手动发布。若希望使用工作流自动公开，选择 `publish`。它会在缺少草稿时新建并校验草稿，然后公开。仅该模式使用 production 环境。需要人工审批时，在仓库 Environments 中另设 required reviewers，工作流本身不配置审批人。
+4. 已有草稿时核对原标签提交、文件集合、每个附件和正文首行记录的清单摘要，保留已验证的原始字节。编辑说明时保留首行。遇到标签移动、缺件、摘要不符或已发布版本时停止。先人工核实原草稿，确需重建时撤销未公开的草稿后再运行。不可覆盖已公开版本。该流程不发布 Marketplace 或 crates.io。
+
+### 解压验收
+
+[打包 action](../../.github/actions/package/action.yml) 使用 Python 3.12 调用[脚本](../../tools/distribution/package.py)。平台包包含 CLI、许可证、双语安装说明、离线用户手册和完整 [Skill](../../skills/config-forge/SKILL.md)。独立 docs ZIP 根目录为 index.html 和 LICENSE，skill ZIP 根目录为 config-forge/。各平台检查本地锚点、Skill 引用及无工程 schema、validators 查询。
+
+仅 GNU 任务使用 Node 24 执行扩展单测和打包，复制同一 VSIX 到示例和独立下载。通过 [VS Code 宿主测试](../../tools/distribution/editor-smoke.sh) 用独立配置加载解包后的插件，检查 YAML 跳转和 CSV 修复。Linux CI 需要 xvfb-run 和 VS Code stable 下载，已有可执行文件时设置 CODE_BIN。解压 examples 后检查五份 Schema、Taplo 和 YAML 关联，执行 TOML、YAML、CFS 示例和 Skill 命令，复核 refs、预检无写出和两种 Schema Doc。
+
+CI 另用 Chrome 覆盖两版 HTML 的第 7～14 课。Ubuntu 质量检查确保 Lua 5.4 可用，执行生成的 Lua 模块，覆盖空键、位置参数和局部名称遮蔽。[矩阵测试](../../src/generator/index_tests.rs)按列名核对全部 11 行，结合[Lua 测试](../../src/generator/lua/tests.rs)和六个代码后端的接口断言。新增能力时同步扩展测试和[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
+
+CI / Release 的 Linux job 固定 `ubuntu-24.04`，避免 `ubuntu-latest` 自动迁移改变
+系统库和工具；quality 与 publish job 也使用该镜像。两个 workflow 的构建 runner /
+Rust target 必须保持一致；Release 另提供 Linux musl target：
+
+| Runner | 架构 | Rust target | Artifact suffix |
+| --- | --- | --- | --- |
+| `ubuntu-24.04` | x64 | `x86_64-unknown-linux-gnu` | `linux-x64-gnu` |
+| `ubuntu-24.04` | x64 | `x86_64-unknown-linux-musl` | `linux-x64-musl`（仅 Release） |
+| `windows-latest` | x64 | `x86_64-pc-windows-msvc` | `windows-x64` |
+| `macos-26` | ARM64 | `aarch64-apple-darwin` | `macos-arm64` |
+| `macos-15-intel` | Intel x64 | `x86_64-apple-darwin` | `macos-x64` |
+
+CI / Release 的 JavaScript Actions 使用原生 Node 24 的版本，独立于项目的 Node 安装。
+具体版本、runner 最低要求及迁移检查见
+[`ci-troubleshooting.md`](ci-troubleshooting.md#actions-runtime-与-runner-镜像告警)。
+
+C# generated-code 与 runtime compliance harness 统一使用 `net8.0`；CI quality 与跨平台 job 显式安装 .NET 8 SDK，确保对应 targeting pack 和 runtime 存在，而不是仅依赖 runner 上任意版本的 dotnet。更高 major 的 runtime 不保证能直接启动较低 major 的程序。
+
+CI 使用 `quick` profile。Ubuntu quality job 执行完整 crate 测试入口；跨平台 job 执行 library unit tests、architecture guard、CLI integration、Rust runtime compliance 与 runtime metadata tests。可选语言工具仍遵循下文的明确 skip 策略；当前 workflow 不等同于要求安装所有语言工具的 full / nightly 矩阵。
+
+并发正确性测试通过 channel 等同步信号验证分支重叠与先后依赖，不通过固定 sleep 或严格的总耗时上限推断并行。同步等待应设置宽松超时以便调度回归及时失败；该超时仅用于防止测试挂起，不作为性能指标。耗时与吞吐回归应在单独的受控性能评估中判断，避免共享 CI runner 的调度延迟导致正确性测试误报。
+
+## Test profiles
+
+测试 fixture 的路径断言使用 `Path` 语义；嵌入 TOML 的临时路径通过统一 helper 使用正斜杠，不能直接插入 Windows `display()`。从工作区读取后需要按多行块匹配的文本应统一 CRLF / LF。Java harness 显式使用 `javac -encoding UTF-8`，避免系统默认编码影响中文测试数据。绝对路径拒绝测试使用平台实际的绝对路径，不用 Unix-only `/tmp` 假定。
+
+| Profile | 目标 | 必需工具 | 可选工具缺失策略 | 默认联网 |
+| --- | --- | --- | --- | --- |
+| `local` | 普通 Rust 开发的默认路径，快速发现核心回归。 | Rust 1.101.0+、Cargo、rustfmt。 | 目标语言工具缺失时明确 skip。 | 关闭。 |
+| `quick` | PR 基础门禁，覆盖 Rust core、关键 integration 与不需要额外三方安装的 runner。 | Rust toolchain；CI 镜像可额外安装 Node / C++ / .NET / JDK。 | 未声明必需的工具仍明确 skip。 | 关闭。 |
+| `full` | 跨语言 generated-code harness 与 runtime adapter 主要回归。 | Rust、C++17/CMake、Node/TypeScript、.NET SDK、JDK、Lua；按启用项安装 RapidJSON / msgpack-cxx。 | 声明必需的工具缺失时 fail-fast。 | 关闭，除非显式允许。 |
+| `nightly` | 最完整矩阵、慢速和依赖丰富的 adapter 验证。 | full profile 的工具集合，加上可选三方 adapter 依赖。 | 声明必需的工具缺失时 fail-fast。 | 关闭，除非显式允许。 |
+
+Profile 控制变量：
+
+- `CONFIG_FORGE_TEST_PROFILE=local|quick|full|nightly`：选择测试 profile；未设置时等价 `local`。
+- `CONFIG_FORGE_REQUIRE_TOOLS=cmake,node,tsc,dotnet,javac,java`：在当前运行中把指定工具提升为必需。
+- `CONFIG_FORGE_SKIP_LANGUAGES=java,csharp,typescript`：显式禁用某些可选语言 harness。
+- `CONFIG_FORGE_ALLOW_NETWORK=0|1`：是否允许 `npx`、包安装、FetchContent 等潜在联网 fallback；默认 `0`。
+- `CONFIG_FORGE_MAX_OPTIONAL_SKIPS=<count>`：覆盖本次运行允许的 optional skip 上限；未设置时，`full` / `nightly` 或设置了 `CONFIG_FORGE_REQUIRE_TOOLS` 的运行默认上限为 `0`，`local` / `quick` 默认不设上限。
+
+当前 ToolProbe 会按 profile、显式 require 和 language skip policy 统一输出 skip / fail-fast 诊断；未设置 profile 时按 `local` 处理。Generated-code runtime harness 与 standalone runtime compliance runner 必须输出 `executed/skipped/failed` summary，并在 summary 后检查 optional skip 上限，避免 CI 中由于可选工具缺失而静默降低覆盖率。
+
+## Generated-code runtime harness matrix
+
+`standard_project` integration harness 验证真实 export + generated code + runtime reader glue 能否端到端工作。它不替代 runtime compliance suite 的边界 case 覆盖。
+
+| 语言 | Harness 输入 | 工具 | 当前状态 | local 缺工具策略 | full / nightly 目标 |
+| --- | --- | --- | --- | --- | --- |
+| Rust | `out/server_code/rust/generated.rs` + server runtime data | Cargo | 必跑；覆盖 inline runtime interface、JSON / MessagePack / Binary reader glue，以及 external smoke。 | 不可 skip。 | fail-fast。 |
+| C++ | `out/client_code/cpp/generated.hpp/.cpp` + client runtime data | CMake、C++17 compiler、RapidJSON / msgpack-cxx / binary reader target | 已有 standard_project smoke，覆盖 RapidJSON / binary 代表路径与 external interface smoke。 | 缺 CMake / compiler 时明确 skip。 | fail-fast；三方依赖必须显式安装或显式允许 FetchContent。 |
+| Unreal C++ | `out/client_code/cpp_unreal/generated.h/.cpp` | C++17 compiler + lightweight Unreal shim | 编译并运行枚举与 Fragment 读取测试，真实 UHT / Editor 由引擎侧验证。 | 缺 compiler 时明确 skip。 | fail-fast 或由引擎侧 CI 补真实验证。 |
+| TypeScript | `out/client_code/typescript/generated.ts` + JSON runtime data | Node、`tsc` 或受控 `npx` fallback | 已有 typecheck + Node runtime smoke；MessagePack package 主要由 adapter compliance 覆盖。 | 缺 Node / TypeScript 时明确 skip。 | fail-fast；`npx` 仅在 `CONFIG_FORGE_ALLOW_NETWORK=1` 时允许。 |
+| C# | `out/client_code/csharp/reference_game_config.cs` + JSON / MessagePack / Binary runtime data | .NET 8 SDK / runtime | 已复制 `runtime/csharp/json_reader`、`messagepack_reader`、`binary_reader`，覆盖手写 adapter 与 generated adapter smoke。 | 缺 `dotnet` 时明确 skip。 | fail-fast。 |
+| Java | `out/client_code/java/ReferenceGameConfig.java` + JSON / MessagePack / Binary runtime data | JDK (`javac` + `java`) | 已复制 JDK-only JSON / MessagePack / Binary reader，覆盖手写 adapter 与 generated adapter smoke。 | 缺 JDK 时明确 skip。 | fail-fast。 |
+| Lua | generated Lua output | `lua5.4` / `lua5.3` / `lua` / `lua5.5` / `luajit` 任一 | 已有 interpreter smoke。 | 缺 interpreter 时明确 skip。 | fail-fast 或按发布目标显式声明 optional。 |
+
+## Runtime adapter compliance matrix
+
+Runtime compliance runner 验证具体 reader adapter 对通用 contract 的解释，包括 missing/null、scalar conversion、path/index、decode limits 和格式特有错误。它不验证 generated API、索引、关系 helper 或完整 export pipeline。
+
+| 语言 / adapter | 格式 | 工具 | 当前状态 |
+| --- | --- | --- | --- |
+| Rust `serde_json_reader` | JSON | Cargo | 已由 `tests/runtime_compliance.rs` 覆盖。 |
+| Rust `serde_msgpack_reader` | MessagePack | Cargo | 已由 `tests/runtime_compliance.rs` 通过 JSON → MessagePack materialization 覆盖。 |
+| Rust `binary_reader` | Binary | Cargo | 已由 `runtime/rust/binary_reader` crate tests、`tests/runtime_compliance.rs` schema-derived materializer 与 standard_project binary harness 覆盖；包含 malformed corpus、decode limits、optional bitmap padding bits 非 0 拒绝。 |
+| TypeScript `json_reader` | JSON | Node + TypeScript | 已由 `tests/typescript_runtime_compliance.rs` 覆盖，并接入 profile-aware ToolProbe；默认不联网；workspace package typecheck/build 已验证。 |
+| TypeScript `messagepack_reader` | MessagePack | Node + TypeScript + `@msgpack/msgpack` backend（测试中用本地 shim 离线替代真实包） | 已由 `tests/typescript_runtime_compliance.rs` 覆盖 JSON → MessagePack materialization、默认 backend decode 路径与 MessagePack-only negative cases；workspace package typecheck/build 已验证。 |
+| TypeScript `binary_reader` | Binary | Node + TypeScript | 已由 `tests/typescript_runtime_compliance.rs` 覆盖 shared logical success cases 与 binary malformed case；包含 optional bitmap padding bits 非 0 拒绝；workspace package typecheck/build 已验证。 |
+| C++ `rapidjson_reader` | JSON | CMake + C++17 + RapidJSON | 已由 `runtime/cpp/compliance_test.cpp` 的 CTest target 覆盖，并保留 runtime smoke。 |
+| C++ `msgpackc_reader` | MessagePack | CMake + C++17 + msgpack-cxx + RapidJSON fixture materializer | 已由 `runtime/cpp/compliance_test.cpp` 的 CTest target 覆盖 JSON → MessagePack materialization，并保留 runtime smoke。 |
+| C++ `binary_reader` | Binary | CMake + C++17 | 已由 `runtime/cpp/compliance_test.cpp` 的 CTest target 覆盖 shared logical success cases、CFGB header、schema revision、record boundary、sequential rows、scalar/list reads 和 optional bitmap padding bits 非 0 拒绝；CMake install + `find_package` smoke 已覆盖。 |
+| C# JSON / MessagePack / Binary | 多格式 | .NET SDK | 已由 `tests/csharp_java_runtime_compliance.rs` 覆盖标准 reader；Binary 覆盖 shared logical success cases、bad magic、unsupported version、truncated header/body、wrong schema revision、invalid optional bitmap、invalid enum ordinal、huge length prefix、not exhausted 与 record/row boundary；template metadata/version/contract range 由 compliance 断言。standard_project 继续覆盖三格式 smoke。 |
+| Java JSON / MessagePack / Binary | 多格式 | JDK | 已由 `tests/csharp_java_runtime_compliance.rs` 覆盖标准 reader；Binary 覆盖 shared logical success cases、bad magic、unsupported version、truncated header/body、wrong schema revision、invalid optional bitmap、invalid enum ordinal、huge length prefix、not exhausted 与 record/row boundary；template metadata/version/contract range 由 compliance 断言。standard_project 继续覆盖三格式 smoke。 |
+
+## Runtime helper release gate
+
+实际 CI 覆盖范围见[工作流](#current-github-actions-workflows)。下表列出独立检查安装和模板元数据的命令。
+
+| Gate | 命令 / 入口 | 说明 |
+| --- | --- | --- |
+| Metadata drift | `cargo test --test runtime_helper_release_metadata` | 断言 generated code contract constants、Rust/TypeScript/C++ package metadata、C# / Java template version、supported contract range 与 distribution mode 一致。 |
+| Rust reader core package | `cargo package --manifest-path runtime/rust/reader_core/Cargo.toml --allow-dirty` | 验证可独立打包并从 package tarball 编译。 |
+| Rust adapter package file-list | `cargo package --manifest-path runtime/rust/{serde_json_reader,serde_msgpack_reader,binary_reader}/Cargo.toml --list` | 验证 adapter crate 打包文件集合。正式 registry verification 需先发布 `config-forge-runtime-reader-core = 0.1.0`，再按 core → adapters 顺序执行。 |
+| TypeScript packages | `npm pack runtime/typescript/<package> --dry-run` | 覆盖 `reader_core`、JSON、MessagePack、binary、node-fs 包的 `exports` / `types` / 文件列表。若 source 改动影响 dist，先运行对应 `tsc --project tsconfig.build.json`。 |
+| C++ install / find_package | `cmake -S runtime/cpp -B <build> -DCONFIG_FORGE_RUNTIME_BUILD_TESTS=ON && cmake --build <build> && ctest --test-dir <build> --output-on-failure` | 覆盖 binary reader smoke、compliance 与 downstream `find_package(ConfigForgeRuntime 0.1 REQUIRED CONFIG)` consumer build。 |
+| C# / Java templates | `cargo test --test csharp_java_runtime_compliance` | 编译 copyable templates，并断言 template version、supported contract range、distribution mode 和 JSON / MessagePack / binary reader 语义。 |
+
+## Platform filesystem edge matrix
+
+Artifact Writer 的 path containment 与 conflict key 需要在真实平台文件系统上验证；相关语义见 [`platform-filesystem-semantics.md`](platform-filesystem-semantics.md)。这些测试属于 Rust core test suite，不依赖跨语言工具。
+
+| 场景 | 平台 / 文件系统要求 | 覆盖入口 | quick 策略 | full / nightly 目标 | skip / 诊断策略 |
+| --- | --- | --- | --- | --- | --- |
+| macOS default case-insensitive volume | macOS 默认 APFS / HFS+ 大小写不敏感卷 | `src/artifact/mod.rs` 的 `output_root_detects_case_insensitive_collision_on_default_macos_volume` | 在 macOS runner 上执行；非 macOS 不适用。 | macOS runner 必跑。 | 如果 CI 临时目录所在卷被配置为大小写敏感，测试输出明确 skip 诊断并返回；CI 配置应优先使用默认大小写不敏感卷。 |
+| Linux symlink / hardlink alias | Linux ext4 / XFS 等常见大小写敏感文件系统，支持 symlink 与 hardlink | `src/artifact/mod.rs` 的 Unix artifact alias tests（symlink output root alias、existing hardlink alias） | Linux runner 必跑。 | Linux runner 必跑。 | 这些能力在 Linux CI 中视为基础能力；失败应作为真实回归处理，不静默 skip。 |
+| Windows symlink / junction alias | Windows NTFS / ReFS；symlink 可能需要 Developer Mode 或权限，junction 通常不需要管理员权限但仍可能受策略限制 | `src/artifact/mod.rs` 的 `output_root_detects_windows_symlink_alias_conflict`、`output_root_detects_windows_junction_alias_conflict` | Windows runner 上执行；创建 symlink / junction 失败时 graceful skip。 | Windows runner 上执行；建议启用 Developer Mode 使 symlink test 真实覆盖，junction 失败需在日志中说明。 | 测试必须打印被 skip 的对象、目标和系统错误；不能把权限不足伪装成 pass。 |
+| Windows path prefix / drive letter / UNC lexical normalization | Windows path parser，可覆盖 drive、verbatim drive (`\\?\C:`) 与 UNC (`\\server\share`) | `src/artifact/mod.rs` 的 `windows_lexical_normalization_preserves_drive_verbatim_and_unc_prefixes` | Windows runner 必跑。 | Windows runner 必跑。 | 不访问网络 UNC；只验证 lexical component 处理，因此不应因网络或权限 skip。 |
+
+## Skip, fail-fast and network policy
+
+- 本地 `local` profile 中，非 Rust target 工具缺失时必须输出明确 skip 原因，包括测试名称和缺失工具。
+- `full` / `nightly` 中，被矩阵声明为必需或由 `CONFIG_FORGE_REQUIRE_TOOLS` 指定的工具缺失时必须 fail-fast；summary 级别的 optional skip 上限默认为 `0`，因此即使某个 runner 先记录 skip，也会在同一测试入口失败。
+- CI 可通过 `CONFIG_FORGE_MAX_OPTIONAL_SKIPS=0` 显式加固 quick / custom profile；如确需临时放宽，必须设置为具体数字并在 CI 配置中说明原因。
+- Generated-code runtime harness、TypeScript compliance、C# compliance、Java compliance 都必须打印 `executed/skipped/failed`，方便从 CI 日志中确认真实覆盖数量。
+- 不允许静默降级到另一个 reader 代跑；adapter 不支持的 case 必须显式标注 unsupported / skipped，并说明原因。
+- 默认不允许联网：`npx --yes -p typescript tsc`、npm install、C++ `FetchContent` 等必须由 `CONFIG_FORGE_ALLOW_NETWORK=1` 或 adapter 专用显式开关启用。
+- 标准工程 integration harness 与 runtime compliance suite 的覆盖目标不同，新增边界语义 case 应优先放入 compliance；新增完整 pipeline / generated API case 才放入 standard_project。

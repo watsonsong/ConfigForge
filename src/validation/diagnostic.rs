@@ -317,7 +317,6 @@ fn validation_issue_from_diagnostic(
 
 pub(super) fn validation_error_message(error: ConfigForgeError) -> String {
     match error {
-        ConfigForgeError::Validation(message) => message,
         ConfigForgeError::ValidationReport(report) => report.error_messages().join("; "),
         other => other.to_string(),
     }

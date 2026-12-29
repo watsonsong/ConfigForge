@@ -72,14 +72,14 @@ def check_schemas(binary, root):
 
 
 def bundle_docs(root, version):
-    manual = Path("Documentation/Guides/html/index.html").read_text(encoding="utf-8")
+    manual = Path("docs/Manual/html/index.html").read_text(encoding="utf-8")
     manual = manual.replace("开发版 · 本地预览", f"ConfigForge {version}")
     (root / "index.html").write_text(manual, encoding="utf-8", newline="\n")
 
 
 def check_manual(root, version):
     html = (root / "index.html").read_text(encoding="utf-8")
-    for anchor in ("design-0", "design-4a", "design-7", "design-3", "design-6", "runtime",
+    for anchor in ("design-0", "design-4a", "first-project", "editing", "design-3", "design-6", "runtime",
                    "design-cookbook", "design-operations", "lab-dense", "lab-cost"):
         if f'id="{anchor}"' not in html:
             raise ValueError(f"Missing manual section {anchor}")
@@ -160,7 +160,7 @@ def examples(work, destination, version, binary, guide):
     unpacked = archive(root, destination, "zip")
     check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
-    check_commands(binary, Path("Documentation/Guides/user-manual.md"), unpacked)
+    check_commands(binary, Path("docs/Manual/README.md"), unpacked)
     check_commands(binary, guide, unpacked / "standard")
     check_commands(binary, guide.parent / "references/indexes.md", unpacked / "standard")
     refs = json.loads(subprocess.check_output(

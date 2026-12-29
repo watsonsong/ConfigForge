@@ -97,12 +97,10 @@ impl JavaNames {
         &self.root_class_name
     }
 
-    #[allow(dead_code)]
     pub(super) fn game_data_class_name(&self) -> &str {
         &self.game_data_class_name
     }
 
-    #[allow(dead_code)]
     pub(super) fn lazy_game_data_class_name(&self) -> &str {
         &self.lazy_game_data_class_name
     }

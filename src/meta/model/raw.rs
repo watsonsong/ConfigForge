@@ -330,14 +330,6 @@ pub struct FieldMeta {
     #[serde(deserialize_with = "crate::config_value::objects")]
     pub validators: Vec<ValidatorMeta>,
     #[serde(default)]
-    pub tool_only: Option<bool>,
-    #[serde(default)]
-    pub filter_field: Option<bool>,
-    #[serde(default)]
-    pub validator_only: Option<bool>,
-    #[serde(default)]
-    pub field_number: Option<u32>,
-    #[serde(default)]
     pub unique: bool,
     #[serde(default)]
     #[serde(deserialize_with = "crate::config_value::optional_object")]

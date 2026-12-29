@@ -11,7 +11,7 @@ ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通
 
 从 [Releases](https://github.com/watsonsong/ConfigForge/releases) 或 [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) 的 main 成功推送记录下载对应平台包（CI 保留 14 天）。CI 下载后还需解压其中的归档。将可执行文件所在目录加入 PATH，保留其中的 `skills/config-forge/SKILL.md` 供 Agent 读取。Skill 不会自动安装。
 
-平台包根目录的 `index.html` 是[离线用户手册](Documentation/Guides/html/index.html)。手册、Skill、示例和插件也可独立下载，分别为 `config-forge-<version>-docs.zip`、`config-forge-<version>-skill.zip`、`config-forge-<version>-examples.zip` 和 `configforge-cfs-<version>.vsix`。将完整的 config-forge 技能目录复制到 Agent 的技能目录。各组件使用同一版本或同一次 CI 构建，正式附件可用 SHA256SUMS 核对。
+平台包根目录的 `index.html` 是[离线用户手册](docs/Manual/html/index.html)。手册、Skill、示例和插件也可独立下载，分别为 `config-forge-<version>-docs.zip`、`config-forge-<version>-skill.zip`、`config-forge-<version>-examples.zip` 和 `configforge-cfs-<version>.vsix`。将完整的 config-forge 技能目录复制到 Agent 的技能目录。各组件使用同一版本或同一次 CI 构建，正式附件可用 SHA256SUMS 核对。
 
 运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
 
@@ -127,12 +127,12 @@ path = "schemas/configforge-project.schema.json"
 - 本地 CSV/XLSX 输入，可按既有多源和 override 规则混用；远端 Sheet provider 为未来扩展。
 - target-aware 校验、资源引用检查和补齐，以及范围、正则、字符串长度、条件必填、比较、求和、单调性等规则。
 - JSON、MessagePack、ConfigForge binary 运行时数据；Lua 内嵌数据/代码；gettext POT 和资源清单。CSV 输出用于资源清单与验证报告。
-- Rust、C++、Unreal C++、C#、Java、TypeScript 访问代码；Lua 内嵌数据附带访问 helper。各 backend 边界见 [能力矩阵](Documentation/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
+- Rust、C++、Unreal C++、C#、Java、TypeScript 访问代码；Lua 内嵌数据附带访问 helper。各 backend 边界见 [能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
 - HTML/Markdown/JSON/CSV 验证报告与 Markdown/HTML schema 文档，包含表关系和 source map。
 
 ## 快速上手
 
-在仓库根目录运行标准参考工程。Cargo 使用 `rust-toolchain.toml` 固定的 Rust 工具链，安装方式见 [开发环境](Documentation/Tech/development-environment.md)。
+在仓库根目录运行标准参考工程。Cargo 使用 `rust-toolchain.toml` 固定的 Rust 工具链，安装方式见 [开发环境](docs/Tech/development-environment.md)。
 
 ```bash
 git clone https://github.com/watsonsong/ConfigForge.git
@@ -161,7 +161,7 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 
 ## 项目环境检查
 
-使用 `--scope export` 检查导入、Meta、选中的数据源和输出目录。省略该参数时还会探测所选目标的语言工具。发行版使用 `config-forge doctor`。详见[检查范围和限制](Documentation/Design/06-export-cli.md#68-项目环境检查)。
+使用 `--scope export` 检查导入、Meta、选中的数据源和输出目录。省略该参数时还会探测所选目标的语言工具。发行版使用 `config-forge doctor`。详见[检查范围和限制](docs/Design/06-export-cli.md#68-项目环境检查)。
 
 ```bash
 cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
@@ -170,7 +170,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 ## 反向引用查询
 
-使用 [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被三条职业等级记录、一条任务记录和一条全局规则引用。
+使用 [refs](docs/Design/06-export-cli.md#69-反向引用查询) 只读查询当前目标中的直接引用。标准工程的职业 1 被三条职业等级记录、一条任务记录和一条全局规则引用。
 
 ```bash
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
@@ -178,7 +178,7 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 ## 查询内置校验器
 
-无需工程文件即可查看[规则参数和示例](Documentation/Design/06-export-cli.md#662-查询内置校验器)。
+无需工程文件即可查看[规则参数和示例](docs/Design/06-export-cli.md#662-查询内置校验器)。
 
 ```bash
 cargo run -- validators list
@@ -188,7 +188,7 @@ cargo run -- validators list --format markdown > validators.md
 
 ## TOML 配置补全与校验器示例
 
-在支持 Taplo 的编辑器中打开仓库根目录即可加载[本地 Schema](Documentation/Design/03-configuration.md#39-toml-编辑器配置)。导入的工程片段也使用 project Schema。[独立示例](tests/fixtures/standard_project/Validators.toml) 覆盖全部内置规则，现有运行时目标的表集合保持不变。
+在支持 Taplo 的编辑器中打开仓库根目录即可加载[本地 Schema](docs/Design/03-configuration.md#39-toml-编辑器配置)。导入的工程片段也使用 project Schema。[独立示例](tests/fixtures/standard_project/Validators.toml) 覆盖全部内置规则，现有运行时目标的表集合保持不变。
 
 ```bash
 cargo run -- schema project
@@ -197,13 +197,13 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 
 ## 文档与开发
 
-- [策划改表与排错](Documentation/Guides/README.md)、[运行时接入](Documentation/Guides/runtime-integration.md)、[QA 验收](Documentation/Design/12-qa.md)。
-- [最小工程](Documentation/Design/07-user-manual-and-qa.md)、[配置说明](Documentation/Design/03-configuration.md)、[CLI 参考](Documentation/Design/06-export-cli.md#66-cli-总体形式)。
-- [完整文档地图](Documentation/README.md)、[当前实现状态](Documentation/Design/README.md)、[Design HTML 阅读版](Documentation/Design/html/index.html)。
-- [模块架构](Documentation/Implementation/01-module-outline.md)、[代码与 commit 规范](Documentation/code-style.md)、[测试/CI 矩阵](Documentation/Tech/test-ci-matrix.md)。
+- [策划改表与排错](docs/Manual/editing.md)、[运行时接入](docs/Manual/runtime-integration.md)、[QA 验收](docs/Design/12-qa.md)。
+- [最小工程](docs/Manual/first-project.md)、[配置说明](docs/Design/03-configuration.md)、[CLI 参考](docs/Design/06-export-cli.md#66-cli-总体形式)。
+- [完整文档地图](docs/README.md)、[当前实现状态](docs/Design/README.md)、[Design HTML 阅读版](docs/Design/html/index.html)。
+- [模块架构](docs/Implementation/01-module-outline.md)、[代码与 commit 规范](docs/code-style.md)、[测试/CI 矩阵](docs/Tech/test-ci-matrix.md)。
 - [AGENTS.md](AGENTS.md) 是简短的 agent 入口索引；人工与 AI 辅助开发使用同一套设计与实现文档。
 
-可通过 [GitHub Issues](https://github.com/watsonsong/ConfigForge/issues)反馈问题。代码变更提交前运行 `cargo fmt`、`cargo lint`、`cargo test` 和相关 runtime harness；纯文档变更遵循 [文档维护流程](Documentation/Tech/documentation-maintenance.md)。
+可通过 [GitHub Issues](https://github.com/watsonsong/ConfigForge/issues)反馈问题。代码变更提交前运行 `cargo fmt`、`cargo lint`、`cargo test` 和相关 runtime harness；纯文档变更遵循 [文档维护流程](docs/Tech/documentation-maintenance.md)。
 
 ## 开源协议
 

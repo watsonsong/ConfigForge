@@ -42,11 +42,9 @@ pub use code_artifact::{
 };
 pub use config_value::{ConfigTable, ConfigValue};
 pub use data::{
-    AsyncSourceReadShell, CsvDataReader, DataLoadPlan, DataLoader, DataProvider, DataRow, DataSet,
-    DataSourceLayout, DataSourcePlan, DataTable, LocalCsvSourceProvider, RawSourceData,
-    RemoteProviderPolicy, RowSource, RowSourceInfo, RowSourceMetadata, RowSourceTrace,
-    SourceProvider, SourceProviderConcurrency, SourceProviderResource, SourceReadPlan,
-    TypedExportView,
+    CsvDataReader, DataLoadPlan, DataLoader, DataProvider, DataRow, DataSet, DataSourceLayout,
+    DataSourcePlan, DataTable, RawSourceData, RowSource, RowSourceInfo, RowSourceMetadata,
+    RowSourceTrace, SourceReadPlan, TypedExportView,
 };
 pub use data_artifact::{ExportedTable, ExportedTablePayload, ExportedValue, RuntimeArtifactPlan};
 pub use diagnostic::{
@@ -54,8 +52,8 @@ pub use diagnostic::{
     DiagnosticSeverity, Result,
 };
 pub use frontend::{
-    CfsFrontend, ConfigFrontend, FormatPolicy, FrontendDescriptor, FrontendRegistry, InputPolicy,
-    ProjectFragment, ProjectLoadPolicy, SourceFile, SourceSpan, TomlFrontend, YamlFrontend,
+    CfsFrontend, ConfigFrontend, FrontendDescriptor, FrontendRegistry, InputPolicy,
+    ProjectFragment, SourceFile, SourceSpan, TomlFrontend, YamlFrontend,
 };
 pub use generator::{
     CSharpCodegenOptions, CppCodegenOptions, CppUnrealCodegenOptions, CppUnrealSupportLevel,

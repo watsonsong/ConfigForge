@@ -13,10 +13,7 @@ use crate::{
     },
 };
 
-use crate::validation::{
-    ExportTableView,
-    key_policy::{KeyPolicy, key_value_for_view},
-};
+use crate::validation::{ExportTableView, key_policy::key_value_for_view};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ScalarFieldKind {
@@ -49,7 +46,6 @@ impl ScalarFieldKind {
         )
     }
 
-    #[allow(dead_code)]
     pub(super) fn is_stable_key_capable(self) -> bool {
         matches!(
             self,
@@ -63,7 +59,6 @@ impl ScalarFieldKind {
         )
     }
 
-    #[allow(dead_code)]
     pub(super) fn is_stable_sort_capable(self) -> bool {
         self.is_comparable()
     }
@@ -147,7 +142,6 @@ pub(super) fn optional_string(
         })
 }
 
-#[allow(dead_code)]
 pub(super) fn optional_string_array(
     meta: &ValidatorMeta,
     kind: &str,
@@ -519,12 +513,7 @@ pub(super) fn field_text<'a>(
             .and_then(|v| v.scalar_export_text())
             .unwrap_or_default();
     }
-    key_value_for_view(
-        KeyPolicy::ScalarExport,
-        table_view,
-        visible_row_index,
-        field_name,
-    )
+    key_value_for_view(table_view, visible_row_index, field_name)
 }
 
 pub(super) fn is_empty_value(value: &str) -> bool {

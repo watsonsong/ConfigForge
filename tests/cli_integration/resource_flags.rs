@@ -99,8 +99,6 @@ fn builds_target_with_serial_overriding_jobs() {
             .expect("trace should be valid JSON");
     assert_eq!(trace["jobs"], 1);
     assert_eq!(trace["serial"], true);
-    assert_eq!(trace["io_concurrency"], 1);
-    assert_eq!(trace["network_concurrency"], 1);
 }
 
 #[test]
@@ -169,20 +167,6 @@ fn zero_jobs_json_diagnostic_has_stable_code_and_option_context() {
 }
 
 #[test]
-fn removed_cli_options_are_rejected() {
-    for flag in ["--output", "--io-concurrency", "--network-concurrency"] {
-        Command::cargo_bin("config-forge")
-            .expect("binary should build")
-            .args(["--project", "unused.toml", "--target", "client", flag, "1"])
-            .assert()
-            .code(2)
-            .stderr(predicate::str::contains(format!(
-                "unexpected argument '{flag}'"
-            )));
-    }
-}
-
-#[test]
 fn help_describes_report_output_and_effective_resource_controls() {
     Command::cargo_bin("config-forge")
         .expect("binary should build")
@@ -195,10 +179,7 @@ fn help_describes_report_output_and_effective_resource_controls() {
         ))
         .stdout(predicate::str::contains("skills/config-forge/SKILL.md"))
         .stdout(predicate::str::contains("--jobs"))
-        .stdout(predicate::str::contains("--serial"))
-        .stdout(predicate::str::contains("--output").not())
-        .stdout(predicate::str::contains("--io-concurrency").not())
-        .stdout(predicate::str::contains("--network-concurrency").not());
+        .stdout(predicate::str::contains("--serial"));
 }
 
 #[test]

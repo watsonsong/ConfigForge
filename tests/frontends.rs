@@ -201,7 +201,7 @@ fn conflict_is_atomic_even_when_the_first_extension_is_available() {
 }
 
 #[test]
-fn arbitrary_filenames_require_opt_in() {
+fn unregistered_and_extensionless_files_are_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let child = dir.path().join("schema.config");
@@ -213,22 +213,10 @@ fn arbitrary_filenames_require_opt_in() {
     .unwrap();
     assert!(ProjectConfig::from_path(&root).is_err());
     assert!(MetaModel::from_path(&child).is_err());
-    let registry = FrontendRegistry::default();
-    let policy = config_forge::ProjectLoadPolicy {
-        format: config_forge::FormatPolicy::AllowLegacyToml,
-        ..Default::default()
-    };
-    let project = config_forge::ProjectLoader::new(&registry)
-        .with_policy(policy)
-        .load(root)
-        .unwrap();
-    let meta = MetaModel::from_paths_with_policy([child], &registry, policy).unwrap();
-    assert_eq!(project.enums, meta.enums);
-    assert_eq!(project.declaration_sources, meta.declaration_sources);
 }
 
 #[test]
-fn legacy_export_options_preserve_nested_values_and_datetime() {
+fn toml_export_options_preserve_nested_values_and_datetime() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("root.toml");
     fs::write(
@@ -408,21 +396,19 @@ fn reject_positional_objects() {
 }
 
 #[test]
-fn strict_cli_rejects_unregistered_imports_in_all_operations() {
+fn cli_rejects_unregistered_imports_in_all_operations() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("entry.yaml");
     fs::write(&root, "imports: [settings.txt]").unwrap();
     fs::write(tmp.path().join("settings.txt"), "[project]\nname='legacy'").unwrap();
     assert!(ProjectConfig::from_path(&root).is_err());
-    assert!(
-        std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
-            .args(["inputs", "--json", "--allow-legacy-toml", "--project"])
-            .arg(&root)
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
+    let inputs = std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+        .args(["inputs", "--json", "--project"])
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert!(!inputs.status.success());
+    assert!(String::from_utf8_lossy(&inputs.stderr).contains("unknown configuration format"));
     fs::write(tmp.path().join("settings.txt"), [255]).unwrap();
     for args in [
         vec![],
@@ -448,7 +434,7 @@ fn strict_cli_rejects_unregistered_imports_in_all_operations() {
 }
 
 #[test]
-fn legacy_mode_never_retries_a_registered_parser_as_toml() {
+fn registered_formats_do_not_fall_back_to_toml() {
     let tmp = tempfile::tempdir().unwrap();
     let registry = FrontendRegistry::default();
     for ext in ["yaml", "cfs"] {
@@ -456,7 +442,6 @@ fn legacy_mode_never_retries_a_registered_parser_as_toml() {
         fs::write(&path, "[project]\nname='legacy'").unwrap();
         assert!(
             config_forge::ProjectLoader::new(&registry)
-                .allow_legacy_toml()
                 .load(path)
                 .is_err()
         );

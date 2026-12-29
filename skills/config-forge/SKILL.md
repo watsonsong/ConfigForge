@@ -16,7 +16,11 @@ validate each. Examples are a separate download and are never required.
 
 ## Check the installed configuration contract
 
-Keep each file in its current format. Use --project for nondefault entry files.
+Keep each file in its current format. The CLI selects the parser by extension
+for both the entry and its imports. Use `.toml`, `.yaml`, `.yml` or `.cfs`.
+An unknown or missing extension is an error. Use `--project` for nondefault
+entry files. Check every field option against the installed schema or CLI.
+Remove unsupported properties only after confirming what the author intended.
 Before editing TOML, query the relevant schema from the pinned CLI. Use
 `project` for ConfigForge.toml and imports (including fragments with assets),
 `meta` for pure Meta declarations, and `validator` for a single rule object.

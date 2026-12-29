@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const design = path.join(root, 'Documentation/Design');
+const design = path.join(root, 'docs/Design');
 const files = ['README.md', ...readdirSync(design).filter(name => name.endsWith('.md') && name !== 'README.md').sort()];
-const cookbook = '../Guides/index-cookbook.md';
-const operations = '../Guides/index-operations.md';
+const cookbook = '../Manual/index-cookbook.md';
+const operations = '../Manual/index-operations.md';
 files.splice(files.indexOf('04a-index.md') + 1, 0, cookbook, operations);
 // Derive anchors from chapter numbers so adding 09a does not renumber 10 and later.
 const chapterIds = new Map(files.map(name => {
@@ -21,19 +21,23 @@ const chapterIds = new Map(files.map(name => {
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const slug = value => value.toLowerCase().replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu, '').replace(/ /g, '-');
-const manual = '../Guides/user-manual.md';
-const runtime = '../Guides/runtime-integration.md';
+const manual = '../Manual/README.md';
+const first = '../Manual/first-project.md';
+const editing = '../Manual/editing.md';
+const runtime = '../Manual/runtime-integration.md';
 const editions = [
   { user: false, chapters: files, output: 'Design/html/index.html' },
-  { user: true, chapters: [manual, '07-user-manual-and-qa.md', '03-configuration.md',
+  { user: true, chapters: [manual, first, editing, '03-configuration.md',
       '09-builtin-validators.md', '10-designer-validation-report.md',
       '11-schema-doc-generator.md', runtime, '04a-index.md', cookbook, operations, '06-export-cli.md'],
-    output: 'Guides/html/index.html' },
+    output: 'Manual/html/index.html' },
 ];
+const editionPaths = new Set(editions.map(edition => path.join(root, 'docs', edition.output)));
 for (const edition of editions) render(edition);
 
 function render({ user, chapters, output: relative }) {
   const ids = new Map(chapters.map(name => [name, name === manual ? 'design-0'
+    : name === first ? 'first-project' : name === editing ? 'editing'
     : name === runtime ? 'runtime' : chapterIds.get(name)]));
   const sections = [];
   const navigation = [];
@@ -56,8 +60,7 @@ function render({ user, chapters, output: relative }) {
         .replaceAll('在仓库根目录', '在示例包根目录')
         .replaceAll('在仓库根运行', '在示例包根目录运行')
         .replaceAll('cargo doctor --project tests/fixtures/standard_project/', 'config-forge doctor --project standard/')
-        .replaceAll('cargo doctor --project', 'config-forge doctor --project')
-        .replace('验收用例集中在 [QA 专题](12-qa.md)。', '');
+        .replaceAll('cargo doctor --project', 'config-forge doctor --project');
     }
     const id = ids.get(name);
     const title = source.match(/^# (.+)$/m)[1];
@@ -77,7 +80,7 @@ function render({ user, chapters, output: relative }) {
           const [file, fragment] = href.split('#');
           const resolved = path.resolve(path.dirname(path.join(design, name)), file || path.basename(name));
           const designId = ids.get(path.relative(design, resolved));
-          if (resolved === path.join(design, 'html/index.html') && fragment) target = '#' + fragment;
+          if (editionPaths.has(resolved) && fragment) target = '#' + fragment;
           else if (designId) {
             target = `#${designId}${fragment ? `-${decodeURIComponent(fragment)}` : ''}`;
           } else {
@@ -95,7 +98,7 @@ function render({ user, chapters, output: relative }) {
   const asset = file => readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
   // Keep the teaching sequence and explanations in the guide. Only the simulation is HTML.
-  const guide = path.join(root, 'Documentation/Guides/tutorial');
+  const guide = path.join(root, 'docs/Manual/tutorial');
   const tour = new Marked({ gfm: true });
   tour.use({ renderer: {
     link({ href, tokens }) {
@@ -104,7 +107,7 @@ function render({ user, chapters, output: relative }) {
       const designId = ids.get(path.relative(design, resolved));
       let target = path.relative(path.join(design, 'html'), resolved).split(path.sep).join('/');
       if (designId) target = '#' + designId + (fragment ? '-' + decodeURIComponent(fragment) : '');
-      if (target === 'index.html' && fragment) target = '';
+      if (editionPaths.has(resolved) && fragment) target = '';
       return `<a href="${escape(target + (!designId && fragment ? '#' + fragment : ''))}">${this.parser.parseInline(tokens)}</a>`;
     }
   } });
@@ -195,7 +198,7 @@ ${asset('design.js')}</script>
   for (const [, anchor] of html.matchAll(/href="#([^"]+)"/g)) {
     if (!anchorSet.has(anchor)) throw new Error(`Broken HTML anchor: ${anchor}`);
   }
-  const output = path.join(root, 'Documentation', relative);
+  const output = path.join(root, 'docs', relative);
   if (process.argv.includes('--check')) {
     if (readFileSync(output, 'utf8').replaceAll('\r\n', '\n') !== html) {
       throw new Error('HTML is stale; run npm run docs:build --prefix tools/docs');

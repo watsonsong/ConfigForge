@@ -10,15 +10,7 @@ use crate::{
 
 use super::ExportTableView;
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum KeyPolicy {
-    RawCell,
-    ScalarExport,
-}
-
 pub(crate) fn key_value_for_view<'a>(
-    policy: KeyPolicy,
     table_view: &'a ExportTableView<'_, '_>,
     visible_row_index: usize,
     field_name: &str,
@@ -30,13 +22,10 @@ pub(crate) fn key_value_for_view<'a>(
                 .unwrap_or_default(),
         )
     };
-    match policy {
-        KeyPolicy::RawCell => raw(),
-        KeyPolicy::ScalarExport => table_view
-            .resolved_value(visible_row_index, field_name)
-            .and_then(|value| value.scalar_export_text())
-            .unwrap_or_else(raw),
-    }
+    table_view
+        .resolved_value(visible_row_index, field_name)
+        .and_then(|value| value.scalar_export_text())
+        .unwrap_or_else(raw)
 }
 
 /// Equality for unique keys must survive decoding by the generated reader.
@@ -210,16 +199,10 @@ mod tests {
             Some(resolved_table),
         );
 
-        assert_eq!(key_value_for_view(KeyPolicy::RawCell, &view, 0, "id"), "01");
-        assert_eq!(
-            key_value_for_view(KeyPolicy::ScalarExport, &view, 0, "id"),
-            "01"
-        );
-        assert_eq!(key_value_for_view(KeyPolicy::RawCell, &view, 1, "id"), "");
-        assert_eq!(
-            key_value_for_view(KeyPolicy::ScalarExport, &view, 1, "id"),
-            "1"
-        );
+        assert_eq!(view.raw_cell(0, "id").unwrap_or_default(), "01");
+        assert_eq!(key_value_for_view(&view, 0, "id"), "01");
+        assert_eq!(view.raw_cell(1, "id").unwrap_or_default(), "");
+        assert_eq!(key_value_for_view(&view, 1, "id"), "1");
         assert_eq!(raw_cell_key(&table.rows[0], &table_meta.fields), vec!["01"]);
         assert_eq!(
             raw_record_key(table_meta, table.rows.first()).as_deref(),

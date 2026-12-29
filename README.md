@@ -11,7 +11,7 @@ ConfigForge is a schema-driven game configuration export tool written in Rust. D
 
 Choose your platform from [Releases](https://github.com/watsonsong/ConfigForge/releases) or a successful main push in [CI](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml) (14 days). Unpack the archive inside the CI artifact. Add the extracted executable directory to PATH and keep `skills/config-forge/SKILL.md` alongside it under `skills/`. The Skill is optional and is not installed automatically.
 
-Platform archives include [the offline user manual](Documentation/Guides/html/index.html) as `index.html`. Download matching `config-forge-<version>-docs.zip`, `config-forge-<version>-skill.zip`, `config-forge-<version>-examples.zip` or `configforge-cfs-<version>.vsix` separately. Copy the entire config-forge Skill directory into your agent’s skills folder. Use one release or CI run for all components. Verify release files against SHA256SUMS.
+Platform archives include [the offline user manual](docs/Manual/html/index.html) as `index.html`. Download matching `config-forge-<version>-docs.zip`, `config-forge-<version>-skill.zip`, `config-forge-<version>-examples.zip` or `configforge-cfs-<version>.vsix` separately. Copy the entire config-forge Skill directory into your agent’s skills folder. Use one release or CI run for all components. Verify release files against SHA256SUMS.
 
 Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
 
@@ -127,12 +127,12 @@ settings or assets. Run a dry run for full validation.
 - Local CSV/XLSX sources, with mixed providers under the supported multi-source and override rules. Remote Sheet providers are planned.
 - Target-aware validation and asset reference checks/completion; range, regex, string length, conditional required, comparison, sum, and monotonic rules.
 - JSON, MessagePack, and ConfigForge binary runtime data; Lua embedded data/code; gettext POT and asset manifests. CSV output is available for asset manifests and validation reports.
-- Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](Documentation/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
+- Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
 - HTML/Markdown/JSON/CSV validation reports and Markdown/HTML schema documentation with table relationships and source maps.
 
 ## Quick start
 
-Run the standard reference project from the repository root. Cargo uses the Rust toolchain pinned in `rust-toolchain.toml`; setup details are in the [development environment guide](Documentation/Tech/development-environment.md).
+Run the standard reference project from the repository root. Cargo uses the Rust toolchain pinned in `rust-toolchain.toml`; setup details are in the [development environment guide](docs/Tech/development-environment.md).
 
 ```bash
 git clone https://github.com/watsonsong/ConfigForge.git
@@ -163,7 +163,7 @@ Build a standalone executable with `cargo build --release` or check [GitHub Rele
 
 ## Check a project
 
-Use `--scope export` to check imports, Meta, selected sources and output directories without running language tools. Omit the scope to probe toolchains for the selected target. Installed binaries use `config-forge doctor`. See the [check scope and limitations](Documentation/Design/06-export-cli.md#68-项目环境检查).
+Use `--scope export` to check imports, Meta, selected sources and output directories without running language tools. Omit the scope to probe toolchains for the selected target. Installed binaries use `config-forge doctor`. See the [check scope and limitations](docs/Design/06-export-cli.md#68-项目环境检查).
 
 ```bash
 cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target client --scope export
@@ -172,7 +172,7 @@ cargo doctor --project tests/fixtures/standard_project/ConfigForge.toml --target
 
 ## Find incoming references
 
-Use [refs](Documentation/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds three class levels, a quest and a game rule that reference class 1.
+Use [refs](docs/Design/06-export-cli.md#69-反向引用查询) to list records that directly reference a key in the selected target. This read-only example finds three class levels, a quest and a game rule that reference class 1.
 
 ```bash
 cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table classes --key 1
@@ -180,7 +180,7 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 ## Browse built-in validators
 
-Explore [validator parameters and examples](Documentation/Design/06-export-cli.md#662-查询内置校验器) without a project file.
+Explore [validator parameters and examples](docs/Design/06-export-cli.md#662-查询内置校验器) without a project file.
 
 ```bash
 cargo run -- validators list
@@ -190,7 +190,7 @@ cargo run -- validators list --format markdown > validators.md
 
 ## TOML schemas and validator showcase
 
-Open the repository root in a Taplo-enabled editor to load the local [TOML schemas](Documentation/Design/03-configuration.md#39-toml-编辑器配置). Use the project schema for imported fragments too. The [showcase](tests/fixtures/standard_project/Validators.toml) covers every built-in validator without adding tables to existing runtime targets.
+Open the repository root in a Taplo-enabled editor to load the local [TOML schemas](docs/Design/03-configuration.md#39-toml-编辑器配置). Use the project schema for imported fragments too. The [showcase](tests/fixtures/standard_project/Validators.toml) covers every built-in validator without adding tables to existing runtime targets.
 
 ```bash
 cargo run -- schema project
@@ -199,13 +199,13 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 
 ## Documentation and development
 
-- [Designer workflow](Documentation/Guides/README.md), [runtime integration](Documentation/Guides/runtime-integration.md), [QA](Documentation/Design/12-qa.md) (Chinese).
-- [Minimal project](Documentation/Design/07-user-manual-and-qa.md), [configuration](Documentation/Design/03-configuration.md), and [CLI reference](Documentation/Design/06-export-cli.md#66-cli-总体形式).
-- [Documentation map](Documentation/README.md), [feature status](Documentation/Design/README.md), and [Design HTML reading edition](Documentation/Design/html/index.html).
-- [Architecture](Documentation/Implementation/01-module-outline.md), [code/commit conventions](Documentation/code-style.md), and [test/CI matrix](Documentation/Tech/test-ci-matrix.md).
+- [Designer workflow](docs/Manual/editing.md), [runtime integration](docs/Manual/runtime-integration.md), [QA](docs/Design/12-qa.md) (Chinese).
+- [Minimal project](docs/Manual/first-project.md), [configuration](docs/Design/03-configuration.md), and [CLI reference](docs/Design/06-export-cli.md#66-cli-总体形式).
+- [Documentation map](docs/README.md), [feature status](docs/Design/README.md), and [Design HTML reading edition](docs/Design/html/index.html).
+- [Architecture](docs/Implementation/01-module-outline.md), [code/commit conventions](docs/code-style.md), and [test/CI matrix](docs/Tech/test-ci-matrix.md).
 - [AGENTS.md](AGENTS.md) is the short agent entry index; human and AI-assisted contributions use the same canonical docs.
 
-Report bugs through [GitHub Issues](https://github.com/watsonsong/ConfigForge/issues). Before submitting code changes, run `cargo fmt`, `cargo lint`, and `cargo test`, including relevant runtime harnesses. Documentation-only changes follow the [documentation maintenance workflow](Documentation/Tech/documentation-maintenance.md).
+Report bugs through [GitHub Issues](https://github.com/watsonsong/ConfigForge/issues). Before submitting code changes, run `cargo fmt`, `cargo lint`, and `cargo test`, including relevant runtime harnesses. Documentation-only changes follow the [documentation maintenance workflow](docs/Tech/documentation-maintenance.md).
 
 ## License
 

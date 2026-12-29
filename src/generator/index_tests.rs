@@ -144,7 +144,7 @@ pub(super) fn check_matrix(lang: &str) {
         "lua" => ("Lua", "仅精确", "无"),
         _ => panic!("missing matrix column for {lang}"),
     };
-    let matrix = include_str!("../../Documentation/Design/04a-index.md");
+    let matrix = include_str!("../../docs/Design/04a-index.md");
     let mut lines = matrix
         .lines()
         .skip_while(|line| !line.starts_with("| 查询或声明"));

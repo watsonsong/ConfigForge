@@ -51,16 +51,12 @@ impl MetaModel {
     pub fn from_paths_with_policy<I: IntoIterator<Item = P>, P: AsRef<Path>>(
         paths: I,
         registry: &FrontendRegistry,
-        policy: super::ProjectLoadPolicy,
+        policy: super::InputPolicy,
     ) -> Result<Self> {
         let mut graph = super::ModuleGraph::default();
         let mut roots = Vec::new();
         for path in paths {
-            roots.push(graph.discover(
-                path.as_ref(),
-                &|path| registry.read_meta(path, policy.format),
-                policy.input,
-            )?);
+            roots.push(graph.discover(path.as_ref(), &|path| registry.read_meta(path), policy)?);
         }
         let (meta, _) = graph.resolve(&roots, None)?;
         meta.finish_loading()

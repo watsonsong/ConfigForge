@@ -176,7 +176,7 @@ struct Refs {
 
 impl Refs {
     fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
-        let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
+        let execution = ExecutionOptions::from_cli(self.jobs, self.serial)?;
         let hits = crate::build::query_references(
             self.loading.loader(registry),
             &self.project,
@@ -264,11 +264,6 @@ struct LoadOptions {
     /// Also require all data and asset roots to be relative, existing project directories.
     #[arg(long)]
     isolate_inputs: bool,
-    /// Treat unregistered or missing extensions as TOML for legacy projects.
-    #[arg(long, conflicts_with = "strict_formats")]
-    allow_legacy_toml: bool,
-    #[arg(long, hide = true)]
-    strict_formats: bool,
 }
 impl LoadOptions {
     fn loader<'a>(&self, registry: &'a crate::FrontendRegistry) -> crate::ProjectLoader<'a> {
@@ -278,9 +273,6 @@ impl LoadOptions {
         }
         if self.isolate_inputs {
             loader = loader.isolate_inputs();
-        }
-        if self.allow_legacy_toml {
-            loader = loader.allow_legacy_toml();
         }
         loader
     }
@@ -547,7 +539,7 @@ pub fn run_main() -> ExitCode {
 }
 
 fn run_with_args(cli: Cli, registry: &crate::FrontendRegistry) -> anyhow::Result<()> {
-    let execution = ExecutionOptions::from_cli(cli.jobs, None, None, cli.serial)?;
+    let execution = ExecutionOptions::from_cli(cli.jobs, cli.serial)?;
     let artifact_write_mode = if cli.dry_run {
         ArtifactWriteMode::DryRun
     } else {

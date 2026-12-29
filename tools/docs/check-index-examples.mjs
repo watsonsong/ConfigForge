@@ -12,7 +12,7 @@ const examples = new Map([
   ['by_eligible', 'loot_pools'], ['by_prerequisite', 'quests'], ['by_common_price', 'items']
 ]);
 const markdown = new Marked();
-const blocks = markdown.lexer(read('Documentation/Guides/index-cookbook.md'));
+const blocks = markdown.lexer(read('docs/Manual/index-cookbook.md'));
 for (const block of blocks.filter(b => b.type === 'code' && b.lang === 'toml')) {
   const { indexes } = parse(block.text).tables;
   for (const index of indexes) {
@@ -26,8 +26,15 @@ for (const block of blocks.filter(b => b.type === 'code' && b.lang === 'toml')) 
   }
 }
 assert.equal(examples.size, 0, 'Missing examples: ' + [...examples.keys()]);
-const manual = read('Documentation/Design/html/index.html');
-const lessons = [...manual.matchAll(/<a href="#lab-([a-z-]+)"><b>(\d+)<\/b>/g)];
-assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:14}, (_, i) => i+1));
-for (const [,key] of lessons) assert.ok(manual.includes('id="lab-' + key + '"'), key);
-console.log('Verified 6 cookbook declarations and 14 lesson destinations');
+for (const section of ['Manual', 'Design']) {
+  const html = read('docs/' + section + '/html/index.html');
+  const lessons = [...html.matchAll(/<a href="#lab-([a-z-]+)"><b>(\d+)<\/b>/g)];
+  assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:14}, (_, i) => i+1), section);
+  for (const [,key] of lessons) assert.ok(html.includes('id="lab-' + key + '"'), section + ': ' + key);
+  for (const id of ['first-project', 'editing', 'design-12']) {
+    const expected = id === 'design-12' ? section === 'Design' : section === 'Manual';
+    assert.equal(html.includes('id="' + id + '"'), expected, section + ': ' + id);
+  }
+  assert.ok(!html.includes('docs/Archive/'), section);
+}
+console.log('Verified 6 cookbook declarations, chapter selection and 14 lessons in both editions');

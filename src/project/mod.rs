@@ -17,13 +17,13 @@ use crate::{
 pub use crate::meta::{AssetSearchPathConfig, AssetsConfig};
 
 pub use crate::frontend::{ProjectConfig, ProjectConfigMeta, TargetConfig, TargetExportConfig};
-use crate::{FormatPolicy, FrontendRegistry, InputPolicy, ProjectLoadPolicy};
+use crate::{FrontendRegistry, InputPolicy};
 
 /// Shared frontend selection and import policy for every project operation.
 #[derive(Clone, Copy)]
 pub struct ProjectLoader<'a> {
     registry: &'a FrontendRegistry,
-    policy: ProjectLoadPolicy,
+    policy: InputPolicy,
 }
 impl<'a> ProjectLoader<'a> {
     pub fn new(registry: &'a FrontendRegistry) -> Self {
@@ -32,29 +32,20 @@ impl<'a> ProjectLoader<'a> {
             policy: Default::default(),
         }
     }
-    pub fn with_policy(mut self, policy: ProjectLoadPolicy) -> Self {
+    pub fn with_policy(mut self, policy: InputPolicy) -> Self {
         self.policy = policy;
-        self
-    }
-    pub fn allow_legacy_toml(mut self) -> Self {
-        self.policy.format = FormatPolicy::AllowLegacyToml;
         self
     }
     /// Require relative imports resolving inside the entry file's directory.
     pub fn restrict_imports(mut self) -> Self {
-        if self.policy.input == InputPolicy::Unrestricted {
-            self.policy.input = InputPolicy::ProjectImports;
+        if self.policy == InputPolicy::Unrestricted {
+            self.policy = InputPolicy::ProjectImports;
         }
         self
     }
     /// Restrict module imports and require project-local data and asset directories.
     pub fn isolate_inputs(mut self) -> Self {
-        self.policy.input = InputPolicy::ProjectInputs;
-        self
-    }
-    /// Disable the legacy fallback to TOML for unknown extensions.
-    pub fn strict_formats(mut self) -> Self {
-        self.policy.format = FormatPolicy::RegisteredOnly;
+        self.policy = InputPolicy::ProjectInputs;
         self
     }
     pub fn load(self, path: impl AsRef<Path>) -> Result<ProjectConfig> {
@@ -110,18 +101,13 @@ impl ProjectConfig {
         let mut graph = crate::frontend::ModuleGraph::default();
         let entry = graph.discover(
             path,
-            &|path| {
-                Ok(loader
-                    .registry
-                    .parse_project(path, loader.policy.format)?
-                    .config)
-            },
-            loader.policy.input,
+            &|path| Ok(loader.registry.parse_project(path)?.config),
+            loader.policy,
         )?;
         let mut visited = BTreeSet::new();
         let root = graph.nodes[entry].path.parent().unwrap().to_owned();
         for node in &mut graph.nodes {
-            if loader.policy.input == InputPolicy::ProjectInputs {
+            if loader.policy == InputPolicy::ProjectInputs {
                 validate_input_roots(&node.config, &node.path, &root)?;
             }
             visited.insert(node.path.clone());

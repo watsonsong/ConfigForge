@@ -137,8 +137,7 @@ pub(crate) fn verify_standard_generated_rust_runtime(
             .to_string()
     );
     // Compile the published Rust examples against the same eager and lazy readers.
-    let cookbook =
-        include_str!("../../../Documentation/Guides/index-cookbook.md").replace("\r\n", "\n");
+    let cookbook = include_str!("../../../docs/Manual/index-cookbook.md").replace("\r\n", "\n");
     let snippets = cookbook
         .split("```rust\n")
         .skip(1)

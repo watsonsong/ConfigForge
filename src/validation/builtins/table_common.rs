@@ -1,8 +1,6 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-#![allow(dead_code)]
-
 use std::{borrow::Cow, cmp::Ordering, collections::BTreeMap};
 
 use crate::{
@@ -243,10 +241,6 @@ impl OrderByConfig {
             field,
             kind: field_kind,
         })
-    }
-
-    pub(crate) fn field(&self) -> &str {
-        &self.field
     }
 
     pub(crate) fn sort_rows(
