@@ -63,6 +63,19 @@ def check_site(folder):
         assert any(row[2] == "CF_DATA_INVALID_FOREIGN_KEY" for row in rows)
     with ZipFile(folder / "game-systems.zip") as archive:
         assert archive.testzip() is None
+        for path in ("csharp/Program.cs", "cpp/runtime_check.cpp", "cpp/CMakeLists.txt"):
+            assert archive.getinfo("cases/" + path).file_size
+        for lang in ("en", "zh-CN"):
+            url = site + lang + "/runtime/"
+            assert any(urljoin(url, link) == site + "game-systems.zip" for link in pages[url].links)
+            html = (folder / lang / "runtime/index.html").read_text(encoding="utf8")
+            for name in ("csharp", "cpp"):
+                command = f"python3 cases/run.py {name} --output demo-{name}"
+                assert command in archive.read("cases/README.md").decode(), name
+                wiki = folder.parent / "wiki" / ("EN-Runtime.md" if lang == "en" else "Runtime.md")
+                assert command in wiki.read_text(encoding="utf8"), name
+            for marker in ("PASS csharp", "PASS cpp", "ReferenceEquals", "BinaryFsRuntimeDataLoader"):
+                assert marker in html, (url, marker)
         for name in ("inventory", "targets", "leveling", "loot", "quests"):
             assert archive.getinfo(f"cases/{name}.rs").file_size
             for lang in ("en", "zh-CN"):

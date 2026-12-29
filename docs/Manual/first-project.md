@@ -60,7 +60,7 @@ extension_policy = "required"
 name = "items"
 kind = "collection"
 desc = "所有可获得物品的基础配置。"
-source = { provider = "csv", path = "items.csv", data_start_row = 2 }
+sources = [{ provider = "csv", path = "items.csv", data_start_row = 2 }]
 primary_index = "by_id"
 
 [[tables.fields]]
@@ -233,7 +233,7 @@ cargo run -- --project tests/fixtures/standard_project/Validators.toml --target 
 ```toml
 [[tables]]
 name = "items"
-source = { provider = "xlsx", path = "game.xlsx", sheet = "物品", header_row = 1, data_start_row = 3 }
+sources = [{ provider = "xlsx", path = "game.xlsx", sheet = "物品", header_row = 1, data_start_row = 3 }]
 
 [[tables.fields]]
 name = "id"

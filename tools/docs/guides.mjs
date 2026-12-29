@@ -24,7 +24,22 @@ export function guides(pages, labData, site) {
   const first = text => code('First-Project', 'bash', text);
   const labs = key => [...source(key).matchAll(/<!-- lesson ([\w-]+) -->/g)]
     .map(([, id]) => '[' + id + '](' + site + '#lab-' + id + ')').join(' · ');
+  const exports = code('Engine-Mappings', 'toml', 'name = "unity_csharp"').split('[[targets.exports]]');
+  function engineExport(name) {
+    const block = exports.find(part => part.trimStart().startsWith('name = "' + name + '"'));
+    if (!block) throw Error('Missing engine export ' + name);
+    return fence('toml', '[[targets.exports]]' + block.split('[[targets]]')[0].trimEnd());
+  }
   const snippets = {
+    unityExport: engineExport('unity_csharp'), unrealExport: engineExport('unreal_cpp'),
+    runtimeDownload: '[Download the standard project and examples](' + site + 'game-systems.zip)',
+    ...Object.fromEntries(['csharp', 'cpp'].flatMap(lang => [
+      [lang + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + lang))],
+      [lang + 'Read', fence(lang, code('Runtime', lang, 'GameData'))]
+    ])),
+    runtimeOrigin: fence('toml', code('Runtime', 'toml', 'name = "origin"')),
+    runtimeRefs: fence('sh', code('Runtime', 'bash', '--table loot_pools')),
+    runtimeSource: '[Standard project sources](' + fixture + 'harness/)',
     swordPath: '[Try the sword (Chinese)](' + site + '#lab-sword) → [Export with CFS](' + site + 'en/quick-start/) → [DSL reference](' + site + 'en/dsl/)',
     swordCsv: fence('csv',swordCsv), swordCfs: fence('cfs',landingCfs), swordBuild: fence('sh',swordCommand),
     ...Object.fromEntries(['defaults','enum Rarity','collection drops','rules {','target client'].map((part,i) =>

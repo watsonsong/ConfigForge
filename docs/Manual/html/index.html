@@ -1172,7 +1172,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;items&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;collection&quot;</span>
 <span class="hljs-attr">desc</span> = <span class="hljs-string">&quot;所有可获得物品的基础配置。&quot;</span>
-<span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span>, data_start_row = <span class="hljs-number">2</span> }
+<span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;csv&quot;</span>, path = <span class="hljs-string">&quot;items.csv&quot;</span>, data_start_row = <span class="hljs-number">2</span> }]
 <span class="hljs-attr">primary_index</span> = <span class="hljs-string">&quot;by_id&quot;</span>
 
 <span class="hljs-section">[[tables.fields]]</span>
@@ -1339,7 +1339,7 @@ python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
 <p>将工作簿放入 project.input 目录，Meta 显式选择 provider 和 sheet：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;items&quot;</span>
-<span class="hljs-attr">source</span> = { provider = <span class="hljs-string">&quot;xlsx&quot;</span>, path = <span class="hljs-string">&quot;game.xlsx&quot;</span>, sheet = <span class="hljs-string">&quot;物品&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }
+<span class="hljs-attr">sources</span> = [{ provider = <span class="hljs-string">&quot;xlsx&quot;</span>, path = <span class="hljs-string">&quot;game.xlsx&quot;</span>, sheet = <span class="hljs-string">&quot;物品&quot;</span>, header_row = <span class="hljs-number">1</span>, data_start_row = <span class="hljs-number">3</span> }]
 
 <span class="hljs-section">[[tables.fields]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;id&quot;</span>
@@ -9159,7 +9159,7 @@ Generated at: 2026-06-07T12:34:56Z
 <pre class="syntax"><code class="language-toml"><span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;ui_themes&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;object&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;ui_themes.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;ui_themes.csv&quot;</span> }]
 <span class="hljs-attr">desc</span> = <span class="hljs-string">&quot;客户端 UI 主题色与动效参数。&quot;</span>
 
 <span class="hljs-section">[[tables.fields]]</span>
@@ -9189,7 +9189,7 @@ Generated at: 2026-06-07T12:34:56Z
 <span class="hljs-section">[[tables]]</span>
 <span class="hljs-attr">name</span> = <span class="hljs-string">&quot;spawn_points&quot;</span>
 <span class="hljs-attr">kind</span> = <span class="hljs-string">&quot;collection&quot;</span>
-<span class="hljs-attr">source</span> = <span class="hljs-string">&quot;spawn_points.csv&quot;</span>
+<span class="hljs-attr">sources</span> = [{ path = <span class="hljs-string">&quot;spawn_points.csv&quot;</span> }]
 <span class="hljs-attr">primary_index</span> = <span class="hljs-string">&quot;by_id&quot;</span>
 <span class="hljs-attr">desc</span> = <span class="hljs-string">&quot;关卡出生点。&quot;</span>
 
@@ -9308,7 +9308,27 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 <p>Lua 表沿用自然有符号整数的数字输出，32 位整数输出数字，<code>uint</code>、<code>int64</code>、<code>uint64</code> 输出十进制字符串以避免浮点截断。读取无损 64 位值时应使用支持相应范围的整数库。</p>
 </article>
 <article id="runtime"><h1 id="runtime-客户端与服务端接入">客户端与服务端接入</h1>
-<p>已完成<a href="#design-0-用-cfs-导出一把铁剑">铁剑导出</a>？要实际编译读取器，请在完整 examples 包根目录运行 <code>python3 cases/run.py inventory --output demo-inventory</code>。需要 Python 3.9+、Rust 1.85+ 和配套 CLI。示例改用标准工程，加载道具 2001 和 3001，验证分堆和容量，成功时输出 <code>PASS inventory</code>。</p>
+<p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">下载完整标准工程与示例</a>，或使用发行版 examples。在 <code>cases/</code> 和 <code>standard/</code> 所在目录执行。准备 Python 3.9+，将同版本 <code>config-forge</code> 加入 PATH，或在命令末尾加 <code>--cli 路径</code>。每次用新的输出目录，省略 <code>--output</code> 可临时运行。任选一种语言即可。</p>
+<h2 id="runtime-c-读取三种格式">C# 读取三种格式</h2>
+<p>安装 .NET 8 SDK。运行器导出 <code>client</code>，将生成的 <code>reference_game_config.cs</code> 与读取器一起编译，执行<a href="https://github.com/watsonsong/ConfigForge/blob/main/tests/fixtures/standard_project/harness/csharp/Program.cs">标准工程的 Program.cs</a>。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py csharp <span class="hljs-attr">--output</span> demo-csharp</code></pre>
+<p>看到 <code>PASS csharp</code> 后打开 <code>demo-csharp/reader/Program.cs</code>。从生成的 <code>ConfigForgeJsonRuntimeDataLoaderAdapter</code> 开始，传入 <code>out/client_data/json</code> 的绝对路径。切换 MessagePack 或 bin 时同时更换适配器和目录（<code>msgpack</code> 或 <code>binary</code>）。以下是 <code>CheckRuntime</code> 中的断言节选。</p>
+<pre class="syntax"><code class="language-csharp"><span class="hljs-keyword">var</span> data = GameData.Load(loader);
+Check(ReferenceEquals(data.Quests.GetById(<span class="hljs-number">5001</span>)?.Costs?[<span class="hljs-number">0</span>].LookupItemId(data), data.Items.GetById(<span class="hljs-number">2001</span>)), label + <span class="hljs-string">&quot;: struct list lookup failed&quot;</span>);
+Check(data.Items.GetById(<span class="hljs-number">2001</span>)?.Name == <span class="hljs-string">&quot;Iron Ore&quot;</span>, label + <span class="hljs-string">&quot;: eager item lookup failed&quot;</span>);
+Check(data.Items.GetById(<span class="hljs-number">2001</span>)?.Rarity(data).RarityId == <span class="hljs-number">2</span>, label + <span class="hljs-string">&quot;: item rarity relation failed&quot;</span>);</code></pre>
+<p>任务 5001 的首项消耗与主键 2001 指向同一个对象，名称为 Iron Ore，品质为 2。<code>CheckLazyRuntime</code> 还验证首次查询才打开道具表，第二次命中缓存，<code>PreloadAll()</code> 可切换为全量访问。</p>
+<h2 id="runtime-c-读取二进制数据">C++ 读取二进制数据</h2>
+<p>准备 CMake 3.20+、CTest 和 C++17 编译器。示例使用包内的二进制读取器和翻译文件，无需安装 RapidJSON 或 gettext。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py cpp <span class="hljs-attr">--output</span> demo-cpp</code></pre>
+<p>看到 <code>PASS cpp</code> 后打开 <code>demo-cpp/reader/</code>。<code>CMakeLists.txt</code> 将<a href="https://github.com/watsonsong/ConfigForge/blob/main/tests/fixtures/standard_project/harness/cpp/runtime_check.cpp">运行时测试</a>与 <code>out/client_code/cpp/reference_game_config.cpp</code> 一起编译。以下是加载与查询节选。</p>
+<pre class="syntax"><code class="language-cpp"><span class="hljs-function">config_forge_runtime::BinaryFsRuntimeDataLoader <span class="hljs-title">loader</span><span class="hljs-params">(data_dir)</span></span>;
+cfg::GameData data = cfg::GameData::<span class="hljs-built_in">Load</span>(loader);
+<span class="hljs-type">const</span> <span class="hljs-keyword">auto</span>* quest = data.<span class="hljs-built_in">Quests</span>().<span class="hljs-built_in">GetById</span>(<span class="hljs-number">5001</span>);
+<span class="hljs-type">const</span> cfg::ItemsRow* item = data.<span class="hljs-built_in">Items</span>().<span class="hljs-built_in">GetById</span>(<span class="hljs-number">2001</span>);</code></pre>
+<p>先检查 <code>quest</code> 和 <code>item</code> 是否为空，再确认 <code>quest-&gt;costs</code> 有元素。第一项的 <code>LookupItemId(data)</code> 应返回 <code>item</code>，<code>item-&gt;GetRarity(data).NameText()</code> 应为“普通”。若翻译失败，检查 <code>I18N_MO</code> 是否指向 <code>i18n/zh_CN/reference_game_config.mo</code>。运行器会自动设置该变量和指向 <code>out/client_data/binary</code> 的 <code>DATA_DIR</code>。</p>
+<h2 id="runtime-rust-背包示例">Rust 背包示例</h2>
+<p>准备 Rust 1.85+ 和 Cargo，执行 <code>python3 cases/run.py inventory --output demo-inventory</code>。示例加载道具 2001 和 3001，验证分堆和容量，成功时输出 <code>PASS inventory</code>。</p>
 <p>接入索引前先查<a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a>，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。</p>
 <p><a href="#design-cookbook">Index Cookbook</a>逐项给出标准工程的 Rust 查询、输入数据和预期结果。</p>
 <h2 id="runtime-选择一套可配对的产物">选择一套可配对的产物</h2>
@@ -9325,6 +9345,11 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 <td><code>client</code></td>
 <td><code>out/client_data/</code> 下的 JSON、MessagePack 或 bin</td>
 <td><code>out/client_code/</code> 下选择对应语言，参考 <a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/harness/typescript">TypeScript</a>、<a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/harness/cpp">C++</a> 或 <a href="https://github.com/watsonsong/ConfigForge/tree/main/tests/fixtures/standard_project/harness/rust">Rust</a></td>
+</tr>
+<tr>
+<td><code>client</code> 的 Java、TypeScript</td>
+<td>与所选读取器对应的 JSON、MessagePack 或 bin</td>
+<td>Java 使用 <code>data.getItems().getById(2001)</code>，TypeScript 使用 <code>data.items.getById(2001)</code></td>
 </tr>
 <tr>
 <td><code>server</code></td>

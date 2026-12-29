@@ -75,7 +75,24 @@ const selections = {
   '10-': ['生成与阅读校验报告', /^10\.([3-8]|13) /],
   '11-': ['生成表结构和关系文档', /^11\.([34589]) /],
 };
+function readerExample(lang, file, starts) {
+  const lines = read('tests/fixtures/standard_project/harness/' + file).split('\n').map(s => s.trim());
+  const excerpt = starts.map(start => {
+    const line = lines.find(s => s.startsWith(start));
+    if (!line) throw Error('Missing runtime example in ' + file + ': ' + start);
+    return line;
+  });
+  return ['```' + lang, ...excerpt, '```'].join('\n');
+}
+
 export function userSource(name, source) {
+  if (name.endsWith('/runtime-integration.md')) return source
+    .replace('<!-- csharp-reader -->', () => readerExample('csharp', 'csharp/Program.cs', [
+      'var data = GameData.Load(loader)', 'Check(ReferenceEquals(data.Quests', 'Check(data.Items.GetById(2001)?.Name ==', 'Check(data.Items.GetById(2001)?.Rarity('
+    ]))
+    .replace('<!-- cpp-reader -->', () => readerExample('cpp', 'cpp/runtime_check.cpp', [
+      'config_forge_runtime::BinaryFsRuntimeDataLoader loader(data_dir)', 'cfg::GameData data =', 'const auto* quest = data.Quests()', 'const cfg::ItemsRow* item = data.Items()'
+    ]));
   if (name.endsWith('/errors.md')) return source.replace('<!-- diagnostics -->', () => dictionary(false));
   if (name.endsWith('/parameters.md')) return source.replace('<!-- reference -->', () => reference(false));
   const choice = selections[name.slice(0,3)];

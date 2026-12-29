@@ -185,7 +185,7 @@ type mapping 只影响生成代码的 public API 与 decode 构造表达式；ru
 [[tables]]
 name = "ui_themes"
 kind = "object"
-source = "ui_themes.csv"
+sources = [{ path = "ui_themes.csv" }]
 desc = "客户端 UI 主题色与动效参数。"
 
 [[tables.fields]]
@@ -215,7 +215,7 @@ desc = "Toast 相对锚点偏移。"
 [[tables]]
 name = "spawn_points"
 kind = "collection"
-source = "spawn_points.csv"
+sources = [{ path = "spawn_points.csv" }]
 primary_index = "by_id"
 desc = "关卡出生点。"
 

@@ -179,3 +179,5 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 [建模篇](../Manual/tutorial/modeling.md) 的课号为 15～17，课程入口可独立使用。任务枚举、消耗最小值和片段规则由标准工程的 Meta 提供，任务 5002 读取两组展开列。课堂只验证展示的字段和片段组合。新增或更换标准数据时，运行 CLI 检查和浏览器验收。
 
 [案例配置](../../tools/docs/game-cases.mjs) 选择数据与默认输入，[互动组件](../../tools/docs/case.js) 和样式由离线首页及双语分章共用。经验门槛、区间、票号和互斥组查询复用[查询函数](../../tools/docs/queries.js)。浏览器抽取使用随机票号，验收检查重算权重和互斥关系。Rust 案例使用固定票号复现。基准表下方的测试环境和方法采用 14px 次级说明样式，始终显示测量边界。
+
+运行时接入的 C# 和 C++ 示例共用标准工程 harness。更新断言时检查 `tools/docs/reference.mjs` 的代码摘录，运行命令只在中文运行时手册维护，英文由 `guides.mjs` 提取。`check-cases.py` 还需要 .NET 8 SDK、CMake 3.20+、CTest 和 C++17 编译器。新增读取器文件时核对 `copy_reader`，避免把本地构建目录打入下载包。

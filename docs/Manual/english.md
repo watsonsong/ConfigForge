@@ -127,15 +127,66 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 
 ## Runtime | Load matching runtime data and code
 
-Generate the client bundle from the examples folder.
+{{runtimeDownload}} or open the examples from your release. Run one example from the directory containing `cases/` and `standard/`. Install Python 3.9+ and the matching ConfigForge CLI. Append `--cli PATH` if it is outside your PATH. Choose a new output directory on each run or omit `--output` to discard the copy after the test.
+
+### C# with JSON, MessagePack and binary files
+
+Install the .NET 8 SDK. This command exports the standard `client` target, compiles its generated `reference_game_config.cs` together with the readers and runs the checks. Expect `PASS csharp`.
+
+{{csharpRun}}
+
+Open `demo-csharp/reader/Program.cs`. Start with `ConfigForgeJsonRuntimeDataLoaderAdapter` and the absolute path to `out/client_data/json` inside the saved project. The following excerpt from `CheckRuntime` checks that quest 5001 spends Iron Ore and resolves the same object as a direct lookup.
+
+{{csharpRead}}
+
+To switch formats, pair `ConfigForgeMessagePackRuntimeDataLoaderAdapter` with `msgpack/` or `ConfigForgeBinaryRuntimeDataLoaderAdapter` with `binary/` under the same data root. The runner sets `DATA_DIR`, `MSGPACK_DATA_DIR` and `BIN_DATA_DIR` for you. In `CheckLazyRuntime` the first item lookup opens one table, the second reuses it and `PreloadAll()` loads the remaining tables.
+
+### C++17 with the binary reader
+
+Install a C++17 compiler and CMake 3.20+ with CTest. This example uses the bundled binary reader and translation catalog. It runs without RapidJSON, gettext or Rust. Expect `PASS cpp`.
+
+{{cppRun}}
+
+Open `demo-cpp/reader/CMakeLists.txt` to see how to compile `runtime_check.cpp` alongside `out/client_code/cpp/reference_game_config.cpp`. The runner points `DATA_DIR` at `out/client_data/binary`. These lines come from the test program.
+
+{{cppRead}}
+
+Check both pointers and the optional costs list before indexing it. The first cost's `LookupItemId(data)` should return `item`. If `item->GetRarity(data).NameText()` fails to return “普通”, check that `I18N_MO` points to `i18n/zh_CN/reference_game_config.mo`.
+
+### Pick a target for your game
+
+To generate files without running a harness, run this command from the examples root.
 
 {{build}}
 
-Pair a reader from `standard/out/client_code/` with its matching data in `standard/out/client_data/`. Start with a known item and check a missing ID as well. Keep target, tags, schema and build revision together. Code-only targets need a separate compatible data export.
+| Target | Integration | First check |
+| --- | --- | --- |
+| `client` | Pair `standard/out/client_code/` with `standard/out/client_data/` from this build | Verify item 2001, then test a missing key |
+| `client` with TypeScript | Await `GameData.load(loader)` | `data.items.getById(2001)` |
+| `client` with Java | Call `ReferenceGameConfig.GameData.load(loader)` | `data.getItems().getById(2001)` |
+| `client` with Lua | Load the embedded tables from `out/client_lua` | `config.items().get_by_id(2001)` |
+| `server` | Rust with MessagePack or binary data | Test a server-only record |
+| `client_unity` or `server_dotnet` | Code only | Export compatible data with matching tags and visible fields |
+
+{{runtimeSource}} includes the TypeScript and Lua harnesses. If binary loading reports a schema revision mismatch, regenerate both code and data together. Keep the same target, tags and build revision in the deployment.
+
+### Rust and related rows
+
+With Rust 1.85+ and Cargo, run `python3 cases/run.py inventory --output demo-inventory` to verify stack limits and capacity. Expect `PASS inventory`. In a loaded game, pass `data: &impl GameDataAccess` to the following query and handle missing rows separately from reader failures.
 
 {{lookup}}
 
-The Rust examples assume a loaded `data: &impl GameDataAccess`. Handle load errors and missing rows explicitly in game code.
+### Follow a composite reference
+
+Quest 5001 has two costs. The first uses the default origin kind 1 and resolves class 1 at level 2. The second uses kind 2 and resolves entry 2 in loot pool 100. The discriminator selects one table. A matching key in another table cannot substitute for a missing row.
+
+{{runtimeOrigin}}
+
+Find the quests that would break if you removed the second entry.
+
+{{runtimeRefs}}
+
+Look for `costs[1].origin_id` in quests 5001 and 5002. One comes from a JSON cell and the other from expanded columns. With `allow_empty` the entire key can be empty. Omitting only the step produces an error on `origin_step`. An unknown kind produces an error on `origin_kind`.
 
 ## Indexes | Choose an index for a game query
 
@@ -260,7 +311,30 @@ A check over existing reward rows cannot detect a pool with no rows. Start from 
 
 ## Engine-Mappings | Map colors, vectors and integers
 
-Keep the data definition independent of the engine. Choose the language and its profile in the export task. Check the emitted type, includes or namespaces and runtime conversion together. Verify the same vector and color in both readers before changing the profile. Use the mapping table in the Chinese reference for backend-specific options.
+Keep the data definition independent of the engine. Choose the language and its profile in the export task. Check the emitted type, includes or namespaces and runtime conversion together. Verify the same vector and color in both readers before changing the profile. In the standard project, `client_unity` uses `profile = "unity"` and writes `out/client_code/unity`. The `server_dotnet` target uses `profile = "dotnet"` and writes `out/server_code/dotnet`. Both generate code only. Inspect the namespaces before adding either output to a game.
+
+### Unity and Unreal export tasks
+
+The two excerpts below come from the engine mapping walkthrough. Add the chosen task under a target that already exports data. Adjust output paths and names to match your game.
+
+For Unity, keep the platform types in the C# export settings. Fully qualified names work without extra imports. If you shorten them, supply the corresponding namespaces in `using`.
+
+{{unityExport}}
+
+For Unreal, select the `cpp_unreal` generator. Set `api_macro` to your module's export macro and choose a type prefix that will not collide with existing game classes.
+
+{{unrealExport}}
+
+### Verify conversions
+
+| Backend | What to check before compiling |
+| --- | --- |
+| .NET | Ensure the project references the mapped `System.Numerics` types. |
+| C++ | Make the mapped type visible to the generated code and support positional construction or aggregate initialization. |
+| Java | Use a qualified class name with a constructor accepting the components in order. |
+| TypeScript | For `cocos_creator`, set `cocos_import` if the engine types are re-exported from a module other than `cc`. |
+
+For a baseline, run the [C# and C++ readers](https://watsonsong.github.io/ConfigForge/en/runtime/). Check that the spawn position has X = 1.5 and Z = 3.5 and that rarity 2 retains its white color. After switching profiles, repeat these checks in the engine with the matching data. The standalone reader tests do not compile Unity or Unreal projects.
 
 ## Errors | Error code dictionary
 

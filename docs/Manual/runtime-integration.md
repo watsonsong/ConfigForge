@@ -1,6 +1,38 @@
 # 客户端与服务端接入
 
-已完成[铁剑导出](README.md#用-cfs-导出一把铁剑)？要实际编译读取器，请在完整 examples 包根目录运行 `python3 cases/run.py inventory --output demo-inventory`。需要 Python 3.9+、Rust 1.85+ 和配套 CLI。示例改用标准工程，加载道具 2001 和 3001，验证分堆和容量，成功时输出 `PASS inventory`。
+[下载完整标准工程与示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)，或使用发行版 examples。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
+
+## C# 读取三种格式
+
+安装 .NET 8 SDK。运行器导出 `client`，将生成的 `reference_game_config.cs` 与读取器一起编译，执行[标准工程的 Program.cs](../../tests/fixtures/standard_project/harness/csharp/Program.cs)。
+
+```sh
+python3 cases/run.py csharp --output demo-csharp
+```
+
+看到 `PASS csharp` 后打开 `demo-csharp/reader/Program.cs`。从生成的 `ConfigForgeJsonRuntimeDataLoaderAdapter` 开始，传入 `out/client_data/json` 的绝对路径。切换 MessagePack 或 bin 时同时更换适配器和目录（`msgpack` 或 `binary`）。以下是 `CheckRuntime` 中的断言节选。
+
+<!-- csharp-reader -->
+
+任务 5001 的首项消耗与主键 2001 指向同一个对象，名称为 Iron Ore，品质为 2。`CheckLazyRuntime` 还验证首次查询才打开道具表，第二次命中缓存，`PreloadAll()` 可切换为全量访问。
+
+## C++ 读取二进制数据
+
+准备 CMake 3.20+、CTest 和 C++17 编译器。示例使用包内的二进制读取器和翻译文件，无需安装 RapidJSON 或 gettext。
+
+```sh
+python3 cases/run.py cpp --output demo-cpp
+```
+
+看到 `PASS cpp` 后打开 `demo-cpp/reader/`。`CMakeLists.txt` 将[运行时测试](../../tests/fixtures/standard_project/harness/cpp/runtime_check.cpp)与 `out/client_code/cpp/reference_game_config.cpp` 一起编译。以下是加载与查询节选。
+
+<!-- cpp-reader -->
+
+先检查 `quest` 和 `item` 是否为空，再确认 `quest->costs` 有元素。第一项的 `LookupItemId(data)` 应返回 `item`，`item->GetRarity(data).NameText()` 应为“普通”。若翻译失败，检查 `I18N_MO` 是否指向 `i18n/zh_CN/reference_game_config.mo`。运行器会自动设置该变量和指向 `out/client_data/binary` 的 `DATA_DIR`。
+
+## Rust 背包示例
+
+准备 Rust 1.85+ 和 Cargo，执行 `python3 cases/run.py inventory --output demo-inventory`。示例加载道具 2001 和 3001，验证分堆和容量，成功时输出 `PASS inventory`。
 
 接入索引前先查[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。
 
@@ -13,6 +45,7 @@
 | 目标 | 数据 | 代码与接入入口 |
 | --- | --- | --- |
 | `client` | `out/client_data/` 下的 JSON、MessagePack 或 bin | `out/client_code/` 下选择对应语言，参考 [TypeScript](../../tests/fixtures/standard_project/harness/typescript/)、[C++](../../tests/fixtures/standard_project/harness/cpp/) 或 [Rust](../../tests/fixtures/standard_project/harness/rust/) |
+| `client` 的 Java、TypeScript | 与所选读取器对应的 JSON、MessagePack 或 bin | Java 使用 `data.getItems().getById(2001)`，TypeScript 使用 `data.items.getById(2001)` |
 | `server` | MessagePack 或 bin | 使用同一目标的 Rust 代码和 [Rust reader](../../runtime/rust/) |
 | `client_unity`、`server_dotnet` | 只生成代码，需另配数据 | 核对数据目标的 Meta、可见字段、标签和类型，再按 [C# 约定](../Implementation/09k-codegen-csharp-backend.md)接入 |
 | `client` 的 Lua 任务 | 已嵌入 Lua 文件 | 从 [Lua 示例](../../tests/fixtures/standard_project/harness/lua/)加载入口和各表 |
