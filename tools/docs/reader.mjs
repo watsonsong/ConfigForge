@@ -1,0 +1,53 @@
+import hljs from 'highlight.js';
+import { readFileSync } from 'node:fs';
+import { highlightCfs, cfsStyle } from './cfs.mjs';
+
+const asset = name => readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
+export const readerStyle = cfsStyle + '\n' + asset('reader.css');
+export const readerScript = asset('reader.js');
+// Shell built-ins alone do not color project commands or their options.
+hljs.registerLanguage('forge-shell', h => {
+  const shell = h.getLanguage('bash');
+  return {...shell,aliases:[],contains:[
+    {scope:'title',match:/\b(?:config-forge|cargo|python3)\b/},
+    {scope:'attr',match:/--[a-z][\w-]*/},
+    ...shell.contains
+  ]};
+});
+hljs.registerLanguage('csv', () => ({contains:[
+  {scope:'string',begin:/"/,end:/"/,contains:[{match:/""/}]},
+  {scope:'number',match:/(?:^|(?<=,))-?\d+(?:\.\d+)?(?=,|$)/},
+  {scope:'punctuation',match:/,/}
+]}));
+hljs.registerLanguage('po', h => ({keywords:'msgid msgid_plural msgstr msgctxt',
+  contains:[h.HASH_COMMENT_MODE,h.QUOTE_STRING_MODE]}));
+
+export function renderCode({lang,text}) {
+  if (lang === 'cfs') return highlightCfs(text);
+  if (!lang || !hljs.getLanguage(lang) || !/^[\w+-]+$/.test(lang)) return false;
+  const language = ['sh','bash'].includes(lang) ? 'forge-shell' : lang;
+  const html = hljs.highlight(text,{language}).value;
+  return '<pre class="syntax"><code class="language-' + lang + '">' + html + '</code></pre>\n';
+}
+
+// Build per-language section indexes from rendered content, without nav or scripts.
+function plain(html) {
+  const entities = {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",'#39':"'",'#x27':"'",nbsp:' '};
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
+    .replace(/<\/?(?:span|code|strong|em|a)\b[^>]*>/gi,'').replace(/<[^>]*>/g,' ')
+    .replace(/&([\w#]+);/g,(raw,k)=>entities[k] ?? raw).replace(/\s+/g,' ').trim();
+}
+export function indexArticle(rows, path, title, html, game) {
+  let start = 0, section = '', href = path;
+  const add = end => {
+    const text = plain(html.slice(start,end));
+    if (section || text) rows.push([href,title,section,text,game]);
+  };
+  for (const m of html.matchAll(/<h[2-6] id="([^"]+)">([\s\S]*?)<\/h[2-6]>/g)) {
+    add(m.index);
+    href = path + '#' + m[1];
+    section = plain(m[2]);
+    start = m.index + m[0].length;
+  }
+  add(html.length);
+}

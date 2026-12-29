@@ -1,0 +1,33 @@
+.codePanel{min-width:0;max-width:100%;margin:18px 0;break-inside:avoid}
+.codeTools,.finderTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.codeTools{padding:7px 15px;color:#b6dcde;background:#173e58;border-radius:10px 10px 0 0;font:600 12px/1.6 system-ui}
+.codeTools button,.findDocs,.docFinder button{font:600 14px/1.6 system-ui;border-radius:7px;border:1px solid #a4cec7;background:#edfaf7;color:#075751;padding:5px 12px;cursor:pointer}
+.codeTools button{background:#204d66;border-color:#528096;color:white;font-size:12px;padding:3px 10px}
+.codeTools button:hover,.findDocs:hover,.docFinder button:hover{background:#d5f6ed;color:#074842}
+.codePanel pre{background:#102d45;color:#edf7ff;margin:0;border:0;border-radius:0 0 10px 10px;font:14px/1.6 ui-monospace,monospace;overflow:auto;white-space:pre;text-align:left}
+.codePanel pre code{font:inherit;background:none;padding:0;color:inherit}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-doctag,.hljs-meta{color:#edbcff}
+.hljs-attr,.hljs-attribute,.hljs-property,.hljs-variable,.hljs-name{color:#97d8ff}
+.hljs-string,.hljs-regexp,.hljs-addition{color:#bfeea3}
+.hljs-title,.hljs-section,.hljs-symbol,.hljs-link{color:#ffda8a}
+.hljs-number,.hljs-deletion{color:#ffb888}
+.hljs-comment,.hljs-quote,.hljs-punctuation{color:#b2c6d4}
+.hljs-type,.hljs-built_in,.hljs-params{color:#75e7de}
+:where(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px;overflow-wrap:anywhere}
+h3:target{background:#fff1b6}
+#error-codes h3{border-top:1px solid #c7e0df;padding-top:18px}
+.findDocs{white-space:nowrap}
+.docFinder{width:min(710px,94vw);max-width:none;border:0;padding:18px;border-radius:16px;color:#102d45;box-shadow:0 20px 90px #001d3066}
+.docFinder::backdrop{background:#041f35a1}
+.finderTop input{min-width:0;flex:1;cursor:text;padding:10px 12px;font:16px system-ui;border:1px solid #88bcb5;border-radius:8px}
+.finderStatus{font-size:14px;color:#476174;padding:13px 4px 8px}
+.finderResults{max-height:55vh;overflow:auto;overflow-wrap:anywhere}
+.finderResults button{margin:4px}
+.finderResults a{display:block;text-decoration:none;padding:12px;border-radius:8px}
+.finderResults a:hover,.finderResults a:focus{background:#e2f7f2;outline-offset:-3px}
+.finderResults span{display:block;color:#405468;font-size:14px}
+.finderResults mark{background:#ffe597;color:#102d45}
+@media(max-width:760px){header:has(.findDocs){gap:10px}.findDocs{margin-left:auto;padding:4px 8px}.docFinder{padding:12px}}
+@media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
+@media(max-width:355px){.wordmark img{display:none}}
+@media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}

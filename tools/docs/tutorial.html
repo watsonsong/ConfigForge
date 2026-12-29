@@ -1,19 +1,16 @@
 <header>
   <a class="wordmark" href="#lab-bare">
-    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-      <path d="m2 22 16 9 16-9v5l-16 9-16-9Z" fill="#0e7280"/>
-      <path d="m2 14 16 9 16-9v5l-16 9-16-9Z" fill="#20acaa"/>
-      <path d="m2 10 16-9 16 9-16 9Z" fill="#102d45"/>
-    </svg>ConfigForge
+    <img width="38" height="38" alt="" src="<!-- brand -->">ConfigForge
   </a>
   <div class="modes">
-    <a id="learn" href="#lab-bare" hidden>互动教程</a>
+    <a id="learn" href="#lab-sword" hidden>互动教程</a>
     <a id="read" href="#design-0">设计手册</a>
   </div>
   <a class="meta" href="../../Tech/documentation-maintenance.md">维护指南 ↗</a>
 </header>
 <section id="lab" aria-label="导表实验" hidden>
   <div class="steps" aria-label="课程目录">
+    <a href="#lab-sword"><b>00</b> 第一张表</a>
     <a href="#lab-bare"><b>01</b> 共享额度</a>
     <a href="#lab-types"><b>02</b> 字段规则</a>
     <a href="#lab-forge"><b>03</b> 目标过滤</a>
@@ -32,6 +29,7 @@
   <!-- lessons -->
   <div class="sample">
     <strong>教学模拟</strong><span id="carry" aria-live="polite"></span>
+    <button type="button" id="standalone">用标准数据独立体验</button>
     <button type="button" id="resetAll">全部重来</button>
   </div>
   <div id="experiment">
@@ -40,6 +38,12 @@
       <div id="hold" hidden>
         <p>沿用前一节的输入。可以回去改，也可以就地修复，再继续本节。</p>
         <a id="revisit"></a>
+      </div>
+      <div data-lessons="sword">
+        <label for="attack">铁剑 1001 · 攻击力 attack</label>
+        <input id="attack" value="10" maxlength="10" autocomplete="off">
+        <div class="choices"><button type="button" id="invalidAttack">试填 abc</button>
+        <button type="button" id="validAttack">填入 15</button></div>
       </div>
       <div data-lessons="bare">
         <label for="amount">药剂 101 · 每日上限 <output id="capCount"></output></label>
@@ -119,7 +123,7 @@
       </div>
       <div class="indexLab" data-lessons="origins" hidden>
         <label>关系<select id="relationKind"><option value="reverse">外键反查</option><option value="inverted">前置任务倒排</option><option value="condition">条件索引</option></select></label>
-        <label>道具<select id="sourceItem"><option value="2001">2001</option><option value="3002">3002</option></select></label>
+        <label>道具<select id="sourceItem"></select></label>
         <label>前置任务<select id="prerequisite"><option value="5001">5001</option><option value="5003">5003</option></select></label>
         <label>目标<select id="questTarget"><option value="client">客户端</option><option value="server">服务端</option></select></label>
         <label>价格<select id="itemPrice"><option value="5">5</option><option value="8">8</option><option value="3">3</option></select></label>

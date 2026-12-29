@@ -1,0 +1,10 @@
+pre.cfs{background:#102d45;color:#eef7ff;font-size:14px;line-height:1.65;tab-size:4}
+pre.cfs code{background:transparent;color:inherit;font-size:inherit;padding:0}
+.cfs-keyword,.cfs-storage{color:#efb5ff;font-weight:650}
+.cfs-support{color:#75e7de}
+.cfs-entity{color:#ffda8a}
+.cfs-variable{color:#9ed6ff}
+.cfs-string{color:#bfeea3}
+.cfs-constant{color:#ffb888}
+.cfs-comment{color:#b2c6d4;font-style:italic}
+@media print{pre.cfs,pre.cfs span{background:white;color:#102d45}}

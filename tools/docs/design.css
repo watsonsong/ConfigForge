@@ -43,7 +43,7 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 .weights{display:flex;gap:8px;margin-bottom:14px}
 .weights input,#spanSize{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
 .indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}
@@ -140,7 +140,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 @media(max-width:540px){
   .sample{flex-wrap:wrap;gap:5px;padding:10px 14px;font-size:13px}
   #resetAll{margin-left:auto}#carry{order:3;flex-basis:100%}
-  header{height:58px;gap:8px}.wordmark{font-size:16px;gap:6px}.wordmark svg{width:24px}.modes{font-size:13px;gap:10px}
+  header{height:58px;gap:8px}.wordmark{font-size:16px;gap:6px}.wordmark img{width:28px;height:28px}.modes{font-size:13px;gap:10px}
   .steps{justify-content:space-between;gap:6px}.steps a{font-size:13px;gap:4px}.steps b{font-size:11px;width:21px;height:21px}
   .lesson h1{font-size:23px;margin-top:16px}.lesson>p{font-size:15px;margin-bottom:14px}
   .entity{width:43%;padding:9px 7px;text-align:center}.entity small{font-size:11px}.icon{float:none;margin:auto;width:36px}
@@ -172,3 +172,7 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 #quotaSources span:after{content:"";position:absolute;height:13px;left:50%;bottom:-14px;border-left:2px solid var(--teal)}
 #quotaSources strong{display:block;background:#14354c;color:white;padding:9px;border-radius:8px;margin-top:12px}
 #quotaSources small{display:block;margin-top:6px;color:var(--muted)}
+
+#attack{width:100%;padding:8px;border:1px solid var(--rule);border-radius:6px;cursor:text}
+#standalone{color:#aef1df}.choices button{color:var(--teal);font-weight:600;padding:6px 10px}
+.sample{flex-wrap:wrap}

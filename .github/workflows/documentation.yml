@@ -1,0 +1,99 @@
+name: Publish documentation
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Retry documentation for the latest published stable tag (vX.Y.Z)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: public-documentation
+  cancel-in-progress: false
+env:
+  TAG: ${{ inputs.tag }}
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify latest published revision and fetch its offline manual
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          git checkout --detach "refs/tags/$TAG"
+          git merge-base --is-ancestor HEAD origin/main
+          marker="ConfigForge $TAG · $(git rev-parse HEAD) · SHA256SUMS "
+          [[ "$(gh release view "$TAG" --json body --jq .body)" == "$marker"* ]]
+          archive="config-forge-${TAG#v}-docs.zip"
+          gh release download "$TAG" --pattern "$archive" --dir "$RUNNER_TEMP"
+          unzip -p "$RUNNER_TEMP/$archive" index.html > "$RUNNER_TEMP/manual.html"
+          echo "DOCS_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify tagged content against the released bytes
+        env:
+          DOCS_RELEASE_HTML: ${{ runner.temp }}/manual.html
+        run: |
+          npm ci --prefix tools/docs --include=dev --ignore-scripts
+          npm run docs:public --prefix tools/docs
+          cp "$DOCS_RELEASE_HTML" target/public-docs/pages/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: target/public-docs/pages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wiki-content
+          path: target/public-docs/wiki
+          if-no-files-found: error
+  pages:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+  wiki:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: wiki-content
+          path: generated
+      - name: Sync generated pages without force pushing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git clone "https://github.com/$GITHUB_REPOSITORY.wiki.git" wiki
+          python3 tools/docs/sync-wiki.py generated wiki
+          cd wiki
+          git add -A -- '*.md'
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "ConfigForge $TAG"
+            git push
+          fi

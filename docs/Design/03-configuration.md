@@ -63,7 +63,7 @@ fragment 对应 fragment_presence，compare 按左字段、运算符、右字段
 
 以 `.cfs` 为后缀。默认入口仍是 ConfigForge.toml。使用 `config-forge --project ConfigForge.cfs --all-targets` 显式指定入口。TOML、YAML 和 CFS 可互相导入。导入顺序、可见性和输出路径遵守上文的公共规则。
 
-```text
+```cfs
 import "Meta/Attributes.yaml";
 import "Meta/Inventory.toml";
 import "Meta/Items.cfs";
@@ -85,7 +85,7 @@ target server {
 
 独立 Meta 片段可以使用 import、defaults 和业务声明。下面是 Items.cfs 的节选。即使入口也导入了 Attributes.yaml，当前文件仍需显式导入才能引用 CombatAttributes。
 
-```text
+```cfs
 import "Attributes.yaml";
 import "Inventory.toml";
 
@@ -130,7 +130,7 @@ polymorphic collection items {
 
 ### 规则边界
 
-```text
+```cfs
 rules {
     equipment excludes stack;
     upgrade requires equipment;

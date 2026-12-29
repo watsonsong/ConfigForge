@@ -5,14 +5,16 @@
   "scripts": {
     "schemas:check": "node check-schemas.mjs",
     "docs:cli": "node check-cli.mjs",
+    "docs:public": "node render-design.mjs --check --public",
     "docs:build": "node render-design.mjs",
-    "docs:check": "node check-links.mjs && node render-design.mjs --check && node check-index-examples.mjs"
+    "docs:check": "node check-links.mjs && node check-cfs.mjs && node check-reader.mjs && node render-design.mjs --check && node check-index-examples.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "ajv": "8.20.0",
+    "highlight.js": "11.11.1",
     "marked": "18.1.2",
     "smol-toml": "1.9.1"
   }

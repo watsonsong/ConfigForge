@@ -1,0 +1,30 @@
+# Place next to the standard project's ConfigForge.toml.
+imports = ["ConfigForge.toml"]
+
+[[targets]]
+name = "play_client"
+tags = ["client"]
+[[targets.exports]]
+type = "json"
+output = "out/client/json"
+[[targets.exports]]
+type = "rust"
+output = "out/client"
+file_name = "game"
+[targets.exports.rust]
+runtime_interface = "external"
+runtime_interface_emit = "reference"
+
+[[targets]]
+name = "play_server"
+tags = ["server"]
+[[targets.exports]]
+type = "json"
+output = "out/server/json"
+[[targets.exports]]
+type = "rust"
+output = "out/server"
+file_name = "game"
+[targets.exports.rust]
+runtime_interface = "external"
+runtime_interface_emit = "reference"

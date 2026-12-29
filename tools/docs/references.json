@@ -1,0 +1,93 @@
+{
+  "2001": [
+    {
+      "table": "game_rules",
+      "key": "<object>",
+      "field": "starter_item_ids[0]",
+      "file": "game_rules_gameplay.csv",
+      "row": 4
+    },
+    {
+      "table": "loot_pools",
+      "key": "pool_id=100,entry_id=1",
+      "field": "item_id",
+      "file": "loot_pools.csv",
+      "row": 3
+    },
+    {
+      "table": "quests",
+      "key": "quest_id=5001",
+      "field": "costs[0].item_id",
+      "file": "quests.csv",
+      "row": 3
+    },
+    {
+      "table": "quests",
+      "key": "quest_id=5002",
+      "field": "costs[0].item_id",
+      "file": "quests.csv",
+      "row": 4
+    }
+  ],
+  "2002": [
+    {
+      "table": "game_rules",
+      "key": "<object>",
+      "field": "starter_item_ids[1]",
+      "file": "game_rules_gameplay.csv",
+      "row": 4
+    },
+    {
+      "table": "loot_pools",
+      "key": "pool_id=100,entry_id=2",
+      "field": "item_id",
+      "file": "loot_pools.csv",
+      "row": 4
+    },
+    {
+      "table": "quests",
+      "key": "quest_id=5001",
+      "field": "costs[1].item_id",
+      "file": "quests.csv",
+      "row": 3
+    },
+    {
+      "table": "quests",
+      "key": "quest_id=5002",
+      "field": "costs[1].item_id",
+      "file": "quests.csv",
+      "row": 4
+    }
+  ],
+  "2003": [
+    {
+      "table": "loot_pools",
+      "key": "pool_id=100,entry_id=3",
+      "field": "item_id",
+      "file": "loot_pools.csv",
+      "row": 5
+    }
+  ],
+  "3001": [
+    {
+      "table": "loot_pools",
+      "key": "pool_id=200,entry_id=1",
+      "field": "item_id",
+      "file": "loot_pools.csv",
+      "row": 6
+    }
+  ],
+  "3002": [],
+  "3003": [],
+  "4001": [
+    {
+      "table": "loot_pools",
+      "key": "pool_id=200,entry_id=2",
+      "field": "item_id",
+      "file": "loot_pools.csv",
+      "row": 7
+    }
+  ],
+  "4002": [],
+  "4003": []
+}

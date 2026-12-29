@@ -3,9 +3,11 @@
 [![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-# ConfigForge
+![ConfigForge · Build game configs from spreadsheets](docs/brand/configforge-banner.svg)
 
-ConfigForge is a schema-driven game configuration export tool written in Rust. Define schemas in TOML, YAML or CFS files, validate designer-authored CSV/XLSX data, and generate runtime data, typed access code, and supporting documents from the same definitions.
+[English guides](https://watsonsong.github.io/ConfigForge/en/) · [Game example](https://watsonsong.github.io/ConfigForge/en/loot/) · [Interactive tutorial (中文)](https://watsonsong.github.io/ConfigForge/#lab-sword) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki/Home-en)
+
+Define tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate matching data and typed access code for client and server. [Export your first sword](https://watsonsong.github.io/ConfigForge/en/quick-start/).
 
 ## Download and run
 
@@ -16,10 +18,10 @@ Platform archives include [the offline user manual](docs/Manual/html/index.html)
 Check `config-forge --version`. For a sample project, download the separate `config-forge-<version>-examples.zip` from the same release or run. From its extracted README directory run
 
 ```sh
-config-forge --project standard/ConfigForge.toml --target client --dry-run
+config-forge --project sword/ConfigForge.cfs --target client
 ```
 
-The Cargo commands below assume a source checkout.
+Check attack 15 in `sword/out/items.json`. The Cargo commands below assume a source checkout.
 
 ### Editor setup for an existing project
 

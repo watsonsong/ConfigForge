@@ -1,5 +1,7 @@
 # 客户端与服务端接入
 
+已完成[铁剑导出](README.md#用-cfs-导出一把铁剑)？要实际编译读取器，请在完整 examples 包根目录运行 `python3 cases/run.py inventory --output demo-inventory`。需要 Python 3.9+、Rust 1.85+ 和配套 CLI。示例改用标准工程，加载道具 2001 和 3001，验证分堆和容量，成功时输出 `PASS inventory`。
+
 接入索引前先查[跨语言索引能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。
 
 [Index Cookbook](index-cookbook.md)逐项给出标准工程的 Rust 查询、输入数据和预期结果。

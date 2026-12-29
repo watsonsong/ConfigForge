@@ -1,0 +1,112 @@
+import { execFileSync } from 'node:child_process';
+import { scenarios, pageName } from './game-cases.mjs';
+import { chaptersSite } from './chapters.mjs';
+import { statSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { Marked } from 'marked';
+import { taskStart, chapters, tutorials, navigationTitle } from './manual.mjs';
+
+const site = 'https://watsonsong.github.io/ConfigForge/';
+const wiki = 'https://github.com/watsonsong/ConfigForge/wiki/';
+const catalog = [...chapters, ...tutorials];
+
+export function sourceUrl(root, resolved, fragment, version) {
+  const file = path.relative(root,resolved).split(path.sep).join('/');
+  if (!/^(tests|src|runtime|docs\/(Implementation|Tech))\//.test(file)) return;
+  const kind = statSync(resolved).isDirectory() ? 'tree' : 'blob';
+  return 'https://github.com/watsonsong/ConfigForge/' + kind + '/' + (version ? 'v'+version : 'main') +
+    '/' + file.split('/').map(encodeURIComponent).join('/') + (fragment ? '#' + fragment : '');
+}
+
+export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
+  const md = new Marked({ gfm: true });
+  const version = process.env.DOCS_VERSION;
+  if (version && !/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid DOCS_VERSION');
+  const label = version ? 'ConfigForge ' + version : '开发版 · 本地预览';
+  const design = path.join(root, 'docs/Design');
+  const files = new Map();
+  const pages = new Map();
+  const menu = [];
+  for (const [name, id, page] of catalog) {
+    if (!anchorSet.has(id) || files.has(path.resolve(design, name)) || pages.has(page))
+      throw Error('Invalid manual entry: ' + name);
+    const source = sources.get(name);
+    const title = source.match(/^# (.+)$/m)[1];
+    const headings = new Set();
+    md.walkTokens(md.lexer(source), token => {
+      if (token.type === 'heading') headings.add(slug(token.text));
+    });
+    const entry = {name, page, source, headings, id};
+    files.set(path.resolve(design, name), entry);
+    pages.set(page, entry);
+    const group = taskStart(page);
+    if (group) menu.push('\n**' + group.zh + '**\n');
+    menu.push('- [' + navigationTitle(title) + '](' + wiki + page + ')');
+  }
+
+  function rewrite(entry) {
+    let result = entry.source;
+    md.walkTokens(md.lexer(entry.source), token => {
+      if (!['link', 'image'].includes(token.type) || /^https?:/.test(token.href)) return;
+      const [file, fragment] = decodeURIComponent(token.href).split('#');
+      const resolved = path.resolve(design, path.dirname(entry.name), file || path.basename(entry.name));
+      const target = files.get(resolved);
+      let url;
+      if (target && (!fragment || target.headings.has(fragment)))
+        url = wiki + target.page + (fragment ? '#' + fragment : '');
+      else if (resolved.endsWith('/html/index.html') && anchorSet.has(fragment))
+        url = site + '#' + fragment;
+      else url = sourceUrl(root,resolved,fragment,version);
+      result = result.replaceAll(token.raw, () => url ? token.raw.replace('](' + token.href, '](' + url) : token.text);
+    });
+    return result.replace(/<!-- lesson ([\w-]+) -->/g, (_, lesson) => {
+      if (!anchorSet.has('lab-' + lesson)) throw Error('Unknown lab ' + lesson);
+      return '\n[动手实验](' + site + '#lab-' + lesson + ')\n';
+    }).trim() + '\n\n[在互动手册中打开本章](' + site + '#' + entry.id + ')\n';
+  }
+
+  const nav = menu.join('\n') + '\n';
+  const output = new Map([
+    ['Home', '# ConfigForge 用户手册\n\n[修改铁剑](' + site + '#lab-sword) → [用 CFS 导出](' + wiki + 'Quick-Start) → [查 DSL 语法](' + wiki + 'DSL)\n\n[在线阅读](' + site + '#design-0) · [下载工具和示例](https://github.com/watsonsong/ConfigForge/releases/latest)\n\n' + nav],
+    ['_Sidebar', '[用户手册](' + wiki + 'Home)\n\n' + nav],
+    ['_Footer', label + ' · [互动手册](' + site + '#lab-sword) · [反馈](https://github.com/watsonsong/ConfigForge/issues)\n'],
+  ]);
+  for (const entry of pages.values()) output.set(entry.page, rewrite(entry));
+  const standalone = chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output});
+  const links = '[English](' + wiki + 'Home-en) · ' + scenarios.map(([id, {zh}]) =>
+    '[' + zh[0].split(' · ')[0] + '](' + wiki + pageName(id) + ')').join(' · ') + '\n\n';
+  for (const name of ['Home', '_Sidebar']) output.set(name, links + output.get(name));
+  const brand = 'https://raw.githubusercontent.com/watsonsong/ConfigForge/' + (version ? 'v' + version : 'main') + '/docs/brand/';
+  output.set('Home', '<img src="' + brand + 'configforge-icon.svg" width="88" alt="">\n\n' + output.get('Home'));
+  output.set('Home-en', output.get('Home-en').replace('# ConfigForge\n',
+    '![ConfigForge · Build game configs from spreadsheets](' + brand + 'configforge-banner.svg)\n'));
+  standalone.set('configforge-icon.svg', readFileSync(path.join(root, 'docs/brand/configforge-icon.svg')));
+  const out = process.env.DOCS_OUTPUT || path.join(root, 'target/public-docs');
+  for (const [page, body] of output) {
+    md.walkTokens(md.lexer(body), ({type, href}) => {
+      if (type !== 'link' && type !== 'image') return;
+      const [base, hash] = decodeURIComponent(href).split('#');
+      if (!/^https?:/.test(base) || (base.startsWith(wiki) && !output.has(base.slice(wiki.length)))
+          || (base === site && hash && !anchorSet.has(hash))) throw Error(page + ': broken link ' + href);
+    });
+  }
+  const bytes = Buffer.from(html.replace('开发版 · 本地预览', label)
+    .replace(/(https:\/\/github.com\/watsonsong\/ConfigForge\/(?:blob|tree)\/)main\//g,
+      version ? '$1v' + version + '/' : '$&'));
+  if (process.env.DOCS_RELEASE_HTML && !bytes.equals(readFileSync(process.env.DOCS_RELEASE_HTML)))
+    throw Error('Published docs.zip differs from tagged manual');
+  if (process.argv.includes('--public')) {
+    for (const dir of ['wiki', 'pages']) mkdirSync(path.join(out, dir), {recursive: true});
+    for (const [page, body] of output)
+      writeFileSync(path.join(out, 'wiki', page + '.md'), '<!-- Generated by ConfigForge -->\n' + body);
+    for (const [file, body] of standalone) {
+      const target = path.join(out, 'pages', file);
+      mkdirSync(path.dirname(target), {recursive:true});
+      writeFileSync(target, body);
+    }
+    writeFileSync(path.join(out, 'pages/index.html'), bytes);
+    execFileSync(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+      [path.join(root, 'tools/distribution/case_bundle.py'), path.join(out, 'pages/game-systems.zip')]);
+  }
+  console.log('Validated public manual and ' + output.size + ' Wiki files');
+}

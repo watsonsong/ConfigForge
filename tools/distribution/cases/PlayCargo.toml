@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "config-forge-play"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "play"
+path = "main.rs"
+
+[features]
+dual = []
+
+[dependencies]
+config-forge-runtime-reader-core = { path = "runtime/reader_core" }
+config-forge-runtime-serde-json-reader = { path = "runtime/serde_json_reader" }

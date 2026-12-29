@@ -1,0 +1,83 @@
+<div id="home" hidden>
+  <div class="intro">
+    <div class="pitch">
+      <small>CONFIGFORGE　/　游戏配置工具</small>
+      <a class="language" lang="en" href="https://watsonsong.github.io/ConfigForge/en/">English ↗</a>
+      <h1>从一张表，<br>到<span>游戏里的数据</span></h1>
+      <p>用 Excel 或 CSV 改表，导出前自动校验。用 ConfigForge DSL 定义一次结构，就能为客户端和服务端生成数据和类型安全的访问代码。</p>
+      <div class="actions">
+        <a href="#lab-sword">试改一张表 →</a>
+        <a href="#design-0">快速开始</a>
+        <a href="https://github.com/watsonsong/ConfigForge/releases/latest">下载工具 ↓</a>
+      </div>
+    </div>
+    <div class="workbench">
+      <div class="item"><span id="sampleIcon"></span><div><strong>萤光药剂</strong><br>items · 导出模拟</div>
+        <div class="switcher" aria-label="导出目标" role="group">
+          <button id="showClient">客户端</button><button id="showServer">服务端</button>
+        </div>
+      </div>
+      <div class="cells" id="sourceRow"></div>
+      <label><input id="onlyServer" type="checkbox"> 发放上限仅服务端可见</label>
+      <label><input id="hideSkin" type="checkbox"> 试着把外观 17 设为仅服务端可见</label>
+      <div class="terminal" aria-live="polite">
+        <div><span id="sampleFile"></span><span id="sampleHint"></span></div>
+        <pre id="sampleData"></pre>
+      </div>
+      <button id="restoreSkin" hidden>修复 · 让客户端也能读取外观 17</button>
+      <a href="#lab-visibility" id="studyLink">检查引用为什么失效 →</a>
+    </div>
+  </div>
+  <section class="explore"><!-- editor -->
+    <a href="#design-0-用-cfs-导出一把铁剑">导出铁剑 →</a>　<a href="#dsl">DSL 语法 →</a>　<a href="#first-project-在-vs-code-中修复一处数据错误">安装扩展与配置编辑器 →</a>
+  </section>
+  <section class="explore">
+    <small>WORKFLOW　/　从改表到交付</small>
+    <h2>删除一件道具，哪些表会受影响？</h2>
+    <div class="impact">
+      <label>客户端道具 <select id="inspectItem"></select></label>
+      <output id="incoming" aria-live="polite"></output>
+      <div id="refGroups"></div>
+      <a href="#lab-origins" id="traceItem">只看掉落来源 →</a>
+    </div>
+    <details class="refHelp"><summary>在标准工程中复现</summary>
+      <p>在示例包根目录执行。结果只包含客户端直接引用。</p>
+      <pre><code class="language-sh" id="refCommand"></code></pre>
+    </details>
+    <div class="workflow">
+      <a href="#design-9b"><b>01　检查数据</b>检查范围、权重总和、列表重复和关系环。</a>
+      <a href="#design-6"><b>02　导出数据和代码</b>按目标生成 JSON、二进制数据和多语言读取代码。</a>
+      <a href="#design-10"><b>03　定位错误</b>把校验结果交给策划，按来源坐标修正原表。</a>
+    </div>
+  </section>
+  <section class="explore">
+    <small>BENCHMARK　/　标准负载</small>
+    <!-- evidence -->
+  </section>
+  <section class="explore">
+    <small>GAME EXAMPLES　/　标准工程</small>
+    <h2>用示例工程验证游戏规则</h2>
+    <div class="cases"><!-- game-cases --></div>
+  </section>
+  <section class="explore">
+    <small>PLAYGROUND　/　互动教程</small>
+    <h2>从一个游戏问题开始</h2>
+    <div class="topics" role="group" aria-label="选择课程主题">
+      <button aria-pressed="true" data-topic="sword">道具与导表</button>
+      <button aria-pressed="false" data-topic="lookup">查询与掉落</button>
+      <button aria-pressed="false" data-topic="dense">存储与性能</button>
+    </div>
+    <div class="courses"><!-- courses --></div>
+  </section>
+  <section class="explore">
+    <small>MANUAL　/　用户手册</small>
+    <h2>按任务查阅</h2>
+    <a href="https://watsonsong.github.io/ConfigForge/zh-CN/">在线分章阅读 ↗</a>
+    <div class="manualLinks"><!-- chapters --></div>
+  </section>
+  <footer><strong>ConfigForge</strong>
+    <a href="https://github.com/watsonsong/ConfigForge">GitHub ↗</a>
+    <a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki ↗</a>
+    <a href="https://github.com/watsonsong/ConfigForge/issues">反馈 ↗</a>
+  </footer>
+</div>

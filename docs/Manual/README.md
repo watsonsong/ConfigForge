@@ -1,8 +1,6 @@
 # ConfigForge 快速开始
 
-先让一张表通过校验，再接入你的工程。已有项目请沿用团队指定的 CLI、入口、目标和标签。想先体验过滤、外键和索引，可直接打开[互动教程](html/index.html#lab-bare)。
-
-可直接阅读[创建工程](first-project.md)、[改表与排错](editing.md)、[运行时接入](runtime-integration.md)或[索引查询](index-cookbook.md)。
+第一次使用，先[把铁剑攻击力从 10 改成 15](html/index.html#lab-sword)，再[用两份文件导出同一把剑](#用-cfs-导出一把铁剑)。已有项目请沿用团队的入口和目标，直接查[改表排错](editing.md)、[运行时接入](runtime-integration.md)或[配置兼容性](first-project.md#从下载包开始)。
 
 ## 选择下载与安装
 
@@ -13,12 +11,68 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 | 想完成的任务 | 使用的文件 |
 | --- | --- |
 | 验证或导出已有工程 | 平台包中的 config-forge 或 config-forge.exe |
-| 练习下方操作 | examples.zip，命令从示例 README 所在目录运行 |
+| 直接打开发行示例 | examples.zip，命令从示例 README 所在目录运行 |
 | 在 VS Code 编辑 | 独立 .vsix 或示例根目录的同一插件 |
 | 交给 Agent 操作 | skill.zip 或平台包的 skills/config-forge |
 | 只阅读手册 | docs.zip 解压后打开 index.html |
 
+## 用 CFS 导出一把铁剑
+
+只需 CLI。在空目录下新建 `sword/`，把下列两个 UTF-8 文件放进去。使用同版 examples 包时已有这个目录。命令都在 **sword 的上一级** 执行。
+
+**sword/items.csv**
+
+```csv
+id,name,attack
+1001,Iron Sword,15
+```
+
+**sword/ConfigForge.cfs**
+
+```cfs
+project {
+    name = "Sword";
+    input = ".";
+}
+
+target client {
+    export json { output = "out"; }
+}
+
+defaults { csv(data_start_row = 2); }
+
+collection items {
+    source csv("items.csv");
+    id: uint32;
+    name: string;
+    attack: uint32 @range(1, 99);
+    primary unique index by_id(id);
+}
+```
+
+CSV 只有一行表头，`data_start_row = 2` 让第二行铁剑参与导出。
+
+`collection` 定义多行道具表，`@range` 限制攻击力，`by_id` 保证编号唯一。显式传入 `--project` 选择 CFS 入口。
+
+```sh
+config-forge --project sword/ConfigForge.cfs --target client
+```
+
+1. 打开 `sword/out/items.json`，找到编号 1001 的记录，确认 `rows` 中有 `"attack": "15"`。这份 JSON 把整数写成字符串。
+2. 把 CSV 的 15 改为 150，保存并重跑。应提示 `field.range_violation`，定位到第 2 行的 attack。上次成功的文件仍可能存在，以本次退出状态为准。
+3. 改回 15，重新导出。给命令追加 `--dry-run` 可只做预检。游戏需要重新加载数据才会生效。
+
+接下来可查 [DSL 语法](dsl.md)，或[学习两个奖励入口如何共用额度](html/index.html#lab-bare)。要验证生成代码与游戏逻辑，见[运行时接入](runtime-integration.md)。
+
+## 下一步
+
+- **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
+- **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误)，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。
+- **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。
+
 ## 五分钟跑通三个入口
+
+以下是已有工程的可选对照练习。新建 CFS 工程可跳过。
 
 示例使用相对路径。只安装 CLI 即可运行，以下三条命令都应成功退出，不写出产物。
 
@@ -41,13 +95,19 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 - 在 editor 文件夹打开 CFS，悬停查看字段类型。在 by_id 的括号内触发补全，在 State 上按 F2 预览跨文件重命名。确认所有改动前可取消预览。
 - 单独打开 editor-navigation 文件夹，在 uses.csv 的 42 上按 F12 跳到 Excel 行，Shift+F12 查看引用。改为 49 并保存，执行 `ConfigForge: Validate Project Data and Assets`。从「问题」定位该单元格，按 Ctrl+. 选择修复值，保存复检。
 - 在校验通过的 editor-navigation 副本中保存输入并关闭 Excel。在 uses.csv 的 42 上运行 `ConfigForge: Rename Data Value`，输入 44。核对 links.xlsx 的目标行、两个 bundles 文件中的列表与条件引用，再确认写盘。该命令会复检并在失败时尝试恢复，不能用编辑器撤销。工作表预览中可按 F2 发起同一操作。枚举成员会联动声明，资源引用只能改指已有的有效资源。
+### 资源重命名与移动
+
 - **资源文件改名**使用 `ConfigForge: Rename Asset File and Sidecars`。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 `{path}.meta` 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。
 - **移动资源或重命名目录**时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 `ConfigForge: Move Asset File and Sidecars` 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 `Icons/Star.svg`。再右键 Icons，运行 `ConfigForge: Rename Asset Directory`，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。
 - **直接在 VS Code 资源管理器操作**也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 `configforge.assets.explorerSync` 默认为 `prompt`，可改成 `always` 自动写盘或 `never` 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。
 - **在 VS Code 外移动资源**前，在受信任的本地工作区保存输入、关闭 Excel，运行 `ConfigForge: Check External Asset Moves` 确认已有有效快照。在 Finder、文件管理器或终端移动或改名后，扩展会在收到文件事件、窗口重新获得焦点或重开工作区时检查变化。漏报时可再运行同一命令。核对预览后确认，扩展会补移配套文件，并更新 CSV 和 Excel 的引用，包括列表、条件分支和嵌套 JSON。用户设置 `configforge.assets.externalSync` 默认为 `prompt`，`always` 自动写盘，`never` 关闭检查。跨卷时请保持两卷在线，源和目标须位于参与检查的本地工作区所配置的资源根内。只有原路径消失且另一卷出现唯一的新增同内容文件或完整目录时才会联动。先复制再单独删除原件也可能符合条件，请核对预览。已有副本、多个候选、内容变化或工程输入同时修改时不会据此自动改写。请保留备份，外部移动没有资源管理器撤销记录。
+### 跨工作区与撤销
+
 - **跨工作区移动**时，可在同一个受信任的多根窗口打开各工程。使用独立窗口时，请在本机用户设置中填写 `"configforge.assets.linkedWorkspaces": ["/Projects/Game", "/Projects/Art"]`，换成包含当前工作区在内的实际绝对目录。此设置允许读写关联目录中的配套文件和工程表格，即使对方工作区已关闭。仅添加可信目录。各工程须能通过资源搜索路径解析移动前后的资源。先保存所有窗口、关闭 Excel，再运行检查命令建立联合快照。参与的窗口须使用同一 VS Code 用户配置、相同的关联目录和支持协同检查的扩展版本。发现未保存的配置、表格、相关资源或配套文件，检测到工作簿锁，或其他参与窗口未响应时，扩展暂停写入。请在对应窗口保存或撤销修改，关闭 Excel，必要时选择 `Retry`。扩展会重新读取已保存的表格并计算引用位置。其他用户配置、未启用扩展的窗口和外部编辑器的未保存内容无法检测。
 - **从任一参与窗口撤销或重做**时，等待同步完成，再运行 `ConfigForge: Undo Workspace Asset Move` 或 `ConfigForge: Redo Workspace Asset Move`。命令按工作区组恢复上一步的资源、配套文件及各工程的 CSV 和 Excel。遇到较新的编辑、目标占用或未响应窗口会停止。各窗口需共用扩展存储和同一把 VS Code SecretStorage 密钥。本地索引及表格改动前后的完整副本均加密保存。在用户设置 `configforge.assets` 下可调整 `workspaceHistoryMaxSteps`（1–128，默认 24）、`workspaceHistoryMaxMiB`（1–256，默认 64）及 `workspaceHistoryRetentionDays`（1–365，默认 30）。每组撤销和重做合并计量，按加密前表格字节数计算容量。保留期从创建时算起，活动组每小时及回放前清理，关闭的组在下次打开时清理。运行 `ConfigForge: Check and Repair Workspace Asset History` 校验副本并移除损坏及不可达步骤。密钥丢失时请先恢复原配置，清除历史无法撤销。运行 `ConfigForge: Clear Workspace Asset History` 清除记录，或将用户设置 `configforge.assets.workspaceHistory` 设为 `false` 关闭。
 - 原生移动联动成功后，保持焦点在资源管理器，使用「撤销」或「重做」即可同步恢复配套文件和 CSV、Excel 引用，包括列表、条件分支及嵌套 JSON。请等上一步同步完成再继续。会话内最多保留 24 步，文件快照合计最多 64 MiB。重载窗口会清空历史。数据已被修改或目标被占用时，扩展停止恢复，请先反向操作恢复资源位置并处理冲突。
+### Excel 预览与语言服务排错
+
 - 在 Excel 预览中选择补全只会复制建议。核对工作表和单元格后，在原工作簿粘贴并保存。资源变化后执行 `ConfigForge: Refresh Data Index` 并重新校验。
 - 只有高亮时，检查用户设置 `configforge.languageServer.path` 是否指向正确版本。嵌套工程用 `configforge.languageServer.projects` 指定相对工作区的入口列表。保存后校验可显式启用 `configforge.validation.onSave`。
 

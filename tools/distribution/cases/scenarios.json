@@ -1,0 +1,27 @@
+{
+  "inventory": {
+    "file": "materials", "row": 3, "field": "stack.max_stack", "bad": "0", "error": "field.range_violation",
+    "zh": ["道具与背包 · 1001 块铁矿石要占几格？", "同一张道具表合并材料、武器和护甲。只有材料有堆叠上限。背包收到铁矿石 2001 时，先补满已有堆叠，再用空格。", "上限必须至少为 1，否则无法分堆。恢复 999 后，1001 块矿石分成 999 和 2。铁剑没有堆叠字段，每把占一格。容量不足时保持原背包不变。"],
+    "en": ["Inventory · How many slots for 1,001 ore?", "Materials, weapons and armor share one item table. Only materials have a stack limit. Top up an existing stack of iron ore (2001) before using an empty slot.", "A zero limit prevents splitting a stack. Restore 999. Expect stacks of 999 and 2. Each sword takes one slot. A full bag rejects a grant without changing its contents."]
+  },
+  "targets": {
+    "file": "quests", "row": 5, "field": "prerequisite_quest_ids", "bad": "[5002]", "error": "CF_DATA_INVALID_FOREIGN_KEY",
+    "zh": ["双端配置 · 为什么客户端通过，服务端却失败？", "任务 5003 两端共用，5002 仅客户端可见，5004 仅服务端可见。用同一张表分别导出两端，逐个检查过滤后仍然存在的任务。", "让 5003 依赖 5002。客户端能找到前置任务，服务端找不到。恢复两端都有的 5001，再分别加载两套代码和数据。两端各有三条任务，但可见编号不同。"],
+    "en": ["Client and server · A reference that disappears", "Quest 5003 is shared, 5002 is client-only and 5004 is server-only. Export one table twice and check each view after filtering.", "Make 5003 depend on 5002. Only the client can resolve it. Restore the shared prerequisite 5001. Load both generated modules and datasets. Each has three quests with different IDs."]
+  },
+  "leveling": {
+    "file": "class_levels", "row": 10, "field": "min_exp", "bad": "150", "error": "CF_DATA_DUPLICATE_KEY",
+    "zh": ["职业成长 · 350 点经验能升几级？", "按职业分组，在累计经验不超过玩家当前经验的记录里取最大门槛。再找严格大于当前经验的下一条，计算还差多少经验。", "职业 2 的二级门槛已经是 150，三级不能重复。恢复 400 后，350 点经验对应职业 1 的 3 级和职业 2 的 2 级。再加 50 点，职业 2 升到 3 级，本表不再有下一条。"],
+    "en": ["Progression · Which level at 350 XP?", "Group rows by class. Find the highest threshold at or below current XP and the next strictly higher threshold. Use the difference to display progress.", "Class 2 already reaches level 2 at 150. Restore the level 3 threshold to 400. At 350 XP class 1 reaches level 3 and class 2 level 2. Another 50 XP brings class 2 to its last configured level."]
+  },
+  "loot": {
+    "file": "loot_pools", "row": 3, "field": "weight", "bad": "51", "error": "validator.sum_mismatch",
+    "zh": ["副本掉落 · 等级、权重与互斥奖励", "先按等级找候选，再按权重抽取。池 100 中矿石和木材同组，药草单独成组。抽到矿石后，下一次要排除整个组。", "把首项权重从 50 改为 51 后合计为 101，违反本池的合计规则。恢复后，20 级可抽到矿石和药草，23 级池 100 为空，池 200 仍有两项。固定票号只用于测试，游戏需要在剩余权重范围内均匀取票。"],
+    "en": ["Dungeon loot · Eligibility, weights and exclusion", "Filter by level before drawing. Ore and wood share a reward group in pool 100. Herbs form another group. Drawing ore must exclude wood from the next draw.", "Raising the first weight from 50 to 51 produces 101 instead of 100. Restore 50. At level 20 draw ore and herbs. At 23 pool 100 is empty and pool 200 has two candidates. Fixed tickets are for tests. In a game draw uniformly within the remaining weight."]
+  },
+  "quests": {
+    "file": "quests", "row": 3, "field": "prerequisite_quest_ids", "bad": "[5002]", "error": "validator.no_cycle",
+    "zh": ["任务解锁 · 完成新手任务后能接什么？", "客户端任务 5002 和 5003 都要求完成 5001。倒排索引找出受影响的后继，再核对全部前置、玩家等级、职业和完成记录。", "让 5001 反过来依赖 5002 会形成环。恢复空列表后，2 级职业 2 完成 5001 时能接 5002，职业 3 达到 3 级才能接 5003。进度由游戏保存，重复通知不能重复解锁。"],
+    "en": ["Quest unlocks · What opens after the first quest?", "Client quests 5002 and 5003 require 5001. Look up successors, then check all prerequisites, level, class and completion state.", "Making 5001 depend on 5002 creates a cycle. Restore the empty list. A level 2 player of class 2 can start 5002 after 5001. Quest 5003 requires class 3 and level 3. The game owns progress and must handle repeat notifications."]
+  }
+}

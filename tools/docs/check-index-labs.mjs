@@ -21,11 +21,94 @@ function exercise() {
   }
   if (document.body.dataset.start) {
     if (!el('lab').hidden || !el('design-0').textContent.includes('快速开始')) throw Error('Manual landing');
+    if (!el('dsl').querySelector('.language-cfs') || !el('design-0').textContent.includes('sword/ConfigForge.cfs')) throw Error('CFS path');
+    set('filterTitles','注解与业务规则');
+    if (document.querySelectorAll('#contents .taskTitle:not([hidden])').length !== 1) throw Error('Task search');
+    set('filterTitles','');
+    if (!el('home').hidden) throw Error('Offline manual opened home');
+    route('https:');
+    if (el('home').hidden || document.documentElement.scrollWidth > innerWidth ||
+        document.querySelector('.layout').offsetWidth) throw Error('Online landing');
+    if (el('sampleData').textContent.includes('grant_limit')) throw Error('Private field exposed');
+    expect('incoming','4 处直接引用');
+    expect('incoming','3 张表');
+    const refs = el('refGroups');
+    if (refs.querySelector('[open]') || refs.children.length !== 3) throw Error('Reference summary');
+    refs.lastElementChild.querySelector('summary').click();
+    if (!refs.innerText.includes('quests.csv:3') || document.documentElement.scrollWidth > innerWidth) throw Error('Reference details');
+    if (/yaml/i.test(el('home').innerText)) throw Error('Unexpected format on landing page');
+    set('inspectItem',2003);
+    expect('incoming','1 张表 · 1 处直接引用');
+    set('inspectItem',3002);
+    expect('refCommand','--key 3002');
+    expect('incoming','未发现直接引用');
+    if (refs.children.length || !el('traceItem').hidden) throw Error('Stale references');
+    el('hideSkin').click();
+    expect('sampleHint','外键检查失败');
+    el('showServer').click();
+    expect('sampleHint','包含发放上限');
+    el('showClient').click();
+    el('restoreSkin').click();
+    expect('sampleHint','已过滤');
+    el('showServer').click();
+    expect('sampleData', 'grant_limit');
+    el('showClient').click();
+    el('onlyServer').click();
+    expect('sampleData', 'grant_limit');
+    go('forge');
+    expect('json', 'grant_limit');
+    el('private').click();
+    document.querySelector('.wordmark').click();
+    route();
+    if (!el('onlyServer').checked || el('home').hidden) throw Error('Return from lesson');
+    go('types');
+    set('value', '三');
+    location.hash = 'home';
+    route();
+    expect('sampleHint', '暂停导出');
+    go('forge');
+    el('repair').click();
+    location.hash = 'home';
+    route();
+    expect('sampleHint', '已过滤');
+    const topics = document.querySelectorAll('[data-topic]');
+    for (const [i, size] of [7,6,2].entries()) {
+      topics[i].click();
+      if (document.querySelectorAll('.courses a:not([hidden])').length !== size)
+        throw Error('Incorrect topic ' + i);
+    }
+    document.querySelector('.manualLinks a').click();
+    route();
+    if (!el('home').hidden || !document.querySelector('.layout').offsetWidth) throw Error('Home to manual');
     el('filterTitles').value = 'Agent Skill';
     el('filterTitles').dispatchEvent(new Event('input'));
     if (!el('empty').hidden) throw Error('Skill topic not searchable');
     el('filterTitles').value = '';
     el('filterTitles').dispatchEvent(new Event('input'));
+  }
+  go('sword');
+  expect('explain','+10');
+  el('invalidAttack').click();
+  expect('outTitle','停止导出');
+  el('validAttack').click();
+  expect('explain','+15');
+  go('types');
+  set('value', '三');
+  el('next').click();
+  route();
+  if (el('hold').hidden) throw Error('Lost prior invalid value');
+  el('standalone').click();
+  if (!el('hold').hidden) throw Error('Independent start blocked');
+  go('visibility');
+  set('fk', '99');
+  el('next').click();
+  route();
+  if (el('hold').hidden) throw Error('Missing prior FK error');
+  for (const step of document.querySelectorAll('.steps a')) {
+    step.click();
+    route();
+    if (!el('hold').hidden || el(step.hash.slice(1)).hidden)
+      throw Error('Cannot open independently: ' + step.hash);
   }
   go('forgecheck');
   expect('next', '查询入口');
@@ -125,24 +208,123 @@ function exercise() {
   expect('explain','已抽取 无');
 }
 
+function exerciseCase() {
+  const input = document.getElementById('query');
+  const result = document.getElementById('result');
+  if (document.documentElement.scrollWidth > innerWidth || !result.offsetWidth) throw Error('Case layout');
+  function check(value, text) {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    if (!result.textContent.includes(text)) throw Error('Case result: ' + result.textContent);
+  }
+  const en = document.documentElement.lang === 'en';
+  if (input.name === 'ore') {
+    check(999, '→ 999');
+    check(1001, '999 + 2');
+  } else if (input.name === 'side') {
+    check(1, '5001, 5002, 5003');
+    check(2, '5001, 5003, 5004');
+  } else if (input.name === 'job') {
+    check(1, en ? 'None' : '无');
+    check(2, '5002');
+    check(3, '5003');
+  } else if (input.name === 'xp') {
+    check(350, en ? 'Class 2 → Lv. 2' : '职业 2 → 等级 2');
+    check(400, en ? 'Class 2 → Lv. 3' : '职业 2 → 等级 3');
+  } else {
+    check(20, '2001, 2002, 2003');
+    check(23, en ? 'No drops' : '无掉落');
+    check(23, '3001, 4001');
+  }
+}
+
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-for (const edition of ['Design', 'Manual']) {
-  const html = readFileSync(new URL(`../../docs/${edition}/html/index.html`, import.meta.url),'utf8');
+async function exerciseReader(edition) {
+  const pick = s => document.querySelector(s);
+  const local = !!pick('#contents');
+  const copy = pick('.codeTools button');
+  if (!copy) throw Error('Missing copy button');
+  let copied;
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText: async text => { copied = text; }
+  }});
+  await copy.onclick();
+  if (!copied || copied !== copy.parentElement.nextElementSibling.querySelector('code').textContent)
+    throw Error('Clipboard text differs');
+  pick('.findDocs').click();
+  const dialog = pick('.docFinder');
+  const query = text => {
+    const input = dialog.querySelector('input');
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    return dialog.querySelector('a');
+  };
+  if (!local) {
+    for (let i=0;i<30 && !window.configForgeSearch;i++) await new Promise(resolve=>setTimeout(resolve,10));
+    if (!window.configForgeSearch) throw Error('Missing local search index');
+  }
+  if (!query('@range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
+  if (query('no_such_code_6578')) throw Error('Stale hits');
+  if (edition !== 'Design') {
+    if (!query('floor_by_class_exp')) throw Error('Reader example lookup');
+    const hit = query('CF_DATA_INVALID_FOREIGN_KEY');
+    if (!hit?.hash.endsWith('cf_data_invalid_foreign_key')) throw Error('Diagnostic rank ' + hit?.href);
+    if (local && !document.getElementById(hit.hash.slice(1))) throw Error('Diagnostic anchor');
+    if (!local && !hit.href.includes('/errors/index.html#')) throw Error('File preview link');
+    if (dialog.scrollWidth > dialog.clientWidth) throw Error('Overflowing search');
+  }
+  dialog.close();
+  if (edition === 'Manual') {
+    pick('.findDocs').click();
+    query('field.range_violation').click();
+    route();
+    if (!location.hash.endsWith('fieldrange_violation') || dialog.open || document.body.classList.contains('landing'))
+      throw Error('Search result navigation');
+    const code = pick('#error-codes h3:target');
+    if (!code || document.documentElement.scrollWidth > innerWidth) throw Error('Error code layout');
+  }
+}
+
+const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']);
+const site = new URL('../../target/public-docs/pages/', import.meta.url);
+for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
+  writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
+writeFileSync(path.join(dir, 'guides.css'), readFileSync(new URL('guides.css', site)));
+writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
+for (const edition of ['Design', 'Manual', ...cases]) {
+  const isCase = cases.includes(edition);
+  const source = isCase ? new URL(edition + '/index.html', site) :
+    new URL(`../../docs/${edition}/html/index.html`, import.meta.url);
+  const html = readFileSync(source, 'utf8').replace(/(?:\.\.\/)+(guides\.css|reader\.js|configforge-icon\.svg)/g, '$1')
+    .replace(/data-base="[^"]*"/, 'data-base="./"');
   const page = path.join(dir, 'check.html');
-  writeFileSync(page, html.replace('</body>', () => `<script>
-  try { (${exercise})(); document.body.textContent = 'LABS_OK'; }
-  catch(e) { document.body.textContent = 'LABS_FAILED ' + e.stack; }
+  writeFileSync(path.join(dir, 'exercise.html'), html.replace('</body>', () => `<script>
+  (async () => {try {
+    if (innerWidth !== Number(location.search.slice(1))) throw Error('Unexpected viewport ' + innerWidth);
+    if (${!isCase || !edition.includes('/')}) {
+      const colors = ['keyword','string','constant','entity'].map(kind =>
+        getComputedStyle(document.querySelector('.cfs-' + kind)).color);
+      if (new Set(colors).size !== colors.length) throw Error('Missing CFS colors');
+    }
+    (${isCase ? exerciseCase : exercise})();
+    await (${exerciseReader})(${JSON.stringify(edition)});
+    parent.postMessage('LABS_OK', '*');
+  } catch(e) { parent.postMessage('LABS_FAILED ' + e.stack, '*'); }})();
   </script></body>`));
   // Chrome creates a private SingletonSocket directory under TMPDIR. The CI
   // job path plus Chrome's suffix exceeds Linux's 108-byte sun_path buffer.
   // Keep the profile and page in AGENT_WORK and shorten only Chrome's TMPDIR.
   const env = process.platform === 'linux' ? {...process.env, TMPDIR: '/tmp'} : process.env;
   for (const width of [1280,390]) {
+    // Desktop Chrome can clamp --window-size to a platform minimum.
+    writeFileSync(page, `<!doctype html><body><script>
+      window.onmessage = e => { document.body.textContent = e.data; };
+      </script><iframe width="${width}" height="900" src="exercise.html?${width}"></iframe>`);
     const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
       '--no-first-run','--no-default-browser-check','--user-data-dir='+dir, '--window-size='+width+',900',
-      '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+      '--virtual-time-budget=1000','--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
     if (result.error || result.status !== 0 || !result.stdout.includes('>LABS_OK')) {
       const reason = result.error?.message ?? result.signal ?? 'exit ' + result.status;
       throw Error([
@@ -151,6 +333,6 @@ for (const edition of ['Design', 'Manual']) {
         result.stdout?.slice(-800),
       ].join('\n'));
     }
-    console.log('Index lessons passed at width ' + width);
+    console.log(edition + ' passed at width ' + width);
   }
 }

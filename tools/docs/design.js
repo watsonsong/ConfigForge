@@ -24,6 +24,7 @@ function cellFailure() {
 function resetLesson() {
   resetIndexLab(active.slice(4));
   switch (active) {
+    case 'lab-sword': byId('attack').value = '10'; break;
     case 'lab-bare':
       byId('amount').value = '3';
       byId('shared').checked = false;
@@ -169,20 +170,28 @@ function publish(limit) {
   });
 }
 
+function grantVisible() {
+  return target.value !== 'client' || !byId('private').checked;
+}
+function itemFields(limit, ref, showGrant) {
+  const fields = { id: '101', skin_id: ref };
+  if (showGrant) fields.grant_limit = limit;
+  return fields;
+}
+
 function projection(limit) {
   const client = target.value === 'client';
   const checking = active === 'lab-visibility';
   const ref = checking ? byId('fk').value : '17';
   const rowHidden = checking && byId('restricted').checked && client;
-  const showGrant = !client || !byId('private').checked;
+  const showGrant = grantVisible();
   const mapped = ref === '17' && !rowHidden;
   byId('sourceKey').textContent = 'items.skin_id = ' + ref;
   const result = ref === '17' ? '通过 · 找到 17' : '失败 · 源表没有 99';
   byId('clientCheck').textContent = ref === '17' && byId('restricted').checked ?
     '失败 · 17 被过滤' : result;
   byId('serverCheck').textContent = result;
-  const fields = { id: '101', skin_id: ref };
-  if (showGrant) fields.grant_limit = limit;
+  const fields = itemFields(limit, ref, showGrant);
   byId('scope').textContent = '目标视图  /  ' + target.value;
   byId('preview').classList.toggle('broken', !mapped);
   byId('relationName').textContent = checking ? '外键' : '关联';
@@ -240,6 +249,18 @@ function preview() {
       explanation: '为贯穿同一份样例，后续演练需要有效的双端数据。单独生成类型只需相应的结构声明。'
     });
   }
+  if (active === 'lab-sword') {
+    byId('carry').textContent = '道具表 · 第一行数据';
+    const attack = byId('attack').value.trim();
+    const ok = /^([1-9]|[1-9][0-9])$/.test(attack);
+    return showComparison({
+      caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
+      rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],
+      label:ok ? '导出预览' : '停止导出',
+      output:ok ? JSON.stringify({id:'1001',name:'铁剑',attack}) : 'items.attack 需要 1～99 的整数',
+      explanation:ok ? '游戏展示 · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
+    });
+  }
   if (active === 'lab-bare') return limits();
   if (active === 'lab-types') return validateCell();
   if (active === 'lab-generate') return codegen(raw);
@@ -251,14 +272,21 @@ byId('controls').addEventListener('input', event => {
   preview();
 });
 byId('resetLesson').addEventListener('click', resetLesson);
-byId('resetAll').addEventListener('click', () => {
+for (const [id, value] of [['invalidAttack','abc'],['validAttack','15']]) {
+  byId(id).onclick = () => { byId('attack').value = value; preview(); };
+}
+function freshStart() {
   resetIndexLab('tickets');
   resetIndexLab('exclusion');
   byId('controls').reset();
   byId('correctId').checked = false;
   visited.clear();
-  location.hash = 'lab-bare';
-  if (active === 'lab-bare') route();
+}
+byId('standalone').onclick = () => { freshStart(); route(); };
+byId('resetAll').addEventListener('click', () => {
+  freshStart();
+  location.hash = 'lab-sword';
+  if (active === 'lab-sword') route();
 });
 byId('repair').addEventListener('click', () => {
   if (cellFailure() !== 3) setLimit();
@@ -303,6 +331,11 @@ search.addEventListener('input', () => {
     details.open = q ? !details.hidden : details.hasAttribute('data-current');
     if (!details.hidden) count++;
   }
+  for (const title of document.querySelectorAll('#contents .taskTitle')) {
+    let entry = title.nextElementSibling;
+    while (entry?.hidden) entry = entry.nextElementSibling;
+    title.hidden = entry?.localName !== 'details';
+  }
   byId('empty').hidden = count > 0;
 });
 search.addEventListener('keydown', event => {
@@ -315,15 +348,38 @@ search.addEventListener('keydown', event => {
   }
 });
 
-function route() {
+// Directory links start from a clean example. Next/back and keyboard arrows
+// stay in the current exercise, including any intentionally invalid data.
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#lab-"]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.altKey || event.button !== 0 || !link.closest('.steps,.courses,main,.actions')) return;
+  freshStart();
+  if (link.hash === location.hash) route();
+});
+for (const row of labData.items) byId('sourceItem').add(new Option(row.id, row.id, row.id === 2001, row.id === 2001));
+const home = byId('home');
+const refreshHome = home ? setupHome() : null;
+function route(protocol = location.protocol) {
   let id;
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
-  id ||= document.body.dataset.start || 'lab-bare';
+  id ||= home && /^https?:$/.test(protocol) ? 'home' : document.body.dataset.start || 'lab-bare';
   const index = steps.findIndex(step => step.hash === '#' + id);
   document.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'));
   byId('learn').hidden = false;
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
+  if (home) {
+    home.hidden = id !== 'home';
+    document.body.classList.toggle('landing', !home.hidden);
+    document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
+      'ConfigForge · ' + (index < 0 ? '用户手册' : steps[index].textContent.trim());
+    if (!home.hidden) {
+      refreshHome();
+      window.scrollTo(0, 0);
+      return;
+    }
+  }
   if (index < 0) {
     current(byId('read'));
     const section = byId(id);
@@ -366,9 +422,9 @@ window.addEventListener('keydown', event => {
   const step = steps.findIndex(link => link.hash === (location.hash || '#' + (document.body.dataset.start || 'lab-bare')));
   if (offset && steps[step + offset]) {
     event.preventDefault();
-    steps[step + offset].click();
+    location.hash = steps[step + offset].hash;
   }
 });
 initIndexLabs();
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => route());
 route();

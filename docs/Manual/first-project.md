@@ -1,16 +1,16 @@
 # 创建工程与校验数据
 
-从[最小工程](#最小用户工作流)开始，也可直接查看[常见操作](#用户常见任务)、[校验器示例](#运行校验器示例)或 [XLSX](#使用-xlsx-工作簿)。
+新项目先[用 CFS 导出铁剑](README.md#用-cfs-导出一把铁剑)，再查 [DSL 语法](dsl.md)。下方[兼容工程](#最小用户工作流)展示已有 TOML 工程的资源与标签，也可直接查看[常见操作](#用户常见任务)、[校验器示例](#运行校验器示例)或 [XLSX](#使用-xlsx-工作簿)。
 
 ## 从下载包开始
 
-解压适合当前平台的包，将可执行文件所在目录加入 PATH，用 `config-forge --version` 核对版本。已有工程时先看团队构建命令，沿用入口、目标和标签。没有工程时，可用下方 TOML 示例从零创建，或下载同一版本的 examples ZIP 直接试用。
+解压适合当前平台的包，将可执行文件所在目录加入 PATH，用 `config-forge --version` 核对版本。已有工程时先看团队构建命令，沿用入口、目标和标签。新建项目推荐使用 ConfigForge DSL，命令中显式指定入口。
 
 | 工程入口 | 如何选择 | 编辑辅助 |
 | --- | --- | --- |
+| [ConfigForge DSL](../Design/03-configuration.md#configforge-dsl) | 用 `--project ConfigForge.cfs` 指定 | ConfigForge CFS 扩展提供语法高亮和片段，语言服务需要配套 CLI |
 | TOML | 默认读取当前目录的 ConfigForge.toml | Taplo 关联 project 或 meta Schema |
 | [领域 YAML](../Design/03-configuration.md#领域-yaml) | 用 `--project ConfigForge.yaml` 指定，也支持 .yml | YAML 扩展关联 yaml-project 或 yaml-meta Schema |
-| [ConfigForge DSL](../Design/03-configuration.md#configforge-dsl) | 用 `--project ConfigForge.cfs` 指定 | ConfigForge CFS 扩展提供语法高亮和片段，语言服务需要配套 CLI |
 
 每个文件按自身后缀解析。跨格式导入时保留扩展名，检查使用处能否直接看到声明。改入口格式无需同时改写所有导入文件。
 
@@ -29,6 +29,8 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 编辑器中的 Excel 预览为只读。复制候选值后，在原工作簿核对工作表、行和列，粘贴并保存，再运行校验。编辑器跳转只覆盖已加载的范围，交付前按实际目标和标签执行 CLI 预检。
 
 ## 最小用户工作流
+
+本节使用 TOML 演示多文件布局、图标和标签过滤。
 
 ### 1. 编写数据表
 

@@ -3,9 +3,11 @@
 [![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-# ConfigForge
+# <img src="docs/brand/configforge-icon.svg" width="48" alt=""> ConfigForge
 
-ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通过 TOML、YAML 或 CFS 定义数据结构，校验策划维护的 CSV/XLSX 数据，并从同一份定义生成运行时数据、类型安全的访问代码和辅助文档。
+[产品首页](https://watsonsong.github.io/ConfigForge/) · [分章阅读](https://watsonsong.github.io/ConfigForge/zh-CN/) · [游戏案例](https://watsonsong.github.io/ConfigForge/zh-CN/leveling/) · [互动体验](https://watsonsong.github.io/ConfigForge/#lab-sword) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki)
+
+用 **ConfigForge DSL**（`.cfs`）定义游戏表，校验 CSV 和 Excel，为客户端与服务端生成数据和类型安全的访问代码。[从一把铁剑开始](docs/Manual/README.md#用-cfs-导出一把铁剑)。
 
 ## 下载与试用
 
@@ -16,10 +18,10 @@ ConfigForge 是使用 Rust 开发的 schema 驱动游戏配置导出工具。通
 运行 `config-forge --version` 核对版本。如需示例，从同一版本或同次构建单独下载 `config-forge-<version>-examples.zip`。在解压后的示例 README 所在目录运行
 
 ```sh
-config-forge --project standard/ConfigForge.toml --target client --dry-run
+config-forge --project sword/ConfigForge.cfs --target client
 ```
 
-下文的 Cargo 命令适用于源码仓库。
+打开 `sword/out/items.json`，核对攻击力 15。下文的 Cargo 命令适用于源码仓库。
 
 ### 为已有工程配置编辑器
 

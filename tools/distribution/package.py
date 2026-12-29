@@ -14,6 +14,9 @@ import tempfile
 import tomllib
 import zipfile
 
+from sword import copy_sword
+from case_bundle import copy_cases, copy_standard
+
 
 def archive(directory, destination, fmt):
     filename = shutil.make_archive(
@@ -74,6 +77,9 @@ def check_schemas(binary, root):
 def bundle_docs(root, version):
     manual = Path("docs/Manual/html/index.html").read_text(encoding="utf-8")
     manual = manual.replace("开发版 · 本地预览", f"ConfigForge {version}")
+    for kind in ("blob", "tree"):
+        prefix = f"https://github.com/watsonsong/ConfigForge/{kind}/"
+        manual = manual.replace(prefix + "main/", prefix + f"v{version}/")
     (root / "index.html").write_text(manual, encoding="utf-8", newline="\n")
 
 
@@ -133,13 +139,11 @@ def check_skill(folder, binary):
 
 def examples(work, destination, version, binary, guide):
     root = work / f"config-forge-{version}-examples"
-    project = root / "standard"
-    project.mkdir(parents=True)
+    copy_sword(root / "sword")
+    copy_standard(root / "standard")
+    copy_cases(root / "cases")
     shutil.copy("tools/distribution/README.md", root)
     shutil.copy("LICENSE", root)
-    fixture = Path("tests/fixtures/standard_project")
-    for config in ("ConfigForge.toml", "Validators.toml"):
-        shutil.copy(fixture / config, project)
     shutil.copytree("schemas", root / "schemas")
     shutil.copy("tools/distribution/.taplo.toml", root)
     shutil.copytree("tools/distribution/.vscode", root / ".vscode")
@@ -154,13 +158,14 @@ def examples(work, destination, version, binary, guide):
                     ignore=shutil.ignore_patterns("out", ".configforge"))
     shutil.copytree("tests/fixtures/editor_project", root / "editor",
                     ignore=shutil.ignore_patterns("out", ".configforge"))
-    for folder in ("Content", "data", "i18n", "meta"):
-        shutil.copytree(fixture / folder, project / folder)
 
     unpacked = archive(root, destination, "zip")
     check_schemas(binary, unpacked)
     check_commands(binary, unpacked / "README.md", unpacked)
     check_commands(binary, Path("docs/Manual/README.md"), unpacked)
+    sword = json.loads((unpacked / "sword/out/items.json").read_text(encoding="utf-8"))
+    if sword["rows"] != [{"id": "1001", "name": "Iron Sword", "attack": "15"}]:
+        raise ValueError("Unexpected result for the Quick Start sword")
     check_commands(binary, guide, unpacked / "standard")
     check_commands(binary, guide.parent / "references/indexes.md", unpacked / "standard")
     refs = json.loads(subprocess.check_output(

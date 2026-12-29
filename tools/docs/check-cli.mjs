@@ -1,9 +1,12 @@
+import { landingCfs, swordCsv, swordCommand } from './game-cases.mjs';
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { references } from './references.mjs';
+import { inventory, reference } from './reference.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +44,26 @@ const schema = JSON.parse(run(['schema', 'project']));
 assert.deepEqual(ids.sort(), schema.definitions.export.properties.type.enum.slice().sort(),
   'Implementation 10: generator identifiers and aliases differ from project schema');
 
+assert.deepEqual(references(binary), JSON.parse(readFileSync(new URL('references.json', import.meta.url))),
+  'Stale client references. Run node tools/docs/references.mjs');
+const rules = run(['validators','list']).trim().split(/\r?\n/).map(line => line.split(/\s+/)[0]);
+assert.deepEqual([...inventory.rules].sort(), rules.sort(), 'Missing public validator');
+const published = readFileSync(path.join(root,'docs/Manual/html/index.html'),'utf8');
+const options = [...actual, ...expected, ...rules, ...ids];
+for (const key of options) assert(published.includes(key), 'Missing from published manual: ' + key);
+const coverage = {buildOptions:actual, subcommands:expected, validators:rules, exportIdentifiers:ids,
+  schemaKeys:Object.entries(inventory.blocks).flatMap(([name, fields]) => fields.map(key => name + '.' + key))};
+for (const en of [false,true]) {
+  const params = reference(en);
+  for (const [name, fields] of Object.entries(inventory.blocks)) {
+    const section = params.split('## ' + name + '\n')[1]?.split('\n## ')[0];
+    for (const field of fields) assert(section?.includes('`' + field + '` |'), name + '.' + field);
+  }
+}
+mkdirSync(path.join(root,'target'), {recursive:true});
+writeFileSync(path.join(root,'target/documentation-coverage.json'), JSON.stringify(coverage,null,2)+'\n');
+console.log('Public reference inventory',Object.fromEntries(Object.entries(coverage).map(([k,v])=>[k,v.length])));
+
 const manual = tokens('first-project.md', 'Manual');
 const blocks = manual.filter(token => token.type === 'code');
 const commands = blocks.flatMap(block => block.text.split('\n').map(line => line.trim().replace(/\s+/g, ' ')));
@@ -53,6 +76,30 @@ function example(prefix, args, cwd) {
 
 const temp = mkdtempSync(path.join(tmpdir(), 'configforge-manual-'));
 try {
+  const landing = path.join(temp,'sword');
+  mkdirSync(landing);
+  writeFileSync(path.join(landing,'ConfigForge.cfs'), landingCfs);
+  const args = swordCommand.split(' ').slice(1);
+  for (const attack of [15,150,15]) {
+    writeFileSync(path.join(landing,'items.csv'), swordCsv.replace(',15', ',' + attack) + '\n');
+    if (attack === 150) {
+      assert.throws(() => execFileSync(binary,args,{cwd:temp,stdio:'pipe'}),
+        e => e.status === 1 && /field.range_violation.*attack/.test(e.stderr.toString()));
+    } else {
+      run(args,temp);
+      const data = JSON.parse(readFileSync(path.join(landing,'out/items.json'),'utf8'));
+      assert.deepEqual(data.rows,[{id:'1001',name:'Iron Sword',attack:'15'}]);
+    }
+  }
+  const blocks = tokens('dsl.md','Manual').filter(t => t.type === 'code' && t.lang === 'cfs');
+  const snippet = prefix => blocks.find(t => t.text.startsWith(prefix)).text;
+  const dropsProject = landingCfs.replace(/defaults \{[^}]+\}/,snippet('defaults'))
+    .replace(/target client[^]*?\n\}/,snippet('target client')) +
+    '\n' + snippet('enum Rarity') + '\n' + snippet('collection drops');
+  writeFileSync(path.join(landing,'ConfigForge.cfs'),dropsProject);
+  writeFileSync(path.join(landing,'drops.csv'),'pool_id,entry_id,item_id,weight\n1,1,1001,100\n');
+  run(args,temp);
+  assert.equal(JSON.parse(readFileSync(path.join(landing,'out/client/drops.json'),'utf8')).rows[0].item_id,'1001');
   for (const name of ['Data/items.csv', 'Meta/items.toml', 'ConfigForge.toml']) {
     const index = manual.findIndex(token => token.type === 'paragraph' && token.text.includes('`' + name + '`'));
     const block = manual.slice(index + 1).find(token => token.type !== 'space');
@@ -66,6 +113,36 @@ try {
   const target = ['--project', 'ConfigForge.toml', '--target', 'client_json_shipping'];
   example('config-forge', ['doctor', ...target, '--scope', 'export'], temp);
   example('config-forge', [...target, '--dry-run'], temp);
+  // Exercise the public walkthroughs on a clean copy, never on a developer's exports.
+  const standard = path.join(temp, 'standard');
+  cpSync(path.join(root, 'tests/fixtures/standard_project'), standard, {
+    recursive: true, filter: file => !['out','harness'].includes(path.basename(file))
+  });
+  const build = ['--project','ConfigForge.toml','--target','client'];
+  run([...build,'--report','html','--report-output','client-report.html'], standard);
+  assert.ok(readFileSync(path.join(standard,'client-report.html'),'utf8').length);
+  const rows = name => JSON.parse(readFileSync(path.join(standard,'out/client_data/json',name+'.json'),'utf8')).rows;
+  const level = job => Math.max(...rows('class_levels').filter(r => +r.class_id === job && +r.min_exp <= 350).map(r => +r.level));
+  const drops = (pool, n) => rows('loot_pools').filter(r => +r.pool_id === pool && +r.min_player_level <= n && n <= +r.max_player_level).length;
+  assert.deepEqual([level(1),level(2),drops(100,20),drops(100,23),drops(200,23)], [3,2,3,0,2]);
+  function changeCell(file, keys, field, replacement) {
+    const csvPath = path.join(standard,'data',file+'.csv');
+    const lines = readFileSync(csvPath,'utf8').split(/\r?\n/);
+    const header = lines[0].split(',');
+    const column = header.indexOf(field);
+    assert(column >= 0);
+    const matches = lines.filter(line => Object.entries(keys).every(([key, value]) =>
+      line.split(',')[header.indexOf(key)] === String(value)));
+    assert.equal(matches.length, 1);
+    const cells = matches[0].split(',');
+    cells[column] = replacement;
+    lines[lines.indexOf(matches[0])] = cells.join(',');
+    writeFileSync(csvPath, lines.join('\n'));
+  }
+  changeCell('class_levels', {class_id:2, level:3}, 'min_exp', 350);
+  changeCell('loot_pools', {pool_id:100, entry_id:1}, 'max_player_level', 23);
+  run(build, standard);
+  assert.deepEqual([level(2),drops(100,23),drops(100,24)], [3,1,0]);
   const mappings = tokens('13-engine-mappings.md').filter(token => token.type === 'code');
   const inputs = lang => mappings.filter(token => token.lang === lang).map(token => token.text);
   const toml = inputs('toml');

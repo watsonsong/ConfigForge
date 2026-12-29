@@ -3,11 +3,18 @@
 用[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)的默认 client 目标复现第 7～12 课。不要附加 s1 标签，它会覆盖木材的价格。示例中的声明已经放进各表，复制到其他项目时放在对应 `[[tables]]` 下。Rust 片段假定 `data: &impl GameDataAccess`，示例用 `unwrap()` 断言已知记录存在。业务代码需分别处理加载错误和未命中。
 
 ```bash
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client
+config-forge --project standard/ConfigForge.toml --target client
+```
+
+从示例包 README 所在目录执行，查看 `standard/out/client_code/rust` 和同版数据。只下载示例包时到这里即可。
+
+**可选 · 源码仓库验证**　准备 Rust 和相应的运行时工具链，切换到源码仓库根目录后执行。
+
+```bash
 cargo test --test cli_integration standard_project::standard_project_generated_code_loads_exported_runtime_data
 ```
 
-第一条命令生成 `out/client_code/rust` 下的代码及配套数据。第二条在测试目录内重新构建工程，用真实读取器运行[查询断言](../../tests/fixtures/standard_project/harness/rust/lib.rs)。如需跨端使用，先查[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。
+此命令在测试目录内重新构建工程，用真实读取器运行[查询断言](../../tests/fixtures/standard_project/harness/rust/lib.rs)。如需跨端使用，先查[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。
 
 ## 07 查一个道具或一组道具
 

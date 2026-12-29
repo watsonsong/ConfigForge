@@ -67,9 +67,7 @@ function lookup() {
 
 function growth() {
   const job = num('job'), xp = num('xp'), method = valueOfInput('neighbor');
-  const rows = labData.levels.filter(r => r.class_id === job).sort((a,b) => a.min_exp - b.min_exp);
-  const floor = rows.findLast(r => r.min_exp <= xp);
-  const next = rows.find(r => r.min_exp > xp);
+  const {rows, floor, next} = thresholds(labData.levels, job, xp);
   const hit = { floor, next, ceil: rows.find(r => r.min_exp >= xp), prev: rows.findLast(r => r.min_exp < xp) }[method];
   displayRows(xp + ' 经验 · 当前 ' + floor.level + ' 级', hit ? method + ' → ' + hit.level + ' 级' : 'None',
     rows.map(r => [r.level + ' 级', r.min_exp + ' 经验', r === hit ? '命中' : '—', r === hit]),
@@ -165,7 +163,7 @@ function intervals() {
     const gap = Math.max(r.min_player_level,s.min_player_level) - Math.min(r.max_player_level,s.max_player_level);
     return closed ? gap <= 0 : gap < 0;
   }));
-  const matched = rows.filter(r => level >= r.min_player_level && (closed ? level <= r.max_player_level : level < r.max_player_level));
+  const matched = eligible(rows, level, closed);
   displayRows('池 ' + pool + ' · ' + level + ' 级', invalid ? '区间重叠' : matched.length + ' 行有效',
     rows.map(r => [r.item_id, '[' + r.min_player_level + ', ' + r.max_player_level + (closed ? ']' : ')'),
       invalid ? '冲突' : matched.includes(r) ? '有效' : level < r.min_player_level ? '未开始' : '已过期', !invalid && matched.includes(r)]),

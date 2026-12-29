@@ -1,4 +1,12 @@
-# ConfigForge standard example
+# ConfigForge examples
+
+Start with the sword in `sword/ConfigForge.cfs`. 在本目录执行，查看 `sword/out/items.json` 中编号 1001 的攻击力。把 items.csv 的 15 改成 150 后重试，再恢复 15。
+
+```sh
+config-forge --project sword/ConfigForge.cfs --target client
+```
+
+## Standard project
 
 Use the platform package with the same version or development commit. Put its
 extracted directory on PATH. From the directory containing this README run
@@ -129,3 +137,7 @@ package contains `index.html` with offline labs 7–14.
 去掉 `--dry-run` 后对照上述两份掉落表文档。查看 by_family 的互斥组和
 by_eligible 的区间端点，再打开同版本平台包中的离线教程第 7～14 课。
 示例包只需安装同版本 CLI。Cookbook 中的 Cargo 测试命令在源码仓库运行。
+
+## Game systems / 游戏系统
+
+See [cases/README.md](cases/README.md) for five independent game examples with validation failures, generated Rust and runtime assertions. 五个独立案例均可在副本中运行，从错误演示到代码生成与运行时断言。

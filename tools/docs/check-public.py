@@ -1,0 +1,124 @@
+"""Check the publication boundary using the same bundler as platform archives."""
+
+import json
+import os
+from zipfile import ZipFile
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from html.parser import HTMLParser
+from urllib.parse import unquote, urljoin, urldefrag
+from xml.etree import ElementTree
+
+root = Path(__file__).resolve().parents[2]
+os.chdir(root)
+sys.path.insert(0, str(root / "tools/distribution"))
+from package import bundle_docs, check_manual
+
+class Page(HTMLParser):
+    def __init__(self, file):
+        super().__init__()
+        self.ids, self.links, self.languages = set(), [], {}
+        self.canonical = self.description = self.language = None
+        self.feed(file.read_text(encoding="utf8"))
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        if tag == "html":
+            self.language = attrs.get("lang")
+        if "id" in attrs:
+            assert attrs["id"] not in self.ids, attrs["id"]
+            self.ids.add(attrs["id"])
+        if tag == "a":
+            if "href" in attrs:
+                self.links.append(attrs["href"])
+        if tag == "meta" and attrs.get("name") == "description":
+            self.description = attrs.get("content")
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonical = attrs["href"]
+        if tag == "link" and "hreflang" in attrs:
+            self.languages[attrs["hreflang"]] = attrs["href"]
+
+
+def check_site(folder):
+    site = "https://watsonsong.github.io/ConfigForge/"
+    pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
+             for f in folder.rglob("index.html")}
+    locations = ElementTree.parse(folder / "sitemap.xml").findall(".//{*}loc")
+    assert {node.text for node in locations} == pages.keys()
+    assert len(locations) == len(pages)
+    assert (folder / "reader.js").is_file()
+    for lang in ("zh-CN", "en"):
+        index = (folder / f"search-{lang}.js").read_text(encoding="utf8")
+        rows = json.loads(index.removeprefix("window.configForgeSearch=").removesuffix(";\n"))
+        indexed = set()
+        for link, title, heading, text, game in rows:
+            dest, part = urldefrag(urljoin(site, link))
+            assert title and (heading or text) and pages[dest].language == lang, link
+            assert not part or unquote(part) in pages[dest].ids, link
+            indexed.add(dest)
+        assert indexed == {url for url in pages if url.startswith(site + lang + "/")}
+        assert any(row[2] == "CF_DATA_INVALID_FOREIGN_KEY" for row in rows)
+    with ZipFile(folder / "game-systems.zip") as archive:
+        assert archive.testzip() is None
+        for name in ("inventory", "targets", "leveling", "loot", "quests"):
+            assert archive.getinfo(f"cases/{name}.rs").file_size
+            for lang in ("en", "zh-CN"):
+                url = site + lang + "/" + name + "/"
+                assert any(urljoin(url, link) == site + "game-systems.zip" for link in pages[url].links)
+    for url, page in pages.items():
+        assert page.canonical == url and page.description, url
+        if url != site:
+            assert set(page.languages) == {"zh-CN", "en"}
+            for lang, other in page.languages.items():
+                assert pages[other].language == lang and pages[other].languages == page.languages
+        for link in page.links:
+            dest, part = urldefrag(urljoin(url, link))
+            if dest.startswith(site) and dest != site + "game-systems.zip":
+                assert dest in pages and (not part or unquote(part) in pages[dest].ids), (url, link)
+    print(f"Verified {len(pages)} canonical URLs, language pairs, anchors and sitemap")
+
+
+with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
+    tmp = Path(work)
+    version = "1.2.3"
+    bundle_docs(tmp, version)
+    check_manual(tmp, version)
+    manual = tmp / "index.html"
+    public = tmp / "preview"
+    env = dict(os.environ, DOCS_VERSION=version, DOCS_RELEASE_HTML=str(manual), DOCS_OUTPUT=str(public))
+    command = ["node", "tools/docs/render-design.mjs", "--check", "--public"]
+    subprocess.run(command, env=env, check=True)
+    assert (public / "pages/index.html").read_bytes() == manual.read_bytes()
+    check_site(public / "pages")
+    env["DOCS_VERSION"] = "1.2.4"
+    rejected = subprocess.run(command, env=env, capture_output=True)
+    assert rejected.returncode and b"differs from tagged manual" in rejected.stderr
+
+    wiki = public / "wiki"
+    for source in (manual, wiki / "Runtime.md", public / "pages/zh-CN/runtime/index.html"):
+        text = source.read_text(encoding="utf8")
+        assert "/blob/v1.2.3/tests/fixtures/standard_project/harness/run.sh" in text
+        assert "/tree/v1.2.3/tests/fixtures/standard_project/harness/rust" in text
+    for name in ("Index-Cookbook", "Group-Coverage"):
+        body = (wiki / (name + ".md")).read_text(encoding="utf8")
+        for before in body.split("cargo test --test")[:-1]:
+            assert "源码仓库" in before[-120:] and "示例包根目录" not in before[-60:], name
+    checkout = tmp / "wiki"
+    checkout.mkdir()
+    sync = [sys.executable, "tools/docs/sync-wiki.py", str(public / "wiki"), str(checkout)]
+    home = checkout / "Home.md"
+    home.write_text("Manual page")
+    assert subprocess.run(sync, capture_output=True).returncode
+    assert home.read_text() == "Manual page"
+    home.rename(checkout / "Community.md")
+    for _ in range(2):
+        subprocess.run(sync, check=True)
+        assert (checkout / "Community.md").read_text() == "Manual page"
+        assert "Quick-Start" in home.read_text()
+        assert "1.2.3" in (checkout / "_Footer.md").read_text()
+        assert sum(page.read_text().count("[动手实验]") for page in checkout.glob("*.md")) == 15
+        assert not (checkout / "Old.md").exists()
+        (checkout / "Old.md").write_bytes(home.read_bytes())
+print("Verified release parity, version rejection and repeatable Wiki sync")

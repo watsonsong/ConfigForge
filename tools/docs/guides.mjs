@@ -1,0 +1,106 @@
+import { cfsExample } from './cfs.mjs';
+import { landingCfs, swordCsv, swordCommand, scenarios, sourceFile, pageName } from './game-cases.mjs';
+import { dictionary } from './diagnostics.mjs';
+import { reference } from './reference.mjs';
+import { readFileSync } from 'node:fs';
+import { Marked } from 'marked';
+
+const md = new Marked();
+const fence = (lang, text) => '```' + lang + '\n' + text + '\n```';
+const read = name => readFileSync(new URL('../../docs/Manual/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+export function guides(pages, labData, site) {
+  const ref = process.env.DOCS_VERSION ? 'v' + process.env.DOCS_VERSION : 'main';
+  const fixture = 'https://github.com/watsonsong/ConfigForge/tree/' + ref + '/tests/fixtures/standard_project/';
+  const source = key => pages.get(key).source;
+  function code(key, lang, contains) {
+    const token = md.lexer(source(key)).find(t => t.type === 'code' && t.lang === lang && t.text.includes(contains));
+    if (!token) throw Error('Missing shared example ' + key + ': ' + contains);
+    return token.text;
+  }
+  const checks = code('Quick-Start', 'sh', 'standard/ConfigForge.toml');
+  const build = checks.split('\n')[0].replace(' --dry-run', '');
+  const editing = code('Editing', 'bash', 'config-forge refs');
+  const first = text => code('First-Project', 'bash', text);
+  const labs = key => [...source(key).matchAll(/<!-- lesson ([\w-]+) -->/g)]
+    .map(([, id]) => '[' + id + '](' + site + '#lab-' + id + ')').join(' · ');
+  const snippets = {
+    swordPath: '[Try the sword (Chinese)](' + site + '#lab-sword) → [Export with CFS](' + site + 'en/quick-start/) → [DSL reference](' + site + 'en/dsl/)',
+    swordCsv: fence('csv',swordCsv), swordCfs: fence('cfs',landingCfs), swordBuild: fence('sh',swordCommand),
+    ...Object.fromEntries(['defaults','enum Rarity','collection drops','rules {','target client'].map((part,i) =>
+      ['dsl'+i, fence('cfs',code('DSL','cfs',part))])),
+    cfs: fence('cfs', cfsExample),
+    reference: reference(true), diagnostics: dictionary(true),
+    recipes: ['arithmetic','range','sum'].map(rule =>
+      fence('toml', code('Validation-Recipes', 'toml', 'kind = "' + rule + '"'))).join('\n\n'),
+    checks: fence('sh', checks), build: fence('sh', build),
+    buildReport: fence('sh', 'cd standard\n' + build.replace('standard/', '') + ' --report html --report-output client-report.html'),
+    editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),
+    csv: fence('csv', code('First-Project', 'csv', 'Iron Sword')),
+    meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]')),
+    project: fence('toml', code('First-Project', 'toml', 'client_json_shipping')),
+    preview: fence('sh', first('client_json_shipping --scope export') + '\n' + first('client_json_shipping --dry-run')),
+    basicLabs: labs('Tutorial'), indexLabs: labs('Index-Tutorial')
+  };
+  for (const [key, method] of Object.entries({lookup:'get_by_pool_entry',growth:'floor_by_class_exp',
+    tickets:'choose_by_pool',exclusion:'choose_unique_by_family',intervals:'iter_active_by_eligible',origins:'drop_entries'}))
+    snippets[key] = fence('rust', code('Index-Cookbook', 'rust', method));
+
+  const entries = new Map();
+  for (const block of read('english.md').split(/^## /m).slice(1)) {
+    const [key, title] = block.split('\n')[0].split(' | ');
+    if (!pages.has(key) || !title || entries.has(key)) throw Error('Unknown or duplicate English guide ' + key);
+    const body = block.slice(block.indexOf('\n')).trim().replace(/{{(\w+)}}/g, (_, name) => {
+      if (!Object.hasOwn(snippets, name)) throw Error('Missing snippet ' + name);
+      return snippets[name];
+    });
+    entries.set(key, {title, body});
+  }
+  if (entries.size !== pages.size) throw Error('Incomplete English guide catalog');
+
+  const cases = new Map();
+  const tables = {class_levels:labData.levels, loot_pools:labData.drops, quests:labData.quests, materials:labData.materials};
+  const caseLabs = {inventory:'lookup', targets:'visibility', leveling:'growth', loot:'intervals', quests:'origins'};
+  for (const [id, scenario] of scenarios) {
+    const {file, row, field, bad, error} = scenario;
+    const rows = tables[file];
+    const columns = Object.keys(rows[0]);
+    const table = [columns.join(' | '), columns.map(() => '---').join(' | '),
+      ...rows.map(record => columns.map(k => record[k]).join(' | '))].join('\n');
+    const original = rows[row - 3][field];
+    if (original === undefined) throw Error('Missing case field ' + field);
+    const dual = id === 'targets';
+    const pair = {};
+    for (const lang of ['en','zh-CN']) {
+      const en = lang === 'en';
+      const [title, intro, explanation] = scenario[en ? 'en':'zh'];
+      const dir = 'demo-' + id + '/' + id;
+      const body = [intro, en ? '## Run independently' : '## 独立运行',
+        '[' + (en ? 'Download the complete project and examples' : '下载完整工程和案例') + '](' + site + 'game-systems.zip) (ZIP)',
+        en ? 'Install the matching config-forge CLI on PATH, Python 3.9+ and Rust 1.85+ with Cargo. Extract the ZIP. Run beside cases/ and standard/ with a new output directory. Cargo may download dependencies on first use.' :
+          '安装同版 config-forge CLI 并加入 PATH，准备 Python 3.9+ 和带 Cargo 的 Rust 1.85+。解压后在 cases/ 和 standard/ 所在目录执行，输出目录须尚未创建。首次运行 Cargo 可能联网下载依赖。',
+        fence('sh', 'python3 cases/run.py ' + id + ' --output demo-' + id),
+        (en ? 'The runner checks the expected error on a copy, restores the CSV, exports Rust and JSON and runs assertions. Expect ' :
+          '脚本在副本中验证指定错误，恢复 CSV，再导出 Rust 和 JSON，编译并执行断言。成功时显示 ') + '`PASS ' + id + (en ? '`.' : '`。'),
+        '## data/' + file + '.csv', table,
+        en ? '## Reproduce and fix the error' : '## 复现与修复',
+        (en ? 'CSV line ' : 'CSV 行号 ') + row + ' · `' + field + '` · `' + original + '` → `' + bad + '` → [`' + error + '`](' + site + lang + '/errors/#' + error.toLowerCase().replaceAll('.','') + ') · `failure.json`',
+        explanation, en ? '## Export configuration' : '## 导出配置',
+        (en ? 'Open the saved project at ' : '打开保留的工程 ') + '`' + dir + (en ? '`. ' : '`。') +
+          (en ? 'Play.toml imports the standard schema and validators. Rebuild from this directory after editing.' : 'Play.toml 复用标准工程的表定义和校验规则。改表后在该目录重新导出并验证。'),
+        fence('toml',sourceFile('Play.toml')), fence('sh','config-forge --project Play.toml --target play_client' +
+          (dual ? ' --target play_server':'') + '\ncargo run' + (dual ? ' --features dual':'')),
+        en ? '## Verify generated code at runtime' : '## 验证生成代码与运行结果',
+        (en ? 'main.rs loads JSON through the generated reader. The game rules and assertions below live in example.rs.' :
+          'main.rs 使用生成的读取器加载 JSON。下面的游戏规则和断言来自 example.rs。'),
+        '`out/client/game.rs` · `out/client/json/`' + (dual ? ' · `out/server/game.rs` · `out/server/json/`':''),
+        fence('rust',sourceFile('main.rs')), fence('rust',sourceFile(id + '.rs')),
+        '[' + (en ? 'Full schema' : '完整表定义') + '](' + fixture + 'meta/) · [' +
+          (en ? 'Interactive lab (Chinese)' : '互动实验') + '](' + site + '#lab-' + caseLabs[id] + ')'
+      ].join('\n\n');
+      pair[lang] = {title, body};
+    }
+    cases.set(pageName(id), pair);
+  }
+  return {entries, cases};
+}

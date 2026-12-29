@@ -1,0 +1,21 @@
+# ConfigForge · Game systems / 游戏系统
+
+Run from the directory containing cases/ and standard/. Install Python 3.9+, Rust 1.85+ with Cargo and the matching config-forge executable on PATH. Cargo may need network access on first use to fetch serde_json and its dependencies.
+
+在 cases 与 standard 的上一级目录执行。安装 Python 3.9+、带 Cargo 的 Rust 1.85+ 和同版本 ConfigForge CLI。第一次运行可能需要联网下载 Rust 依赖。Windows 可把 python3 换成 py -3。
+
+```sh
+python3 cases/run.py inventory --output bag-demo
+python3 cases/run.py targets --output targets-demo
+python3 cases/run.py leveling --output levels-demo
+python3 cases/run.py loot --output loot-demo
+python3 cases/run.py quests --output quests-demo
+```
+
+Pick one command, or run all five with `python3 cases/run.py all`. Use a new output directory each time. Omit --output for a temporary run. Supply --cli PATH to select a specific binary.
+
+任选一条即可。使用新输出目录，省略 --output 则自动清理。用 --cli PATH 指定 CLI 路径。运行器先在副本中改错一格并校验错误码，恢复原文件后导出数据和代码，最后用真实读取器加载、断言并打印 PASS。
+
+Inside each saved project, inspect Play.toml, ConfigForge.toml, meta/, data/, failure.json, out/client/game.rs, out/client/json/ and example.rs. The targets case also exports out/server/. Run `cargo run` inside the saved project to repeat the runtime checks (add `--features dual` for targets). To regenerate after editing, run `config-forge --project Play.toml --target play_client` first (append `--target play_server` for targets).
+
+打开保留的项目，查看 failure.json 和生成的 out/client/game.rs。修改表后先重新导出再运行断言。双端项目需同时导出两个目标，运行时加 --features dual。背包、抽取和任务进度逻辑在 example.rs 中，生成代码负责读取和查询。

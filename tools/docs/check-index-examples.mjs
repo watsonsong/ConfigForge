@@ -28,8 +28,13 @@ for (const block of blocks.filter(b => b.type === 'code' && b.lang === 'toml')) 
 assert.equal(examples.size, 0, 'Missing examples: ' + [...examples.keys()]);
 for (const section of ['Manual', 'Design']) {
   const html = read('docs/' + section + '/html/index.html');
-  const lessons = [...html.matchAll(/<a href="#lab-([a-z-]+)"><b>(\d+)<\/b>/g)];
-  assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:14}, (_, i) => i+1), section);
+  const lessonLinks = block => [...block.matchAll(/<a href="#lab-([a-z-]+)"><b>(\d+)<\/b>/g)];
+  const lessons = lessonLinks(html.match(/<div class="steps"[^>]*>([\s\S]+?)<\/div>/)[1]);
+  if (section === 'Manual') {
+    const courses = lessonLinks(html.match(/<div class="courses">([\s\S]+?)<\/div>/)[1]);
+    assert.deepEqual(courses.map(m => m[0]), lessons.map(m => m[0]), 'Home and tutorial order');
+  }
+  assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:15}, (_, i) => i), section);
   for (const [,key] of lessons) assert.ok(html.includes('id="lab-' + key + '"'), section + ': ' + key);
   for (const id of ['first-project', 'editing', 'design-12']) {
     const expected = id === 'design-12' ? section === 'Design' : section === 'Manual';
@@ -37,4 +42,4 @@ for (const section of ['Manual', 'Design']) {
   }
   assert.ok(!html.includes('docs/Archive/'), section);
 }
-console.log('Verified 6 cookbook declarations, chapter selection and 14 lessons in both editions');
+console.log('Verified 6 cookbook declarations, chapter selection and 15 lessons in both editions');

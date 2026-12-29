@@ -20,3 +20,6 @@ lcov.info
 /editors/vscode/*.vsix
 /editors/vscode/LICENSE
 /editors/vscode/dist/
+
+# Python distribution and documentation checks
+__pycache__/
