@@ -24,19 +24,31 @@ def copy_standard(project):
         shutil.copytree(FIXTURE / folder, project / folder)
 
 
+READERS = json.loads((CASES / "readers.json").read_text(encoding="utf-8"))
+
+
 def copy_reader(language, target):
     target.mkdir()
-    files = {
-        "csharp": ("ConfigForgeCSharpHarness.csproj", "Program.cs"),
-        "cpp": ("CMakeLists.txt", "runtime_check.cpp", "reference_game_i18n.hpp"),
-    }[language]
-    for name in files:
+    for name in READERS[language]["files"]:
         shutil.copyfile(FIXTURE / "harness" / language / name, target / name)
     if language == "csharp":
         for reader in ("json_reader", "system_text_json_reader", "messagepack_reader", "binary_reader"):
             for source in (ROOT / "runtime/csharp" / reader).glob("*.cs"):
                 shutil.copyfile(source, target / source.name)
-    else:
+    elif language == "java":
+        for reader in ("json", "messagepack", "binary"):
+            package = Path("configforge/runtime") / reader
+            src = ROOT / "runtime/java" / (reader + "_reader") / "src" / package
+            (target / package).mkdir(parents=True)
+            for source in src.glob("*.java"):
+                shutil.copyfile(source, target / package / source.name)
+    elif language == "typescript":
+        runtime = ROOT / "runtime/typescript"
+        shutil.copyfile(runtime / "reader_core/src/runtime_reader.ts", target / "runtime_reader_core.ts")
+        for reader in ("binary", "json", "messagepack", "node_fs"):
+            folder = "loaders/node-fs" if reader == "node_fs" else reader + "_reader"
+            shutil.copyfile(runtime / folder / "src/runtime_loader.ts", target / f"runtime_loader_{reader}.ts")
+    elif language == "cpp":
         shutil.copytree(ROOT / "runtime/cpp/binary_reader/include", target / "include")
 
 
@@ -45,7 +57,12 @@ def copy_cases(destination):
     for src in CASES.iterdir():
         if src.suffix in (".rs", ".py", ".toml", ".json", ".md"):
             shutil.copyfile(src, destination / src.name)
-    for language in ("csharp", "cpp"):
+    coverage = destination / "coverage"
+    coverage.mkdir()
+    shutil.copyfile(FIXTURE.parent / "pool_counts.toml", destination / "pool_counts.toml")
+    for file in ("ConfigForge.toml", "pools.csv", "entries.csv"):
+        shutil.copyfile(FIXTURE.parent / "pool_counts" / file, coverage / file)
+    for language in READERS:
         copy_reader(language, destination / language)
     for crate in ("reader_core", "serde_json_reader"):
         source = ROOT / "runtime/rust" / crate

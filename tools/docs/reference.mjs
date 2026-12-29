@@ -33,6 +33,18 @@ function collect(name, node) {
 collect('root',schema);
 for (const [key,node] of Object.entries(defs)) collect(key,node);
 
+// Only translate entries whose schema description is still in Chinese.
+function descriptionFor(name, node, en) {
+  if (!en || !/\p{Script=Han}/u.test(node.description)) return node.description;
+  const translation = {
+    list_contains:'Check whether a list contains the value of another field. Set `expected` to false to forbid it.',
+    same_length:'Require the selected lists in one record to have equal lengths.',
+    unique_across_lists:'Detect repeated members across lists in the same group.'
+  }[name];
+  if (!translation) throw Error('Missing English schema description: ' + name);
+  return translation;
+}
+
 export function reference(en) {
   const lines = [en ? '## Export types' : '## 导出类型', '', en ? 'Type | Alias' : '标识 | 别名', '--- | ---',
     ...generators.map(row => row.join(' | ')), '', en ? '## Validator placement' : '## 校验器声明位置'];
@@ -40,7 +52,7 @@ export function reference(en) {
     lines.push('', '**' + key + '** — ' + defs[key].oneOf.map(ref).join(', '));
   for (const [name, node] of blocks) {
     lines.push('', '## ' + name, '');
-    if (node.description) lines.push(node.description, '');
+    if (node.description) lines.push(descriptionFor(name, node, en), '');
     lines.push(en ? 'Key | Type or options | Required | Schema default' : '键 | 类型或选项 | 静态必填 | Schema 默认值','--- | --- | --- | ---');
     for (const [key,v] of Object.entries(node.properties)) {
       const required = node.required?.includes(key);
@@ -52,6 +64,18 @@ export function reference(en) {
   }
   return lines.join('\n');
 }
+export function validatorCatalog() {
+  return ['fieldValidator', 'tableValidator'].map(key => {
+    const heading = key === 'fieldValidator' ? 'Field rules' : 'Table and record rules';
+    const rows = defs[key].oneOf.map(ref).map(name => {
+      const description = descriptionFor(name, defs[name], true);
+      if (!description) throw Error('Missing validator description: ' + name);
+      return '| `' + name + '` | ' + description.replaceAll('|','\\|') + ' |';
+    });
+    return ['### ' + heading, '', '| Rule | What it checks |', '| --- | --- |', ...rows].join('\n');
+  }).join('\n\n');
+}
+
 export const inventory = {
   blocks: Object.fromEntries([...blocks].map(([k,v])=>[k,Object.keys(v.properties)])),
   rules, generatorNames: ids, generators: generators.length
@@ -89,6 +113,15 @@ export function userSource(name, source) {
   if (name.endsWith('/runtime-integration.md')) return source
     .replace('<!-- csharp-reader -->', () => readerExample('csharp', 'csharp/Program.cs', [
       'var data = GameData.Load(loader)', 'Check(ReferenceEquals(data.Quests', 'Check(data.Items.GetById(2001)?.Name ==', 'Check(data.Items.GetById(2001)?.Rarity('
+    ]))
+    .replace('<!-- typescript-reader -->', () => readerExample('ts', 'typescript/runtime_check.ts', [
+      'const item = data.items.getById(2001)', 'const cost = data.quests.getById(5001)', 'if (!cost || cost.lookupItemId'
+    ]))
+    .replace('<!-- lua-reader -->', () => readerExample('lua', 'lua/runtime_check.lua', [
+      'local config = require(', 'local items = config.items()', 'local item = assert(items.get_by_id(2001)', 'assert(items.get_by_id(404)'
+    ]))
+    .replace('<!-- java-reader -->', () => readerExample('java', 'java/RuntimeCheck.java', [
+      'ReferenceGameConfig.GameData data =', 'check(data.getItems().getById(2001).rarity(', 'check(data.getQuests().getById(5002).getCosts()[1].lookupItemId('
     ]))
     .replace('<!-- cpp-reader -->', () => readerExample('cpp', 'cpp/runtime_check.cpp', [
       'config_forge_runtime::BinaryFsRuntimeDataLoader loader(data_dir)', 'cfg::GameData data =', 'const auto* quest = data.Quests()', 'const cfg::ItemsRow* item = data.Items()'

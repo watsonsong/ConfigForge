@@ -1,7 +1,7 @@
 import { cfsExample } from './cfs.mjs';
 import { landingCfs, swordCsv, swordCommand, scenarios, sourceFile, pageName } from './game-cases.mjs';
 import { dictionary } from './diagnostics.mjs';
-import { reference } from './reference.mjs';
+import { reference, validatorCatalog } from './reference.mjs';
 import { readFileSync } from 'node:fs';
 import { Marked } from 'marked';
 
@@ -30,7 +30,28 @@ export function guides(pages, labData, site) {
     if (!block) throw Error('Missing engine export ' + name);
     return fence('toml', '[[targets.exports]]' + block.split('[[targets]]')[0].trimEnd());
   }
+  const fixtureText = path => readFileSync(new URL('../../tests/fixtures/' + path, import.meta.url), 'utf8')
+    .replaceAll('\r\n', '\n').trim();
+  const gameplay = fixtureText('standard_project/meta/gameplay.toml');
+  function excerpt(text, start, end) {
+    const a = text.indexOf(start);
+    const b = text.indexOf(end, a + start.length);
+    if (a < 0 || b < 0) throw Error('Missing English example ' + start);
+    return fence('toml', text.slice(a,b).replace(/^desc = .*\n/gm,'').trim());
+  }
   const snippets = {
+    questKind: excerpt(gameplay, '[[enums]]', '[[enums]]'),
+    questCost: excerpt(gameplay, '[[structs]]', '[[structs.fields]]\nname = "scope"'),
+    questField: excerpt(gameplay, '[[tables.fields]]\nname = "costs"', '[[tables.fields]]\nname = "quest_id"'),
+    questRules: excerpt(gameplay, '[[tables.validators]]\nkind = "no_cycle"', '# '),
+    poolRule: excerpt(gameplay, '[[tables.validators]]\nkind = "sum"', '[[tables.validators]]'),
+    coverageRule: excerpt(fixtureText('pool_counts.toml'), '[[tables.foreign_keys]]', 'report='),
+    parents: fence('csv', fixtureText('pool_counts/pools.csv')),
+    details: fence('csv', fixtureText('pool_counts/entries.csv')),
+    coverageRun: fence('sh', 'config-forge --project cases/coverage/ConfigForge.toml --target client --dry-run'),
+    xpRows: fence('csv', ['class_id,level,min_exp', ...labData.levels.filter(r=>r.class_id===2)
+      .map(r => [r.class_id,r.level,r.min_exp].join(','))].join('\n')),
+
     unityExport: engineExport('unity_csharp'), unrealExport: engineExport('unreal_cpp'),
     fullRelease: '[matching release](https://github.com/watsonsong/ConfigForge/releases/latest)',
     readSword: fence('sh', code('Quick-Start','sh','cases/read_sword.py 15')),
@@ -38,14 +59,19 @@ export function guides(pages, labData, site) {
     yamlCheck: fence('sh', code('Quick-Start','sh','yaml/ConfigForge.yaml')),
     editorCheck: fence('sh', code('Quick-Start','sh','editor/ConfigForge.cfs')),
     runtimeDownload: '[Download the sword and runtime examples](' + site + 'game-systems.zip)',
-    ...Object.fromEntries(['csharp', 'cpp'].flatMap(lang => [
-      [lang + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + lang))],
-      [lang + 'Read', fence(lang, code('Runtime', lang, 'GameData'))]
+    validatorCatalog: validatorCatalog(),
+    showcase: fence('sh', first('standard/Validators.toml')),
+    ...Object.fromEntries([
+      ['csharp','csharp','GameData'], ['cpp','cpp','GameData'], ['typescript','ts','lookupItemId'],
+      ['lua','lua','items.get_by_id(404)'], ['java','java','ReferenceGameConfig.GameData']
+    ].flatMap(([reader,lang,needle]) => [
+      [reader + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + reader))],
+      [reader + 'Read', fence(lang, code('Runtime', lang, needle))]
     ])),
     runtimeOrigin: fence('toml', code('Runtime', 'toml', 'name = "origin"')),
     runtimeRefs: fence('sh', code('Runtime', 'bash', '--table loot_pools')),
     runtimeSource: '[Standard project sources](' + fixture + 'harness/)',
-    swordPath: '[Try the sword (Chinese)](' + site + '#lab-sword) → [Export with CFS](' + site + 'en/quick-start/) → [DSL reference](' + site + 'en/dsl/)',
+    swordPath: '[Export with CFS](' + site + 'en/quick-start/) → [DSL reference](' + site + 'en/dsl/)',
     swordCsv: fence('csv',swordCsv), swordCfs: fence('cfs',landingCfs), swordBuild: fence('sh',swordCommand),
     ...Object.fromEntries(['defaults','enum Rarity','collection drops','rules {','target client'].map((part,i) =>
       ['dsl'+i, fence('cfs',code('DSL','cfs',part))])),
@@ -57,7 +83,7 @@ export function guides(pages, labData, site) {
     buildReport: fence('sh', 'cd standard\n' + build.replace('standard/', '') + ' --report html --report-output client-report.html'),
     editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),
     csv: fence('csv', code('First-Project', 'csv', 'Iron Sword')),
-    meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]')),
+    meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]').replace(/^desc = .*\n?/gm, '')),
     project: fence('toml', code('First-Project', 'toml', 'client_json_shipping')),
     preview: fence('sh', first('client_json_shipping --scope export') + '\n' + first('client_json_shipping --dry-run')),
     modelLabs: labs('Modeling'), basicLabs: labs('Tutorial'), indexLabs: labs('Index-Tutorial')

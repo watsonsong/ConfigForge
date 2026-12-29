@@ -1,0 +1,10 @@
+imports = ["../pool_counts.toml"]
+
+[project]
+input="."
+[[targets]]
+name="client"
+tags=["client"]
+[[targets.exports]]
+type="json"
+output="out"

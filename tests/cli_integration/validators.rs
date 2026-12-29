@@ -253,32 +253,28 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
 #[test]
 fn pool_counts_report_physical_parent_and_detail_rows_then_publish_after_fix() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let project = format!(
-        r#"[project]
-input="."
-{}
-[[targets]]
-name="client"
-tags=["client"]
-[[targets.exports]]
-type="json"
-output="out"
-"#,
-        include_str!("../fixtures/pool_counts.toml")
-    );
-    std::fs::write(root.join("ConfigForge.toml"), project).unwrap();
+    let coverage = dir.path().join("coverage");
+    std::fs::create_dir(&coverage).unwrap();
+    let root = coverage.as_path();
     std::fs::write(
-        root.join("pools.csv"),
-        "id,region,pool,enabled\nID,Region,Pool,Enabled\n8,1,7,false\n9,2,7,true\n",
+        root.join("ConfigForge.toml"),
+        include_str!("../fixtures/pool_counts/ConfigForge.toml"),
     )
     .unwrap();
+    std::fs::write(
+        dir.path().join("pool_counts.toml"),
+        include_str!("../fixtures/pool_counts.toml"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pools.csv"),
+        include_str!("../fixtures/pool_counts/pools.csv"),
+    )
+    .unwrap();
+    let entries = include_str!("../fixtures/pool_counts/entries.csv");
+    let (header, valid) = entries.trim_end().rsplit_once('\n').unwrap();
     let run = |rows: &str| {
-        std::fs::write(
-            root.join("entries.csv"),
-            format!("area,pool_id,active,hide\nArea,Pool,Active,Hide\n{rows}"),
-        )
-        .unwrap();
+        std::fs::write(root.join("entries.csv"), format!("{header}\n{rows}")).unwrap();
         let mut cmd = Command::cargo_bin("config-forge").unwrap();
         cmd.current_dir(root).args([
             "--project",
@@ -313,7 +309,7 @@ output="out"
     assert_eq!(i["related_locations"][0]["table"], "pools", "{report}");
     assert_eq!(i["related_locations"][0]["source_row_number"], 4);
     assert!(!root.join("out").exists());
-    run("2,7,true,\n").assert().success();
+    run(valid).assert().success();
     assert!(root.join("out").exists());
 }
 

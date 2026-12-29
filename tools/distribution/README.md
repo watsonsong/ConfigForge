@@ -140,4 +140,4 @@ by_eligible 的区间端点，再打开同版本平台包中的离线教程第 7
 
 ## Game systems / 游戏系统
 
-See [cases/README.md](cases/README.md) for standalone C# and C++ readers and five Rust game examples. 可单独运行 C# 或 C++ 读取器，也可通过五个 Rust 案例体验错误演示、代码生成与运行时验证。
+See [cases/README.md](cases/README.md) for standalone C#, C++, TypeScript, Lua and Java readers and five Rust game examples. 可单独运行五种语言的读取器，也可通过五个 Rust 案例体验错误演示、代码生成与运行时验证。

@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[2]
 os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
-from case_bundle import SHARED, FULL_ONLY
+from case_bundle import SHARED, FULL_ONLY, READERS
 
 class Page(HTMLParser):
     def __init__(self, file):
@@ -84,6 +84,14 @@ def check_site(folder, version):
             for attack in ("15", "16"):
                 assert "python3 cases/read_sword.py " + attack in intro
             assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in intro
+        for chapter in ("Tutorial", "Index-Tutorial", "Modeling"):
+            lesson = (wiki / ("EN-" + chapter + ".md")).read_text(encoding="utf8")
+            assert "Try the interactive lesson" in lesson and "<!-- preview" not in lesson
+        for file in ("ConfigForge.toml", "entries.csv", "pools.csv"):
+            assert archive.getinfo("cases/coverage/" + file).file_size
+        assert archive.getinfo("cases/pool_counts.toml").file_size
+        assert archive.read("cases/coverage/entries.csv").decode().strip() in (
+            wiki / "EN-Group-Coverage.md").read_text(encoding="utf8")
         cli = (folder.parent / "wiki/EN-CLI.md").read_text(encoding="utf8")
         assert "standard/ConfigForge.toml" in cli and not any(entry in cli for entry in FULL_ONLY)
         config = (folder.parent / "wiki/EN-Configuration.md").read_text(encoding="utf8")
@@ -91,17 +99,19 @@ def check_site(folder, version):
             assert " ".join(["config-forge", "--project", entry, *args]) in config.splitlines()
             assert entry not in archive.namelist()
         assert "full examples archive" in config
-        for path in ("csharp/Program.cs", "cpp/runtime_check.cpp", "cpp/CMakeLists.txt"):
-            assert archive.getinfo("cases/" + path).file_size
+        for name, reader in READERS.items():
+            for file in reader["files"]:
+                assert archive.getinfo(f"cases/{name}/{file}").file_size
         for lang in ("en", "zh-CN"):
             url = site + lang + "/runtime/"
             assert any(urljoin(url, link) == site + "game-systems.zip" for link in pages[url].links)
             html = (folder / lang / "runtime/index.html").read_text(encoding="utf8")
-            for name in ("csharp", "cpp"):
+            for name in READERS:
                 command = f"python3 cases/run.py {name} --output demo-{name}"
                 assert command in archive.read("cases/README.md").decode(), name
                 wiki = folder.parent / "wiki" / ("EN-Runtime.md" if lang == "en" else "Runtime.md")
                 assert command in wiki.read_text(encoding="utf8"), name
+                assert "PASS " + name in html, name
             for marker in ("PASS csharp", "PASS cpp", "ReferenceEquals", "BinaryFsRuntimeDataLoader"):
                 assert marker in html, (url, marker)
         for name in ("inventory", "targets", "leveling", "loot", "quests"):

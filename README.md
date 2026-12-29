@@ -5,7 +5,7 @@
 
 ![ConfigForge · Build game configs from spreadsheets](docs/brand/configforge-banner.svg)
 
-[English guides](https://watsonsong.github.io/ConfigForge/en/) · [Game example](https://watsonsong.github.io/ConfigForge/en/loot/) · [Interactive tutorial (中文)](https://watsonsong.github.io/ConfigForge/#lab-sword) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki/Home-en)
+[English guides](https://watsonsong.github.io/ConfigForge/en/) · [Game example](https://watsonsong.github.io/ConfigForge/en/loot/) · [Interactive tutorial](https://watsonsong.github.io/ConfigForge/en/tutorial/) · [Runtime readers](https://watsonsong.github.io/ConfigForge/en/runtime/) · [Wiki](https://github.com/watsonsong/ConfigForge/wiki/Home-en)
 
 Define tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate matching data and typed access code for client and server. [Export your first sword](https://watsonsong.github.io/ConfigForge/en/quick-start/).
 

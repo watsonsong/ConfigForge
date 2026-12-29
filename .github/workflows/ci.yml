@@ -102,7 +102,7 @@ jobs:
         run: cargo test --locked
       - name: Check documented CLI and manual examples
         run: npm run docs:cli --prefix tools/docs
-      - name: Check packaged commands, sword readback and seven runtime examples
+      - name: Check packaged commands, sword readback and ten runtime examples
         run: python3 tools/agent_work.py run -- python3 tools/docs/check-cases.py
       - name: Check standalone Rust runtime crates
         shell: bash

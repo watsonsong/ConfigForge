@@ -252,7 +252,7 @@ function preview() {
   if (active === 'lab-sword') {
     byId('carry').textContent = '道具表 · 第一行数据';
     const attack = byId('attack').value.trim();
-    const ok = /^([1-9]|[1-9][0-9])$/.test(attack);
+    const ok = validSwordAttack(attack);
     return showComparison({
       caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
       rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],

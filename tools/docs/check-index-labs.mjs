@@ -247,6 +247,40 @@ function exercise() {
   expect('explain','已抽取 无');
 }
 
+async function exerciseLesson() {
+  const form = name => document.querySelector('[data-lesson="' + name + '"]');
+  const change = (name, key, value, expected) => {
+    const field = form(name).elements.namedItem(key);
+    if (field.type === 'checkbox') field.checked = value;
+    else field.value = value;
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    const output = form(name).querySelector('output');
+    if (!output.offsetWidth || !output.textContent.includes(expected)) throw Error(name + ': ' + output.textContent);
+  };
+  if (form('sword')) {
+    change('sword','attack','15','+15');
+    change('sword','attack','150','Export stopped');
+    change('sword','attack','abc','Export stopped');
+    change('sword','attack','16','+16');
+  }
+  if (form('kind')) {
+    change('kind','quest_type','stroy','CF_DATA_INVALID_TYPE');
+    change('kind','quest_type','side','Valid');
+    change('cost','amount',0,'field.range_violation');
+    change('cost','amount',3,'× 3');
+    change('cost','item_id',404,'CF_VALIDATION_FOREIGN_KEY');
+    change('fragments','attributes',false,'skill requires attributes');
+    change('fragments','attributes',true,'passed');
+    change('fragments','stack',true,'stack excludes attributes');
+  }
+  for (const entry of document.querySelectorAll('form[data-lesson]')) {
+    entry.querySelector('button').click();
+    await Promise.resolve();
+    if (entry.querySelector('.conflict') || document.documentElement.scrollWidth > innerWidth)
+      throw Error('Lesson reset or width: ' + entry.dataset.lesson);
+  }
+}
+
 function exerciseCase() {
   const input = document.getElementById('query');
   const result = document.getElementById('result');
@@ -347,7 +381,7 @@ async function exerciseReader(edition) {
   }
 }
 
-const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']);
+const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/tutorial','en/index-tutorial','en/modeling');
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
   writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
@@ -368,7 +402,10 @@ for (const edition of ['Design', 'Manual', ...cases]) {
         getComputedStyle(document.querySelector('.cfs-' + kind)).color);
       if (new Set(colors).size !== colors.length) throw Error('Missing CFS colors');
     }
-    (${isCase ? exerciseCase : exercise})();
+    if (${isCase}) {
+      await (${exerciseLesson})();
+      if (${edition !== 'en/modeling'}) (${exerciseCase})();
+    } else (${exercise})();
     await (${exerciseReader})(${JSON.stringify(edition)});
     parent.postMessage('LABS_OK', '*');
   } catch(e) { parent.postMessage('LABS_FAILED ' + e.stack, '*'); }})();

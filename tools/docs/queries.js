@@ -16,3 +16,16 @@ function byTicket(rows, ticket) {
 function totalWeight(rows) {
   return rows.reduce((sum, r) => sum + r.weight, 0);
 }
+
+function validSwordAttack(value) {
+  return /^([1-9]|[1-9][0-9])$/.test(value);
+}
+function costIssue(data, itemId, amount) {
+  if (!data.items.some(row => row.id === itemId)) return 'item_id';
+  return Number.isSafeInteger(amount) && amount >= data.minimum ? '' : 'amount';
+}
+function fragmentRules(presence, on) {
+  return presence.flatMap(r => ['requires','excludes'].flatMap(op =>
+    (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
+      invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
+}

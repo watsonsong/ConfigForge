@@ -23,3 +23,7 @@
 .demo button:hover{background:#206567}
 .demo #resetCase{display:block}
 @media(max-width:540px){.demo{padding:14px}.demo .card{padding:8px}.demo .slotGrid{gap:4px}.demo .card>b{font-size:14px}.demo .slotGrid span{font-size:12px}}
+.demo[data-lesson] fieldset{margin:0;padding:0;min-width:0;border:none}
+.demo[data-lesson] legend{font-weight:700;margin-bottom:12px}
+.demo[data-lesson] input:not([type=checkbox]){box-sizing:border-box;width:9em;max-width:100%;padding:7px;border-radius:5px;border:1px solid #83b5bd;background:#fff;color:#102d45;font:inherit}
+.demo[data-lesson] output{display:block;overflow-wrap:anywhere;margin-top:14px}

@@ -34,7 +34,7 @@ Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16
 
 The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
 
-Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [load generated code in C#, C++ or Rust](https://watsonsong.github.io/ConfigForge/en/runtime/). The sword exports JSON only. The next project adds related tables and generated readers.
+Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The sword exports JSON only. The next project adds related tables and generated readers.
 
 ## DSL | ConfigForge DSL syntax reference
 
@@ -127,7 +127,29 @@ config-forge validators list
 config-forge validators describe range
 ```
 
-Try an out-of-range ID in the YAML example. A weight total needs a group check instead. In the standard project, inspect the sum rule for loot pools before changing the weights. Proportional weights can still violate an explicit total.
+### Run the rule showcase
+
+{{runtimeDownload}} and run from the directory containing `examples.json`. The showcase imports the standard game plus `meta/showcase.toml`. A successful preview exits with status 0 and writes no files.
+
+{{showcase}}
+
+### Break a loot pool without breaking any individual weight
+
+In a copy of `standard/data/loot_pools.csv`, change the first weight on line 3 from 50 to 51. Run the client preview.
+
+{{checks}}
+
+Pool 100 now totals 101. Each weight is positive, but `validator.sum_mismatch` identifies the broken group. Restore 50 and repeat. The rule below belongs to the loot table in `standard/meta/gameplay.toml`.
+
+{{poolRule}}
+
+For an automatic failure, repair and game query, run the [dungeon loot example](https://watsonsong.github.io/ConfigForge/en/loot/). If all rows in a pool disappear, use [parent-based group checks](https://watsonsong.github.io/ConfigForge/en/group-coverage/).
+
+### Where to declare a rule
+
+Place field rules under `[[tables.fields.validators]]` or `[[structs.fields.validators]]` immediately after their field. Place record, relation and group checks under `[[tables.validators]]`. Use `config-forge validators describe NAME` to inspect a rule and the [parameter reference](https://watsonsong.github.io/ConfigForge/en/parameters/) to check keys and defaults.
+
+{{validatorCatalog}}
 
 ## Validation-Report | Give designers a validation report
 
@@ -151,7 +173,7 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 
 ### From one item to related tables
 
-You can start here. Match `config-forge --version` to `examples.json`. Keep the sword output unchanged. These commands build separate copies of the standard game. C# and C++ resolve item **2001**, Iron Ore, through quest 5001. Rust looks it up by ID. Changing sword 1001 has no effect on these checks.
+You can start here. Match `config-forge --version` to `examples.json`. Keep the sword output unchanged. These commands build separate copies of the standard game. C#, C++ and TypeScript resolve item **2001**, Iron Ore, through quest 5001. Rust looks it up by ID. Changing sword 1001 has no effect on these checks.
 
 ### C# with JSON, MessagePack and binary files
 
@@ -176,6 +198,42 @@ Open `demo-cpp/reader/CMakeLists.txt` to see how to compile `runtime_check.cpp` 
 {{cppRead}}
 
 Check both pointers and the optional costs list before indexing it. The first cost's `LookupItemId(data)` should return `item`. If `item->GetRarity(data).NameText()` fails to return “普通”, check that `I18N_MO` points to `i18n/zh_CN/reference_game_config.mo`.
+
+### TypeScript on Node.js
+
+Install Node.js 22+ and TypeScript 5.9+ with `node` and `tsc` on PATH. Run from the directory containing `examples.json`. The runner copies the generated module to `reader/generated.ts`, compiles it and uses the Node.js filesystem loader. Expect `PASS typescript`.
+
+{{typescriptRun}}
+
+Open `demo-typescript/reader/runtime_check.ts`. After loading the client data, check that the first cost of quest 5001 resolves to the indexed item.
+
+{{typescriptRead}}
+
+The harness checks synchronous and asynchronous reads of JSON, MessagePack and binary data. The bundled `msgpack.cjs` decoder supports the test fixtures only. Use a complete MessagePack implementation in your game. If a module is missing, run the example through the wrapper to prepare local modules before compiling.
+
+### Lua with embedded data
+
+Install Lua 5.3 or 5.4. The runner sets `LUA_CONFIG_ROOT` to `out/client_lua`. Generated Lua modules contain their own data. Expect `PASS lua`.
+
+{{luaRun}}
+
+Inspect `demo-lua/reader/runtime_check.lua`. Set `package.path` before requiring the root module. The first lookup loads the item table. Missing keys return `nil`.
+
+{{luaRead}}
+
+Follow `game_rules.starter_items(config)` to check the first starter item at index 1. Call `config.preload_all()` to load remaining tables.
+
+### Java with the JDK
+
+Use JDK 11+ with `javac` and `java` from the same installation. The runner compiles `ReferenceGameConfig.java` and the readers directly into `classes/`. Expect `PASS java`.
+
+{{javaRun}}
+
+In `demo-java/reader/RuntimeCheck.java`, `checkRuntime` verifies that Iron Ore has rarity 2 and that the second cost of quest 5002 resolves to item 2002.
+
+{{javaRead}}
+
+Repeat the checks through `checkLazyRuntime` to see when each table opens. The same tests run against JSON, MessagePack and binary files. Keep the generated package name `referencegame.config` when moving these files into an IDE.
 
 ### Pick a target for your game
 
@@ -268,7 +326,21 @@ Use `config-forge --help` for the options of your installed version. A project e
 
 {{swordPath}}
 
-Start with a single sword. Change attack from 10 to 15, try invalid text and restore a valid integer. The ID stays fixed while the game display changes.
+### Change one cell
+
+Change attack from 10 to 15. Try 150 or text, then restore 15. The ID stays fixed while the displayed attack changes. This browser preview checks the range only. Run the [CLI walkthrough](https://watsonsong.github.io/ConfigForge/en/quick-start/) to write and read a real file.
+
+<!-- preview sword -->
+
+{{swordCsv}}
+
+### Compare two targets
+
+The standard game uses required and excluded tags. Switch from client to server. Quest 5002 disappears and 5004 becomes visible. Turn on the broken reference and look for the client-only prerequisite. Reset to restore the original fixture.
+
+<!-- preview targets -->
+
+### Follow the potion exercises in the Chinese lab
 
 A login reward and a dungeon each request two potions. A daily limit of three only works if both use the same player ledger. The game server must track grants, while the exported item definition supplies the limit.
 
@@ -283,7 +355,21 @@ A login reward and a dungeon each request two potions. A daily limit of three on
 
 ## Index-Tutorial | Explore runtime indexes
 
-Use the standard game data to test query boundaries. Try an unknown item, an exact XP threshold and a ticket on the edge of two weight ranges. Then compare group exclusion, level windows and reverse references.
+Move experience from 350 to 400. Class 2 crosses the threshold for level 3 exactly at 400. At 399 it still uses level 2. Compare both classes at the same experience.
+
+### Read the thresholds
+
+The following columns come from `standard/data/class_levels.csv`. Select the class first. Within that group take the last threshold less than or equal to the available XP.
+
+{{xpRows}}
+
+### Test other boundaries
+
+- [Inventory](https://watsonsong.github.io/ConfigForge/en/inventory/) — compare 999 units with 1001. The second grant needs two slots.
+- [Loot](https://watsonsong.github.io/ConfigForge/en/loot/) — move the level from 20 to 23. Check which pool disappears, then draw twice and inspect excluded reward groups.
+- [Quests](https://watsonsong.github.io/ConfigForge/en/quests/) — switch classes after completing quest 5001. A matching prerequisite alone cannot unlock a quest.
+
+### More exercises in Chinese
 
 {{indexLabs}}
 
@@ -291,9 +377,38 @@ The final two exercises estimate storage and operation counts. Measure actual me
 
 ## Data-Model | Define tables, fields and relationships
 
-Start with a collection for multiple rows or an object for one global record. Declare a stable primary key before linking other tables. Choose the integer width for your largest ID, then check the language mapping. Treat a missing value, an explicit zero and an empty list separately. Verify the result on exported rows.
+### Choose the shape of a record
 
-For the item table below, check how the identifier is required, how the texture is resolved and how shipping tags affect rows. Keep the matching project and data from First Project.
+| Game question | Model | How to identify a value |
+| --- | --- | --- |
+| Which item was spent? | Collection `items` | A unique item ID |
+| What are the starting items? | Object `game_rules` | One global row, then its `starter_item_ids` field |
+| Which loot entry is this? | Collection `loot_pools` | Both `pool_id` and `entry_id` |
+| How many units of each item? | A list of `QuestCost` structures | Keep ID and amount together in each element |
+
+Start with [the DSL sword](https://watsonsong.github.io/ConfigForge/en/quick-start/) for a new table. The following excerpts come from `standard/meta/gameplay.toml` in the standard project. {{runtimeDownload}}. Run from the examples root and edit a copy.
+
+### Constrain a value with an enum
+
+{{questKind}}
+
+In `standard/data/quests.csv` change the `quest_type` of quest 5002 on line 4 from `story` to `stroy`. Run the client preview. Expect `CF_DATA_INVALID_TYPE`. Restore `story`. A valid but unintended `side` value still needs a game design review.
+
+{{checks}}
+
+### Keep a list element intact
+
+{{questCost}}
+
+These are the first two members of the cost type. A missing amount defaults to 1. Explicit zero violates the minimum. An absent cost and one item costing zero have different meanings. The containing quest field limits the number of costs.
+
+{{questField}}
+
+Quest 5001 stores costs in one JSON cell. Quest 5002 uses columns such as `costs[1].item_id` and `costs[1].amount`. Both representations give the reader an ordered list. [Follow a cost to the item table](https://watsonsong.github.io/ConfigForge/en/relations/) or [experiment with the model](https://watsonsong.github.io/ConfigForge/en/modeling/).
+
+### Check assets and release visibility
+
+In the separate [first project](https://watsonsong.github.io/ConfigForge/en/first-project/), inspect the ID type, icon search path and row tags together. Keep its project and CSV with this declaration.
 
 {{meta}}
 
@@ -325,13 +440,64 @@ Use a field rule for a price range, a record rule for a comparison between two c
 
 ## Relations | Validate lists, groups and references
 
-Check for duplicate members inside one reward list before comparing two lists. For cross-table comparisons, select a named relationship and check how empty lists and missing targets are handled. Change one referenced ID in a copy, then inspect the incoming references before restoring it.
+### Follow an item through a list
+
+{{runtimeDownload}} and work on a copy beside `examples.json`. Run the middle command before changing any ID. It finds the incoming references to Iron Ore for the client target. Expect starter items, loot and two quest costs.
 
 {{editing}}
 
+In `standard/data/quests.csv` locate quest 5002 on line 4. Change one cell at a time and run this preview after each edit and repair.
+
+{{checks}}
+
+| Column | Change | Expected result | Restore |
+| --- | --- | --- | --- |
+| `costs[1].item_id` | 2002 → 404 | `CF_VALIDATION_FOREIGN_KEY` at the second element | 2002 |
+| `costs[1].amount` | 3 → 0 | `field.range_violation` at the same element | 3 |
+
+A valid item ID cannot repair an invalid quantity. The first cost remains unchanged. The following lines come from the TypeScript harness. They compare quest 5001's first cost with a direct lookup of item 2001.
+
+{{typescriptRead}}
+
+{{typescriptRun}}
+
+### Prevent cycles across quests
+
+The standard quest table names its prerequisite relation `prerequisite_quest`. Quest 5002 already depends on 5001. Giving 5001 the prerequisite 5002 closes a cycle. Both IDs exist, so an existence check alone passes.
+
+{{questRules}}
+
+Run the [quest example](https://watsonsong.github.io/ConfigForge/en/quests/) to reproduce `validator.no_cycle`. For a multi-column key such as class and level, pass both components in index order. For a tagged reference, select the branch first. [Inspect both origin branches](https://watsonsong.github.io/ConfigForge/en/runtime/).
+
 ## Group-Coverage | Detect missing groups
 
-A check over existing reward rows cannot detect a pool with no rows. Start from the parent pool table to enumerate expected groups. Check the minimum count for each enabled pool, including empty ones. Test both a missing group and an unexpected combination before publishing.
+### Find a pool with no active entries
+
+{{runtimeDownload}} and use a disposable copy of `cases/coverage/`. From the examples root, preview the unmodified project. It should pass.
+
+{{coverageRun}}
+
+The parent file `pools.csv` has two pools numbered 7. Only region 2 is enabled. The second line contains display labels.
+
+{{parents}}
+
+The detail file `entries.csv` supplies exactly one active row for region 2.
+
+{{details}}
+
+### Reproduce both failures
+
+1. Delete the data row in `entries.csv` but keep both header lines. Run the preview. Expect `CF_VALIDATION_GROUP_COUNT` on `pools.csv` line 4. There is no detail row to mark.
+2. Paste the data row back twice. The second copy violates the maximum. Inspect `entries.csv` line 4.
+3. Keep one active row. Run again and confirm a successful exit. Changing `active` to `false` would again leave zero matching entries.
+
+### Why the parent key matters
+
+{{coverageRule}}
+
+`owner_pool` maps `(area, pool_id)` to `(region, pool)` through the unique `by_region` index. The parent's primary ID is a separate field. `parent_when` selects which parents must be covered. `when` selects which visible children count. The bounds include both endpoints.
+
+A local `group_by` can only see groups represented by rows. Use a parent relation to include missing groups. Use a separate foreign key check to reject unknown parents. Filtering parents for coverage alone does not forbid links to a disabled pool.
 
 ## Engine-Mappings | Map colors, vectors and integers
 
@@ -374,13 +540,25 @@ Check the target, table, row and field in the diagnostic. Fix the input and repe
 
 Quest 5001 is a story quest. Try stroy and restore story. An enum can reject an unknown value, but side is a valid value even when the designer intended story.
 
+<!-- preview kind -->
+
+{{questKind}}
+
 ### Keep each material with its quantity
 
 Quest 5002 stores the item ID and amount together in each QuestCost element. Set costs[1].amount to zero to see a range error. Restore 3, then try item 404 to isolate a missing reference.
 
+<!-- preview cost -->
+
+{{questField}}
+
 ### Share IDs across different kinds of items
 
 Materials use a stack fragment. Weapons use attributes and skill. Armor uses attributes alone. Remove attributes from a weapon to break the skill requirement. Restore it and add stack to trigger exclusion. These experiments check only the selected rules.
+
+<!-- preview fragments -->
+
+To verify the actual source cells, follow the [data model](https://watsonsong.github.io/ConfigForge/en/data-model/) and [relationship checks](https://watsonsong.github.io/ConfigForge/en/relations/).
 
 Interactive lessons in Chinese
 

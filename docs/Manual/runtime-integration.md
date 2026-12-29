@@ -4,7 +4,7 @@
 
 ### 从单表到关联查询
 
-可直接从这里开始。先核对 `examples.json` 的版本与 `config-forge --version`。若刚完成[铁剑读回](README.md#读回刚刚导出的铁剑)，保留 `sword/` 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 **2001 铁矿石**。C# 和 C++ 从任务 5001 的首项消耗查到它，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。
+可直接从这里开始。先核对 `examples.json` 的版本与 `config-forge --version`。若刚完成[铁剑读回](README.md#读回刚刚导出的铁剑)，保留 `sword/` 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 **2001 铁矿石**。C#、C++ 和 TypeScript 从任务 5001 的首项消耗查到它，Lua 检查初始道具，Java 检查品质关联，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。
 
 ## C# 读取三种格式
 
@@ -33,6 +33,42 @@ python3 cases/run.py cpp --output demo-cpp
 <!-- cpp-reader -->
 
 先检查 `quest` 和 `item` 是否为空，再确认 `quest->costs` 有元素。第一项的 `LookupItemId(data)` 应返回 `item`，`item->GetRarity(data).NameText()` 应为“普通”。若翻译失败，检查 `I18N_MO` 是否指向 `i18n/zh_CN/reference_game_config.mo`。运行器会自动设置该变量和指向 `out/client_data/binary` 的 `DATA_DIR`。
+
+## TypeScript 在 Node.js 中查询任务消耗
+
+准备 Node.js 22+ 和 TypeScript 5.9+，确认 `node` 和 `tsc` 均在 PATH。运行器把生成的 `reference_game_config.ts` 放到 `reader/generated.ts`，编译后用 Node.js 加载 JSON、MessagePack 和二进制数据。
+
+```sh
+python3 cases/run.py typescript --output demo-typescript
+```
+
+看到 `PASS typescript` 后打开 `demo-typescript/reader/runtime_check.ts`。以下断言在加载后检查任务 5001 的第一项消耗。同步和异步读取都使用标准工程的目录。示例内置的 `msgpack.cjs` 只覆盖测试数据，正式项目应接入完整的 MessagePack 实现。
+
+<!-- typescript-reader -->
+
+## Lua 从嵌入数据加载初始道具
+
+准备 Lua 5.3 或 5.4。运行器将 `LUA_CONFIG_ROOT` 设为 `out/client_lua`，通过 `require` 加载生成的模块，数据已嵌入 Lua 文件。
+
+```sh
+python3 cases/run.py lua --output demo-lua
+```
+
+看到 `PASS lua` 后打开 `demo-lua/reader/runtime_check.lua`。以下节选检查道具编号和缺失键。继续查看 `starter_items(config)` 的结果，Lua 的第一项下标是 1。若模块不存在，检查模块根目录和 `package.path`。
+
+<!-- lua-reader -->
+
+## Java 加载数据并查询关联
+
+准备 JDK 11+，确认 `javac` 和 `java` 来自同一套工具链。运行器将生成的 `ReferenceGameConfig.java` 与三个格式的读取器编译到 `classes/`，不需要 Maven 或 Gradle。
+
+```sh
+python3 cases/run.py java --output demo-java
+```
+
+看到 `PASS java` 后打开 `demo-java/reader/RuntimeCheck.java`。以下是 `checkRuntime` 节选。铁矿石的品质为 2，任务 5002 的第二笔消耗指向道具 2002。另有延迟加载断言检查首次读取和缓存命中。
+
+<!-- java-reader -->
 
 ## Rust 背包示例
 

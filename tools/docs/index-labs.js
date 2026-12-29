@@ -292,8 +292,7 @@ function enums() {
 function costs() {
   const entries = [labData.costs[0],{item_id:num('secondItem'),amount:num('secondAmount')}];
   const {item_id,amount} = entries[1];
-  const issue = !labData.items.some(r => r.id === item_id) ? '引用不存在' :
-    !Number.isSafeInteger(amount) || amount < labData.minimum ? '数量无效' : '';
+  const issue = {item_id:'引用不存在',amount:'数量无效'}[costIssue(labData,item_id,amount)] || '';
   modelResult('任务 5002 · QuestCost[]',entries.map((e,i)=>['costs['+i+']', 'ID '+e.item_id,'× '+e.amount]),
     'costs[1].' + (issue === '引用不存在' ? 'item_id → items.id' : 'amount ≥ ' + labData.minimum),
     issue, issue ? '检查第二项，第一项仍然保留。' : '同一个列表元素中的编号和数量一起读取。');
@@ -301,9 +300,7 @@ function costs() {
 function fragments() {
   const boxes = [...byId('fragmentChoices').querySelectorAll('input')];
   const on = name => boxes.some(b => b.checked && b.value === name);
-  const rules = labData.presence.flatMap(r => ['requires','excludes'].flatMap(op =>
-    (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
-      invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
+  const rules = fragmentRules(labData.presence,on);
   const broken = rules.find(r => r.invalid);
   const source = labData.variants[num('itemSource')];
   modelResult(source.path,boxes.map(b=>[b.value,source.fragments.includes(b.value)?'默认启用':'默认关闭',b.checked?'✓ 启用':'关闭']),

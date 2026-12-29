@@ -84,7 +84,7 @@ python3 cases/read_sword.py 16
 
 ## 下一步
 
-- **在游戏中读取**　铁剑只导出 JSON。进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++ 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
+- **在游戏中读取**　铁剑只导出 JSON。进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
 - **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
 - **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误)，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。
 - **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。

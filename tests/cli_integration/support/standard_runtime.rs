@@ -584,21 +584,14 @@ pub(crate) fn verify_standard_generated_typescript_runtime(
     )
     .expect("generated TypeScript code should be copied into harness");
 
-    let msgpack_package_dir = temp_dir.path().join("node_modules/@msgpack/msgpack");
-    fs::create_dir_all(&msgpack_package_dir)
-        .expect("TypeScript MessagePack backend package dir should be created");
-    fs::write(
-        msgpack_package_dir.join("package.json"),
-        r#"{"type":"commonjs","main":"index.js","types":"index.d.ts"}"#,
-    )
-    .expect("TypeScript MessagePack backend package metadata should be written");
-    fs::write(msgpack_package_dir.join("index.js"), msgpack_backend_shim())
-        .expect("TypeScript MessagePack backend shim should be written");
-    fs::write(
-        msgpack_package_dir.join("index.d.ts"),
-        "export function decode(bytes: Uint8Array): unknown;\n",
-    )
-    .expect("TypeScript MessagePack backend types should be written");
+    assert_command_success(
+        StdCommand::new("node")
+            .arg(harness_dir.join("prepare.cjs"))
+            .arg(temp_dir.path())
+            .output()
+            .expect("TypeScript harness setup should run"),
+        "prepare standard TypeScript readers",
+    );
 
     let tsc = if cfg!(windows) && command_exists("tsc.cmd") {
         "tsc.cmd"
@@ -640,21 +633,6 @@ pub(crate) fn verify_standard_generated_typescript_runtime(
         return;
     }
 
-    let package_dir = temp_dir
-        .path()
-        .join("node_modules/@config-forge/runtime-reader-core");
-    fs::create_dir_all(&package_dir)
-        .expect("TypeScript core runtime package dir should be created");
-    fs::write(
-        package_dir.join("package.json"),
-        r#"{"type":"commonjs","main":"index.js"}"#,
-    )
-    .expect("TypeScript core runtime package metadata should be written");
-    fs::write(
-        package_dir.join("index.js"),
-        r#"module.exports = require("../../../dist/runtime_reader_core.js");"#,
-    )
-    .expect("TypeScript core runtime package entry should be written");
     let output = StdCommand::new("node")
         .arg(temp_dir.path().join("dist/runtime_check.js"))
         .env("DATA_DIR", output_root.join("client_data/json"))
@@ -669,103 +647,6 @@ pub(crate) fn verify_standard_generated_typescript_runtime(
     assert_command_success(output, "standard generated TypeScript runtime test");
 }
 
-fn msgpack_backend_shim() -> &'static str {
-    r#"
-exports.decode = function decode(bytes) {
-  const decoder = new MessagePackDecoder(bytes);
-  const value = decoder.readValue();
-  decoder.ensureExhausted();
-  return value;
-};
-
-class MessagePackDecoder {
-  constructor(bytes) {
-    this.bytes = bytes;
-    this.offset = 0;
-    this.textDecoder = new TextDecoder("utf-8", { fatal: true });
-  }
-
-  readValue() {
-    const tag = this.readU8();
-    if (tag <= 0x7f) return tag;
-    if (tag >= 0xe0) return tag - 0x100;
-    if ((tag & 0xe0) === 0xa0) return this.readString(tag & 0x1f);
-    if ((tag & 0xf0) === 0x90) return this.readArray(tag & 0x0f);
-    if ((tag & 0xf0) === 0x80) return this.readMap(tag & 0x0f);
-    switch (tag) {
-      case 0xc0: return null;
-      case 0xc2: return false;
-      case 0xc3: return true;
-      case 0xca: return this.readFloat32();
-      case 0xcb: return this.readFloat64();
-      case 0xcc: return this.readU8();
-      case 0xcd: return this.readU16();
-      case 0xce: return this.readU32();
-      case 0xd0: return this.readI8();
-      case 0xd1: return this.readI16();
-      case 0xd2: return this.readI32();
-      case 0xd9: return this.readString(this.readU8());
-      case 0xda: return this.readString(this.readU16());
-      case 0xdc: return this.readArray(this.readU16());
-      case 0xde: return this.readMap(this.readU16());
-      default: throw new Error(`unsupported MessagePack tag 0x${tag.toString(16)}`);
-    }
-  }
-
-  ensureExhausted() {
-    if (this.offset !== this.bytes.length) {
-      throw new Error("trailing MessagePack bytes");
-    }
-  }
-
-  readArray(length) {
-    return Array.from({ length }, () => this.readValue());
-  }
-
-  readMap(length) {
-    const value = {};
-    for (let index = 0; index < length; index += 1) {
-      const key = this.readValue();
-      if (typeof key !== "string") {
-        throw new Error("unsupported non-string map key");
-      }
-      value[key] = this.readValue();
-    }
-    return value;
-  }
-
-  readString(length) {
-    return this.textDecoder.decode(this.readExact(length));
-  }
-
-  readFloat32() {
-    const bytes = this.readExact(4);
-    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat32(0, false);
-  }
-
-  readFloat64() {
-    const bytes = this.readExact(8);
-    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, false);
-  }
-
-  readU8() { return this.readExact(1)[0]; }
-  readU16() { const bytes = this.readExact(2); return (bytes[0] << 8) | bytes[1]; }
-  readU32() { const bytes = this.readExact(4); return bytes[0] * 0x1000000 + ((bytes[1] << 16) | (bytes[2] << 8) | bytes[3]); }
-  readI8() { const value = this.readU8(); return value & 0x80 ? value - 0x100 : value; }
-  readI16() { const value = this.readU16(); return value & 0x8000 ? value - 0x10000 : value; }
-  readI32() { const value = this.readU32(); return value > 0x7fffffff ? value - 0x100000000 : value; }
-
-  readExact(length) {
-    if (this.offset + length > this.bytes.length) {
-      throw new Error("truncated MessagePack payload");
-    }
-    const value = this.bytes.subarray(this.offset, this.offset + length);
-    this.offset += length;
-    return value;
-  }
-}
-"#
-}
 pub(crate) fn verify_standard_generated_lua_runtime(
     fixture_root: &std::path::Path,
     output_root: &std::path::Path,
@@ -927,247 +808,11 @@ pub(crate) fn verify_standard_generated_java_runtime(
         )
         .expect("Java binary runtime reader should be copied into harness");
     }
-    fs::write(
+    fs::copy(
+        fixture_root.join("harness/java/RuntimeCheck.java"),
         source_root.join("RuntimeCheck.java"),
-        r#"
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import configforge.runtime.binary.ConfigForgeBinaryRuntimeDataLoader;
-import configforge.runtime.binary.ConfigForgeBinaryRuntimeDataReader;
-import configforge.runtime.json.ConfigForgeJsonRuntimeDataLoader;
-import configforge.runtime.json.ConfigForgeJsonRuntimeDataReader;
-import configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataLoader;
-import configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataReader;
-import referencegame.config.ReferenceGameConfig;
-
-public final class RuntimeCheck {
-    public static void main(String[] args) throws Exception {
-        Path dataDir = Paths.get(System.getenv("DATA_DIR"));
-        Path msgpackDataDir = Paths.get(System.getenv("MSGPACK_DATA_DIR"));
-        Path binaryDataDir = Paths.get(System.getenv("BIN_DATA_DIR"));
-        checkRuntime(new JsonRuntimeDataLoader(dataDir), "json eager");
-        checkLazyRuntime(new JsonRuntimeDataLoader(dataDir), "json lazy");
-        checkRuntime(new MessagePackRuntimeDataLoader(msgpackDataDir), "messagepack eager");
-        checkLazyRuntime(new MessagePackRuntimeDataLoader(msgpackDataDir), "messagepack lazy");
-        checkRuntime(new BinaryRuntimeDataLoader(binaryDataDir), "binary eager");
-        checkLazyRuntime(new BinaryRuntimeDataLoader(binaryDataDir), "binary lazy");
-        checkRuntime(new ReferenceGameConfig.ConfigForgeJsonRuntimeDataLoaderAdapter(dataDir), "json generated adapter eager");
-        checkLazyRuntime(new CountingAdapter(new ReferenceGameConfig.ConfigForgeJsonRuntimeDataLoaderAdapter(dataDir)), "json generated adapter lazy");
-        checkRuntime(new ReferenceGameConfig.ConfigForgeMessagePackRuntimeDataLoaderAdapter(msgpackDataDir), "messagepack generated adapter eager");
-        checkLazyRuntime(new CountingAdapter(new ReferenceGameConfig.ConfigForgeMessagePackRuntimeDataLoaderAdapter(msgpackDataDir)), "messagepack generated adapter lazy");
-        checkRuntime(new ReferenceGameConfig.ConfigForgeBinaryRuntimeDataLoaderAdapter(binaryDataDir), "binary generated adapter eager");
-        checkLazyRuntime(new CountingAdapter(new ReferenceGameConfig.ConfigForgeBinaryRuntimeDataLoaderAdapter(binaryDataDir)), "binary generated adapter lazy");
-    }
-
-    static void checkRuntime(ReferenceGameConfig.ConfigForgeRuntimeDataLoader loader, String label) {
-        ReferenceGameConfig.GameData data = ReferenceGameConfig.GameData.load(loader);
-        var costs = data.getQuests().getById(5002).getCosts();
-        check(costs[0].lookupClassLevel(data) == data.getClassLevels().getByClassLevel(2, 1) && costs[1].lookupClassLevel(data) == null, label + ": composite cost lookup failed");
-        var firstOrigin = costs[0].lookupOrigin(data);
-        var secondOrigin = costs[1].lookupOrigin(data);
-        check(firstOrigin.getClassLevels() == data.getClassLevels().getByClassLevel(1, 2) && firstOrigin.getLootPools() == null, label + ": level origin failed");
-        check(secondOrigin.getLootPools() == data.getLootPools().getByPoolEntry(100, 2) && secondOrigin.getClassLevels() == null, label + ": pool origin failed");
-        var profession = costs[0].lookupScopeId(data);
-        var rarity = costs[1].lookupScopeId(data);
-        check(profession.getClasses() == data.getClasses().getById(2) && profession.getRarityLevels() == null, label + ": profession lookup failed");
-        check(rarity.getRarityLevels() == data.getRarityLevels().getById(2) && rarity.getClasses() == null, label + ": rarity lookup failed");
-        check(data.getQuests().getById(5002).getCosts()[1].lookupItemId(data) == data.getItems().getById(2002), label + ": struct list lookup failed");
-        check(data.getItems().getById(2001).getName().equals("Iron Ore"), label + ": eager item lookup failed");
-        check(data.getItems().getById(2001).rarity(data).getRarityId() == 2, label + ": item rarity relation failed");
-        check(data.getRarityLevels().getById(5).getRarityId() == 5, label + ": rarity id index failed");
-        check(data.getRarityLevels().getById(2).getStandardColor().r() == 255.0, label + ": rarity color field load failed");
-        check(data.getGameRules().defaultClass(data).getName().equals("Warrior"), label + ": relation lookup failed");
-        check(data.getGameRules().starterItems(data).size() == 2, label + ": list relation lookup failed");
-        check(data.getGameRules().getSpawnPosition().x() == 1.5 && data.getGameRules().getSpawnPosition().z() == 3.5, label + ": vector field load failed");
-        check(data.getGameRules().getGridSize().x() == 16 && data.getGameRules().getGridSize().y() == 9, label + ": int vector field load failed");
-        check(data.getItems().getById(2001).nameText(new TestTranslator()).equals("铁矿石"), label + ": text helper translation failed");
-    }
-
-    static void checkLazyRuntime(CountingRuntimeDataLoader lazyLoader, String label) {
-        ReferenceGameConfig.LazyGameData lazy = new ReferenceGameConfig.LazyGameData(lazyLoader);
-        check(lazyLoader.openCount() == 0, label + ": lazy loader opened data before first access");
-        check(lazy.getItems().getById(2001).getName().equals("Iron Ore"), label + ": lazy item lookup failed");
-        check(lazyLoader.openCount() == 1, label + ": lazy loader should open items once");
-        check(lazy.getItems().getById(2002).getName().equals("Oak Wood"), label + ": lazy cache lookup failed");
-        check(lazyLoader.openCount() == 1, label + ": lazy cache should avoid duplicate load");
-        ReferenceGameConfig.GameData eagerFromLazy = lazy.preloadAll();
-        check(eagerFromLazy.getGameRules().defaultClass(eagerFromLazy).getName().equals("Warrior"), label + ": preload relation failed");
-        check(eagerFromLazy.getRarityLevels().getById(2).getStandardColor().b() == 255.0, label + ": preload rarity color field failed");
-        check(eagerFromLazy.getGameRules().getSpawnPosition().y() == 2.5, label + ": preload vector field failed");
-    }
-
-    static void check(boolean condition, String message) {
-        if (!condition) {
-            throw new RuntimeException(message);
-        }
-    }
-
-    static final class TestTranslator implements ReferenceGameConfig.TextTranslator {
-        public String translate(String context, String text) {
-            return context.equals("items.name") && text.equals("Iron Ore") ? "铁矿石" : null;
-        }
-    }
-
-    interface CountingRuntimeDataLoader extends ReferenceGameConfig.ConfigForgeRuntimeDataLoader {
-        int openCount();
-    }
-
-    static final class CountingAdapter implements CountingRuntimeDataLoader {
-        private final ReferenceGameConfig.ConfigForgeRuntimeDataLoader loader;
-        int openCount;
-
-        CountingAdapter(ReferenceGameConfig.ConfigForgeRuntimeDataLoader loader) {
-            this.loader = loader;
-        }
-
-        public int openCount() {
-            return openCount;
-        }
-
-        public ReferenceGameConfig.ConfigForgeRuntimeDataReader open(String path) {
-            openCount++;
-            return loader.open(path);
-        }
-    }
-
-    static final class JsonRuntimeDataLoader implements CountingRuntimeDataLoader {
-        private final ConfigForgeJsonRuntimeDataLoader loader;
-        int openCount;
-
-        JsonRuntimeDataLoader(Path root) {
-            this.loader = new ConfigForgeJsonRuntimeDataLoader(root);
-        }
-
-        public int openCount() {
-            return openCount;
-        }
-
-        public ReferenceGameConfig.ConfigForgeRuntimeDataReader open(String path) {
-            openCount++;
-            return new JsonRuntimeDataReaderAdapter(loader.openReader(path));
-        }
-    }
-
-    static final class MessagePackRuntimeDataLoader implements CountingRuntimeDataLoader {
-        private final ConfigForgeMessagePackRuntimeDataLoader loader;
-        int openCount;
-
-        MessagePackRuntimeDataLoader(Path root) {
-            this.loader = new ConfigForgeMessagePackRuntimeDataLoader(root);
-        }
-
-        public int openCount() {
-            return openCount;
-        }
-
-        public ReferenceGameConfig.ConfigForgeRuntimeDataReader open(String path) {
-            openCount++;
-            return new MessagePackRuntimeDataReaderAdapter(loader.openReader(path));
-        }
-    }
-
-    static final class BinaryRuntimeDataLoader implements CountingRuntimeDataLoader {
-        private final ConfigForgeBinaryRuntimeDataLoader loader;
-        int openCount;
-
-        BinaryRuntimeDataLoader(Path root) {
-            this.loader = new ConfigForgeBinaryRuntimeDataLoader(root);
-        }
-
-        public int openCount() {
-            return openCount;
-        }
-
-        public ReferenceGameConfig.ConfigForgeRuntimeDataReader open(String path) {
-            openCount++;
-            return new BinaryRuntimeDataReaderAdapter(loader.openReader(path));
-        }
-    }
-
-    static final class JsonRuntimeDataReaderAdapter implements ReferenceGameConfig.ConfigForgeRuntimeDataReader {
-        private final ConfigForgeJsonRuntimeDataReader reader;
-
-        JsonRuntimeDataReaderAdapter(ConfigForgeJsonRuntimeDataReader reader) {
-            this.reader = reader;
-        }
-
-        public void enterRequiredField(String name) { reader.enterRequiredField(name); }
-        public boolean enterOptionalField(String name) { return reader.enterOptionalField(name); }
-        public void exitField() { reader.exitField(); }
-        public Long schemaRevision() { return reader.schemaRevision(); }
-        public int readRowCount() { return reader.readRowCount(); }
-        public void enterRow(int index) { reader.enterRow(index); }
-        public void exitRow() { reader.exitRow(); }
-        public int readListLength() { return reader.readListLength(); }
-        public void enterListElement(int index) { reader.enterListElement(index); }
-        public void exitListElement() { reader.exitListElement(); }
-        public void beginRecord(int optionalSlotCount) { reader.beginRecord(optionalSlotCount); }
-        public void endRecord() { reader.endRecord(); }
-        public int readEnumIndex(String[] variants) { return reader.readEnumIndex(variants); }
-        public void ensureExhausted() { reader.ensureExhausted(); }
-        public long readInt() { return reader.readInt(); }
-        public double readFloat() { return reader.readFloat(); }
-        public boolean readBool() { return reader.readBool(); }
-        public String readString() { return reader.readString(); }
-    }
-
-    static final class MessagePackRuntimeDataReaderAdapter implements ReferenceGameConfig.ConfigForgeRuntimeDataReader {
-        private final ConfigForgeMessagePackRuntimeDataReader reader;
-
-        MessagePackRuntimeDataReaderAdapter(ConfigForgeMessagePackRuntimeDataReader reader) {
-            this.reader = reader;
-        }
-
-        public void enterRequiredField(String name) { reader.enterRequiredField(name); }
-        public boolean enterOptionalField(String name) { return reader.enterOptionalField(name); }
-        public void exitField() { reader.exitField(); }
-        public Long schemaRevision() { return reader.schemaRevision(); }
-        public int readRowCount() { return reader.readRowCount(); }
-        public void enterRow(int index) { reader.enterRow(index); }
-        public void exitRow() { reader.exitRow(); }
-        public int readListLength() { return reader.readListLength(); }
-        public void enterListElement(int index) { reader.enterListElement(index); }
-        public void exitListElement() { reader.exitListElement(); }
-        public void beginRecord(int optionalSlotCount) { reader.beginRecord(optionalSlotCount); }
-        public void endRecord() { reader.endRecord(); }
-        public int readEnumIndex(String[] variants) { return reader.readEnumIndex(variants); }
-        public void ensureExhausted() { reader.ensureExhausted(); }
-        public long readInt() { return reader.readInt(); }
-        public double readFloat() { return reader.readFloat(); }
-        public boolean readBool() { return reader.readBool(); }
-        public String readString() { return reader.readString(); }
-    }
-
-    static final class BinaryRuntimeDataReaderAdapter implements ReferenceGameConfig.ConfigForgeRuntimeDataReader {
-        private final ConfigForgeBinaryRuntimeDataReader reader;
-
-        BinaryRuntimeDataReaderAdapter(ConfigForgeBinaryRuntimeDataReader reader) {
-            this.reader = reader;
-        }
-
-        public void enterRequiredField(String name) { reader.enterRequiredField(name); }
-        public boolean enterOptionalField(String name) { return reader.enterOptionalField(name); }
-        public void exitField() { reader.exitField(); }
-        public Long schemaRevision() { return reader.schemaRevision(); }
-        public int readRowCount() { return reader.readRowCount(); }
-        public void enterRow(int index) { reader.enterRow(index); }
-        public void exitRow() { reader.exitRow(); }
-        public int readListLength() { return reader.readListLength(); }
-        public void enterListElement(int index) { reader.enterListElement(index); }
-        public void exitListElement() { reader.exitListElement(); }
-        public void beginRecord(int optionalSlotCount) { reader.beginRecord(optionalSlotCount); }
-        public void endRecord() { reader.endRecord(); }
-        public int readEnumIndex(String[] variants) { return reader.readEnumIndex(variants); }
-        public void ensureExhausted() { reader.ensureExhausted(); }
-        public long readInt() { return reader.readInt(); }
-        public double readFloat() { return reader.readFloat(); }
-        public boolean readBool() { return reader.readBool(); }
-        public String readString() { return reader.readString(); }
-    }
-}
-"#,
     )
-    .expect("Java harness RuntimeCheck.java should be written");
+    .expect("Java harness RuntimeCheck.java should be copied");
 
     let generated = package_dir.join("ReferenceGameConfig.java");
     let runtime_check = source_root.join("RuntimeCheck.java");

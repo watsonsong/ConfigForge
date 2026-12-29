@@ -1,5 +1,5 @@
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
-import { editorIntro, caseSettings, caseView } from './game-cases.mjs';
+import { editorIntro, caseSettings, caseView, swordCsv } from './game-cases.mjs';
 import { evidence, highlights } from './reference.mjs';
 import { Marked } from 'marked';
 import { readFileSync } from 'node:fs';
@@ -17,6 +17,33 @@ function demo(key, en, data) {
   const scripts = ['queries.js','case.js'].map(name => readFileSync(new URL(name, import.meta.url),'utf8')).join('\n');
   const args = JSON.stringify([spec,data[spec.field]]).replaceAll('<','\\u003c');
   return caseView(en) + `<script>${scripts}\nmountCase(...${args});</script>`;
+}
+
+function englishLesson(key, html, data) {
+  if (key === 'Index-Tutorial') return html.replace('</p>', () => '</p>' + demo('Leveling', true, data));
+  if (!['Tutorial','Modeling'].includes(key)) return html;
+  const field = (name, value) => `<label>${escape(name)} <input name="${escape(name)}" value="${escape(String(value))}"></label>`;
+  const widget = (id, title, inputs) => `<form class="demo" data-lesson="${id}" hidden>
+    <fieldset><legend>${title}</legend><div class="options">${inputs}</div></fieldset>
+    <output class="card" aria-live="polite"></output><button type="reset">Reset</button></form>`;
+  const [id,name] = swordCsv.split('\n')[1].split(',');
+  const model = {sword:{id,name}, kinds:data.kinds, items:data.items, minimum:data.minimum, presence:data.presence};
+  const weapon = data.variants.find(row => row.path === 'weapons.csv');
+  const fragments = [...new Set(data.variants.flatMap(row => row.fragments))].map(part =>
+    `<label><input type="checkbox" name="${escape(part)}" ${weapon.fragments.includes(part)?'checked':''}>${escape(part)}</label>`).join('');
+  const panels = {
+    sword:widget('sword','Preview a sword export',field('attack',10)),
+    targets:demo('Targets',true,data),
+    kind:widget('kind','Quest 5001 · ' + data.kinds.map(k=>escape(k.name)).join(' / '),field('quest_type','story')),
+    cost:widget('cost','Quest 5002 · second cost',field('item_id',data.costs[1].item_id) + field('amount',data.costs[1].amount)),
+    fragments:widget('fragments','Weapon · check dependencies and exclusions',fragments)
+  };
+  const scripts = (key === 'Tutorial' ? [] : ['queries.js']).concat('lesson-preview.js')
+    .map(file => readFileSync(new URL(file, import.meta.url),'utf8')).join('\n');
+  return html.replace(/<!-- preview (\w+) -->/g, (_,name) => {
+    if (!panels[name]) throw Error('Unknown lesson ' + name);
+    return panels[name];
+  }) + `<script>${scripts}\nmountLessons(${JSON.stringify(model).replaceAll('<','\\u003c')});</script>`;
 }
 
 export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output}) {
@@ -45,13 +72,14 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const body = !key ? directory : cases.has(key) ? cases.get(key)[lang].body :
         en ? entries.get(key).body : rewrite(entry).replace(/^# .*\n/, '');
       if (key && (en || cases.has(key))) {
-        output.set((en ? 'EN-' : '') + key, '# ' + title + '\n\n' + body + '\n');
+        const wikiBody = body.replace(/<!-- preview \w+ -->/g, '');
+        output.set((en ? 'EN-' : '') + key, '# ' + title + '\n\n' + wikiBody + '\n');
       }
       const relative = url(lang, key);
       if (key) {
         const current = (en ? 'EN-' : '') + key;
         const toggle = en ? '[简体中文](' + wiki + key + ')' : '[English](' + wiki + 'EN-' + key + ')';
-        const online = en ? 'Read online' : '在线阅读';
+        const online = en ? (['Tutorial','Index-Tutorial','Modeling'].includes(key) ? 'Try the interactive lesson' : 'Read online') : '在线阅读';
         output.set(current, toggle + ' · [' + online + '](' + site + relative + ')\n\n' + output.get(current));
       }
       const base = key ? '../../' : '../';
@@ -84,6 +112,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
         }
       }});
       let article = md.parse(body);
+      if (en) article = englishLesson(key, article, labData);
       if (!key) {
         const heading = escape(titleOf(lang, 'Leveling'));
         article = article.replace('</p>', () => '</p><h2>' + heading + '</h2>' + demo('Leveling', en, labData));
@@ -98,7 +127,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const alternate = languages.map(l => `<link rel="alternate" hreflang="${l}" href="${site + url(l,key)}">`).join('\n');
       const nav = keys => [...keys].map(k => `<a href="${base + url(lang,k)}"${key===k?' aria-current="page"':''}>${escape(titleOf(lang,k))}</a>`).join('');
       const switcher = `<a lang="${other}" href="${base + url(other,key)}">${en?'简体中文':'English'}</a>`;
-      const lab = en ? 'Interactive lab (中文)' : '互动教程';
+      const lab = en ? 'Interactive tutorial' : '互动教程';
       const preview = `<script>
 if (location.protocol === 'file:') {
   for (const a of document.links) {
@@ -121,7 +150,7 @@ ${alternate}
 <link rel="stylesheet" href="${base}guides.css"></head>
 <body><header><a class="brand" href="${en ? base + lang + '/' : base}"><img src="${base}configforge-icon.svg" width="34" height="34" alt="">ConfigForge</a><a href="${base+lang}/">${en?'Guides':'指南'}</a>${switcher}<a href="${repo}/releases/latest">${en?'Download':'下载'} ↓</a></header>
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>
-${!key ? `<div class="buttons"><a href="${base + url(lang,'Quick-Start')}">${en?'Quick start':'快速开始'} →</a><a href="${base}#lab-sword">${lab}</a></div>` : ''}
+${!key ? `<div class="buttons"><a href="${base + url(lang,'Quick-Start')}">${en?'Quick start':'快速开始'} →</a><a href="${en ? base + url(lang, 'Tutorial') : base + '#lab-sword'}">${lab}</a></div>` : ''}
 ${headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
 ${key ? '' : highlights(en, labData, page => base + url(lang, page))}
 ${article}

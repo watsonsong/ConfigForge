@@ -9,10 +9,16 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+READERS = json.loads((HERE / "readers.json").read_text(encoding="utf-8"))
 CASES = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
 PACKAGED = (HERE.parent / "standard").is_dir()
 STANDARD = HERE.parent / "standard" if PACKAGED else HERE.parents[2] / "tests/fixtures/standard_project"
 RUNTIME = HERE / "runtime" if PACKAGED else HERE.parents[2] / "runtime/rust"
+
+
+def find_tool(tool):
+    candidates = ("lua5.4", "lua5.3", "lua5.5", "lua") if tool == "lua" else (tool,)
+    return next((path for cmd in candidates if (path := shutil.which(cmd))), None)
 
 
 def run_reader(name, work, binary):
@@ -30,18 +36,36 @@ def run_reader(name, work, binary):
         copy_reader(name, project)
 
     data = work.resolve() / "out/client_data"
-    if name == "csharp":
-        shutil.copyfile(work / "out/client_code/csharp/reference_game_config.cs",
-                        project / "ReferenceGameConfig.cs")
-        run("dotnet", "run", "--project", "reader",
-            env=dict(os.environ, DATA_DIR=str(data / "json"), MSGPACK_DATA_DIR=str(data / "msgpack"),
-                     BIN_DATA_DIR=str(data / "binary")))
-    else:
+    env = dict(os.environ, DATA_DIR=str(data / "json"), MSGPACK_DATA_DIR=str(data / "msgpack"),
+               BIN_DATA_DIR=str(data / "binary"),
+               I18N_MO=str(work.resolve() / "i18n/zh_CN/reference_game_config.mo"))
+    code = work / "out/client_code" / name
+    if name == "typescript":
+        shutil.copyfile(code / "reference_game_config.ts", project / "generated.ts")
+        run("node", "reader/prepare.cjs", "reader")
+        run(find_tool("tsc"), "--project", "reader/tsconfig.json")
+        run("node", "reader/dist/runtime_check.js", env=env)
+    elif name == "lua":
+        env["LUA_CONFIG_ROOT"] = str(work.resolve() / "out/client_lua")
+        run(find_tool("lua"), "reader/runtime_check.lua", env=env)
+    elif name == "java":
+        package = project / "referencegame/config"
+        package.mkdir(parents=True)
+        shutil.copyfile(code / "ReferenceGameConfig.java", package / "ReferenceGameConfig.java")
+        (work / "classes").mkdir()
+        sources = sorted(str(src.relative_to(work)) for src in project.rglob("*.java"))
+        run("javac", "-encoding", "UTF-8", "-d", "classes", *sources)
+        run("java", "-cp", "classes", "RuntimeCheck", env=env)
+    elif name == "csharp":
+        shutil.copyfile(code / "reference_game_config.cs", project / "ReferenceGameConfig.cs")
+        run("dotnet", "run", "--project", "reader", env=env)
+    elif name == "cpp":
         run("cmake", "-S", "reader", "-B", "build")
         run("cmake", "--build", "build", "--config", "Release")
         run("ctest", "-C", "Release", "--output-on-failure", "--test-dir", "build",
-            env=dict(os.environ, DATA_DIR=str(data / "binary"),
-                     I18N_MO=str(work.resolve() / "i18n/zh_CN/reference_game_config.mo")))
+            env=dict(env, DATA_DIR=str(data / "binary")))
+    else:
+        raise ValueError(f"Missing reader command for {name}")
     print(f"PASS {name}", flush=True)
 
 
@@ -49,7 +73,7 @@ def exercise(name, work, binary):
     for folder in ("Content", "data", "meta", "i18n"):
         shutil.copytree(STANDARD / folder, work / folder)
     shutil.copyfile(STANDARD / "ConfigForge.toml", work / "ConfigForge.toml")
-    if name in ("csharp", "cpp"):
+    if name in READERS:
         return run_reader(name, work, binary)
     case = CASES[name]
     for src, dst in [("Play.toml", "Play.toml"), ("PlayCargo.toml", "Cargo.toml"),
@@ -100,7 +124,7 @@ def exercise(name, work, binary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=[*CASES, "all", "csharp", "cpp"])
+    parser.add_argument("case", choices=[*CASES, "all", *READERS])
     parser.add_argument("--cli", default="config-forge")
     parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated code and data")
     args = parser.parse_args()
@@ -112,8 +136,8 @@ def main():
         actual = subprocess.check_output([binary, "--version"], text=True).strip()
         if actual != f"config-forge {version}":
             parser.error(f"Examples require config-forge {version}, found {actual}. Use --cli PATH")
-    for tool in {"csharp": ["dotnet"], "cpp": ["cmake", "ctest"]}.get(args.case, ["cargo"]):
-        if not shutil.which(tool):
+    for tool in READERS[args.case]["tools"] if args.case in READERS else ["cargo"]:
+        if not find_tool(tool):
             parser.error(f"Missing {tool} on PATH. See cases/README.md for prerequisites")
     with tempfile.TemporaryDirectory(dir=os.getenv("AGENT_WORK")) as tmp:
         root = args.output or Path(tmp)
@@ -122,7 +146,7 @@ def main():
             root.mkdir(parents=True, exist_ok=False)
         os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "target"))
         for name in CASES if args.case == "all" else [args.case]:
-            work = root if name in ("csharp", "cpp") else root / name
+            work = root if name in READERS else root / name
             if work != root:
                 work.mkdir()
             exercise(name, work, str(Path(binary).resolve()))

@@ -45,3 +45,23 @@ python3 cases/run.py cpp --output demo-cpp
 ```
 
 Expect `PASS csharp` or `PASS cpp`. Inspect `demo-csharp/reader/Program.cs` or `demo-cpp/reader/runtime_check.cpp`. Both readers load item 2001 through quest 5001. 两个示例都从任务 5001 的第一笔消耗查到道具 2001。
+
+## TypeScript, Lua and Java / 更多独立读取器
+
+Choose one command. Run beside `examples.json` with the matching CLI and Python 3.9+. Use a new directory or omit `--output`. No Rust installation is required. 在示例包根目录任选一条，成功时显示 `PASS` 和语言名，源码在对应的 `reader/` 目录。
+
+```sh
+python3 cases/run.py typescript --output demo-typescript
+python3 cases/run.py lua --output demo-lua
+python3 cases/run.py java --output demo-java
+```
+
+| Reader | Tools / 环境 | Checks / 断言 |
+| --- | --- | --- |
+| TypeScript | Node.js 22+, TypeScript 5.9+ (`tsc`) | Quest 5001 → item 2001. The MessagePack decoder is for fixtures only. 测试解码器仅供示例使用。 |
+| Lua | Lua 5.3 / 5.4 | Embedded modules and starter items. 按需加载与初始道具。 |
+| Java | JDK 11+ (`javac`, `java`) | Item rarity and the second cost of quest 5002. 品质关联与任务消耗。 |
+
+## Empty groups / 空分组
+
+Run `config-forge --project cases/coverage/ConfigForge.toml --target client --dry-run` from the examples root. Keep `cases/pool_counts.toml` beside the coverage folder. In a disposable copy, remove the last line of `entries.csv` to see the missing parent group, then restore it. 在副本中删除明细数据行，检查主表第 4 行的缺组诊断，恢复后重新预检。
