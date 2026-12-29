@@ -44,25 +44,50 @@ function address(c) {
 function planRename(index, asset, name, { directory = false, folder } = {}) {
   const destination = folder ? path.join(folder, path.basename(asset)) : newName(asset, name, directory);
   if (folder && (!path.isAbsolute(folder) || destination === asset)) throw Error('Select another destination folder.');
-  const suffix = new Set(['']), edits = new Map(), expected = new Map(), entries = new Set();
+  const plan = planChanges(index, [{ from: asset, to: destination, directory }]);
+  return { ...plan, value: path.basename(asset), destination };
+}
+
+// Merge all selected assets before patching. Multiple references in one
+// JSON cell must be written together, using offsets in the original string.
+function planChanges(index, changes) {
+  const edits = new Map(), expected = new Map(), entries = new Set();
   const key = c => JSON.stringify([c.file, c.sheet, c.row, c.column, c.rawStart, c.rawEnd]);
-  const others = [], filenames = new Set();
-  if (directory) {
-    for (const file of [...index.inputs, ...index.assetRoots]) {
-      if (inside(asset, file) || inside(destination, file)) throw Error('Cannot rename a configured root or a directory containing project inputs.');
-    }
+  const others = [], filenames = new Set(), moves = new Map();
+  function add(move) {
+    const existing = moves.get(move.from);
+    if (existing && existing.to !== move.to) throw Error('Conflicting sidecar destinations.');
+    moves.set(move.from, move);
   }
+  for (const change of changes) {
+    const { from, to, directory } = change;
+    if (!directory && path.extname(from) !== path.extname(to)) throw Error('Keep the asset extension.');
+    if (directory) {
+      for (const file of [...index.inputs, ...index.assetRoots]) {
+        if (inside(from, file) || inside(to, file)) throw Error('Cannot rename a configured root or a directory containing project inputs.');
+      }
+    }
+    add(change);
+  }
+  const matched = new Set();
+  const direct = new Map(changes.filter(m => !m.directory).map(m => [m.from, m]));
+  const directories = changes.filter(m => m.directory);
   for (const cells of index.files.values()) for (const c of cells) {
     if (!c.field || c.property || c.anchor) continue;
     const from = c.assetGroup?.key[1];
-    if (!from || !(directory ? inside(asset, from) : from === asset)) { others.push(c); continue; }
-    if (!c.policy || c.groups.size !== 1 || c.policy.sidecars.some(t => !/^\{path\}[^{}\\/:]*$/.test(t))) {
+    const matches = from && directories.filter(m => inside(m.from, from));
+    if (from && direct.has(from)) matches.push(direct.get(from));
+    if (!matches?.length) { others.push(c); continue; }
+    if (matches.length !== 1 || !c.policy || c.groups.size !== 1 || c.policy.sidecars.some(t => !/^\{path\}[^{}\\/:]*$/.test(t))) {
       throw Error('Unsupported sidecar template or conflicting asset binding.');
     }
-    for (const s of suffixes(c)) suffix.add(s);
+    const [change] = matches;
+    matched.add(change);
+    const to = change.directory ? path.join(change.to, path.relative(change.from, from)) : change.to;
+    if (!change.directory) for (const s of suffixes(c)) add({ from: from + s, to: to + s });
     filenames.add(path.basename(from));
-    const to = directory ? path.join(destination, path.relative(asset, from)) : destination;
-    const replacement = directory || folder ? relocate(c.value, c.policy, from, to) : spelling(c.value, from, name);
+    const replacement = !change.directory && path.dirname(from) === path.dirname(to)
+      ? spelling(c.value, from, path.basename(to)) : relocate(c.value, c.policy, from, to);
     if (Object.hasOwn(c.catalog, replacement) && c.catalog[replacement] !== from) {
       throw Error('Another asset already resolves as ' + replacement);
     }
@@ -71,26 +96,25 @@ function planRename(index, asset, name, { directory = false, folder } = {}) {
     expected.set(address(c), { value: replacement, file: to });
     edits.set(key(c), { ...c, replacement });
   }
-  if (!edits.size) throw Error('No indexed asset references.');
-  const moves = directory ? [{ from: asset, to: destination, directory }] :
-    [...suffix].map(s => ({ from: asset + s, to: destination + s }));
+  if (!edits.size || matched.size !== changes.length) throw Error('No indexed asset references.');
+  const destinations = new Set([...moves.values()].map(m => m.to));
+  if (destinations.size !== moves.size) throw Error('Duplicate asset destination.');
   for (const c of others) {
     const other = c.assetGroup?.key[1];
     if (!other && c.kind && c.value && filenames.has(c.value.split(/[\\/]/).pop())) {
       throw Error('Unresolved reference with the same filename: ' + c.value);
     }
     const related = other && [other, ...suffixes(c).map(s => other + s)];
-    if (edits.has(key(c)) || (related && moves.some(m => related.includes(m.from) || related.includes(m.to)))) {
+    if (edits.has(key(c)) || related?.some(file => moves.has(file) || destinations.has(file))) {
       throw Error('Conflicting source or sidecar binding.');
     }
-    // A move must not shadow a different asset in another search root.
     if (other) {
       entries.add(c.entry);
       expected.set(address(c), { value: c.value, file: other });
     }
   }
   const cells = [...edits.values()].filter(c => c.replacement !== c.value);
-  return { value: path.basename(asset), cells, unchanged: edits.size - cells.length, entries, expected, moves, destination };
+  return { cells, unchanged: edits.size - cells.length, entries, expected, moves: [...moves.values()] };
 }
 
 function verify(plan, index) {
@@ -211,4 +235,4 @@ async function moveAndCheck(moves, check) {
   }
 }
 
-module.exports = { source, newName, planRename, inspect, moveAndCheck, verify };
+module.exports = { planChanges, suffixes, stamp, treeStamp, absent, source, newName, planRename, inspect, moveAndCheck, verify };

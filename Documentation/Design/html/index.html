@@ -2156,7 +2156,8 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <li>命令直接写盘并复检，失败时尝试恢复原文件。编辑器撤销不适用，请先备份。工程已有错误、绑定有歧义或命中公式、富文本等不支持的单元格时停止。</li>
 </ul>
 <p><strong>资源文件改名</strong>使用 <code>ConfigForge: Rename Asset File and Sidecars</code>。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 <code>{path}.meta</code> 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。</p>
-<p><strong>移动资源或重命名目录</strong>时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 <code>ConfigForge: Move Asset File and Sidecars</code> 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 <code>Icons/Star.svg</code>。再右键 Icons，运行 <code>ConfigForge: Rename Asset Directory</code>，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。请使用这两个命令，普通拖放和系统改名不会触发同步。</p>
+<p><strong>移动资源或重命名目录</strong>时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 <code>ConfigForge: Move Asset File and Sidecars</code> 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 <code>Icons/Star.svg</code>。再右键 Icons，运行 <code>ConfigForge: Rename Asset Directory</code>，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。</p>
+<p><strong>直接在 VS Code 资源管理器操作</strong>也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 <code>configforge.assets.explorerSync</code> 默认为 <code>prompt</code>，可改成 <code>always</code> 自动写盘或 <code>never</code> 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。编辑器撤销不覆盖扩展另行写入的数据。外部文件管理器、终端和复制操作不触发此联动。</p>
 <p><strong>数据行导航与补全</strong>　在受信任的本地工作区打开示例包中的 <code>editor-navigation</code> 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。</p>
 <ul>
 <li>在 CSV 或 Excel 只读视图中悬停，可查看表、字段、目标、源行列、枚举说明、外键目标行或资源路径与配套文件要求。枚举、外键、资源使用不同的语义令牌，实际颜色由 VS Code 主题决定。</li>
@@ -5913,6 +5914,31 @@ export_when = { any = [&quot;client&quot;] }
 <li><code>ConfigForge: Rename Asset Directory</code> 在同一父目录下重命名包含已索引资源的子目录。子目录、未引用文件和空目录整体保留。目录外的同名文件不参与。不能重命名搜索根、基础目录或包含工程输入的目录，不能合并已有目录。</li>
 <li>预览会列出路径和引用变化。扩展按各目标的搜索规则更新 CSV、Excel 中的资源字段、列表、条件分支和嵌套 JSON。跨根移动后引用拼写不变时只复检，无需重写该值。发生歧义、冲突或复检失败时停止并尝试恢复。仅处理索引覆盖的引用，不修改资源内部内容或 Schema 路径声明。</li>
 </ul>
+<h3 id="design-8-vs-code-资源管理器联动">VS Code 资源管理器联动</h3>
+<p>在受信任的本地工作区启用语言服务，使用配套 CLI。先保存工程输入，关闭 Excel 并备份。直接拖放移动、剪切粘贴或按 F2 重命名已引用的资源或其目录时，扩展按移动前的解析结果更新 CSV、Excel 中的标量、列表、条件分支和嵌套 JSON。多选时可以一并选中配套文件。单独移动已声明的配套文件时须保留固定后缀且能唯一确定主文件。</p>
+<p>目录内所有文件随目录移动。如果目录中的资源声明了 <code>{path}.meta</code>，且目录旁有对应的同后缀文件，例如 Icons.meta，扩展也会将它列入联动计划。其他固定后缀同理。配套文件被独立引用、目标已占用、跨工作区或无法确定唯一引用写法时停止联动。</p>
+<p>用户设置 <code>configforge.assets.explorerSync</code> 的取值如下。</p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>VS Code 移动后的行为</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>prompt</code>（默认）</td>
+<td>预览已经移动的路径、待移动的配套文件和引用修改。确认后写盘。</td>
+</tr>
+<tr>
+<td><code>always</code></td>
+<td>自动更新配套文件和引用并复检。</td>
+</tr>
+<tr>
+<td><code>never</code></td>
+<td>关闭资源管理器联动，仍可使用显式命令。</td>
+</tr>
+</tbody></table>
+<p>原始移动由 VS Code 完成。取消时扩展不写盘，复检失败时只尝试恢复扩展改动。检查提示中的路径，必要时撤销原始移动、处理冲突后重试。编辑器撤销不能保证恢复联动写入的数据。需要在移动前预览时可使用上面的显式命令。外部文件操作、复制和删除不在此流程内。</p>
 <h3 id="design-8-project-configsearch-paths">Project Config：search paths</h3>
 <p>Project Config 只放环境相关的搜索路径和默认策略。推荐使用 <code>[[assets.search_paths]]</code>，而不是单个 <code>assets.root</code>：</p>
 <pre><code class="language-toml">[assets]

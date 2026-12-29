@@ -122,6 +122,17 @@
           "default": [],
           "scope": "resource",
           "description": "Project entry files relative to this workspace folder. Defaults to ConfigForge.toml, ConfigForge.yaml, ConfigForge.yml and ConfigForge.cfs."
+        },
+        "configforge.assets.explorerSync": {
+          "type": "string",
+          "scope": "machine",
+          "enum": [
+            "prompt",
+            "always",
+            "never"
+          ],
+          "default": "prompt",
+          "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written directly to disk outside Editor Undo."
         }
       }
     },

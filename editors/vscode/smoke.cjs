@@ -634,9 +634,98 @@ async function checkRename() {
   assert.equal(edits.get(vscode.Uri.file(entry))[0].newText, 'West');
 }
 
+// WorkspaceEdit.renameFile emits VS Code's native will/did pair. Never run
+// this test against a user project or the checked-in fixture.
+async function checkExplorer() {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const { reindex } = require('./navigation.cjs');
+  const { config, invoke } = require('./project.cjs');
+  const folder = vscode.workspace.workspaceFolders[0];
+  const root = await fs.realpath(folder.uri.fsPath);
+  assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), 'editor'));
+  const entry = path.join(root, 'ConfigForge.cfs');
+  const file = name => path.join(root, 'art', name);
+  const uri = name => vscode.Uri.file(file(name));
+  const read = name => fs.readFile(path.join(root, name), 'utf8');
+  const exists = name => fs.stat(file(name)).then(() => true, () => false);
+  const settings = config(folder);
+  await settings.update('assets.explorerSync', 'always', vscode.ConfigurationTarget.Global);
+  await eventually(() => config(folder).get('assets.explorerSync') === 'always', 'Missing Explorer setting');
+  await fs.mkdir(file('Icons'));
+  await fs.mkdir(file('Textures'));
+  await fs.writeFile(file('Icons.meta'), 'identity');
+  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
+  await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
+  async function native(...moves) {
+    const edit = new vscode.WorkspaceEdit();
+    for (const [from, to] of moves) edit.renameFile(uri(from), uri(to));
+    assert(await vscode.workspace.applyEdit(edit), JSON.stringify(moves));
+  }
+  async function checkRefs(star, moon) {
+    await eventually(async () => (await read('uses.csv')).includes(',"42",' + star) &&
+      (await read('gallery.csv')).includes('""' + moon + '"",""' + star + '"",""' + moon + '""') &&
+      await exists(star + '.meta') && await exists(moon + '.meta'), 'Missing native sync: ' + star + ', ' + moon);
+    const index = await reindex(folder, [entry]);
+    const cells = [...index.files.values()].flat();
+    function bound(table, field, value) {
+      assert(cells.some(c => c.table === table && c.field === field && c.value === value &&
+        c.assetGroup?.key[1] === file(value)), [table, field, value].join(' '));
+    }
+    for (const [table, first, second] of [['bundles', moon, star], ['sheet_bundles', star, moon]]) {
+      bound(table, 'payload.recipients[0].icon', first);
+      bound(table, 'payload.recipients[1].icon', second);
+    }
+    bound('uses', 'icon', star);
+    bound('gallery', 'icons[2]', moon);
+    assert.deepEqual((await invoke(folder, entry, undefined, '--check-project')).diagnostics, []);
+  }
+  await native(['Star.svg', 'Nova.svg']);
+  await checkRefs('Nova.svg', 'Moon.svg');
+  await native(['Nova.svg', 'Icons/Nova.svg'], ['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
+  await checkRefs('Icons/Nova.svg', 'Icons/Moon.svg');
+  await native(['Icons', 'Textures/Items']);
+  await checkRefs('Textures/Items/Nova.svg', 'Textures/Items/Moon.svg');
+  assert.equal(await read('art/Textures/Items.meta'), 'identity');
+  await native(['Textures/Items', 'Textures/Sprites']);
+  await checkRefs('Textures/Sprites/Nova.svg', 'Textures/Sprites/Moon.svg');
+  await native(['Textures/Sprites/Nova.svg.meta', 'Star.svg.meta']);
+  await checkRefs('Star.svg', 'Textures/Sprites/Moon.svg');
+  assert.equal(await exists('Textures/Sprites/Nova.svg'), false);
+  const inputs = ['gallery.csv', 'uses.csv', 'links.xlsx', 'bundles.csv', 'bundles.xlsx'];
+  const snapshot = () => Promise.all(inputs.map(name => fs.readFile(path.join(root, name))));
+  const saved = await snapshot();
+  await fs.writeFile(file('Blocked.svg.meta'), 'existing');
+  await native(['Star.svg', 'Blocked.svg']);
+  assert(await exists('Blocked.svg') && await exists('Star.svg.meta'));
+  assert.equal(await read('art/Blocked.svg.meta'), 'existing');
+  assert.deepEqual(await snapshot(), saved);
+  await fs.rename(file('Blocked.svg'), file('Star.svg'));
+
+  await fs.writeFile(entry, (await read('ConfigForge.cfs')).replace('asset_kind Icon {',
+    'asset_kind Icon {\n    deny_path_prefixes = ["Rejected"];'));
+  // A failed post-check must restore ConfigForge's edits without reversing
+  // the user's own operation. A new inode confirms the rollback ran.
+  const inode = () => fs.stat(path.join(root, 'uses.csv')).then(s => s.ino);
+  const original = await inode();
+  await native(['Star.svg', 'Rejected.svg']);
+  await eventually(async () => await inode() !== original && await exists('Star.svg.meta') &&
+    !await exists('Rejected.svg.meta') && (await read('uses.csv')).includes('Star.svg'), 'Missing rollback');
+  assert(await exists('Rejected.svg'));
+  assert.deepEqual(await snapshot(), saved);
+  await fs.rename(file('Rejected.svg'), file('Star.svg'));
+  await settings.update('assets.explorerSync', 'never', vscode.ConfigurationTarget.Global);
+  await eventually(() => config(folder).get('assets.explorerSync') === 'never', 'Missing disabled setting');
+  await native(['Star.svg', 'Disabled.svg']);
+  assert(await exists('Disabled.svg') && await exists('Star.svg.meta'));
+  assert.deepEqual(await snapshot(), saved);
+  console.log('CFS extension Explorer sync passed');
+}
+
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_RENAME) await checkRename();
+  if (process.env.CFS_TEST_EXPLORER) await checkExplorer();
+  else if (process.env.CFS_TEST_RENAME) await checkRename();
   else if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
   else if (process.env.CFS_TEST_ERRORS) await checkDataErrors();
   else if (process.env.CFS_TEST_DATA) await checkNavigation();

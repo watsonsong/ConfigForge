@@ -37,9 +37,10 @@ async function validate(folder, entry) {
 }
 
 function summary(plan, next, files, root) {
-  const lines = [plan.value + ' → ' + next, ''];
+  const lines = [plan.explorer ? plan.cells.length + ' reference edits' : plan.value + ' → ' + next, ''];
   for (const m of plan.moves || []) {
-    lines.push(path.relative(root, m.from) + ' → ' + path.relative(root, m.to));
+    const label = plan.explorer ? (m.native ? 'Moved by VS Code · ' : 'Move sidecar · ') : '';
+    lines.push(label + path.relative(root, m.from) + ' → ' + path.relative(root, m.to));
     if (m.directory) lines.push('Entire directory, including all ' + m.count + ' files and empty subdirectories.');
   }
   if (plan.unchanged) lines.push(plan.unchanged + ' references keep their spelling and will be verified.');
@@ -100,8 +101,12 @@ async function runAsset(folder, index, asset, name, confirm, reindex, options = 
 
 exports.runAsset = runAsset;
 exports.run = run;
-exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex }) => {
+exports.install = (context, { data, folderOf, load, refresh, reset, scheme, reindex, cached }) => {
   let busy = false;
+  require('./explorer-sync.cjs').install(context, {
+    clean, validate, fingerprint, summary, reindex, reset, cached,
+    busy: () => busy, lock: value => { busy = value; }
+  });
   async function changeAsset(uri, operation) {
     if (busy) return;
     busy = true;

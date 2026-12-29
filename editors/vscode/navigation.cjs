@@ -222,7 +222,8 @@ exports.install = context => {
     if (token?.isCancellationRequested || version !== doc.version || !index) return [];
     return (index.files.get(doc.uri.toString()) || []).filter(c => c.location.range.contains(pos));
   }
-  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex });
+  const cached = folder => cache.get(folder.uri.toString())?.task;
+  require('./data-rename.cjs').install(context, { data, folderOf, load, refresh, reset, scheme, reindex, cached });
   require('./cell-help.cjs').install(context, data, select, async doc => {
     const index = await load(folderOf(doc.uri));
     return index?.files.get(doc.uri.toString()) || [];

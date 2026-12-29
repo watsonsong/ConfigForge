@@ -125,6 +125,15 @@ CSV 替换只改命中的元素，按 JSON 和 CSV 两层转义。Excel 复制�
 
 [宿主用例](../../editors/vscode/smoke.cjs)覆盖跨目录往返、跨搜索根且引用不变、配套目标占用、预览期间写入、复检失败回滚、子目录递归改名和纯大小写改名。重读两个来源中的重复列表项和不同分支，检查未引用文件及空目录。[路径单测](../../editors/vscode/test.cjs)覆盖挂载点切换、基础目录、包装写法及省略扩展名。
 
+### 资源管理器原生文件事件
+
+[事件处理](../../editors/vscode/explorer-sync.cjs)使用 [VS Code 文件重命名事件](https://code.visualstudio.com/api/references/vscode-api#workspace.onWillRenameFiles)。资源管理器和 WorkspaceEdit 的文件改名、移动产生事件。目录只收到顶层路径。外部进程、workspace.fs 和扩展内部直接使用的文件系统操作不会递归触发这对事件。
+
+1. onWillRenameFiles 在 waitUntil 中按工作区读取原始绑定和输入指纹，检查工作区信任、资源规则、配套文件及目标冲突。此时只读。使用排序后的新旧 URI 对匹配同一批操作，未收到完成事件的快照在一分钟后释放。
+2. [批量计划](../../editors/vscode/asset-rename.cjs)区分由 VS Code 移动和需补移的文件。目录按子路径映射，已选中的配套文件只验证一次。同一单元格内命中多个资源时，按原始偏移合并写入。所有已索引目标都需对同一位置的新文本达成一致。
+3. onDidRenameFiles 核对移动后的路径、文件身份、目录内容及未移动的配套文件。按用户级设置展示预览或自动执行，写入前重查输入。复检按入口从磁盘重建绑定。拒绝覆盖目标。失败时只逆序恢复扩展负责的文件和数据，保留 VS Code 已完成的移动。显式命令仍负责自身的整组操作。
+4. [宿主测试](../../editors/vscode/smoke.cjs)在独立用户配置和 AGENT_WORK/editor 示例副本下设置 CFS_TEST_EXPLORER=1，以 WorkspaceEdit.renameFile 触发原生事件，重读两种数据源，验证多选、目录同级配套、反向移动、冲突、失败恢复和关闭联动。
+
 ## 实施顺序与验收
 
 | 阶段 | 工作 | 通过条件 |
