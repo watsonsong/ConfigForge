@@ -50,7 +50,7 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
 .weights{display:flex;gap:8px;margin-bottom:14px}
 .weights input,#spanSize{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
 .indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}
@@ -227,6 +227,10 @@ h3:target{background:#fff1b6}
 @media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
 @media(max-width:355px){.wordmark img{display:none}}
 @media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}
+.measureNote{color:#526779;font:400 14px/1.65 system-ui,sans-serif;margin:14px 0 18px}
+.measureNote div{display:grid;grid-template-columns:5em 1fr;gap:6px;margin:4px 0}
+.measureNote b{font-weight:600;color:#405d70}
+@media(max-width:520px){.measureNote div{display:block}.measureNote b{margin-right:10px}}
 </style>
 </head>
 <body>
@@ -257,6 +261,9 @@ h3:target{background:#fff1b6}
     <a href="#lab-origins"><b>12</b> 反查来源</a>
     <a href="#lab-dense"><b>13</b> 稠密槽位</a>
     <a href="#lab-cost"><b>14</b> 抽取成本</a>
+    <a href="#lab-enums"><b>15</b> 枚举取值</a>
+    <a href="#lab-costs"><b>16</b> 消耗列表</a>
+    <a href="#lab-fragments"><b>17</b> 道具片段</a>
   </div>
   <div id="lab-sword" class="lesson" hidden><h1>改一把铁剑的攻击力，游戏怎么知道？</h1><p>道具表的一行代表一把武器。编号 id 让程序找到铁剑，名称 name 用来显示，攻击力 attack 决定界面上显示的数值。每一列叫作字段。这里规定攻击力必须是 1 到 99 的整数。</p>
 <ol>
@@ -371,6 +378,27 @@ h3:target{background:#fff1b6}
 <li><strong>改变候选</strong> 切换为动态过滤，检查静态累计值还能否直接用于本次抽取。</li>
 </ol>
 </div>
+<div id="lab-enums" class="lesson" hidden><h1>任务类型拼错一个字母，能在导出前发现吗？</h1><p>任务 5001 是主线任务。用枚举限定可填的名称，策划就能在导出前发现拼写错误。这里仅检查 quest_type 字段。</p>
+<ol>
+<li><strong>看声明</strong> 在 QuestType 中找到 story，观察它对应的任务种类。</li>
+<li><strong>制造错误</strong> 把输入改成 stroy，检查为什么无法匹配。</li>
+<li><strong>修复</strong> 选回 story。再试 side，比较合法成员和实际业务意图。</li>
+</ol>
+</div>
+<div id="lab-costs" class="lesson" hidden><h1>任务要交两种材料，怎样避免数量配错？</h1><p>任务 5002 要交两种材料。每笔消耗用一个 QuestCost 结构记录，列表按顺序保存多笔消耗。这里只展示编号和数量。</p>
+<ol>
+<li><strong>看顺序</strong> 对照 costs[0] 和 costs[1]，索引从零开始。每个数量只属于同一项的道具。</li>
+<li><strong>制造错误</strong> 将第二项数量改成 0。找到越界的字段，检查第一项有没有变化。</li>
+<li><strong>修复</strong> 填回 3，再试 404 号道具。只有数量有效、引用也存在，模拟才会通过。</li>
+</ol>
+</div>
+<div id="lab-fragments" class="lesson" hidden><h1>铁剑和矿石共用一张表，为什么不能都堆叠？</h1><p>多态道具表让不同来源共用编号。片段是一组按来源启用的字段。矿石启用堆叠字段，铁剑启用装备属性和技能，护甲只有装备属性。</p>
+<ol>
+<li><strong>切换来源</strong> 依次选材料、武器和护甲，观察默认启用的字段组。</li>
+<li><strong>检查依赖</strong> 选武器，取消 attributes，保留 skill。技能要求装备属性，恢复 attributes 后检查通过。</li>
+<li><strong>检查互斥</strong> 再启用 stack。它不能与 attributes 同时出现。关闭 stack，恢复武器的组合。</li>
+</ol>
+</div>
   <div class="sample">
     <strong>教学模拟</strong><span id="carry" aria-live="polite"></span>
     <button type="button" id="standalone">用标准数据独立体验</button>
@@ -483,6 +511,18 @@ h3:target{background:#fff1b6}
         <label>每次加载后抽数<select id="drawCount"><option>1</option><option>100</option><option>10000</option></select></label>
         <label class="toggle"><input type="checkbox" id="dynamicPool">动态过滤候选</label>
       </div>
+      <div class="indexLab" data-lessons="enums" hidden>
+        <label>任务 5001 · quest_type<input id="kindText" value="story" maxlength="30" autocomplete="off"></label>
+        <div id="kindChoices"></div>
+      </div>
+      <div class="indexLab" data-lessons="costs" hidden>
+        <label>第二项 · 道具编号<select id="secondItem"></select></label>
+        <label>第二项 · 数量<input type="number" id="secondAmount" step="1"></label>
+      </div>
+      <div class="indexLab" data-lessons="fragments" hidden>
+        <label>数据来源<select id="itemSource"></select></label>
+        <div id="fragmentChoices"></div>
+      </div>
     </form>
     <div id="preview" aria-live="polite">
       <div class="small"><span id="scope"></span><span id="status"></span></div>
@@ -557,7 +597,7 @@ h3:target{background:#fff1b6}
   <div class="insight" data-for="lab-sword" hidden><blockquote>
 <p>把数值定义在表里，程序就不必写死每件武器的攻击力。导表只负责规则和数据。玩家拥有几把剑，需要游戏另行记录。</p>
 </blockquote>
-<p><a href="../../Manual/README.md#用-cfs-导出一把铁剑">用 CFS 导出同一把铁剑</a> · <a href="../../Manual/dsl.md">查询 DSL 语法</a> · <a href="../../Manual/runtime-integration.md">运行时读取</a></p>
+<p><a href="../../Manual/tutorial/modeling.md">接着学建模</a> · <a href="../../Manual/README.md#用-cfs-导出一把铁剑">用 CFS 导出同一把铁剑</a> · <a href="../../Manual/dsl.md">查询 DSL 语法</a> · <a href="../../Manual/runtime-integration.md">运行时读取</a></p>
 </div>
 <div class="insight" data-for="lab-bare" hidden><blockquote>
 <p>这里假设两个请求依次成功处理，演示的是规则与领取记录如何配合。后面沿着药剂 101 这一行检查上限和外观，再把它交给客户端与服务端。先看上限填错会怎样。</p>
@@ -628,6 +668,21 @@ h3:target{background:#fff1b6}
 <p>实验分别计算累加和比较次数，不预测毫秒数。真实表的每份前缀缓存按全表行数分配，实际收益由加载频率和调用方式决定。</p>
 </blockquote>
 <p><a href="#design-operations-14-权重池的构建和查询成本">实测与选型</a> · <a href="../../Tech/build-benchmarks.md#rust-运行时索引基准">基准方法</a></p>
+</div>
+<div class="insight" data-for="lab-enums" hidden><blockquote>
+<p>枚举约束能检查拼写。主线误填成合法的支线仍要靠业务规则发现。</p>
+</blockquote>
+<p><a href="../../Manual/dsl.md#类型与字段">枚举和结构</a> · <a href="../../../tests/fixtures/standard_project/meta/gameplay.toml">标准任务定义</a></p>
+</div>
+<div class="insight" data-for="lab-costs" hidden><blockquote>
+<p>将相关字段放进同一个结构，调整顺序时就可以整项移动。道具编号引用的是道具表，数量受本字段的范围限制。</p>
+</blockquote>
+<p><a href="../../Manual/editing.md#填写结构体列表">结构体列表的填写方式</a> · <a href="../../../tests/fixtures/standard_project/data/quests.csv">任务原表</a></p>
+</div>
+<div class="insight" data-for="lab-fragments" hidden><blockquote>
+<p>来源决定默认组合。实验允许临时改动组合，只检查片段关系。正式新增来源还需填写该片段要求的字段。</p>
+</blockquote>
+<p><a href="../../Manual/dsl.md#表片段与索引">片段语法</a> · <a href="../../../tests/fixtures/standard_project/meta/items.toml">标准道具定义</a></p>
 </div>
 </section>
 
@@ -868,6 +923,8 @@ h3:target{background:#fff1b6}
 <p>本轮验收 5.1 和 5.2。检查从空目录复现成功、失败、恢复和产物内容，核对语法与解析器、编辑器和真实工程，检查多端目录、旧链接、离线访问与窄屏交互。保留标准工程用于复杂案例，不手工维护平行工程。</p>
 <h4 id="design-0-53--搜索诊断和代码阅读">5.3 · 搜索、诊断和代码阅读</h4>
 <p>读者可以从任意章节查找错误码、字段、命令和源码。单文件手册在本地检索所含章节和课程，分章站点按语言检索章节及游戏案例。结果显示出处与命中片段，按错误码查找时优先直达字典。保留原先的目录筛选。诊断条目使用编译器注册表，区分当前标识和兼容旧码，关联可复现的案例。复制只取代码原文。CFS 复用编辑器语法，其他语言在构建时渲染，离线文件不依赖 CDN。Wiki 保留原生 Markdown 与错误码锚点。</p>
+<h4 id="design-0-54--游戏数据建模与案例可视化">5.4 · 游戏数据建模与案例可视化</h4>
+<p>沿用旧课号，增加可从第 00 课直达的建模专题。三节分别处理任务类型拼写、同一笔消耗的物品与数量、不同道具片段的依赖和互斥。示例投影取自标准工程，课堂只演示选定规则，真实验收使用 CLI。五个案例分别可观察背包原子发放、双端差异、升级进度、带互斥的加权抽取以及任务前置与玩家条件。图形旁保留文字结果，支持独立重置。测量环境和方法用次级字号分行说明，限制与结果同屏保留。</p>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -10168,7 +10225,7 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 </article></main>
 </div>
 <script>
-const labData = {"incoming":{},"items":[{"id":2001,"name":"Iron Ore","rarity_id":2,"price":5},{"id":2002,"name":"Oak Wood","rarity_id":2,"price":3},{"id":2003,"name":"Health Herb","rarity_id":3,"price":8},{"id":3001,"name":"Iron Sword","rarity_id":2,"price":150},{"id":3002,"name":"Hunter Bow","rarity_id":4,"price":180},{"id":3003,"name":"Apprentice Staff","rarity_id":5,"price":220},{"id":4001,"name":"Leather Armor","rarity_id":2,"price":120},{"id":4002,"name":"Iron Armor","rarity_id":4,"price":260},{"id":4003,"name":"Mage Robe","rarity_id":5,"price":180}],"levels":[{"class_id":1,"level":1,"min_exp":0},{"class_id":1,"level":2,"min_exp":100},{"class_id":2,"level":1,"min_exp":0},{"class_id":2,"level":2,"min_exp":150},{"class_id":3,"level":1,"min_exp":0},{"class_id":3,"level":2,"min_exp":200},{"class_id":1,"level":3,"min_exp":300},{"class_id":2,"level":3,"min_exp":400},{"class_id":3,"level":3,"min_exp":500}],"drops":[{"pool_id":100,"entry_id":1,"item_id":2001,"weight":50,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":2,"item_id":2002,"weight":30,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":3,"item_id":2003,"weight":20,"min_player_level":1,"max_player_level":20,"reward_group":2},{"pool_id":200,"entry_id":1,"item_id":3001,"weight":60,"min_player_level":5,"max_player_level":60,"reward_group":3},{"pool_id":200,"entry_id":2,"item_id":4001,"weight":40,"min_player_level":5,"max_player_level":60,"reward_group":4}],"materials":[{"id":2001,"name":"Iron Ore","stack.max_stack":999},{"id":2002,"name":"Oak Wood","stack.max_stack":999},{"id":2003,"name":"Health Herb","stack.max_stack":99}],"quests":[{"quest_id":5001,"title":"First Steps","prerequisite_quest_ids":"[]","required_tags":"","required_class_id":1,"min_player_level":1,"max_player_level":5},{"quest_id":5002,"title":"Forest Hunt","prerequisite_quest_ids":"[5001]","required_tags":"client","required_class_id":2,"min_player_level":2,"max_player_level":8},{"quest_id":5003,"title":"Arcane Trial","prerequisite_quest_ids":"[5001]","required_tags":"","required_class_id":3,"min_player_level":3,"max_player_level":12},{"quest_id":5004,"title":"Daily Hunt","prerequisite_quest_ids":"[]","required_tags":"server","required_class_id":"","min_player_level":5,"max_player_level":60}]};
+const labData = {"kinds":[{"name":"story","desc":"主线任务。"},{"name":"side","desc":"支线任务。"},{"name":"daily","desc":"日常任务。"}],"costs":[{"item_id":2001,"amount":1},{"item_id":2002,"amount":3}],"minimum":1,"variants":[{"provider":"csv","path":"materials.csv","fragments":["stack"]},{"provider":"csv","path":"weapons.csv","fragments":["attributes","skill"]},{"provider":"csv","path":"armors.csv","fragments":["attributes"]}],"presence":[{"kind":"fragment_presence","fragment":"stack","excludes":["attributes"]},{"kind":"fragment_presence","fragment":"skill","requires":["attributes"]}],"incoming":{},"items":[{"id":2001,"name":"Iron Ore","rarity_id":2,"price":5},{"id":2002,"name":"Oak Wood","rarity_id":2,"price":3},{"id":2003,"name":"Health Herb","rarity_id":3,"price":8},{"id":3001,"name":"Iron Sword","rarity_id":2,"price":150},{"id":3002,"name":"Hunter Bow","rarity_id":4,"price":180},{"id":3003,"name":"Apprentice Staff","rarity_id":5,"price":220},{"id":4001,"name":"Leather Armor","rarity_id":2,"price":120},{"id":4002,"name":"Iron Armor","rarity_id":4,"price":260},{"id":4003,"name":"Mage Robe","rarity_id":5,"price":180}],"levels":[{"class_id":1,"level":1,"min_exp":0},{"class_id":1,"level":2,"min_exp":100},{"class_id":2,"level":1,"min_exp":0},{"class_id":2,"level":2,"min_exp":150},{"class_id":3,"level":1,"min_exp":0},{"class_id":3,"level":2,"min_exp":200},{"class_id":1,"level":3,"min_exp":300},{"class_id":2,"level":3,"min_exp":400},{"class_id":3,"level":3,"min_exp":500}],"drops":[{"pool_id":100,"entry_id":1,"item_id":2001,"weight":50,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":2,"item_id":2002,"weight":30,"min_player_level":1,"max_player_level":20,"reward_group":1},{"pool_id":100,"entry_id":3,"item_id":2003,"weight":20,"min_player_level":1,"max_player_level":20,"reward_group":2},{"pool_id":200,"entry_id":1,"item_id":3001,"weight":60,"min_player_level":5,"max_player_level":60,"reward_group":3},{"pool_id":200,"entry_id":2,"item_id":4001,"weight":40,"min_player_level":5,"max_player_level":60,"reward_group":4}],"materials":[{"id":2001,"name":"Iron Ore","stack.max_stack":999},{"id":2002,"name":"Oak Wood","stack.max_stack":999},{"id":2003,"name":"Health Herb","stack.max_stack":99}],"quests":[{"quest_id":5001,"title":"First Steps","prerequisite_quest_ids":"[]","required_tags":"","required_class_id":1,"min_player_level":1,"max_player_level":5},{"quest_id":5002,"title":"Forest Hunt","prerequisite_quest_ids":"[5001]","required_tags":"client","required_class_id":2,"min_player_level":2,"max_player_level":8},{"quest_id":5003,"title":"Arcane Trial","prerequisite_quest_ids":"[5001]","required_tags":"","required_class_id":3,"min_player_level":3,"max_player_level":12},{"quest_id":5004,"title":"Daily Hunt","prerequisite_quest_ids":"[]","required_tags":"server","required_class_id":"","min_player_level":5,"max_player_level":60}]};
 // Shared by the offline lessons and both languages of the published examples.
 function thresholds(levels, job, xp) {
   const rows = levels.filter(r => r.class_id === job).sort((a,b) => a.min_exp - b.min_exp);
@@ -10177,17 +10234,27 @@ function thresholds(levels, job, xp) {
 function eligible(rows, level, closed) {
   return rows.filter(r => level >= r.min_player_level && (closed ? level <= r.max_player_level : level < r.max_player_level));
 }
+function unpicked(rows, picked, policy) {
+  return rows.filter(r => policy === 'repeat' || !picked.some(p =>
+    policy === 'row' ? p === r : p.reward_group === r.reward_group));
+}
+function byTicket(rows, ticket) {
+  return rows.find(r => (ticket -= r.weight) < 0);
+}
+function totalWeight(rows) {
+  return rows.reduce((sum, r) => sum + r.weight, 0);
+}
 
 'use strict';
 const pool100 = labData.drops.filter(r => r.pool_id === 100);
 const valueOfInput = id => byId(id).value;
 const num = id => Number(valueOfInput(id));
 const itemName = id => labData.items.find(r => r.id === id).name;
-const totalWeight = rows => rows.reduce((sum, r) => sum + r.weight, 0);
 let picked = [];
 let frequencies = [];
 
 function resetIndexLab(key) {
+  if (key === 'fragments') setFragments(0);
   if (key === 'tickets') frequencies = [];
   if (key === 'exclusion') picked = [];
   document.querySelectorAll('.indexLab[data-lessons="' + key + '"] :is(input,select)').forEach(el => {
@@ -10202,7 +10269,7 @@ function resetIndexLab(key) {
 
 function renderIndexLab(key) {
   byId('ticketBar').hidden = true;
-  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost }[key];
+  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost, enums, costs, fragments }[key];
   if (!render) return false;
   byId('carry').textContent = '标准工程 · 默认目标 client · 各节可独立重置';
   if (key === 'dense' || key === 'cost') byId('carry').textContent = '存储实验 · 独立估算，不分配模拟表';
@@ -10310,9 +10377,8 @@ function tickets(sample = false) {
 }
 
 function remaining() {
-  const policy = valueOfInput('policy');
-  return pool100.filter(r => policy === 'repeat' || !picked.some(p =>
-    policy === 'row' ? p === r : p.reward_group === r.reward_group));
+  return unpicked(pool100,picked,valueOfInput('policy'));
+
 }
 
 function exclusion() {
@@ -10410,6 +10476,7 @@ function cost() {
 }
 
 function initIndexLabs() {
+  initModels();
   byId('spanLimit').onclick = () => { byId('spanSize').value = denseLimit(); preview(); };
   byId('rowCount').oninput = () => { byId('spanSize').value = num('rowCount'); };
   function restart() {
@@ -10423,11 +10490,72 @@ function initIndexLabs() {
   byId('restartDraw').onclick = () => { restart(); preview(); };
   byId('simulate').onclick = () => tickets(true);
   byId('drawOne').onclick = () => {
-    let ticket = num('drawTicket');
-    picked.push(remaining().find(r => (ticket -= r.weight) < 0));
+    picked.push(byTicket(remaining(),num('drawTicket')));
     byId('drawTicket').value = 0;
     preview();
   };
+}
+
+// Modeling exercises evaluate only the selected rule in the standard project.
+function initModels() {
+  for (const key of [...labData.kinds.map(k => k.name), 'stroy']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = key;
+    button.onclick = () => { byId('kindText').value = key; preview(); };
+    byId('kindChoices').append(button);
+  }
+  const second = labData.costs[1];
+  for (const id of [second.item_id,404]) byId('secondItem').add(new Option(String(id),id));
+  byId('secondAmount').defaultValue = second.amount;
+  labData.variants.forEach((v,i) => byId('itemSource').add(new Option(v.path,i)));
+  for (const name of new Set(labData.variants.flatMap(v => v.fragments))) {
+    const label = document.createElement('label');
+    label.className = 'toggle';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = name;
+    box.defaultChecked = labData.variants[0].fragments.includes(name);
+    label.append(box,name);
+    byId('fragmentChoices').append(label);
+  }
+  byId('itemSource').oninput = () => setFragments(num('itemSource'));
+}
+function setFragments(i) {
+  for (const box of byId('fragmentChoices').querySelectorAll('input'))
+    box.checked = labData.variants[i].fragments.includes(box.value);
+}
+function modelResult(caption, rows, output, issue, explanation) {
+  byId('carry').textContent = '标准工程 · 局部规则模拟';
+  showComparison({caption, rows, warning:!!issue, status:issue || '通过', label:'字段与规则', output, explanation});
+}
+function enums() {
+  const value = valueOfInput('kindText');
+  const kind = labData.kinds.find(k => k.name === value);
+  modelResult('任务 5001 · QuestType',labData.kinds.map(k => [k.name,k.desc,k === kind ? '✓ 命中':'—']),
+    'enum QuestType { ' + labData.kinds.map(k=>k.name).join(', ') + ' }',
+    kind ? '' : '未知枚举值',kind ? '当前选择为' + kind.desc + '确认它符合任务设计。' : '名称不匹配，试试 story。');
+}
+function costs() {
+  const entries = [labData.costs[0],{item_id:num('secondItem'),amount:num('secondAmount')}];
+  const {item_id,amount} = entries[1];
+  const issue = !labData.items.some(r => r.id === item_id) ? '引用不存在' :
+    !Number.isSafeInteger(amount) || amount < labData.minimum ? '数量无效' : '';
+  modelResult('任务 5002 · QuestCost[]',entries.map((e,i)=>['costs['+i+']', 'ID '+e.item_id,'× '+e.amount]),
+    'costs[1].' + (issue === '引用不存在' ? 'item_id → items.id' : 'amount ≥ ' + labData.minimum),
+    issue, issue ? '检查第二项，第一项仍然保留。' : '同一个列表元素中的编号和数量一起读取。');
+}
+function fragments() {
+  const boxes = [...byId('fragmentChoices').querySelectorAll('input')];
+  const on = name => boxes.some(b => b.checked && b.value === name);
+  const rules = labData.presence.flatMap(r => ['requires','excludes'].flatMap(op =>
+    (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
+      invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
+  const broken = rules.find(r => r.invalid);
+  const source = labData.variants[num('itemSource')];
+  modelResult(source.path,boxes.map(b=>[b.value,source.fragments.includes(b.value)?'默认启用':'默认关闭',b.checked?'✓ 启用':'关闭']),
+    rules.map(r=>r.text).join(' · '),broken ? '组合冲突' : '',
+    broken ? '不符合规则：' + broken.text : '当前片段之间没有依赖或互斥冲突。');
 }
 
 

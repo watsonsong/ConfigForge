@@ -25,6 +25,9 @@
     <a href="#lab-origins"><b>12</b> 反查来源</a>
     <a href="#lab-dense"><b>13</b> 稠密槽位</a>
     <a href="#lab-cost"><b>14</b> 抽取成本</a>
+    <a href="#lab-enums"><b>15</b> 枚举取值</a>
+    <a href="#lab-costs"><b>16</b> 消耗列表</a>
+    <a href="#lab-fragments"><b>17</b> 道具片段</a>
   </div>
   <!-- lessons -->
   <div class="sample">
@@ -138,6 +141,18 @@
         <label>池大小<select id="poolSize"><option>1000</option><option>3</option><option>100000</option></select></label>
         <label>每次加载后抽数<select id="drawCount"><option>1</option><option>100</option><option>10000</option></select></label>
         <label class="toggle"><input type="checkbox" id="dynamicPool">动态过滤候选</label>
+      </div>
+      <div class="indexLab" data-lessons="enums" hidden>
+        <label>任务 5001 · quest_type<input id="kindText" value="story" maxlength="30" autocomplete="off"></label>
+        <div id="kindChoices"></div>
+      </div>
+      <div class="indexLab" data-lessons="costs" hidden>
+        <label>第二项 · 道具编号<select id="secondItem"></select></label>
+        <label>第二项 · 数量<input type="number" id="secondAmount" step="1"></label>
+      </div>
+      <div class="indexLab" data-lessons="fragments" hidden>
+        <label>数据来源<select id="itemSource"></select></label>
+        <div id="fragmentChoices"></div>
       </div>
     </form>
     <div id="preview" aria-live="polite">

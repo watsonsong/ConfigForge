@@ -1,0 +1,25 @@
+.demo{background:#102d45;color:white;padding:22px;border-radius:14px;margin:18px 0}
+.demo input{width:100%;accent-color:#3dd7b9;margin:18px 0}
+.demo output{color:#aef1df;font-weight:600;white-space:pre-wrap}
+.demo strong{float:right}
+.demo .options,.demo .options label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.demo .options label{gap:6px;font-size:14px}
+.demo .options input{width:auto;margin:0}
+.demo .diagram{display:grid;gap:10px;margin:14px 0}
+.demo .card{border:1px solid #517083;border-radius:10px;padding:10px 12px;min-width:0;background:#16334a;color:#c4d6df;font-size:14px}
+.demo .card.active{background:#16454d;border-color:#37867e;color:#e6fff7}
+.demo .card.conflict{background:#593839;color:#ffe4c7;border-color:#f6ad77}
+.demo .card>b{display:block;font-size:16px}
+.demo .twoCols,.demo .slotGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.demo .slotGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.demo .side{display:grid;gap:6px}
+.demo .branches{text-align:center}
+.demo progress{display:block;width:100%;height:12px;accent-color:#63dfbe;margin-top:6px}
+.demo .track{position:relative;margin:10px 18px 27px}
+.demo .tick{position:absolute;top:10px;transform:translateX(-50%);font:12px/2 monospace}
+.demo .odds{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-top:6px}
+.demo .odds span{font-size:13px}
+.demo button{cursor:pointer;border:1px solid #70bcb3;color:white;border-radius:8px;background:#16334a;padding:6px 12px;margin:10px 0 0;font:600 14px system-ui}
+.demo button:hover{background:#206567}
+.demo #resetCase{display:block}
+@media(max-width:540px){.demo{padding:14px}.demo .card{padding:8px}.demo .slotGrid{gap:4px}.demo .card>b{font-size:14px}.demo .slotGrid span{font-size:12px}}

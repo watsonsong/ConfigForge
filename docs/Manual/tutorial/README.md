@@ -12,7 +12,7 @@
 
 > 把数值定义在表里，程序就不必写死每件武器的攻击力。导表只负责规则和数据。玩家拥有几把剑，需要游戏另行记录。
 
-[用 CFS 导出同一把铁剑](../README.md#用-cfs-导出一把铁剑) · [查询 DSL 语法](../dsl.md) · [运行时读取](../runtime-integration.md)
+[接着学建模](modeling.md) · [用 CFS 导出同一把铁剑](../README.md#用-cfs-导出一把铁剑) · [查询 DSL 语法](../dsl.md) · [运行时读取](../runtime-integration.md)
 
 ## 签到和副本都送药剂，为什么每天限领三瓶却能拿到四瓶？
 <!-- lesson bare -->

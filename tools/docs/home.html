@@ -57,13 +57,17 @@
   <section class="explore">
     <small>GAME EXAMPLES　/　标准工程</small>
     <h2>用示例工程验证游戏规则</h2>
-    <div class="cases"><!-- game-cases --></div>
+    <div class="cases" role="group" aria-label="选择游戏案例"><!-- game-cases --></div>
+    <p id="caseIntro"></p>
+    <!-- case-preview -->
+    <a id="caseLink">在线查看完整配置、报错与运行代码 ↗</a>
   </section>
   <section class="explore">
     <small>PLAYGROUND　/　互动教程</small>
     <h2>从一个游戏问题开始</h2>
     <div class="topics" role="group" aria-label="选择课程主题">
       <button aria-pressed="true" data-topic="sword">道具与导表</button>
+      <button aria-pressed="false" data-topic="enums">数据建模</button>
       <button aria-pressed="false" data-topic="lookup">查询与掉落</button>
       <button aria-pressed="false" data-topic="dense">存储与性能</button>
     </div>

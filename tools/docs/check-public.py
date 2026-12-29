@@ -1,5 +1,6 @@
 """Check the publication boundary using the same bundler as platform archives."""
 
+import re
 import json
 import os
 from zipfile import ZipFile
@@ -118,7 +119,10 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         assert (checkout / "Community.md").read_text() == "Manual page"
         assert "Quick-Start" in home.read_text()
         assert "1.2.3" in (checkout / "_Footer.md").read_text()
-        assert sum(page.read_text().count("[动手实验]") for page in checkout.glob("*.md")) == 15
+        lessons = re.findall(r'id="lab-([a-z-]+)" class="lesson"', manual.read_text())
+        labs = [key for page in checkout.glob("*.md")
+                for key in re.findall(r"\[动手实验\]\([^)]*#lab-([a-z-]+)\)", page.read_text())]
+        assert lessons and sorted(labs) == sorted(lessons)
         assert not (checkout / "Old.md").exists()
         (checkout / "Old.md").write_bytes(home.read_bytes())
 print("Verified release parity, version rejection and repeatable Wiki sync")

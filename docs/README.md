@@ -2,7 +2,7 @@
 
 ## 按任务进入
 
-[错误码字典](Manual/errors.md) · [配置参数速查](Manual/parameters.md) · 发布时从项目 Schema 生成参数表。
+[品牌图标与横幅](brand/README.md) · [错误码字典](Manual/errors.md) · [配置参数速查](Manual/parameters.md) · 发布时从项目 Schema 生成参数表。
 
 [DSL 语法参考](Manual/dsl.md) · [English field guide](Manual/english.md) · 本地构建时从手册和标准工程插入示例。
 
@@ -10,7 +10,7 @@
 
 [前端注册与加载](Implementation/03-project-module-detail-design.md#33-文件前端) · [跨格式导入规则](Design/03-configuration.md#文件导入与可见性)
 
-[零基础 00](Manual/html/index.html#lab-sword)从修改一把铁剑开始。[入门篇 01～06](Manual/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Manual/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。[存储篇 13～14](Manual/html/index.html#lab-dense)演示跨度与抽取成本，配套[选型与排错](Manual/index-operations.md)。三篇均可离线操作，支持逐课重置。另见[入门讲义](Manual/tutorial/README.md)、[进阶讲义](Manual/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Manual/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
+[零基础 00](Manual/html/index.html#lab-sword)从修改一把铁剑开始。[入门篇 01～06](Manual/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Manual/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。[存储篇 13～14](Manual/html/index.html#lab-dense)演示跨度与抽取成本，配套[选型与排错](Manual/index-operations.md)。[建模篇 15～17](Manual/tutorial/modeling.md)从[任务枚举](Manual/html/index.html#lab-enums)开始，练习结构列表和多态片段。各篇均可离线操作，支持逐课重置。另见[入门讲义](Manual/tutorial/README.md)、[进阶讲义](Manual/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Manual/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
 
 | 读者 | 从这里开始 | 深入阅读 |
 | --- | --- | --- |

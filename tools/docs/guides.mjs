@@ -40,7 +40,7 @@ export function guides(pages, labData, site) {
     meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]')),
     project: fence('toml', code('First-Project', 'toml', 'client_json_shipping')),
     preview: fence('sh', first('client_json_shipping --scope export') + '\n' + first('client_json_shipping --dry-run')),
-    basicLabs: labs('Tutorial'), indexLabs: labs('Index-Tutorial')
+    modelLabs: labs('Modeling'), basicLabs: labs('Tutorial'), indexLabs: labs('Index-Tutorial')
   };
   for (const [key, method] of Object.entries({lookup:'get_by_pool_entry',growth:'floor_by_class_exp',
     tickets:'choose_by_pool',exclusion:'choose_unique_by_family',intervals:'iter_active_by_eligible',origins:'drop_entries'}))

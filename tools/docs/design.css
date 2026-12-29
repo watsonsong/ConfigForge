@@ -43,7 +43,7 @@ main{min-width:0;padding:0 32px 48px}
 article{padding:30px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 @media screen{.learning .layout{display:none}.learning header{position:relative}.lesson{scroll-margin-top:155px}}
 #lab{width:min(calc(100% - 56px),1040px);margin:0 auto;padding:28px 0 50px}
-.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
 .weights{display:flex;gap:8px;margin-bottom:14px}
 .weights input,#spanSize{display:block;width:100%;padding:5px;border:1px solid var(--rule);border-radius:6px}
 .indexLab button{background:var(--teal);color:white;border-radius:7px;padding:6px 10px;margin:4px}

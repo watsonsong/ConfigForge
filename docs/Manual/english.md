@@ -269,3 +269,21 @@ Check the target, table, row and field in the diagnostic. Fix the input and repe
 {{swordBuild}}
 
 {{diagnostics}}
+
+## Modeling | Model quests and items
+
+### Catch a misspelled task type
+
+Quest 5001 is a story quest. Try stroy and restore story. An enum can reject an unknown value, but side is a valid value even when the designer intended story.
+
+### Keep each material with its quantity
+
+Quest 5002 stores the item ID and amount together in each QuestCost element. Set costs[1].amount to zero to see a range error. Restore 3, then try item 404 to isolate a missing reference.
+
+### Share IDs across different kinds of items
+
+Materials use a stack fragment. Weapons use attributes and skill. Armor uses attributes alone. Remove attributes from a weapon to break the skill requirement. Restore it and add stack to trigger exclusion. These experiments check only the selected rules.
+
+Interactive lessons in Chinese
+
+{{modelLabs}}

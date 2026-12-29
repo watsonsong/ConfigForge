@@ -31,7 +31,7 @@
 #sampleData{border:none;background:none;margin:10px 0 0;padding:0;white-space:pre-wrap;overflow-wrap:anywhere;min-height:3.4em;font-size:14px}
 .explore{border-top:1px solid var(--rule);padding:42px 0}
 .explore h2{font-size:30px;margin:8px 0 20px}
-.topics{gap:22px;border-bottom:1px solid var(--rule);margin-bottom:18px}
+.topics{flex-wrap:wrap;gap:22px;border-bottom:1px solid var(--rule);margin-bottom:18px}
 .topics button{padding:0 0 10px;color:var(--muted);border-bottom:3px solid transparent}
 .topics [aria-pressed=true]{color:var(--teal);border-color:currentColor;font-weight:bold}
 .courses,.manualLinks{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
@@ -58,13 +58,11 @@
 }
 
 .language{margin-left:12px;font:600 14px system-ui}
-.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
-.cases a{border-radius:12px;background:#102d45;padding:22px;color:white;font-size:20px;font-weight:650}
-.cases span{display:block;margin-top:8px;color:#aef1df;font-size:15px;font-weight:400}
-
-.actions{flex-wrap:wrap}
-.actions a{padding:10px 15px}
-#restoreSkin{display:block;background:#fff2d9;color:#824800;padding:6px 10px;border-radius:6px;margin-bottom:10px}
+.cases{display:flex;gap:10px;flex-wrap:wrap}
+.cases button{flex:1 1 165px;text-align:left;border:1px solid #bbd8d5;border-radius:12px;background:#f3faf9;padding:15px;color:#14415a;font-size:17px;font-weight:650}
+.cases button[aria-pressed=true]{background:#075e5a;color:white;border-color:#075e5a}
+.cases span{display:block;margin-top:5px;font-size:14px;font-weight:400}
+@media(max-width:540px){.cases button{flex-basis:40%;padding:10px 12px;font-size:15px}.cases span{display:none}}
 .impact,.workflow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .impact{background:var(--mint);padding:16px;border-radius:10px}
 .impact output{font-weight:750;color:#095d56;margin-left:auto}

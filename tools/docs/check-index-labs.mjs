@@ -30,6 +30,14 @@ function exercise() {
     if (el('home').hidden || document.documentElement.scrollWidth > innerWidth ||
         document.querySelector('.layout').offsetWidth) throw Error('Online landing');
     if (el('sampleData').textContent.includes('grant_limit')) throw Error('Private field exposed');
+    const note = document.querySelector('.measureNote');
+    if (parseFloat(getComputedStyle(note).fontSize) >= parseFloat(getComputedStyle(document.body).fontSize))
+      throw Error('Missing caption hierarchy');
+    for (const button of document.querySelectorAll('[data-case]')) {
+      button.click();
+      if (!el('result').textContent || !el('caseLink').href.endsWith('/' + button.dataset.case + '/') ||
+          document.documentElement.scrollWidth > innerWidth) throw Error('Offline preview: ' + button.dataset.case);
+    }
     expect('incoming','4 处直接引用');
     expect('incoming','3 张表');
     const refs = el('refGroups');
@@ -72,7 +80,7 @@ function exercise() {
     route();
     expect('sampleHint', '已过滤');
     const topics = document.querySelectorAll('[data-topic]');
-    for (const [i, size] of [7,6,2].entries()) {
+    for (const [i, size] of [7,3,6,2].entries()) {
       topics[i].click();
       if (document.querySelectorAll('.courses a:not([hidden])').length !== size)
         throw Error('Incorrect topic ' + i);
@@ -195,6 +203,32 @@ function exercise() {
   expect('status', '跨度无效');
   el('resetLesson').click();
   expect('comparison', '100.0%');
+  go('enums');
+  set('kindText','stroy');
+  expect('status','未知枚举值');
+  el('resetLesson').click();
+  expect('status','通过');
+  go('costs');
+  expect('comparison','2002');
+  set('secondAmount',0);
+  expect('status','数量无效');
+  set('secondAmount',3);
+  set('secondItem',404);
+  expect('status','引用不存在');
+  el('resetLesson').click();
+  expect('status','通过');
+  go('fragments');
+  set('itemSource',1);
+  expect('status','通过');
+  const attr = document.querySelector('#fragmentChoices input[value=attributes]');
+  attr.click();
+  expect('explain','skill requires attributes');
+  attr.click();
+  document.querySelector('#fragmentChoices input[value=stack]').click();
+  expect('explain','stack excludes attributes');
+  el('resetLesson').click();
+  expect('status','通过');
+  expect('scope','materials.csv');
   go('cost');
   expect('json', '1 × 10');
   set('drawCount', 10000);
@@ -221,21 +255,42 @@ function exerciseCase() {
   if (input.name === 'ore') {
     check(999, '→ 999');
     check(1001, '999 + 2');
+    document.getElementById('held').click();
+    check(3, '999 + 2');
+    check(2000, en ? 'rejected' : '整笔取消');
+    if (document.querySelector('.slotGrid progress').value !== 998) throw Error('Grant mutated full bag');
   } else if (input.name === 'side') {
     check(1, '5001, 5002, 5003');
     check(2, '5001, 5003, 5004');
+    document.getElementById('badLink').click();
+    if (document.querySelectorAll('.conflict').length !== 1) throw Error('Expected one invalid server reference');
   } else if (input.name === 'job') {
     check(1, en ? 'None' : '无');
     check(2, '5002');
     check(3, '5003');
+    const lv = document.getElementById('questLevel');
+    lv.value = 2;
+    check(3, en ? 'None' : '无');
+    lv.value = 3;
+    document.getElementById('done').click();
+    check(3, en ? 'None' : '无');
   } else if (input.name === 'xp') {
     check(350, en ? 'Class 2 → Lv. 2' : '职业 2 → 等级 2');
+    if (!document.querySelector('.diagram').textContent.includes(en?'50 XP':'50 经验')) throw Error('Missing XP progress');
     check(400, en ? 'Class 2 → Lv. 3' : '职业 2 → 等级 3');
   } else {
     check(20, '2001, 2002, 2003');
+    const pool = () => document.querySelector('.diagram .card');
+    pool().querySelector('button').click();
+    if (!pool().textContent.includes('100%') && !pool().textContent.includes('62.5%')) throw Error('Weight normalization');
+    pool().querySelector('button').click();
+    if (pool().querySelector('button') || !pool().textContent.includes(en?'Excluded':'互斥')) throw Error('Reward group exclusion');
     check(23, en ? 'No drops' : '无掉落');
     check(23, '3001, 4001');
   }
+  document.getElementById('resetCase').click();
+  if (input.value !== input.defaultValue || document.documentElement.scrollWidth > innerWidth)
+    throw Error('Case reset or width');
 }
 
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));

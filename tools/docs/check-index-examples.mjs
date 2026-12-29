@@ -34,7 +34,7 @@ for (const section of ['Manual', 'Design']) {
     const courses = lessonLinks(html.match(/<div class="courses">([\s\S]+?)<\/div>/)[1]);
     assert.deepEqual(courses.map(m => m[0]), lessons.map(m => m[0]), 'Home and tutorial order');
   }
-  assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:15}, (_, i) => i), section);
+  assert.deepEqual(lessons.map(match => Number(match[2])), Array.from({length:18}, (_, i) => i), section);
   for (const [,key] of lessons) assert.ok(html.includes('id="lab-' + key + '"'), section + ': ' + key);
   for (const id of ['first-project', 'editing', 'design-12']) {
     const expected = id === 'design-12' ? section === 'Design' : section === 'Manual';
@@ -42,4 +42,4 @@ for (const section of ['Manual', 'Design']) {
   }
   assert.ok(!html.includes('docs/Archive/'), section);
 }
-console.log('Verified 6 cookbook declarations, chapter selection and 15 lessons in both editions');
+console.log('Verified 6 cookbook declarations, chapter selection and 18 lessons in both editions');

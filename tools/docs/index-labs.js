@@ -3,11 +3,11 @@ const pool100 = labData.drops.filter(r => r.pool_id === 100);
 const valueOfInput = id => byId(id).value;
 const num = id => Number(valueOfInput(id));
 const itemName = id => labData.items.find(r => r.id === id).name;
-const totalWeight = rows => rows.reduce((sum, r) => sum + r.weight, 0);
 let picked = [];
 let frequencies = [];
 
 function resetIndexLab(key) {
+  if (key === 'fragments') setFragments(0);
   if (key === 'tickets') frequencies = [];
   if (key === 'exclusion') picked = [];
   document.querySelectorAll('.indexLab[data-lessons="' + key + '"] :is(input,select)').forEach(el => {
@@ -22,7 +22,7 @@ function resetIndexLab(key) {
 
 function renderIndexLab(key) {
   byId('ticketBar').hidden = true;
-  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost }[key];
+  const render = { lookup, growth, tickets, exclusion, intervals, origins, dense, cost, enums, costs, fragments }[key];
   if (!render) return false;
   byId('carry').textContent = '标准工程 · 默认目标 client · 各节可独立重置';
   if (key === 'dense' || key === 'cost') byId('carry').textContent = '存储实验 · 独立估算，不分配模拟表';
@@ -130,9 +130,8 @@ function tickets(sample = false) {
 }
 
 function remaining() {
-  const policy = valueOfInput('policy');
-  return pool100.filter(r => policy === 'repeat' || !picked.some(p =>
-    policy === 'row' ? p === r : p.reward_group === r.reward_group));
+  return unpicked(pool100,picked,valueOfInput('policy'));
+
 }
 
 function exclusion() {
@@ -230,6 +229,7 @@ function cost() {
 }
 
 function initIndexLabs() {
+  initModels();
   byId('spanLimit').onclick = () => { byId('spanSize').value = denseLimit(); preview(); };
   byId('rowCount').oninput = () => { byId('spanSize').value = num('rowCount'); };
   function restart() {
@@ -243,9 +243,70 @@ function initIndexLabs() {
   byId('restartDraw').onclick = () => { restart(); preview(); };
   byId('simulate').onclick = () => tickets(true);
   byId('drawOne').onclick = () => {
-    let ticket = num('drawTicket');
-    picked.push(remaining().find(r => (ticket -= r.weight) < 0));
+    picked.push(byTicket(remaining(),num('drawTicket')));
     byId('drawTicket').value = 0;
     preview();
   };
+}
+
+// Modeling exercises evaluate only the selected rule in the standard project.
+function initModels() {
+  for (const key of [...labData.kinds.map(k => k.name), 'stroy']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = key;
+    button.onclick = () => { byId('kindText').value = key; preview(); };
+    byId('kindChoices').append(button);
+  }
+  const second = labData.costs[1];
+  for (const id of [second.item_id,404]) byId('secondItem').add(new Option(String(id),id));
+  byId('secondAmount').defaultValue = second.amount;
+  labData.variants.forEach((v,i) => byId('itemSource').add(new Option(v.path,i)));
+  for (const name of new Set(labData.variants.flatMap(v => v.fragments))) {
+    const label = document.createElement('label');
+    label.className = 'toggle';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = name;
+    box.defaultChecked = labData.variants[0].fragments.includes(name);
+    label.append(box,name);
+    byId('fragmentChoices').append(label);
+  }
+  byId('itemSource').oninput = () => setFragments(num('itemSource'));
+}
+function setFragments(i) {
+  for (const box of byId('fragmentChoices').querySelectorAll('input'))
+    box.checked = labData.variants[i].fragments.includes(box.value);
+}
+function modelResult(caption, rows, output, issue, explanation) {
+  byId('carry').textContent = '标准工程 · 局部规则模拟';
+  showComparison({caption, rows, warning:!!issue, status:issue || '通过', label:'字段与规则', output, explanation});
+}
+function enums() {
+  const value = valueOfInput('kindText');
+  const kind = labData.kinds.find(k => k.name === value);
+  modelResult('任务 5001 · QuestType',labData.kinds.map(k => [k.name,k.desc,k === kind ? '✓ 命中':'—']),
+    'enum QuestType { ' + labData.kinds.map(k=>k.name).join(', ') + ' }',
+    kind ? '' : '未知枚举值',kind ? '当前选择为' + kind.desc + '确认它符合任务设计。' : '名称不匹配，试试 story。');
+}
+function costs() {
+  const entries = [labData.costs[0],{item_id:num('secondItem'),amount:num('secondAmount')}];
+  const {item_id,amount} = entries[1];
+  const issue = !labData.items.some(r => r.id === item_id) ? '引用不存在' :
+    !Number.isSafeInteger(amount) || amount < labData.minimum ? '数量无效' : '';
+  modelResult('任务 5002 · QuestCost[]',entries.map((e,i)=>['costs['+i+']', 'ID '+e.item_id,'× '+e.amount]),
+    'costs[1].' + (issue === '引用不存在' ? 'item_id → items.id' : 'amount ≥ ' + labData.minimum),
+    issue, issue ? '检查第二项，第一项仍然保留。' : '同一个列表元素中的编号和数量一起读取。');
+}
+function fragments() {
+  const boxes = [...byId('fragmentChoices').querySelectorAll('input')];
+  const on = name => boxes.some(b => b.checked && b.value === name);
+  const rules = labData.presence.flatMap(r => ['requires','excludes'].flatMap(op =>
+    (r[op] || []).map(other => ({text:r.fragment+' '+op+' '+other,
+      invalid:on(r.fragment) && (op === 'requires' ? !on(other) : on(other))}))));
+  const broken = rules.find(r => r.invalid);
+  const source = labData.variants[num('itemSource')];
+  modelResult(source.path,boxes.map(b=>[b.value,source.fragments.includes(b.value)?'默认启用':'默认关闭',b.checked?'✓ 启用':'关闭']),
+    rules.map(r=>r.text).join(' · '),broken ? '组合冲突' : '',
+    broken ? '不符合规则：' + broken.text : '当前片段之间没有依赖或互斥冲突。');
 }

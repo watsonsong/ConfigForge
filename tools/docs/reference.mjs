@@ -111,15 +111,18 @@ export function evidence(en) {
     return `<tr><td>${name}</td><td>${median(samples[1])} s</td><td>${median(samples[4])} s</td></tr>`;
   });
   const words = en ? ['Build measurements','Export types','Validators','Workload','Serial','4 workers',
-    'CSV rows per table. Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only.',
+    'Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only.',
     'Reproduce from the source checkout','Samples'] :
     ['实际构建耗时','导出类型','内置校验器','构建内容','串行','4 线程',
-    '行 CSV。Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。',
+    'Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。',
     '从源码复测','采样记录'];
   return `<h2>${words[0]}</h2>
     <p>${inventory.generators} ${words[1]} · ${rules.length} ${words[2]}</p>
     <table><thead><tr><th>${words[3]}</th><th>${words[4]}</th><th>${words[5]}</th></tr></thead><tbody>${rows.join('')}</tbody></table>
-    <p>${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision} · ${bench.tables} × ${bench.rows} ${words[6]}</p>
+    <aside class="measureNote">
+      <div><b>${en?'Setup':'测试环境'}</b>${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision} · ${bench.tables} × ${bench.rows} ${en?'CSV rows':'行 CSV'}</div>
+      <div><b>${en?'Method':'测量方式'}</b>${words[6]}</div>
+    </aside>
     <details><summary>${words[7]}</summary><pre>cargo build --release --locked
 python3 tools/benchmark.py heavy --jobs 1 4 --repeat 6 --verify-json
 python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>

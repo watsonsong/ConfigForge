@@ -31,3 +31,7 @@ h3:target{background:#fff1b6}
 @media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
 @media(max-width:355px){.wordmark img{display:none}}
 @media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}
+.measureNote{color:#526779;font:400 14px/1.65 system-ui,sans-serif;margin:14px 0 18px}
+.measureNote div{display:grid;grid-template-columns:5em 1fr;gap:6px;margin:4px 0}
+.measureNote b{font-weight:600;color:#405d70}
+@media(max-width:520px){.measureNote div{display:block}.measureNote b{margin-right:10px}}

@@ -1,5 +1,6 @@
+import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
-import { scenarios, editorIntro } from './game-cases.mjs';
+import { scenarios, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
 import {userSource, evidence} from './reference.mjs';
 import { taskStart, chapters as manual, tutorials, navigationTitle } from './manual.mjs';
 import { renderPublic, sourceUrl } from './render-public.mjs';
@@ -154,21 +155,35 @@ function render({ user, chapters, output: relative }) {
       }));
     });
   }
+  const meta = file => parseToml(asset('../../tests/fixtures/standard_project/meta/' + file + '.toml'));
+  const game = meta('gameplay');
+  const items = meta('items').tables.find(t => t.name === 'items');
+  const cost = game.structs.find(t => t.name === 'QuestCost');
+  const payment = records('quests','quest_id costs[0].item_id costs[0].amount costs[1].item_id costs[1].amount')
+    .find(r => r.quest_id === 5002);
   const labData = {
+    kinds: game.enums.find(e => e.name === 'QuestType').values,
+    costs: [0,1].map(i => ({item_id:payment['costs['+i+'].item_id'],amount:payment['costs['+i+'].amount']})),
+    minimum: cost.fields.find(f => f.name === 'amount').validators.find(v => v.kind === 'range').min,
+    variants: items.sources,
+    presence: items.validators.filter(v => v.kind === 'fragment_presence'),
     incoming: user ? JSON.parse(asset('references.json')) : {},
-    items: ['materials', 'weapons', 'armors'].flatMap(name => records(name, 'id name rarity_id price')),
+    items: items.sources.flatMap(s => records(s.path.slice(0,-4), 'id name rarity_id price')),
     levels: records('class_levels', 'class_id level min_exp'),
     drops: records('loot_pools', 'pool_id entry_id item_id weight min_player_level max_player_level reward_group'),
     materials: records('materials', 'id name stack.max_stack'),
     quests: records('quests', 'quest_id title prerequisite_quest_ids required_tags required_class_id min_player_level max_player_level')
   };
 
+  if (user) labData.cases = Object.fromEntries(scenarios.map(([id,{zh}]) =>
+    [id,{...caseSettings(pageName(id),false,labData),intro:zh[1]}]));
   const home = user ? asset('home.html')
     .replace('<!-- editor -->', () => editorIntro(false))
     .replace('<!-- game-cases -->', () => scenarios.map(([id, {zh}]) => {
       const [title, question] = zh[0].split(' · ');
-      return '<a href="https://watsonsong.github.io/ConfigForge/zh-CN/' + id + '/">' + title + '<span>' + question + ' →</span></a>';
+      return '<button type="button" data-case="' + id + '" aria-pressed="false">' + title + '<span>' + question + '</span></button>';
     }).join(''))
+    .replace('<!-- case-preview -->', () => caseView(false))
     .replace('<!-- evidence -->', () => evidence(false))
     .replace('<!-- courses -->', () => courses.join('\n'))
     .replace('<!-- chapters -->', () => navigation.join('\n')) : '';
@@ -179,7 +194,7 @@ function render({ user, chapters, output: relative }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ConfigForge · 互动教程与设计手册</title>
 <style>
-${asset('design.css')}${readerStyle}${user ? asset('home.css') : ''}</style>
+${asset('design.css')}${readerStyle}${user ? asset('home.css') + asset('case.css') : ''}</style>
 </head>
 <body>
 ${tutorial}
@@ -196,7 +211,7 @@ ${home}
 const labData = ${JSON.stringify(labData).replaceAll('<', '\\u003c')};
 ${asset('queries.js')}
 ${asset('index-labs.js')}
-${user ? asset('home.js') : ''}
+${user ? asset('case.js') + asset('home.js') : ''}
 ${asset('design.js')}</script>
 <script>${readerScript}</script>
 </body>

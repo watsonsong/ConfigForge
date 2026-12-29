@@ -17,6 +17,17 @@ function setupHome() {
   for (const button of topicButtons) button.onclick = () => chooseTopic(button);
   chooseTopic(topicButtons[0]);
 
+  const caseButtons = document.querySelectorAll('[data-case]');
+  function chooseCase(button) {
+    const id = button.dataset.case;
+    const spec = labData.cases[id];
+    caseButtons.forEach(b => b.setAttribute('aria-pressed',b === button));
+    byId('caseIntro').textContent = spec.intro;
+    byId('caseLink').href = 'https://watsonsong.github.io/ConfigForge/zh-CN/' + id + '/';
+    mountCase(spec,labData[spec.field]);
+  }
+  caseButtons.forEach(button => button.onclick = () => chooseCase(button));
+  chooseCase(caseButtons[0]);
   const inspect = byId('inspectItem');
   for (const row of labData.items) inspect.add(new Option(row.id + ' · ' + row.name, row.id));
   inspect.value = '2001';

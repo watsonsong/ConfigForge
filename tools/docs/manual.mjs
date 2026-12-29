@@ -37,6 +37,7 @@ export const tasks = [
   {zh:'互动教程', en:'Tutorials', entries:[
     ['../Manual/tutorial/README.md', 'lab-sword', 'Tutorial'],
     ['../Manual/tutorial/indexes.md', 'lab-lookup', 'Index-Tutorial'],
+    ['../Manual/tutorial/modeling.md', 'lab-enums', 'Modeling'],
   ]},
 ];
 export const chapters = tasks.slice(0,-1).flatMap(group => group.entries);

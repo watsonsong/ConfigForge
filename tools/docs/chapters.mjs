@@ -1,5 +1,5 @@
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
-import { editorIntro } from './game-cases.mjs';
+import { editorIntro, caseSettings, caseView } from './game-cases.mjs';
 import { evidence } from './reference.mjs';
 import { Marked } from 'marked';
 import { readFileSync } from 'node:fs';
@@ -13,20 +13,10 @@ const repo = 'https://github.com/watsonsong/ConfigForge';
 const style = readFileSync(new URL('chapters.css', import.meta.url), 'utf8');
 
 function demo(key, en, data) {
-  const [name, rows, min, max, value, title] = {
-    Inventory: ['ore',data.materials,1,3 * data.materials.find(r => r.id === 2001)['stack.max_stack'],1001,en?'Ore in an empty bag':'空背包收到的矿石数'],
-    Targets: ['side',data.quests,1,2,1,en?'View (1 client, 2 server)':'查看目标（1 客户端，2 服务端）'],
-    Quests: ['job',data.quests,1,3,2,en?'Class at level 3 after 5001':'完成 5001 的 3 级玩家职业'],
-    Leveling: ['xp',data.levels,0,600,350,en?'Experience':'累计经验'],
-    Loot: ['level',data.drops,1,65,23,en?'Player level':'玩家等级']
-  }[key];
-  const scripts = ['queries.js', 'case.js'].map(name => readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n');
-  return `<section class="demo" hidden><label for="query">${title}<strong id="current"></strong></label>
-    <input id="query" name="${name}" type="range" min="${min}" max="${max}" value="${value}">
-    <output id="result" for="query"></output></section>
-    <script>const rows = ${JSON.stringify(rows).replaceAll('<','\\u003c')};
-    ${scripts}
-    slider.parentElement.hidden = false;</script>`;
+  const spec = caseSettings(key,en,data);
+  const scripts = ['queries.js','case.js'].map(name => readFileSync(new URL(name, import.meta.url),'utf8')).join('\n');
+  const args = JSON.stringify([spec,data[spec.field]]).replaceAll('<','\\u003c');
+  return caseView(en) + `<script>${scripts}\nmountCase(...${args});</script>`;
 }
 
 export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, anchorSet, output}) {
@@ -144,7 +134,7 @@ ${key ? `<nav><b>${en?'Game examples':'工程案例'}</b>${nav(cases.keys())}${g
     files.set('search-' + lang + '.js','window.configForgeSearch=' + JSON.stringify(searchRows) + ';\n');
   }
   files.set('reader.js',readerScript);
-  files.set('guides.css', style + '\n' + readerStyle);
+  files.set('guides.css', style + '\n' + readerStyle + readFileSync(new URL('case.css',import.meta.url),'utf8'));
   files.set('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     [site, ...urls].map(loc => '<url><loc>'+loc+'</loc></url>').join('\n') + '\n</urlset>\n');
   return files;
