@@ -29,6 +29,7 @@ pub(super) struct Site {
 #[derive(Default)]
 pub(super) struct Index {
     pub sites: Vec<Site>,
+    pub inheritance: Vec<(Range, String)>,
     // A field path can enter an inline fragment, a typed fragment or a struct.
     pub children: HashMap<(String, String), String>,
     pub implicit: HashMap<(String, String), String>,
@@ -144,10 +145,19 @@ impl Index {
             {
                 space = Space::Field(owner.clone());
             }
+            let range = pos.locate(&s.at, &s.value, false);
+            if let Some(r) = range
+                && let Some(child) = s
+                    .key
+                    .strip_prefix("asset_kinds/")
+                    .and_then(|k| k.strip_suffix("/extends"))
+            {
+                result.inheritance.push((r, child.to_owned()));
+            }
             result.sites.push(Site {
                 space,
                 name: s.value.clone(),
-                range: pos.locate(&s.at, &s.value, false),
+                range,
                 declaration,
             });
         }

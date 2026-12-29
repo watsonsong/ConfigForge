@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod bindings;
 mod rename;
 pub(super) use rename::Prepared;
 mod features;
@@ -48,6 +49,21 @@ pub(super) struct Workspace {
 }
 
 impl Workspace {
+    pub(super) fn component(&self, uri: &Uri) -> BTreeSet<Uri> {
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![uri.clone()];
+        while let Some(next) = todo.pop() {
+            if seen.insert(next.clone()) {
+                for graph in [&self.edges, &self.dependents] {
+                    if let Some(neighbors) = graph.get(&next) {
+                        todo.extend(neighbors.iter().cloned());
+                    }
+                }
+            }
+        }
+        seen
+    }
+
     pub fn initialize(&mut self, params: &Value) {
         let folder_uris = params["workspaceFolders"]
             .as_array()
@@ -244,7 +260,9 @@ impl Workspace {
     }
 
     pub fn navigation(&self, method: &str, uri: &Uri, p: Position, include: bool) -> Option<Value> {
-        let name = self.get(uri)?.name_at(p)?;
+        let Some(name) = self.get(uri)?.name_at(p) else {
+            return self.member_navigation(method, uri, p, include);
+        };
         let (owner, d) = self.resolve(uri, name)?;
         let location = json!({"uri":owner,"range":d.range});
         Some(match method {
@@ -274,6 +292,12 @@ impl Workspace {
     }
 
     pub fn completion(&self, uri: &Uri, doc: &Document, offset: usize) -> Value {
+        let probe = path(uri).and_then(|p| symbols::probe(&p, &doc.text, offset, doc.cfs));
+        if let Some(probe) = &probe
+            && probe.member
+        {
+            return self.member_items(uri, probe);
+        }
         let mut names = BTreeSet::new();
         let mut ambiguous = BTreeSet::new();
         for (_, d) in self.visible(uri) {
@@ -289,9 +313,7 @@ impl Workspace {
                 names.extend(doc.names.iter().cloned());
             }
             hints::complete(&doc.text[..offset], &names.into_iter().collect::<Vec<_>>())
-        } else if let Some(p) = path(uri)
-            && let Some(probe) = symbols::probe(&p, &doc.text, offset)
-        {
+        } else if let Some(probe) = probe {
             if self.modules[uri].invalid {
                 names.extend(probe.module.definitions.into_iter().map(|d| d.name));
             }

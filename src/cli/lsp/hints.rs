@@ -43,6 +43,8 @@ const ANNOTATIONS: &[&str] = &[
     "range",
     "length",
     "ref",
+    "asset_kind",
+    "foreign_key",
     "export_any",
     "validate",
 ];

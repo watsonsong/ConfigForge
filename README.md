@@ -64,6 +64,12 @@ In trusted workspaces the extension starts `config-forge lsp --stdio` from PATH.
 
 Open `editor/ConfigForge.cfs` and press F12 on the type in `state: State;` to jump to `Types.yaml`. Hover shows the definition. Find All References lists bound uses in the loaded import graph. Type completion and navigation work across CFS, TOML and YAML for local and directly imported structs and enums. Set `configforge.languageServer.projects` to workspace-relative entry paths for nested projects. Use relative imports inside the same workspace folder.
 
+Press F12 on `id` in `by_id(id)` to jump to its declaration. Shift+F12 lists references. Trigger suggestions inside the parentheses to see the current table’s fields. The same commands work for fields, tables, indexes, foreign keys, asset kinds and search path names across CFS, YAML and TOML.
+
+- Use `@ref(` or `target_table` for visible tables, `target_index` for indexes on the selected table and `relation` for local foreign keys.
+- Use `@asset_kind(`, `asset_kind` or `extends` for visible asset kinds. Entries in `search_paths` refer to project search path names. File paths are outside symbol lookup.
+- After a dot, suggestions follow the nested struct or fragment. If suggestions are missing, check direct imports, ambiguous names and unfinished delimiters.
+
 Press F2 on `State` to preview the YAML declaration and its CFS references. Try `id` to see the field and its use in `by_id(id)`. Fields with the same name in other tables stay unchanged.
 
 Rename supports enums, structs, fields, tables, indexes, foreign key names, asset kinds and search path names in the loaded CFS, YAML and TOML import graph. Table edits include `@ref` and `target_table`. Asset kind edits include `asset_kind` and `extends`. Configure all relevant entry points first. Check the preview, update external code and CSV/XLSX headers separately, then run a project dry run. File locations and asset paths stay unchanged. Conflicts, ambiguous bindings or stale snapshots can prevent a rename.

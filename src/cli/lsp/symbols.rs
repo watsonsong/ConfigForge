@@ -290,52 +290,5 @@ fn incomplete_imports(text: &str) -> Vec<PathBuf> {
     result
 }
 
-// Check an incomplete YAML/TOML scalar against its actual structural role.
-// This avoids offering types in unrelated string values or comments.
-pub(super) struct Probe {
-    pub module: Module,
-    pub open: &'static str,
-    pub close: &'static str,
-}
-
-pub(super) fn probe(path: &Path, text: &str, offset: usize) -> Option<Probe> {
-    const MARKER: &str = "ConfigForgeCompletionProbe";
-    let prefix = &text[..offset];
-    let start = prefix
-        .trim_end_matches(|ch: char| ch == '_' || ch.is_alphanumeric())
-        .len();
-    let end = text.len()
-        - text[offset..]
-            .trim_start_matches(|ch: char| ch == '_' || ch.is_alphanumeric())
-            .len();
-    let before = &text[..start];
-    let after = &text[end..];
-    let quoted = before.ends_with(['"', '\'']);
-    let (open, close) = if quoted {
-        let quote = before.chars().next_back()?;
-        if after.starts_with(quote) || after.starts_with("[]") {
-            ("", "")
-        } else if quote == '"' {
-            ("", "\"")
-        } else {
-            ("", "'")
-        }
-    } else if path.extension()?.eq_ignore_ascii_case("toml") {
-        ("\"", "\"")
-    } else {
-        ("", "")
-    };
-    let token = format!("{open}{MARKER}{close}");
-    let module = Module::parse(path, &format!("{before}{token}{after}"), false);
-    let line = prefix.bytes().filter(|&b| b == b'\n').count() as u32;
-    let column = before.rsplit('\n').next()?.encode_utf16().count() as u32 + open.len() as u32;
-    module
-        .usages
-        .iter()
-        .any(|u| u.name == MARKER && u.range.start == Position::new(line, column))
-        .then_some(Probe {
-            module,
-            open,
-            close,
-        })
-}
+mod probe;
+pub(super) use probe::{Probe, probe};

@@ -560,15 +560,20 @@ fields=[{name='mode',type="St\u0061te"}]
     }
 }
 
-fn member(uri: &str, text: &str, needle: &str, id: i32, new: &str) -> Value {
+fn request_at(uri: &str, text: &str, needle: &str, id: i32, method: &str) -> Value {
     let prefix = &text[..text.rfind(needle).unwrap()];
     let mut r = query(
         id,
-        "rename",
+        method,
         prefix.matches('\n').count() as u32,
         prefix.rsplit('\n').next().unwrap().encode_utf16().count() as u32,
     );
     r["params"]["textDocument"]["uri"] = json!(uri);
+    r
+}
+
+fn member(uri: &str, text: &str, needle: &str, id: i32, new: &str) -> Value {
+    let mut r = request_at(uri, text, needle, id, "rename");
     r["params"]["newName"] = json!(new);
     r
 }
@@ -741,4 +746,199 @@ tables:
         messages.iter().find(|m| m["id"] == 6).unwrap()["error"]["code"],
         -32803
     );
+}
+
+fn labels(messages: &[Value], id: i32) -> Vec<&str> {
+    answer(messages, id)
+        .as_array()
+        .unwrap_or_else(|| panic!("no items for {id}"))
+        .iter()
+        .map(|v| v["label"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn navigate_and_complete_scoped_members() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let yaml = file_uri(&root.join("Model.yaml"));
+    let main = file_uri(&root.join("ConfigForge.toml"));
+    let child = file_uri(&root.join("Goods.cfs"));
+    let model = r#"assets:
+  search_paths: [{name: game, root: game, kind: filesystem}]
+asset_kinds:
+  Sprite: {search_paths: [game]}
+structs:
+  Stats: {fields: {power: int}}
+tables:
+  items:
+    kind: collection
+    source: items.csv
+    fields: {id: int, amount: int, stats: Stats}
+    indexes: {pk: {fields: [id], unique: true}}
+"#;
+    let goods = r#"import "Model.yaml";
+collection goods {
+    source csv("goods.csv");
+    id: int @ref(items);
+    art: asset @asset_kind(Sprite);
+    primary unique index by_id(id);
+}"#;
+    let project = r#"imports=["Model.yaml","Goods.cfs"]
+[[asset_kinds]]
+name="Button"
+extends="Sprite"
+search_paths=["game"]
+[[tables]]
+name="prices"
+kind="collection"
+source="prices.csv"
+fields=[{name="id",type="int",foreign_key={target_table="items"}},{name="amount",type="int"}]
+foreign_keys=[{name="item",fields=["id"],target_table="items",target_index="pk"}]
+validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",right="amount"}]"#;
+    let ask = |needle, id, method| request_at(&main, project, needle, id, method);
+    let cfs = |needle, id, method| request_at(&child, goods, needle, id, method);
+    let mut refs = cfs("items)", 9, "references");
+    refs["params"]["context"] = json!({"includeDeclaration":true});
+    let messages = exchange(vec![
+        opened(&main, "toml", project),
+        opened(&child, "cfs", goods),
+        opened(&yaml, "yaml", model),
+        ask("amount", 1, "definition"),
+        ask("pk", 2, "definition"),
+        ask("item\",left", 3, "definition"),
+        cfs("Sprite", 4, "definition"),
+        ask("game", 5, "definition"),
+        cfs("id);", 6, "definition"),
+        cfs("Sprite", 7, "references"),
+        ask("game", 8, "references"),
+        refs,
+        ask("amount", 10, "completion"),
+        ask("item\",left", 11, "completion"),
+        ask("pk", 12, "completion"),
+        cfs("Sprite", 13, "completion"),
+        cfs("id);", 14, "completion"),
+        cfs("items)", 15, "completion"),
+        ask("game", 16, "completion"),
+        ask("prices.csv", 17, "completion"),
+        cfs("by_id", 18, "references"),
+        request_at(&yaml, model, "id]", 19, "completion"),
+        ask("id\"]", 20, "references"),
+    ]);
+    for (id, uri, line) in [
+        (1, &yaml, 10),
+        (2, &yaml, 11),
+        (3, &main, 10),
+        (4, &yaml, 3),
+        (5, &yaml, 1),
+        (6, &child, 3),
+    ] {
+        assert_eq!(answer(&messages, id)["uri"], *uri, "request {id}");
+        assert_eq!(answer(&messages, id)["range"]["start"]["line"], line);
+    }
+    for (id, count) in [(7, 2), (8, 2), (9, 4), (18, 0), (20, 1)] {
+        assert_eq!(
+            answer(&messages, id).as_array().unwrap().len(),
+            count,
+            "request {id}"
+        );
+    }
+    assert_eq!(labels(&messages, 10), ["amount", "id", "stats"]);
+    assert_eq!(labels(&messages, 11), ["id", "item"]);
+    assert_eq!(labels(&messages, 12), ["pk"]);
+    assert_eq!(labels(&messages, 13), ["Sprite"]);
+    assert_eq!(labels(&messages, 14), ["art", "id"]);
+    assert_eq!(labels(&messages, 15), ["goods", "items"]);
+    assert_eq!(labels(&messages, 16), ["game"]);
+    assert!(answer(&messages, 17).is_null());
+    assert_eq!(labels(&messages, 19), ["amount", "id", "stats"]);
+}
+
+#[test]
+fn member_completion_while_typing() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::write(
+        root.join("Models.cfs"),
+        "asset_kind Icon {} collection items { source csv(\"items.csv\"); id: int; }",
+    )
+    .unwrap();
+    for (lang, text, candidates) in [
+        (
+            "cfs",
+            "import \"Models.cfs\"; collection goods { source csv(\"goods.csv\"); id: int @ref(",
+            vec!["goods", "items"],
+        ),
+        (
+            "cfs",
+            "import \"Models.cfs\"; struct Item { @asset_kind(Ic",
+            vec!["Icon"],
+        ),
+        (
+            "cfs",
+            "collection goods { source csv(\"goods.csv\"); id: int; primary unique index pk(",
+            vec!["id"],
+        ),
+        (
+            "toml",
+            "imports=['Models.cfs']\n[[asset_kinds]]\nname='Fancy'\nextends = ",
+            vec!["Icon"],
+        ),
+        (
+            "yaml",
+            "imports: [Models.cfs]\nstructs:\n  Item:\n    fields:\n      id:\n        type: int\n        ref: ",
+            vec!["items"],
+        ),
+    ] {
+        let uri = file_uri(&root.join(format!("ConfigForge.{lang}")));
+        let messages = exchange(vec![
+            opened(&uri, lang, text),
+            request_at(&uri, text, "", 1, "completion"),
+        ]);
+        assert_eq!(labels(&messages, 1), candidates, "{text}");
+        if lang == "toml" {
+            assert_eq!(answer(&messages, 1)[0]["textEdit"]["newText"], "\"Icon\"");
+        }
+    }
+}
+
+#[test]
+fn nested_fields_and_visibility_follow_direct_imports() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let uri = file_uri(&root.join("ConfigForge.toml"));
+    let types = root.join("Types.cfs");
+    std::fs::write(&types, "struct Stats { power: int; } asset_kind Icon {}").unwrap();
+    std::fs::write(root.join("Bridge.cfs"), "import \"Types.cfs\";").unwrap();
+    std::fs::write(root.join("Other.cfs"), "asset_kind Icon {}").unwrap();
+    let body = r#"[[tables]]
+name="items"
+kind="collection"
+source="items.csv"
+fields=[{name="stats",type="Stats"},{name="icon",type="asset",asset_kind="Icon"}]
+validators=[{kind="required_when",field="stats.power",when={field="icon",equals="Icon"}}]"#;
+    let change = |version, imports: &str| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":format!("imports=[{imports}]\n{body}")}]}});
+    let source = format!("imports=['Bridge.cfs']\n{body}");
+    let ask = |needle, id, method| request_at(&uri, &source, needle, id, method);
+    let messages = exchange(vec![
+        opened(&uri, "toml", &source),
+        ask("power", 1, "definition"),
+        ask("Icon\"}]\n", 2, "definition"),
+        change(2, "'Types.cfs'"),
+        ask("power", 3, "definition"),
+        ask("power", 4, "completion"),
+        ask("stats.power", 5, "completion"),
+        ask("Icon\"}]", 6, "definition"),
+        change(3, "'Types.cfs','Other.cfs'"),
+        ask("Icon\"}]\n", 7, "definition"),
+        ask("Icon\"}]\n", 8, "completion"),
+    ]);
+    for id in [1, 2, 7] {
+        assert!(answer(&messages, id).is_null())
+    }
+    assert_eq!(answer(&messages, 3)["uri"], file_uri(&types));
+    assert_eq!(labels(&messages, 4), ["power"]);
+    assert_eq!(labels(&messages, 5), ["icon", "stats"]);
+    assert_eq!(answer(&messages, 6)["uri"], file_uri(&types));
+    assert!(labels(&messages, 8).is_empty());
 }

@@ -1,16 +1,15 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-mod bindings;
 use super::super::members::Space;
+use super::bindings::Bindings;
 use super::{Document, Module, Workspace, path};
 use crate::{PrimitiveFieldType, frontend::cfs_identifier};
-use bindings::Bindings;
 use lsp_types::{Position, Range, Uri};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     fs,
 };
 
@@ -25,21 +24,6 @@ pub(in crate::cli::lsp) struct Prepared {
 }
 
 impl Workspace {
-    pub(super) fn component(&self, uri: &Uri) -> BTreeSet<Uri> {
-        let mut seen = BTreeSet::new();
-        let mut todo = vec![uri.clone()];
-        while let Some(next) = todo.pop() {
-            if seen.insert(next.clone()) {
-                for graph in [&self.edges, &self.dependents] {
-                    if let Some(neighbors) = graph.get(&next) {
-                        todo.extend(neighbors.iter().cloned());
-                    }
-                }
-            }
-        }
-        seen
-    }
-
     pub(in crate::cli::lsp) fn prepare(
         &self,
         uri: &Uri,
@@ -60,6 +44,7 @@ impl Workspace {
                 .iter()
                 .map(|(file, _, _)| (file, &self.modules[file]))
                 .collect(),
+            self,
         );
         let site = bindings.at(uri, p)?;
         Some(Prepared {
@@ -108,7 +93,7 @@ impl Workspace {
             .iter()
             .map(|(file, _, _)| (file, &self.modules[file]))
             .collect::<BTreeMap<_, _>>();
-        if Bindings::collect(&modules).conflicts(&current.space, old, new) {
+        if Bindings::collect(&modules, self).conflicts(&current.space, old, new) {
             return Err("This name conflicts with an existing declaration or reference");
         }
         for (file, version, digest) in &current.snapshot {
@@ -172,7 +157,7 @@ impl Workspace {
             changes.push(json!({"textDocument":{"uri":file,"version":version},"edits":edits}));
         }
         modules.extend(previews.iter().map(|(&file, m)| (file, m)));
-        let after = Bindings::collect(&modules);
+        let after = Bindings::collect(&modules, self);
         let ranges = after
             .ranges(self, &current.space, new)
             .ok_or("Ambiguous binding after rename")?;

@@ -22,7 +22,13 @@ relative imports within a workspace folder. For nested projects, set
 `configforge.languageServer.projects` to an array of entry paths relative to the folder.
 Use the CLI dry run for full validation and data checks.
 
-## Editing types
+## Navigating and editing schemas
+
+Press F12 on `id` in `by_id(id)` to jump to its declaration. Shift+F12 lists references. Trigger suggestions inside the parentheses to see the current table’s fields. The same commands work for fields, tables, indexes, foreign keys, asset kinds and search path names across CFS, YAML and TOML.
+
+- Use `@ref(` or `target_table` for visible tables, `target_index` for indexes on the selected table and `relation` for local foreign keys.
+- Use `@asset_kind(`, `asset_kind` or `extends` for visible asset kinds. Entries in `search_paths` refer to project search path names. File paths are outside symbol lookup.
+- After a dot, suggestions follow the nested struct or fragment. If suggestions are missing, check direct imports, ambiguous names and unfinished delimiters.
 
 Press F2 on `State` to preview the YAML declaration and its CFS references. Try `id` to see the field and its use in `by_id(id)`. Fields with the same name in other tables stay unchanged.
 

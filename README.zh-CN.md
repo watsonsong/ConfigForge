@@ -63,6 +63,12 @@ path = "schemas/configforge-project.schema.json"
 
 工作区根目录下的 `ConfigForge.toml`、`ConfigForge.yaml`、`ConfigForge.yml`、`ConfigForge.cfs` 可作为默认入口。若入口在子目录，可在文件夹设置中添加 `"configforge.languageServer.projects": ["editor/ConfigForge.cfs"]`。已打开的 CFS 文件和名为 ConfigForge 的配置也会作为入口。编辑器只跟随同一工作区根内的相对导入，类型可见性限于当前文件和直接导入。数据和完整工程检查仍用 CLI。
 
+在 `by_id(id)` 的 `id` 上按 F12 跳到字段声明，按 Shift+F12 查找已加载工程中的引用。把光标放进索引括号，执行「触发建议」可查看当前表的字段。CFS、YAML、TOML 中的字段、表、索引、外键关系、资源类型和搜索路径名都支持这三个操作。
+
+- 在 `@ref(` 或 `target_table` 处选择当前文件或直接导入的表。在 `target_index` 处选择该目标表的索引，在校验规则的 `relation` 处选择当前表的外键关系。
+- 在 `@asset_kind(`、`asset_kind` 或 `extends` 处选择可见的资源类型。在资源类型的 `search_paths` 列表中选择项目定义的搜索路径名。实际文件路径不参与符号查询。
+- 输入嵌套字段路径时，点号后按所属结构体或片段筛选。若名称有歧义或语句不完整导致没有提示，请先核对导入、引号和括号。
+
 将光标放在类型名 `State` 上，按 F2 输入 `ItemState`，选择预览即可核对 YAML 声明与 CFS 引用。也可以在示例的 `id` 上按 F2，预览字段声明和 `by_id(id)` 中的引用。其他表的同名字段保持不变。
 
 重命名覆盖已加载的 CFS、YAML 和 TOML 中的 enum、struct、字段、表、索引、外键关系名、资源类型和资源搜索路径名。例如，修改表名会更新 `@ref` 和 `target_table`，修改资源类型会更新 `asset_kind` 和 `extends`。请先配置完整的工程入口。改名后自行同步 CSV/XLSX 列名、外部代码等，再执行工程预检。F2 不会移动文件或修改资源路径。若名称有歧义、文件解析失败或内容已变化，请先修复或重新发起重命名。

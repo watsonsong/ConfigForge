@@ -66,8 +66,16 @@ async function checkImports() {
     main.uri, pos, 'NewState');
   assert.equal(rename.get(main.uri)[0].newText, 'NewState');
   assert.equal(rename.get(yaml)[0].newText, 'NewState');
+  const fieldPos = main.positionAt(main.getText().indexOf('id: uint32'));
+  const indexPos = main.positionAt(main.getText().indexOf('(id)') + 1);
+  const targets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', main.uri, indexPos);
+  assert(targets.some(d => d.uri.fsPath === main.uri.fsPath && d.range.start.isEqual(fieldPos)));
+  const refs = await vscode.commands.executeCommand('vscode.executeReferenceProvider', main.uri, fieldPos);
+  assert(refs.some(r => r.uri.fsPath === main.uri.fsPath && r.range.start.isEqual(indexPos)));
+  const columns = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', main.uri, indexPos);
+  assert(columns.items.some(item => item.label === 'state'));
   const field = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider',
-    main.uri, main.positionAt(main.getText().indexOf('id: uint32')), 'item_id');
+    main.uri, fieldPos, 'item_id');
   assert.equal(field.size, 1);
   assert.deepEqual(field.get(main.uri).map(e => [main.getText(e.range), e.newText]),
     [['id', 'item_id'], ['id', 'item_id']]);

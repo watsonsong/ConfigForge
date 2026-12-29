@@ -1,10 +1,29 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use super::{Module, Space, Uri, Workspace};
-use crate::cli::lsp::members::Site;
+mod lookup;
+use super::{Module, Uri, Workspace};
+use crate::cli::lsp::members::{Site, Space};
 use lsp_types::{Position, Range};
 use std::collections::{BTreeMap, HashMap, HashSet};
+
+impl Space {
+    fn parent(&self) -> Option<(Self, &str)> {
+        match self {
+            Space::Index(t) => Some((Space::Table, t.as_str())),
+            Space::Field(key) | Space::Relation(key) => {
+                let mut parts = key.split('/');
+                let kind = if parts.next() == Some("tables") {
+                    Space::Table
+                } else {
+                    Space::Type
+                };
+                parts.next().map(|name| (kind, name))
+            }
+            _ => None,
+        }
+    }
+}
 
 pub(super) struct Bindings<'a> {
     sites: Vec<(&'a Uri, Site)>,
@@ -13,14 +32,26 @@ pub(super) struct Bindings<'a> {
 }
 
 impl<'a> Bindings<'a> {
-    pub fn collect(modules: &BTreeMap<&'a Uri, &Module>) -> Self {
+    pub fn collect(modules: &BTreeMap<&'a Uri, &Module>, ws: &Workspace) -> Self {
         let mut result = Self {
             sites: vec![],
             implicit: HashSet::new(),
             children: HashMap::new(),
         };
-        for m in modules.values() {
-            result.children.extend(m.schema.children.clone());
+        // Resolve each step where the field or fragment was declared. A
+        // transitive import alone does not make a struct visible there.
+        for (&uri, m) in modules {
+            for (key, child) in &m.schema.children {
+                if let Some(ty) = child.strip_prefix("structs/") {
+                    let mut matches = std::iter::once(uri)
+                        .chain(ws.edges.get(uri).into_iter().flatten())
+                        .filter_map(|u| modules.get(u)?.by_name.get(ty));
+                    if !matches!(matches.next(), Some(Some(_))) || matches.next().is_some() {
+                        continue;
+                    }
+                }
+                result.children.insert(key.clone(), child.clone());
+            }
             result.implicit.extend(m.schema.implicit.keys().cloned());
         }
         for (&uri, m) in modules {
@@ -142,22 +173,7 @@ impl<'a> Bindings<'a> {
         {
             return None;
         }
-        let scope = match space {
-            Space::Field(key) | Space::Relation(key) => {
-                let mut parts = key.split('/');
-                Some((
-                    if parts.next()? == "tables" {
-                        Space::Table
-                    } else {
-                        Space::Type
-                    },
-                    parts.next()?,
-                ))
-            }
-            Space::Index(t) => Some((Space::Table, t.as_str())),
-            _ => None,
-        };
-        if let Some((kind, parent)) = scope
+        if let Some((kind, parent)) = space.parent()
             && self.unique(&kind, parent)? != owner
         {
             return None;

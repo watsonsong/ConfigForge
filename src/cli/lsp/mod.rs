@@ -91,7 +91,7 @@ impl Session {
             let mut caps = json!({
                 "positionEncoding":"utf-16",
                 "textDocumentSync":{"openClose":true,"change":2},
-                "completionProvider":{"triggerCharacters":[":","@","="]},
+                "completionProvider":{"triggerCharacters":[":","@","=","(",",","[",".","\"","'"]},
                 "signatureHelpProvider":{"triggerCharacters":["(",","]},
                 "definitionProvider":true,"referencesProvider":true,
                 "hoverProvider":true,"documentSymbolProvider":true,
