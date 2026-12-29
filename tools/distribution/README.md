@@ -69,6 +69,10 @@ Try `bundles.csv` and the Bundles preview of `bundles.xlsx`. Follow a single ID 
 
 在 `bundles.csv` 和 `bundles.xlsx` 的 Bundles 预览里对单个列表编号按 F12。比较 recipients 中 key 属性名和属性值的跳转结果，修改同一元素的 kind 后再试用补全。
 
+Change `[42,43]` to `[49,49]` in `bundles.csv`, save and validate. Use Quick Fix on one occurrence. Hover over kind to inspect the active branch.
+
+在 `bundles.csv` 中把 `[42,43]` 改为 `[49,49]`，保存并校验。在其中一个编号上应用快速修复，确认另一个保持原值。悬停在 kind 的值上可查看当前分支。
+
 ## Index walkthrough / 索引示例
 
 ```sh

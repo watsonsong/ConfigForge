@@ -70,8 +70,7 @@ fn check(path: &Path, registry: &FrontendRegistry) -> crate::Result<Vec<Diagnost
                 *file = root.join(&*file);
             }
             if let (Some(table), Some(field)) = (&d.location.table, &d.location.field)
-                && let Some(f) = meta.table(table).and_then(|t| t.field(field))
-                && let Some(en) = meta.enum_meta(&f.field_type)
+                && let Some(en) = enum_at(&meta, table, field)
                 && let Some(raw) = &d.current_value
                 && !en.values.iter().any(|v| v.name == *raw)
             {
@@ -107,4 +106,23 @@ fn check(path: &Path, registry: &FrontendRegistry) -> crate::Result<Vec<Diagnost
         }
     }
     Ok(results)
+}
+
+fn enum_at<'a>(
+    meta: &'a crate::meta::MetaModel,
+    table: &str,
+    path: &str,
+) -> Option<&'a crate::meta::EnumMeta> {
+    let mut fields = &meta.table(table)?.fields;
+    let mut parts = path.split('.').peekable();
+    while let Some(segment) = parts.next() {
+        let name = segment.split('[').next()?;
+        let field = fields.iter().find(|f| f.name == name)?;
+        let ty = field.foreign_key_scalar_type_name();
+        if parts.peek().is_none() {
+            return meta.enum_meta(ty);
+        }
+        fields = &meta.struct_meta(ty)?.fields;
+    }
+    None
 }

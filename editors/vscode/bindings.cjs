@@ -23,7 +23,7 @@ function bind({ declarations, properties = [], descriptions, policies, entry, sh
     tables.get(row.table).push(fields);
     for (const c of row.cells) {
       if (c.property) {
-        attach(c, ['property', c.owner, c.value]);
+        c.propertyGroup = attach(c, ['property', c.owner, c.value]);
         c.choices = [c.available];
         continue;
       }
@@ -95,12 +95,13 @@ function bind({ declarations, properties = [], descriptions, policies, entry, sh
     for (const source of sources || []) {
       if (when) {
         const tag = source.get(when.field);
-        if (tag && !tag.type) {
+        if (tag && !Array.isArray(tag)) {
           if (!tag.branches) {
-            tag.branches = new Set();
-            tag.choices.push(() => tag.branches);
+            tag.branches = new Map();
+            if (!tag.type) tag.choices.push(() => tag.branches.keys());
           }
-          tag.branches.add(when.value);
+          if (!tag.branches.has(when.value)) tag.branches.set(when.value, new Set());
+          tag.branches.get(when.value).add(target + '.' + keys.join(', '));
         }
         const actual = tag?.value || schema?.[when.field]?.default;
         if (actual !== when.value) continue;
@@ -139,16 +140,38 @@ function sheetText(cells) {
   }
   return text;
 }
+// Prefer an adjacent swap, one changed character or a case-only correction.
+// Keep the cost bounded even for a long malformed JSON property.
+function nearby(a, b) {
+  a = a.toLowerCase();
+  b = b.toLowerCase();
+  if (a === b) return true;
+  if (a.length > b.length) [a, b] = [b, a];
+  if (b.length - a.length > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.slice(i) === b.slice(i + 1);
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
+
 // Offer a small explicit choice, never an inferred replacement for a numeric ID.
 function suggestions(cell, code, preferred) {
   const values = new Set();
   const add = value => {
-    if (value && value !== cell?.value && !/^[\s=+\-@]|[\r\n\t]/.test(value)) values.add(value);
+    if (!value || value === cell?.value) return;
+    if (!/^[\s=+\-@]|[\r\n\t]/.test(value) || (cell?.nested && /^-\d+$/.test(value))) values.add(value);
   };
-  add(preferred);
+  if (!cell?.branches || cell.branches.has(preferred)) add(preferred);
   if (!cell) return [...values];
   let candidates;
-  if (code === 'CF_DATA_INVALID_FOREIGN_KEY' || code === 'CF_VALIDATION_FOREIGN_KEY') {
+  if (cell.property && !cell.definition && !cell.slot) {
+    const unused = cell.available();
+    const matches = unused.filter(name => nearby(cell.value, name));
+    candidates = matches.length ? matches : unused;
+  } else if (cell.branches && (code === 'CF_DATA_INVALID_TYPE' || code === 'CF_VALIDATION_FOREIGN_KEY')) {
+    candidates = cell.branches.keys();
+  } else if (code === 'CF_DATA_INVALID_FOREIGN_KEY' || code === 'CF_VALIDATION_FOREIGN_KEY') {
     if (cell.foreign?.length === 1) candidates = cell.foreign[0].candidates();
   } else if (code === 'CF_DATA_INVALID_TYPE' && cell.type) candidates = cell.enumValues;
   else if (code === 'CF_DATA_INVALID_ASSET_REF' && cell.kind && !preferred) candidates = cell.choices[0]?.();

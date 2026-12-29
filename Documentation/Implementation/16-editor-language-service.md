@@ -89,6 +89,12 @@ JSON 属性名关联结构体声明，值使用所在字段的枚举、外键或
 
 [校验结果映射](../../editors/vscode/validation.cjs)按工程入口、目标、表、文件、工作表和源行列定位。已保存内容通过 CLI 校验，索引中的文本匹配仅用于定位与候选。无法加载索引时保留 CSV 原有诊断并将工作簿错误挂在工程入口。外键候选按同一行其余已填键列筛选，多条外键绑定时跳过键值建议。每条诊断最多展示六个候选。CSV 编辑前核对文本和原值，Excel 仅允许复制当前诊断的候选，不向工作簿发送编辑。
 
+嵌套数据按物理单元格、逻辑路径和属性名建立定位表。列表外键诊断在 `context.element_path` 中保留下标，`location.field` 仍标识源列。列表类型错误保留解析器给出的元素路径和原值。未知属性使用父对象路径和原键定位，建议优先列出拼写相近且同一对象尚未使用的成员。属性名使用 property，普通嵌套值按类型使用 number、string 或 keyword。判别字段的悬停列出分支，外键候选只取对应分支及同一对象的组合键。
+
+CSV 替换只改命中的元素，按 JSON 和 CSV 两层转义。Excel 复制片段并保留原工作簿。无法精确匹配时保留单元格诊断。尾逗号修复只删除字符串外的单个逗号，并在提供操作前重解析整个值，Excel 此时复制完整 JSON。数据结构解析失败可能使同一行后续校验无法执行，修复后需保存复检。
+
+在临时 editor_navigation 副本中用 [CSV 错误样例](../../tests/fixtures/xlsx/nested-errors.csv) 和 [工作簿错误样例](../../tests/fixtures/xlsx/nested-errors.xlsx) 替换 bundles.csv 和 bundles.xlsx，设置 CFS_TEST_NESTED_ERRORS=1。宿主断言重复键值、两个外键分支、资源路径、枚举、属性名与尾逗号的诊断和修复，复检后只剩工作簿的八处问题。
+
 宿主错误用例在临时 editor_navigation 副本中以 [错误工作簿](../../tests/fixtures/xlsx/editor-errors.xlsx) 替换 links.xlsx，令 uses.csv 第三行是 `1,"49",Str.svg`，items.csv 第三行是 `2,Bsy`。设置 CFS_TEST_ERRORS=1，断言六个错误的范围、CSV 编辑及工作表复制命令，复检后只保留工作簿错误。
 
 ## 实施顺序与验收

@@ -169,6 +169,60 @@ async function checkDataErrors() {
   console.log('CFS extension cell repair test passed');
 }
 
+async function checkNestedErrors() {
+  const root = vscode.Uri.file(process.env.CFS_TEST_PROJECT);
+  const csv = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'bundles.csv'));
+  await vscode.window.showTextDocument(csv);
+  await vscode.commands.executeCommand('configforge.openSheet', vscode.Uri.joinPath(root, 'bundles.xlsx'));
+  const sheet = vscode.window.activeTextEditor.document;
+  const errors = doc => vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === 'ConfigForge Data');
+  const validate = () => vscode.commands.executeCommand('configforge.validateProject');
+  await validate();
+  const changes = new vscode.WorkspaceEdit();
+  for (const doc of [sheet, csv]) {
+    const diagnostics = errors(doc);
+    const comma = diagnostics.find(d => doc.getText(d.range) === ',');
+    assert(comma, 'Missing trailing comma');
+    const repairs = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri, comma.range);
+    if (doc === sheet) {
+      const copy = repairs.find(r => r.title === 'Copy corrected JSON for Bundles R6C2');
+      assert(!copy.edit && copy.command.arguments.at(-1) === '[42]');
+    } else {
+      const fix = repairs.find(r => r.title === 'Remove trailing JSON comma');
+      for (const change of fix.edit.get(doc.uri)) changes.replace(doc.uri, change.range, change.newText);
+    }
+    const matches = diagnostics.filter(d => doc.getText(d.range) === '49');
+    assert.equal(matches.length, 2, JSON.stringify(diagnostics.map(d => doc.getText(d.range))));
+    assert(!matches[0].range.isEqual(matches[1].range));
+    for (const [before, after, field] of [
+      ['49', '42', 'links[0]'], ['49', '43', 'links[1]'],
+      ['8', '2', 'recipients[0].key'], ['9', '42', 'recipients[1].key'],
+      ['Str.svg', 'Star.svg', 'recipients[1].icon'],
+      ['Itm', 'Item', 'recipients[0].kind'], ['staet', 'state', 'recipients[0]']
+    ]) {
+      const issue = diagnostics.find(d => doc.getText(d.range) === before && d.message.includes(field));
+      assert(issue, before + ' ' + JSON.stringify(diagnostics.map(d => doc.getText(d.range))));
+      const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri, issue.range);
+      const fix = actions.find(a => doc === sheet ? a.title.startsWith('Copy ' + after + ' for Bundles ')
+        : a.title === 'Replace ' + before + ' with ' + after);
+      assert(fix, before + ' ' + actions.map(a => a.title).join(', '));
+      if (before === '8') assert(!actions.some(a => a.title.includes('42')));
+      if (doc === sheet) assert(!fix.edit && fix.command.command === 'configforge.copySheetFix');
+      else for (const change of fix.edit.get(doc.uri)) {
+        assert(issue.range.isEqual(change.range));
+        changes.replace(doc.uri, change.range, change.newText);
+      }
+    }
+  }
+  assert(await vscode.workspace.applyEdit(changes));
+  assert(csv.getText().includes('1,"[42,43]"'));
+  assert(await csv.save());
+  await validate();
+  assert.equal(errors(csv).length, 0, JSON.stringify(errors(csv)));
+  assert.equal(errors(sheet).length, 8);
+  console.log('CFS extension nested repair test passed');
+}
+
 async function checkElements(root, links) {
   const csv = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'bundles.csv'));
   await vscode.commands.executeCommand('configforge.openSheet', vscode.Uri.joinPath(root, 'bundles.xlsx'));
@@ -178,6 +232,8 @@ async function checkElements(root, links) {
     doc.uri, doc.positionAt(offset));
   for (const doc of [csv, sheet]) {
     const text = doc.getText();
+    await checkCellHelp(doc, [['recipients', 'property', 'Bundle.recipients'],
+      ['Item', 'enumMember', 'Active branch'], ['43', 'interface', 'Foreign key']]);
     const first = text.indexOf('[') + 1;
     const item = text.indexOf(':2') + 1;
     const link = text.indexOf(':4') + 1;
@@ -355,7 +411,8 @@ async function checkImports() {
 
 exports.run = async () => {
   await check();
-  if (process.env.CFS_TEST_ERRORS) await checkDataErrors();
+  if (process.env.CFS_TEST_NESTED_ERRORS) await checkNestedErrors();
+  else if (process.env.CFS_TEST_ERRORS) await checkDataErrors();
   else if (process.env.CFS_TEST_DATA) await checkNavigation();
   else if (process.env.CFS_TEST_PROJECT) {
     await checkProjectData();

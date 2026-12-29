@@ -146,3 +146,17 @@ assert.deepEqual(fieldKey.available(), ['state']);
 const slot = parse('data', '[{}]')[0];
 assert(slot.slot);
 assert.equal(insertElement(slot, 'state'), '"state": null');
+
+const { trailingComma } = require('./elements.cjs');
+const rawJson = '{"a":"🌙,]","n":[9007199254740993, ]}';
+const comma = trailingComma({ value: rawJson, start: 0, quoted: true });
+assert.equal(comma.fixed, rawJson.replace(', ]', ' ]'));
+assert.equal(comma.at, ('"' + rawJson.replaceAll('"', '""')).lastIndexOf(','));
+assert.equal(trailingComma({ value: '{"x":1,"x":2,}', start: 0 }), undefined);
+assert.equal(trailingComma({ value: '[1,,]', start: 0 }), undefined);
+assert.equal(trailingComma({ value: '["foo,]"]', start: 0 }), undefined);
+assert.equal(trailingComma({ value: '[\n42,]', start: 0, sheet: 'Data' }).at, 5);
+assert.deepEqual(suggestions(parts.find(c => c.field === 'data[2].kind'),
+  'CF_VALIDATION_FOREIGN_KEY'), ['1', '2']);
+const unknown = parse('data', '[{"kind":1,"staet":"Busy"}]').find(c => c.value === 'staet');
+assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state']);

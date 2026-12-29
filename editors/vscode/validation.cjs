@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const { insertElement, trailingComma } = require('./elements.cjs');
 const { suggestions } = require('./bindings.cjs');
 const { cells, replacement } = require('./records.cjs');
 const { config, inputs, inside, projects, invoke, position } = require('./project.cjs');
@@ -33,22 +34,36 @@ async function collect(folder, entry, issues, groups, index) {
     if (index && local && (csv || workbook)) {
       const sources = csv ? [uri] : [...index.sheets.values()].filter(s => s.file === file).map(s => s.uri);
       for (const src of sources) for (const c of index.files.get(src.toString()) || []) {
-        if (c.entry !== entry || c.nested) continue;
-        indexed.set(address(c.target, c.table, c.sheet, c.row, c.column), c);
+        if (c.entry !== entry) continue;
+        const id = address(c.target, c.table, c.sheet, c.row, c.column);
+        if (!indexed.has(id)) indexed.set(id, { values: new Map(), properties: new Map() });
+        const slot = indexed.get(id);
+        if (!c.nested) slot.anchor = c;
+        else if (c.property) {
+          if (!c.definition && !c.slot) slot.properties.set(JSON.stringify([c.field, c.value]), c);
+        } else slot.values.set(c.field, c);
       }
     }
     for (const issue of messages) {
       const loc = issue.location, ctx = issue.context || {};
       let range = new vscode.Range(0, 0, 0, 0), patch;
-      const bound = indexed.get(address(issue.target, loc.table, loc.source_sheet, loc.source_row_number, loc.source_column_number));
+      const slot = indexed.get(address(issue.target, loc.table, loc.source_sheet, loc.source_row_number, loc.source_column_number));
+      const fieldPath = ctx.element_path ?? loc.field;
+      const bound = slot?.values.get(fieldPath) ?? slot?.properties.get(JSON.stringify([fieldPath, issue.current_value])) ?? slot?.anchor;
       const sheet = workbook && bound && index.sheets.get(bound.location.uri.toString());
       const dest = sheet ? sheet.uri : uri;
       const group = groups.get(dest.toString()) || { uri: dest, items: [] };
       groups.set(dest.toString(), group);
-      const before = issue.code === 'CF_DATA_INVALID_FOREIGN_KEY' && bound
+      const before = bound && (issue.code === 'CF_DATA_INVALID_FOREIGN_KEY' ||
+        (issue.code === 'CF_VALIDATION_FOREIGN_KEY' && bound.foreign?.[0]?.keys.length > 1))
         ? bound.value : ctx.asset_input ?? issue.current_value ?? bound?.value;
       const cell = csv && table.get(key(loc));
-      if (sheet) {
+      const comma = bound?.anchor && issue.code === 'CF_DATA_INVALID_TYPE' && trailingComma(bound);
+      if (comma) {
+        const locate = sheet ? position(sheet.text) : at;
+        range = new vscode.Range(locate(comma.at), locate(comma.at + 1));
+        if (group.items.some(i => i.comma && i.bound.target === bound.target && i.diagnostic.range.isEqual(range))) continue;
+      } else if (sheet || bound?.nested) {
         range = bound.location.range;
       } else if (cell) {
         range = new vscode.Range(at(cell.start), at(cell.end));
@@ -60,7 +75,7 @@ async function collect(folder, entry, issues, groups, index) {
         const line = loc.source_row_number - 1, col = Math.max(0, (loc.source_column_number || 1) - 1);
         range = new vscode.Range(line, col, line, col + 1);
       }
-      const coordinates = [issue.target, loc.table, loc.field, loc.source_sheet,
+      const coordinates = [issue.target, loc.table, fieldPath, loc.source_sheet,
         loc.source_row_number && 'row ' + loc.source_row_number,
         loc.source_column_number && 'column ' + loc.source_column_number].filter(Boolean).join(' · ');
       const message = [!editable && file, coordinates, issue.message, issue.hint].filter(Boolean).join('\n');
@@ -70,7 +85,7 @@ async function collect(folder, entry, issues, groups, index) {
       diagnostic.code = issue.code;
       let reveal = workbook && local ? file : ctx.asset_file;
       if (reveal && !await fs.stat(reveal).catch(() => null)) reveal = path.dirname(reveal);
-      group.items.push({ diagnostic, patch, text: sheet ? sheet.text : text, cell, bound, sheet, before, after: ctx.replacement,
+      group.items.push({ diagnostic, patch, comma, text: sheet ? sheet.text : text, cell, bound, sheet, before, after: ctx.replacement,
         reveal: reveal && inside(root, reveal) ? reveal : undefined });
     }
   }
@@ -187,10 +202,12 @@ exports.install = (context, navigation) => {
       if (!vscode.workspace.isTrusted) return;
       const group = groups.get(id);
       const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === id);
-      if (doc && group?.items.some(i => i.sheet && i.text === doc.getText() &&
-          i.diagnostic.range.start.line === line && i.diagnostic.range.start.character === column &&
-          suggestions(i.bound, i.diagnostic.code, i.after).includes(value))) {
-        await vscode.env.clipboard.writeText(value);
+      const item = doc && group?.items.find(i => i.sheet && i.text === doc.getText() &&
+        i.diagnostic.range.start.line === line && i.diagnostic.range.start.character === column &&
+        (i.comma ? i.comma.fixed === value : suggestions(i.bound, i.diagnostic.code, i.after).includes(value)));
+      if (item) {
+        const snippet = item.bound.nested ? insertElement(item.bound, value) : value;
+        if (snippet) await vscode.env.clipboard.writeText(snippet);
       }
     }),
     vscode.languages.registerCodeActionsProvider([{ scheme: navigation.scheme },
@@ -210,18 +227,36 @@ exports.install = (context, navigation) => {
             actions.push(action);
             return action;
           };
-          if ((item.cell || item.sheet) && text === item.text && (!item.sheet || item.bound.value === item.before)) {
+          if (item.comma && text === item.text) {
+            if (item.sheet) {
+              const copy = add('Copy corrected JSON for ' + item.sheet.sheet + ' R' + item.bound.row + 'C' + item.bound.column);
+              copy.command = { title: copy.title, command: 'configforge.copySheetFix',
+                arguments: [doc.uri.toString(), d.range.start.line, d.range.start.character, item.comma.fixed] };
+            } else {
+              const fix = add('Remove trailing JSON comma');
+              fix.edit = new vscode.WorkspaceEdit();
+              fix.edit.delete(doc.uri, d.range);
+            }
+          } else if ((item.cell || item.sheet) && text === item.text && !item.bound?.anchor &&
+              (!(item.sheet || item.bound?.nested) || item.bound.value === item.before)) {
             for (const value of suggestions(item.bound, d.code, item.after)) {
               if (item.sheet) {
-                const copy = add('Copy ' + value + ' for ' + item.sheet.sheet + ' R' + item.bound.row + 'C' + item.bound.column);
+                if (item.bound.nested && !insertElement(item.bound, value)) continue;
+                const suffix = item.bound.nested ? ' · ' + item.bound.field : '';
+                const copy = add('Copy ' + value + ' for ' + item.sheet.sheet + ' R' + item.bound.row + 'C' + item.bound.column + suffix);
                 copy.command = { title: copy.title, command: 'configforge.copySheetFix',
                   arguments: [doc.uri.toString(), d.range.start.line, d.range.start.character, value] };
               } else {
-                const patch = replacement(item.cell, item.before, value);
+                const patch = item.bound?.nested ? insertElement(item.bound, value)
+                  : replacement(item.cell, item.before, value);
                 if (!patch) continue;
                 const fix = add('Replace ' + item.before + ' with ' + value);
                 fix.edit = new vscode.WorkspaceEdit();
-                fix.edit.replace(doc.uri, d.range, patch);
+                if (item.bound?.container && /[",]/.test(patch)) {
+                  fix.edit.insert(doc.uri, item.bound.container.start, '"');
+                  fix.edit.insert(doc.uri, item.bound.container.end, '"');
+                  fix.edit.replace(doc.uri, d.range, patch.replaceAll('"', '""'));
+                } else fix.edit.replace(doc.uri, d.range, patch);
               }
             }
           } else if (item.patch && text === item.text && doc.getText(d.range) === item.before) {

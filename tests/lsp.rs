@@ -1721,3 +1721,69 @@ fn data_index_exposes_struct_list_and_discriminator_cases() {
                 .any(|c| c["sheet"] == "Bundles" && c["value"] == "[43,42]")
     }));
 }
+
+#[test]
+fn saved_nested_errors_identify_each_list_occurrence_and_enum() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let src = std::path::Path::new("tests/fixtures/editor_navigation");
+    for file in [
+        "ConfigForge.cfs",
+        "Types.yaml",
+        "links.xlsx",
+        "bundles.xlsx",
+        "items.csv",
+        "uses.csv",
+    ] {
+        std::fs::copy(src.join(file), root.join(file)).unwrap();
+    }
+    std::fs::create_dir(root.join("art")).unwrap();
+    for file in std::fs::read_dir(src.join("art")).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), root.join("art").join(file.file_name())).unwrap();
+    }
+    let csv = std::fs::read_to_string(src.join("bundles.csv"))
+        .unwrap()
+        .replace("[42,43]", "[49,49]")
+        .replace("Busy", "Bsy");
+    std::fs::write(root.join("bundles.csv"), csv).unwrap();
+    let entry = root.join("ConfigForge.cfs");
+    let mut schema = std::fs::read_to_string(&entry).unwrap();
+    schema.push_str(
+        r#"
+collection extra {
+    source csv("extra.csv");
+    id: uint32;
+    states: State[];
+    primary unique index pk(id);
+}
+"#,
+    );
+    std::fs::write(entry, schema).unwrap();
+    std::fs::write(
+        root.join("extra.csv"),
+        "id,states\n,\n1,\"[\"\"Ready\"\",\"\"Bsy\"\"]\"\n",
+    )
+    .unwrap();
+    let issues = check_saved_project(&root.join("ConfigForge.cfs"), 1);
+    assert!(
+        issues.iter().any(|d| d["location"]["field"] == "states[1]"
+            && d["location"]["source_column_number"] == 2
+            && d["context"]["replacement"] == "Busy"),
+        "{issues:?}"
+    );
+    for path in ["links[0]", "links[1]"] {
+        assert!(
+            issues.iter().any(|d| d["context"]["element_path"] == path
+                && d["location"]["source_column_number"] == 2),
+            "{issues:?}"
+        );
+    }
+    assert!(
+        issues
+            .iter()
+            .any(|d| d["location"]["field"] == "payload.recipients[1].state"
+                && d["context"]["replacement"] == "Busy"),
+        "{issues:?}"
+    );
+}

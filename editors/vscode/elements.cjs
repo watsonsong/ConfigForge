@@ -78,7 +78,7 @@ function elements(c, table, shapes) {
   }
   if (!shape.list && !shape.struct) {
     return [Object.assign(c, { member, owner, scope, type: shape.type, kind: shape.kind,
-      many: shape.element, description: shape.description })];
+      many: shape.element, scalar: shape.scalar, description: shape.description })];
   }
 
   let root;
@@ -99,7 +99,9 @@ function elements(c, table, shapes) {
       if (!node.object) return;
       const members = shapes.structs[spec.struct];
       const property = (key, start, end, slot) => {
+        const definition = Object.hasOwn(members, key) ? members[key] : undefined;
         result.push({ ...c, field, owner: spec.struct, property: true, slot, type: null, kind: null,
+          definition, description: definition?.description,
           value: key, start: offsets[start], end: offsets[end], nested: true, string: true,
           csvQuoted: c.quoted, quoted: false, available: () =>
             Object.keys(members).filter(k => !node.object.has(k) || k === key) });
@@ -134,4 +136,34 @@ function insertElement(cell, value) {
   if (cell.csvQuoted) return raw.replaceAll('"', '""');
   return raw; // The provider wraps a previously unquoted cell if required.
 }
-module.exports = { elements, insertElement };
+// Only remove one trailing comma when doing so produces a complete document.
+// Preserve all other bytes, including large integers and escaped strings.
+function trailingComma(cell) {
+  const text = cell.value;
+  let string = false, escaped = false, comma = -1, offset = cell.start + (cell.quoted ? 1 : 0);
+  let at;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (escaped) escaped = false;
+    else if (string && ch === '\\') escaped = true;
+    else if (ch === '"') string = !string;
+    else if (!string && ch === ',') {
+      let next = i + 1;
+      while (/\s/.test(text[next])) next++;
+      if (text[next] === ']' || text[next] === '}') {
+        if (comma !== -1) return;
+        comma = i;
+        at = offset;
+      }
+    }
+    offset += (cell.sheet ? /[\r\n\t]/.test(ch) : cell.quoted && ch === '"') ? 2 : 1;
+  }
+  if (comma === -1) return;
+  const fixed = text.slice(0, comma) + text.slice(comma + 1);
+  try {
+    JSON.parse(fixed);
+    parse(fixed);
+    return { at, fixed };
+  } catch { return; }
+}
+module.exports = { elements, insertElement, trailingComma };

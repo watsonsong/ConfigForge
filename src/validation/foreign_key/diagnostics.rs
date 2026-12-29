@@ -17,6 +17,22 @@ pub(super) fn foreign_key_error(
     message: String,
     current_value: impl Into<String>,
 ) -> ConfigForgeError {
+    ConfigForgeError::from_diagnostic(foreign_key_diagnostic(
+        source_table_meta,
+        row_number,
+        foreign_key,
+        message,
+        current_value,
+    ))
+}
+
+pub(super) fn foreign_key_diagnostic(
+    source_table_meta: &LinkedTableMeta<'_>,
+    row_number: usize,
+    foreign_key: &LinkedForeignKeyMeta<'_>,
+    message: String,
+    current_value: impl Into<String>,
+) -> Diagnostic {
     let mut diagnostic = Diagnostic::new(
         CF_DATA_INVALID_FOREIGN_KEY,
         DiagnosticSeverity::Error,
@@ -45,7 +61,7 @@ pub(super) fn foreign_key_error(
         "target_index".to_owned(),
         foreign_key.target_index_name.to_owned(),
     );
-    ConfigForgeError::from_diagnostic(diagnostic)
+    diagnostic
 }
 
 pub(super) fn foreign_key_config_error(

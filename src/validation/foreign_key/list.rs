@@ -3,7 +3,7 @@
 
 use super::{
     cache::ForeignKeyTargetKeySet,
-    diagnostics::{foreign_key_error, foreign_key_source_type_error},
+    diagnostics::{foreign_key_diagnostic, foreign_key_error, foreign_key_source_type_error},
 };
 use crate::{
     ConfigForgeError, Result,
@@ -174,13 +174,19 @@ pub(super) fn validate_list_elements(
                 foreign_key.target_index_name,
                 vec![key_value.as_str()]
             );
-            errors.push(foreign_key_error(
+            let mut issue = foreign_key_diagnostic(
                 source_table_meta,
                 row_number,
                 foreign_key,
                 message,
                 current_value,
-            ));
+            );
+            // Keep the source column for enrichment; identify this exact occurrence separately.
+            issue.context.insert(
+                "element_path".into(),
+                format!("{}[{index}]", list_field.meta.name),
+            );
+            errors.push(ConfigForgeError::from_diagnostic(issue));
         }
     }
     errors.finish()

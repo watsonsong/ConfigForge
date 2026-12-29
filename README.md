@@ -94,6 +94,9 @@ Look for `ConfigForge Data` in Problems. Quick Fix can replace a relative asset 
 - Existing CSV cell edits are reflected before saving. Save schema and structural changes first. Run `ConfigForge: Refresh Data Index` after changing asset files.
 - In `bundles.csv` or the Bundles preview of `bundles.xlsx`, follow one ID in the `links` array with F12. Shift+F12 on its target key finds individual occurrences. In `payload.recipients`, F12 on a `key` property name opens the struct field. F12 on its value follows the sibling `kind` to items or links. Change Item to Link in CSV and press Ctrl+Space on the ID to see the new target candidates before saving.
 - Complete JSON properties, enum members, asset paths and foreign keys at the cursor. In an empty object `{}`, a property completion inserts a `null` placeholder. Excel preview copies only the selected fragment.
+- Hover over a JSON property for its struct, type and declaration. Hover over a discriminator for the active branch and available targets. List paths include the element index. Property names and values have separate semantic tokens.
+- Change `[42,43]` in `bundles.csv` to `[49,49]`, save and validate. Use Ctrl+. on the second 49 to replace just that element with 43. Nested key suggestions follow the active branch. Property suggestions exclude names already present in the same object.
+- Excel fixes copy a JSON fragment identified by row, column and field path. Replace the whole cell only for **Copy corrected JSON**. This action is available when deleting one trailing comma makes the entire cell parse successfully.
 - Foreign keys use exact text matches on unfiltered index columns. Unknown branches have no inferred target. Fix duplicate properties or missing delimiters before navigating a malformed JSON cell.
 
 Use **Format Document** in CFS. To keep only TextMate highlighting, set `editor.semanticHighlighting.enabled` to false in the `[configforge-cfs]` section.

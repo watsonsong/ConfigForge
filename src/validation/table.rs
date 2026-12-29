@@ -689,6 +689,19 @@ fn validate_cell(
         .unwrap_or_default();
     let resolved_value = table_view.resolved_value(visible_row_index, &field.meta.name);
     if let Some(error) = table_view.field_error(visible_row.row_index, &field.meta.name) {
+        // Preserve the resolver's indexed path and scalar value. Wrapping this
+        // error as the entire JSON cell loses the failing element.
+        if let ConfigForgeError::ValidationReport(report) = &error
+            && report.diagnostics.iter().any(|d| {
+                d.location
+                    .field
+                    .as_deref()
+                    .and_then(|path| path.strip_prefix(&field.meta.name))
+                    .is_some_and(|tail| tail.starts_with('['))
+            })
+        {
+            return Err(error);
+        }
         if matches!(&field.linked_field,LinkedField::List(t) if matches!(t.as_ref(),LinkedField::Struct(_)))
             || value.trim().is_empty()
             || matches!(&error, ConfigForgeError::ValidationReport(report)

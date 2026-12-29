@@ -1,0 +1,6 @@
+id,links,payload
+,,
+1,"[49,49]","{""recipients"":[{""kind"":""Item"",""key"":8,""state"":""Ready"",""icon"":""Star.svg""},{""kind"":""Link"",""key"":9,""state"":""Busy"",""icon"":""Str.svg""}]}"
+5,[42],"{""recipients"":[{""kind"":""Itm"",""key"":2}]}"
+6,[42],"{""recipients"":[{""kind"":""Item"",""key"":2,""staet"":""Busy""}]}"
+7,"[42,]","{""recipients"":[]}"

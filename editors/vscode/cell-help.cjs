@@ -1,16 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 const vscode = require('vscode');
-const legend = new vscode.SemanticTokensLegend(['enumMember', 'interface', 'namespace'], ['declaration']);
+const legend = new vscode.SemanticTokensLegend(['enumMember', 'interface', 'namespace', 'property', 'enum', 'number', 'string', 'keyword'], ['declaration']);
 
 function tokenKind(c) {
+  if (c.slot || c.anchor) return;
+  if (c.property) return 3;
   if (c.type) return 0;
+  if (c.branches) return 4;
   if (c.kind) return 2;
   if (c.foreign || c.isKey) return 1;
+  if (c.nested || c.many) {
+    if (c.scalar === 'bool') return 7;
+    return c.string || ['text', 'string'].includes(c.scalar) ? 6 : 5;
+  }
 }
 
 function describe(cell) {
-  const lines = [cell.table + '.' + cell.field + ' = ' + cell.value,
+  const path = cell.field + (cell.property ? '.' + cell.value : '');
+  const lines = [cell.table + '.' + path + (cell.property ? '' : ' = ' + cell.value),
     [cell.target, cell.sheet, 'row ' + cell.row, 'column ' + cell.column].filter(Boolean).join(' · ')];
+  if (cell.property) {
+    const spec = cell.definition;
+    lines.push(spec ? cell.owner + '.' + cell.value + ' · ' + spec.scalar + (spec.list ? '[]' : '')
+      : 'Unknown property of ' + cell.owner);
+    for (const d of cell.propertyGroup.definitions) {
+      if (d.location) lines.push(vscode.workspace.asRelativePath(d.location.uri) + ':' + (d.location.range.start.line + 1));
+    }
+  } else if (cell.nested || cell.many) {
+    lines.push((cell.owner ? cell.owner + '.' + cell.member + ' · ' : '') + cell.scalar);
+  }
+  if (cell.branches) {
+    const active = cell.branches.get(cell.value);
+    lines.push(active ? 'Active branch → ' + [...active].join(' / ') : 'No matching branch');
+    for (const [value, targets] of cell.branches) lines.push(value + ' → ' + [...targets].join(' / '));
+  }
   if (typeof cell.description === 'string') lines.push(cell.description);
   if (cell.type) {
     lines.push('Enum ' + cell.type + ' · ' + cell.enumValues.slice(0, 12).join(', ') +

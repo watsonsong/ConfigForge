@@ -106,3 +106,13 @@ workbook('../editor_navigation/bundles.xlsx', [['Bundles', [
     { kind: 'Link', key: 43, state: 'Ready', icon: 'Moon.svg' }
   ] }))),
 ]]]);
+workbook('nested-errors.xlsx', [['Bundles', [
+  row(1, text('A1', 'id'), text('B1', 'links'), text('C1', 'payload')),
+  row(3, value('A3', 2), text('B3', '[49,49]'), text('C3', JSON.stringify({ recipients: [
+    { kind: 'Item', key: 8, state: 'Ready', icon: 'Star.svg' },
+    { kind: 'Link', key: 9, state: 'Busy', icon: 'Str.svg' }
+  ] }))),
+  row(4, value('A4', 3), text('B4', '[42]'), text('C4', '{"recipients":[{"kind":"Itm","key":2}]}')),
+  row(5, value('A5', 4), text('B5', '[42]'), text('C5', '{"recipients":[{"kind":"Item","key":2,"staet":"Busy"}]}')),
+  row(6, value('A6', 8), text('B6', '[42,]'), text('C6', '{"recipients":[]}')),
+]]]);

@@ -2159,6 +2159,9 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 <li>索引采用已保存的工程结构，支持现有 CSV 单元格的未保存值。修改表头、增删行列或更改 Schema 后请先保存。单独改动资源文件后运行 <code>ConfigForge: Refresh Data Index</code>。</li>
 <li>在 <code>bundles.csv</code> 或 <code>bundles.xlsx</code> 的 Bundles 预览中，对 <code>links</code> 数组里的单个编号按 F12，或在目标键上按 Shift+F12 反查每个出现位置。对 <code>payload.recipients</code> 内的 <code>key</code> 属性名按 F12 可跳到结构体字段，对它的值按 F12 则按同一元素的 <code>kind</code> 跳到 items 或 links。试着在 CSV 把 Item 改成 Link，再在对应编号按 Ctrl+Space，候选表随未保存内容切换。</li>
 <li>JSON 对象属性名、枚举成员、资源路径和外键值均支持按位置补全。在空对象 <code>{}</code> 中选择属性会插入带 <code>null</code> 占位值的成员。Excel 只读视图复制所选片段，粘贴时只替换对应部分。</li>
+<li>悬停在 JSON 属性名上查看结构体、类型和声明位置。在判别字段上查看当前分支及其他可用目标。列表元素显示带下标的完整路径，属性名和各类值分别按语义染色。</li>
+<li>在 <code>bundles.csv</code> 中把 <code>[42,43]</code> 改为 <code>[49,49]</code>，保存并校验。在第二个 49 上按 Ctrl+. 选择 43，只有第二个元素会改变。嵌套外键只提供当前分支的候选。未知属性的改名建议排除同一对象已有的名称。</li>
+<li>Excel 修复会复制标明行列和字段路径的 JSON 片段。若操作明确写着复制修正后的 JSON，则替换整个单元格。只有移除单个尾逗号后可完整解析时，才提供该语法修复。</li>
 <li>外键按无过滤条件的索引键列文本匹配。未知分支不猜测目标。JSON 必须能按 Schema 辨认结构，重复属性或缺失括号时请先修正单元格。</li>
 </ul>
 <p>在 CFS 文件使用「格式化文档」统一缩进和空格。在 <code>[configforge-cfs]</code> 中设置 <code>&quot;editor.semanticHighlighting.enabled&quot;: false</code> 可保留基础染色。</p>
