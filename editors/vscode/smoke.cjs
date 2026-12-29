@@ -409,6 +409,20 @@ async function checkImports() {
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
 }
 
+async function addWorkbookList(root, entry, raw) {
+  const path = require('node:path');
+  const fs = require('node:fs/promises');
+  const { rewrite } = require('./workbook.cjs');
+  const book = path.join(root, 'bundles.xlsx');
+  const payload = JSON.parse(raw);
+  payload.icons = ['Moon.svg', 'Star.svg', 'Moon.svg'];
+  await fs.writeFile(entry, (await fs.readFile(entry, 'utf8')).replace('struct Bundle {',
+    'struct Bundle {\n    icons: asset[] @asset_kind(Icon);'));
+  await fs.writeFile(book, await rewrite(await fs.readFile(book), [
+    { sheet: 'Bundles', row: 3, column: 3, before: raw, after: JSON.stringify(payload) }
+  ]));
+}
+
 async function checkRename() {
   const path = require('node:path');
   const fs = require('node:fs/promises');
@@ -484,16 +498,7 @@ async function checkRename() {
   const asset = art('Moon.svg');
   await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
   await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
-  const { rewrite } = require('./workbook.cjs');
-  const book = path.join(root, 'bundles.xlsx');
-  const raw = cell('sheet_bundles', 'payload.recipients[0].icon', 'Moon.svg').rawCell;
-  const payload = JSON.parse(raw);
-  payload.icons = ['Moon.svg', 'Star.svg', 'Moon.svg'];
-  await fs.writeFile(entry, (await read('ConfigForge.cfs')).replace('struct Bundle {',
-    'struct Bundle {\n    icons: asset[] @asset_kind(Icon);'));
-  await fs.writeFile(book, await rewrite(await fs.readFile(book), [
-    { sheet: 'Bundles', row: 3, column: 3, before: raw, after: JSON.stringify(payload) }
-  ]));
+  await addWorkbookList(root, entry, cell('sheet_bundles', 'payload.recipients[0].icon', 'Moon.svg').rawCell);
   index = await load();
   assert.equal(source(index, asset + '.meta', []), asset);
   assert.equal(source(index, '', [cell('gallery', 'icons[2]', 'Moon.svg')]), asset);
@@ -657,8 +662,19 @@ async function checkExplorer() {
   await fs.writeFile(file('Icons.meta'), 'identity');
   await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
   await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
+  const data = await invoke(folder, entry, undefined, '--index-data');
+  const raw = data.views[0].rows.find(r => r.table === 'sheet_bundles').cells.find(c => c.field === 'payload').value;
+  await addWorkbookList(root, entry, raw);
+  // Link each native file edit to a harmless document so the commands
+  // target that workspace undo group even without Explorer keyboard focus.
+  const control = vscode.Uri.file(path.join(root, 'control.txt'));
+  if (process.env.CFS_TEST_UNDO) {
+    await fs.writeFile(control.fsPath, 'move');
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(control));
+  }
   async function native(...moves) {
     const edit = new vscode.WorkspaceEdit();
+    if (process.env.CFS_TEST_UNDO) edit.insert(control, new vscode.Position(0, 0), 'test ');
     for (const [from, to] of moves) edit.renameFile(uri(from), uri(to));
     assert(await vscode.workspace.applyEdit(edit), JSON.stringify(moves));
   }
@@ -677,23 +693,59 @@ async function checkExplorer() {
       bound(table, 'payload.recipients[1].icon', second);
     }
     bound('uses', 'icon', star);
-    bound('gallery', 'icons[2]', moon);
+    for (const [i, name] of [moon, star, moon].entries()) {
+      bound('gallery', 'icons[' + i + ']', name);
+      bound('sheet_bundles', 'payload.icons[' + i + ']', name);
+    }
     assert.deepEqual((await invoke(folder, entry, undefined, '--check-project')).diagnostics, []);
   }
-  await native(['Star.svg', 'Nova.svg']);
-  await checkRefs('Nova.svg', 'Moon.svg');
-  await native(['Nova.svg', 'Icons/Nova.svg'], ['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
-  await checkRefs('Icons/Nova.svg', 'Icons/Moon.svg');
-  await native(['Icons', 'Textures/Items']);
-  await checkRefs('Textures/Items/Nova.svg', 'Textures/Items/Moon.svg');
-  assert.equal(await read('art/Textures/Items.meta'), 'identity');
-  await native(['Textures/Items', 'Textures/Sprites']);
-  await checkRefs('Textures/Sprites/Nova.svg', 'Textures/Sprites/Moon.svg');
-  await native(['Textures/Sprites/Nova.svg.meta', 'Star.svg.meta']);
-  await checkRefs('Star.svg', 'Textures/Sprites/Moon.svg');
-  assert.equal(await exists('Textures/Sprites/Nova.svg'), false);
   const inputs = ['gallery.csv', 'uses.csv', 'links.xlsx', 'bundles.csv', 'bundles.xlsx'];
   const snapshot = () => Promise.all(inputs.map(name => fs.readFile(path.join(root, name))));
+  const states = [];
+  async function capture(star, moon, metadata) {
+    await checkRefs(star, moon);
+    assert.equal(await read('art/' + metadata), 'identity');
+    states.push({ star, moon, metadata, bytes: await snapshot() });
+  }
+  await capture('Star.svg', 'Moon.svg', 'Icons.meta');
+  await native(['Star.svg', 'Nova.svg']);
+  await capture('Nova.svg', 'Moon.svg', 'Icons.meta');
+  await native(['Nova.svg', 'Icons/Nova.svg'], ['Moon.svg', 'Icons/Moon.svg'], ['Moon.svg.meta', 'Icons/Moon.svg.meta']);
+  await capture('Icons/Nova.svg', 'Icons/Moon.svg', 'Icons.meta');
+  await native(['Icons', 'Textures/Items']);
+  await capture('Textures/Items/Nova.svg', 'Textures/Items/Moon.svg', 'Textures/Items.meta');
+  await native(['Textures/Items', 'Textures/Sprites']);
+  await capture('Textures/Sprites/Nova.svg', 'Textures/Sprites/Moon.svg', 'Textures/Sprites.meta');
+  await native(['Textures/Sprites/Nova.svg.meta', 'Star.svg.meta']);
+  await capture('Star.svg', 'Textures/Sprites/Moon.svg', 'Textures/Sprites.meta');
+  assert.equal(await exists('Textures/Sprites/Nova.svg'), false);
+  if (process.env.CFS_TEST_UNDO) {
+    async function restore(command, i) {
+      const state = states[i];
+      await vscode.commands.executeCommand(command);
+      await checkRefs(state.star, state.moon);
+      assert.deepEqual(await snapshot(), state.bytes);
+      assert.equal(await read('art/' + state.metadata), 'identity');
+    }
+    for (let i = states.length - 2; i >= 0; --i) await restore('undo', i);
+    for (let i = 1; i < states.length; ++i) await restore('redo', i);
+    // A later edit must survive an undo, including when the native sidecar
+    // has already moved. Reverse the native action and retry after resolving it.
+    const csv = path.join(root, 'uses.csv');
+    await fs.appendFile(csv, '\n');
+    const modified = await snapshot();
+    await vscode.commands.executeCommand('undo');
+    await eventually(() => exists('Textures/Sprites/Nova.svg.meta'), 'Missing native sidecar undo');
+    await vscode.commands.executeCommand('redo');
+    await eventually(() => exists('Star.svg.meta'), 'Missing native sidecar redo');
+    assert.deepEqual(await snapshot(), modified);
+    assert(await exists('Star.svg'));
+    await fs.writeFile(csv, states.at(-1).bytes[1]);
+    await restore('undo', states.length - 2);
+    await restore('redo', states.length - 1);
+    console.log('CFS extension undo redo passed');
+    return;
+  }
   const saved = await snapshot();
   await fs.writeFile(file('Blocked.svg.meta'), 'existing');
   await native(['Star.svg', 'Blocked.svg']);

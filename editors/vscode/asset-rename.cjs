@@ -235,4 +235,4 @@ async function moveAndCheck(moves, check) {
   }
 }
 
-module.exports = { planChanges, suffixes, stamp, treeStamp, absent, source, newName, planRename, inspect, moveAndCheck, verify };
+module.exports = { address, planChanges, suffixes, stamp, treeStamp, absent, source, newName, planRename, inspect, moveAndCheck, verify };

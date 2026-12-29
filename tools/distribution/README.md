@@ -78,7 +78,9 @@ In a clean copy, save all inputs and close Excel. Run `ConfigForge: Rename Data 
 
 **Move an asset or rename a directory** after saving inputs, closing Excel and making a backup. In a copy of editor-navigation, create art/Icons. Right-click Star.svg or Star.svg.meta and choose `ConfigForge: Move Asset File and Sidecars`, then select Icons. You can also start from a CSV or Excel preview reference. Check `Icons/Star.svg` in uses.csv and nested JSON. Right-click Icons and run `ConfigForge: Rename Asset Directory` to rename it to Sprites. This includes unreferenced files and empty subdirectories.
 
-**Use VS Code Explorer directly** in a trusted local workspace. Save inputs and close Excel, then drag, cut and paste, or press F2 on indexed assets or directories. You can include sidecars in a multi-selection. After VS Code moves the files, review the preview and choose “Update references and sidecars”. Set `configforge.assets.explorerSync` in User Settings to `prompt` (default), `always` for automatic disk writes, or `never` to disable. Skipping or failing leaves the original VS Code move in place. Undo that move if needed and retry. Editor Undo does not cover the additional disk writes. Copies and moves from a terminal or external file manager do not trigger this feature.
+**Use VS Code Explorer directly** in a trusted local workspace. Save inputs and close Excel, then drag, cut and paste, or press F2 on indexed assets or directories. You can include sidecars in a multi-selection. After VS Code moves the files, review the preview and choose “Update references and sidecars”. Set `configforge.assets.explorerSync` in User Settings to `prompt` (default), `always` for automatic disk writes, or `never` to disable. Skipping or failing leaves the original VS Code move in place. Undo that move if needed and retry. Copies and moves from a terminal or external file manager do not trigger this feature.
+
+After a successful sync, focus Explorer and use Undo or Redo to restore sidecars and CSV and Excel references, including lists, conditional branches and nested JSON. Wait for each sync to finish. The extension retains up to 24 steps and 64 MiB of file snapshots in memory per session. Reloading the window clears history. If a file has changed or a destination is occupied, reverse the Explorer operation and resolve the conflict before retrying.
 
 单独打开 `editor-navigation`，在 `uses.csv` 的 `42` 上按 F12 跳到工作表，在目标键上按 Shift+F12 反查引用。在只读预览中用 Ctrl+Space 选择并复制候选。也可在 `Busy` 和 `Star.svg` 上试用跳转与悬停。把 `uses.csv` 的 42 改为 49，保存并校验，按 Ctrl+. 选择目标键。Excel 只读视图提供复制修复值的操作。
 
@@ -88,7 +90,9 @@ In a clean copy, save all inputs and close Excel. Run `ConfigForge: Rename Data 
 
 **移动资源或重命名目录**时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 `ConfigForge: Move Asset File and Sidecars` 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 `Icons/Star.svg`。再右键 Icons，运行 `ConfigForge: Rename Asset Directory`，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。
 
-**直接在 VS Code 资源管理器操作**也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 `configforge.assets.explorerSync` 默认为 `prompt`，可改成 `always` 自动写盘或 `never` 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。编辑器撤销不覆盖扩展另行写入的数据。外部文件管理器、终端和复制操作不触发此联动。
+**直接在 VS Code 资源管理器操作**也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 `configforge.assets.explorerSync` 默认为 `prompt`，可改成 `always` 自动写盘或 `never` 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。外部文件管理器、终端和复制操作不触发此联动。
+
+原生移动联动成功后，保持焦点在资源管理器，使用「撤销」或「重做」即可同步恢复配套文件和 CSV、Excel 引用，包括列表、条件分支及嵌套 JSON。请等上一步同步完成再继续。会话内最多保留 24 步，文件快照合计最多 64 MiB。重载窗口会清空历史。数据已被修改或目标被占用时，扩展停止恢复，请先反向操作恢复资源位置并处理冲突。
 
 Try `bundles.csv` and the Bundles preview of `bundles.xlsx`. Follow a single ID in the links array. In recipients, try F12 on the key name and then on its value.
 

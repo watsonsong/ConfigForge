@@ -134,6 +134,16 @@ CSV 替换只改命中的元素，按 JSON 和 CSV 两层转义。Excel 复制�
 3. onDidRenameFiles 核对移动后的路径、文件身份、目录内容及未移动的配套文件。按用户级设置展示预览或自动执行，写入前重查输入。复检按入口从磁盘重建绑定。拒绝覆盖目标。失败时只逆序恢复扩展负责的文件和数据，保留 VS Code 已完成的移动。显式命令仍负责自身的整组操作。
 4. [宿主测试](../../editors/vscode/smoke.cjs)在独立用户配置和 AGENT_WORK/editor 示例副本下设置 CFS_TEST_EXPLORER=1，以 WorkspaceEdit.renameFile 触发原生事件，重读两种数据源，验证多选、目录同级配套、反向移动、冲突、失败恢复和关闭联动。
 
+### 资源管理器撤销与重做
+
+[VS Code 文件事件实现](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/api/browser/mainThreadFileSystemEventService.ts)在撤销时跳过操作前参与阶段。扩展按顺序处理完成事件。只有缺少对应预处理的完成事件，才尝试按工作区根、排序后的整批 URI 对和方向匹配历史中的下一步。普通正向移动仍需走完整的预检和确认流程。
+
+[会话历史](../../editors/vscode/explorer-history.cjs)在复检成功后保存文件改动前后字节、路径与身份、操作归属和绑定摘要，不保存导航文档对象。各根独立匹配撤销和重做，整个扩展宿主共享 24 步和 64 MiB 文件快照配额。新操作截断本根的重做分支，重载及配置切换后失效。
+
+恢复前核对原生路径、扩展负责的配套文件、输入保存状态及文件字节。复用临时文件替换与逆序恢复。写盘后重新校验工程、从磁盘构建索引，比较源位置、目标、引用和实际资源路径的摘要。仅在全部通过后推进历史。恢复失败时保留 VS Code 已执行的原生操作。
+
+[宿主测试](../../editors/vscode/smoke.cjs)在独立工程副本中同时设置 CFS_TEST_EXPLORER=1 和 CFS_TEST_UNDO=1。将临时控制文档与每组文件操作放在同一个 WorkspaceEdit，使用真实 undo 和 redo 命令依次回放五步。每一步校验配套文件、数据文件原始字节和绑定。另验证 CSV 被改动时停止恢复。[单元测试](../../editors/vscode/test.cjs)覆盖批次顺序、根隔离、分支截断和容量限制。
+
 ## 实施顺序与验收
 
 | 阶段 | 工作 | 通过条件 |

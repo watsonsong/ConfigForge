@@ -215,4 +215,4 @@ async function apply(files, check) {
     for (const name of scratch) await fs.unlink(name).catch(() => {});
   }
 }
-module.exports = { expand, resolve, prepare, apply, workbookCells, textPatches, spliceAll };
+module.exports = { readLocal, expand, resolve, prepare, apply, workbookCells, textPatches, spliceAll };

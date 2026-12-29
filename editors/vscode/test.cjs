@@ -206,3 +206,32 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   policy.pathStyle = 'mounted_object';
   assert.equal(relocate('Icon(/Game/tools/key.key)', policy, old, next), 'Icon(/Extra/ui/key.key)');
 }
+
+{
+  const { history, eventKey } = require('./explorer-history.cjs');
+  const moves = [{ oldUri: 'A', newUri: 'B' }, { oldUri: 'C', newUri: 'D' }];
+  assert.equal(eventKey(moves), eventKey([...moves].reverse()));
+  assert.equal(eventKey(moves, true), eventKey(moves.map(m => ({ oldUri: m.newUri, newUri: m.oldUri }))));
+  const step = (root, id, n = 1) => ({ root, forward: '+' + id, backward: '-' + id,
+    files: [{ before: Buffer.alloc(n), after: Buffer.alloc(n) }] });
+  const log = history(6, 3);
+  assert(log.push(step('a', 1)));
+  assert(log.push(step('b', 1)));
+  assert(log.push(step('a', 2)));
+  assert(!log.find('a', '-1'));
+  log.find('a', '-2').undone = true;
+  assert(log.find('a', '-1') && log.find('a', '+2') && log.find('b', '-1'));
+  log.push(step('a', 3));
+  assert(!log.find('a', '+2'));
+  log.push(step('a', 4, 2));
+  log.find('a', '-4').undone = true;
+  assert(log.find('a', '-3') && !log.find('b', '-1'));
+  assert(!log.push(step('a', 5, 4)));
+  assert(!log.find('a', '-3') && !log.find('a', '+4'));
+  const small = history(100, 1);
+  small.push(step('a', 1));
+  small.push(step('b', 2));
+  assert(!small.find('a', '-1'));
+  small.clear();
+  assert(!small.find('b', '-2'));
+}

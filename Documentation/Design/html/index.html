@@ -2157,7 +2157,8 @@ config-forge schema yaml-project &gt; schemas/configforge-yaml-project.schema.js
 </ul>
 <p><strong>资源文件改名</strong>使用 <code>ConfigForge: Rename Asset File and Sidecars</code>。在 editor-navigation 副本中，右键资源管理器里的 art/Star.svg 或 Star.svg.meta，也可在 CSV 或 Excel 预览的 Star.svg 引用上运行命令。输入 Comet.svg，核对资源、配套文件和数据位置后确认。目录和扩展名保持不变。命令按 <code>{path}.meta</code> 等已声明后缀联动改名，更新列表、条件分支和嵌套 JSON 中绑定到同一文件的引用。请先备份、保存输入并关闭 Excel。写盘后会重新解析并逐处核对，失败时尝试回滚，编辑器撤销不适用。</p>
 <p><strong>移动资源或重命名目录</strong>时，先保存输入、关闭 Excel 并备份工程。在 editor-navigation 示例副本的 art 下新建 Icons 文件夹。右键 Star.svg 或 Star.svg.meta，运行 <code>ConfigForge: Move Asset File and Sidecars</code> 并选择 Icons。也可以从 CSV 或工作表预览的引用上发起。确认后，检查 uses.csv 和嵌套 JSON 中的 <code>Icons/Star.svg</code>。再右键 Icons，运行 <code>ConfigForge: Rename Asset Directory</code>，输入 Sprites。整个目录会改名，包括未引用文件和空子目录。</p>
-<p><strong>直接在 VS Code 资源管理器操作</strong>也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 <code>configforge.assets.explorerSync</code> 默认为 <code>prompt</code>，可改成 <code>always</code> 自动写盘或 <code>never</code> 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。编辑器撤销不覆盖扩展另行写入的数据。外部文件管理器、终端和复制操作不触发此联动。</p>
+<p><strong>直接在 VS Code 资源管理器操作</strong>也能联动。保存工程、关闭 Excel 后，拖动已引用的资源或目录、剪切粘贴移动，或按 F2 改名。可同时选中多个资源和配套文件。VS Code 完成移动后，核对提示中的配套文件和引用，选择「Update references and sidecars」。用户设置 <code>configforge.assets.explorerSync</code> 默认为 <code>prompt</code>，可改成 <code>always</code> 自动写盘或 <code>never</code> 关闭联动。取消或失败时，VS Code 的原始移动会保留，必要时请撤销原始移动并重试。外部文件管理器、终端和复制操作不触发此联动。</p>
+<p>原生移动联动成功后，保持焦点在资源管理器，使用「撤销」或「重做」即可同步恢复配套文件和 CSV、Excel 引用，包括列表、条件分支及嵌套 JSON。请等上一步同步完成再继续。会话内最多保留 24 步，文件快照合计最多 64 MiB。重载窗口会清空历史。数据已被修改或目标被占用时，扩展停止恢复，请先反向操作恢复资源位置并处理冲突。</p>
 <p><strong>数据行导航与补全</strong>　在受信任的本地工作区打开示例包中的 <code>editor-navigation</code> 文件夹，使用同版本 CLI 和扩展。索引首次使用时按需加载，独立于保存校验。</p>
 <ul>
 <li>在 CSV 或 Excel 只读视图中悬停，可查看表、字段、目标、源行列、枚举说明、外键目标行或资源路径与配套文件要求。枚举、外键、资源使用不同的语义令牌，实际颜色由 VS Code 主题决定。</li>
@@ -5938,7 +5939,14 @@ export_when = { any = [&quot;client&quot;] }
 <td>关闭资源管理器联动，仍可使用显式命令。</td>
 </tr>
 </tbody></table>
-<p>原始移动由 VS Code 完成。取消时扩展不写盘，复检失败时只尝试恢复扩展改动。检查提示中的路径，必要时撤销原始移动、处理冲突后重试。编辑器撤销不能保证恢复联动写入的数据。需要在移动前预览时可使用上面的显式命令。外部文件操作、复制和删除不在此流程内。</p>
+<p>原始移动由 VS Code 完成。取消时扩展不写盘，复检失败时只尝试恢复扩展改动。检查提示中的路径，必要时撤销原始移动、处理冲突后重试。需要在移动前预览时可使用上面的显式命令。外部文件操作、复制和删除不在此流程内。</p>
+<h3 id="design-8-资源管理器撤销与重做">资源管理器撤销与重做</h3>
+<p>成功联动后，在同一 VS Code 窗口的资源管理器里撤销或重做文件、目录移动和改名。VS Code 负责原生操作中的路径，扩展只恢复其余配套文件以及对应版本的 CSV 和 Excel。多选操作按同一批恢复。标量、重复列表项、条件分支和嵌套 JSON 一起恢复，随后逐项核对绑定。请等待同步完成再进行下一步。原始确认包含匹配的撤销与重做。</p>
+<ul>
+<li>仅保留当前扩展会话中最近 24 步，修改前后的文件快照合计上限为 64 MiB。超限淘汰较早记录，单次超限会提示并清空该根的记录。重载窗口、更改工作区根、联动设置或语言服务配置会清空历史。撤销后在同一根完成新的联动会丢弃旧的重做分支。</li>
+<li>恢复前需保存输入并关闭 Excel。文件内容与预期版本不符、资产身份变化、目录内容变化或目标路径被占用时，不覆盖现有改动。若原生路径已变更，请先执行相反的资源管理器操作恢复位置，再处理冲突并重试。</li>
+<li>此行为依赖匹配的 VS Code 文件事件和可用记录。普通文本编辑器撤销、显式命令写盘及外部文件管理器操作不在此历史内。请保留版本控制或备份。</li>
+</ul>
 <h3 id="design-8-project-configsearch-paths">Project Config：search paths</h3>
 <p>Project Config 只放环境相关的搜索路径和默认策略。推荐使用 <code>[[assets.search_paths]]</code>，而不是单个 <code>assets.root</code>：</p>
 <pre><code class="language-toml">[assets]

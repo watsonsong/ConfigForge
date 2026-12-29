@@ -7,7 +7,7 @@ const { prepare, apply } = require('./rename-files.cjs');
 const { config, inside, projects } = require('./project.cjs');
 
 const mode = folder => config(folder).get('assets.explorerSync', 'prompt');
-const key = files => JSON.stringify(files.map(f => [f.oldUri.toString(), f.newUri.toString()]).sort());
+const { eventKey: key, history, record, replay } = require('./explorer-history.cjs');
 const exists = async file => {
   try { await fs.lstat(file); return true; }
   catch (e) { if (e.code === 'ENOENT') return false; throw e; }
@@ -87,7 +87,8 @@ async function checkNative(moves) {
 }
 
 exports.install = (context, api) => {
-  const pending = new Map();
+  const pending = new Map(), journal = history();
+  let queue = Promise.resolve();
   const { clean, validate, fingerprint, summary, reindex, reset } = api;
   async function before(folder, files) {
     const entries = await projects(folder);
@@ -111,14 +112,20 @@ exports.install = (context, api) => {
     return { root, index, plan, revision };
   }
 
-  async function after(folder, { root, index, plan, revision }) {
+  async function checkFiles(folder, moves) {
+    clean(folder);
+    if (mode(folder) === 'never' || !config(folder).get('languageServer.enabled', true)) throw Error('Explorer sync disabled.');
+    if (vscode.workspace.textDocuments.some(d => d.isDirty && moves.some(m =>
+      inside(m.from, d.fileName) || inside(m.to, d.fileName)))) throw Error('Unsaved asset or sidecar.');
+    await checkNative(moves);
+  }
+
+  async function after(folder, state, events) {
+    const { root, index, plan, revision } = state;
     const remaining = plan.moves.filter(m => !m.native);
     async function check() {
-      clean(folder);
-      if (mode(folder) === 'never' || revision !== await fingerprint(root, index)) throw Error('Project inputs or settings changed.');
-      if (vscode.workspace.textDocuments.some(d => d.isDirty && plan.moves.some(m =>
-        inside(m.from, d.fileName) || inside(m.to, d.fileName)))) throw Error('Unsaved asset or sidecar.');
-      await checkNative(plan.moves);
+      await checkFiles(folder, plan.moves);
+      if (revision !== await fingerprint(root, index)) throw Error('Project inputs changed.');
       await assets.inspect(root, index, remaining);
     }
     await check();
@@ -127,34 +134,80 @@ exports.install = (context, api) => {
       const detail = summary(plan, undefined, files, root);
       const choice = await vscode.window.showWarningMessage(
         'VS Code moved the asset. Save related changes to disk? Close Excel first.',
-        { modal: true, detail: detail + '\n\nSkipping leaves the original VS Code move in place. Editor Undo does not cover these additional changes.' },
+        { modal: true, detail: detail + '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.' },
         'Update references and sidecars');
       if (!choice) throw Error('Update skipped.');
     }
     await check();
+    let verified;
     await apply(files, () => assets.moveAndCheck(remaining, async () => {
       await checkNative(plan.moves);
       for (const entry of plan.entries) await validate(folder, entry);
-      assets.verify(plan, await reindex(folder, plan.entries));
+      verified = await reindex(folder, plan.entries);
+      assets.verify(plan, verified);
     }));
+    if (!journal.push(record(events, state, files, verified))) {
+      vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
+      return;
+    }
     vscode.window.showInformationMessage('ConfigForge updated ' + plan.cells.length + ' references and ' + remaining.length + ' related files.');
+  }
+
+  function byFolder(event) {
+    const groups = new Map();
+    for (const f of event.files) {
+      if (f.oldUri.scheme !== 'file' || f.newUri.scheme !== 'file') continue;
+      const folder = vscode.workspace.getWorkspaceFolder(f.oldUri);
+      if (!folder || mode(folder) === 'never' || !config(folder).get('languageServer.enabled', true)) continue;
+      if (!groups.has(folder)) groups.set(folder, []);
+      groups.get(folder).push(f);
+    }
+    return groups;
+  }
+
+  async function finish(event, job) {
+    const groups = job ? await job.task : [...byFolder(event)].map(([folder, files]) => ({ folder, files }));
+    for (const { folder, files, state, error } of groups) {
+      if (job && !state && !error) continue;
+      let acquired = false;
+      try {
+        if (error) throw error;
+        // Undo and redo may send only the completed event. Never infer a
+        // history action from a filesystem watcher or a normal will/did pair.
+        const step = !job && journal.find(await fs.realpath(folder.uri.fsPath), key(files));
+        if (!state && !step) continue;
+        if (api.busy()) throw Error('Another asset operation is running.');
+        api.lock(true);
+        acquired = true;
+        if (state) await after(folder, state, files);
+        else {
+          const entries = new Set(await projects(folder));
+          if ([...step.entries].some(e => !entries.has(e))) throw Error('Project entries changed.');
+          await replay(step, moves => checkFiles(folder, moves), async () => {
+            for (const entry of step.entries) await validate(folder, entry);
+            return reindex(folder, step.entries);
+          });
+          vscode.window.showInformationMessage('ConfigForge synchronized Explorer ' + (step.undone ? 'Undo.' : 'Redo.'));
+        }
+      } catch (e) {
+        console.warn('ConfigForge Explorer sync:', e.message);
+        vscode.window.showWarningMessage('ConfigForge could not synchronize the VS Code move. ' + e.message +
+          ' Check the paths or reverse the Explorer operation and retry.');
+      } finally {
+        if (acquired || error) reset();
+        if (acquired) api.lock(false);
+      }
+    }
   }
 
   context.subscriptions.push(
     vscode.workspace.onWillRenameFiles(event => {
       if (!vscode.workspace.isTrusted) return;
-      const groups = new Map();
-      for (const f of event.files) {
-        if (f.oldUri.scheme !== 'file' || f.newUri.scheme !== 'file') continue;
-        const folder = vscode.workspace.getWorkspaceFolder(f.oldUri);
-        if (!folder || mode(folder) === 'never' || !config(folder).get('languageServer.enabled', true)) continue;
-        if (!groups.has(folder)) groups.set(folder, []);
-        groups.get(folder).push(f);
-      }
+      const groups = byFolder(event);
       if (!groups.size) return;
       const id = key(event.files);
       const task = Promise.all([...groups].map(async ([folder, files]) => {
-        try { return { folder, state: await before(folder, files) }; }
+        try { return { folder, files, state: await before(folder, files) }; }
         catch (error) { return { folder, error }; }
       }));
       // A cancelled operation has no did-event. Expire its read-only snapshot.
@@ -163,30 +216,19 @@ exports.install = (context, api) => {
       pending.set(id, { task, timer });
       event.waitUntil(task.then(() => undefined));
     }),
-    vscode.workspace.onDidRenameFiles(async event => {
+    vscode.workspace.onDidRenameFiles(event => {
+      if (!vscode.workspace.isTrusted) return;
       const id = key(event.files), job = pending.get(id);
-      if (!job) return;
       pending.delete(id);
-      clearTimeout(job.timer);
-      for (const { folder, state, error } of await job.task) {
-        if (!state && !error) continue;
-        let acquired = false;
-        try {
-          if (error) throw error;
-          if (api.busy()) throw Error('Another asset operation is running.');
-          api.lock(true);
-          acquired = true;
-          await after(folder, state);
-        } catch (e) {
-          console.warn('ConfigForge Explorer sync:', e.message);
-          vscode.window.showWarningMessage('ConfigForge could not synchronize the VS Code move. ' + e.message +
-            ' Check the paths or undo the original move and retry.');
-        } finally {
-          reset();
-          if (acquired) api.lock(false);
-        }
+      clearTimeout(job?.timer);
+      queue = queue.then(() => finish(event, job)).catch(e => console.warn('ConfigForge Explorer sync:', e.message));
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => journal.clear()),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('configforge.assets.explorerSync') || e.affectsConfiguration('configforge.languageServer')) {
+        journal.clear();
       }
     }),
-    { dispose() { for (const job of pending.values()) clearTimeout(job.timer); pending.clear(); } });
+    { dispose() { for (const job of pending.values()) clearTimeout(job.timer); pending.clear(); journal.clear(); } });
 };
 exports.planBatch = planBatch;

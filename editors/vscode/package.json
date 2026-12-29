@@ -132,7 +132,7 @@
             "never"
           ],
           "default": "prompt",
-          "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written directly to disk outside Editor Undo."
+          "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written to disk. Matching Explorer Undo and Redo can restore them during this session."
         }
       }
     },
