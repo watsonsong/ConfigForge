@@ -15,12 +15,12 @@ pub use model::{
     AssetRegexTarget, AssetSearchPathConfig, AssetsConfig, ColorAlphaPolicy, ColorChannel,
     ColorFormat, ColorSpace, EnumMeta, EnumValueMeta, ExportCondition, FieldForeignKeyMeta,
     FieldMeta, ForeignKeyDeclarationSite, ForeignKeyMeta, FragmentMeta, IndexMeta, IndexOrder,
-    LinkedField, LinkedFieldMeta, LinkedForeignKeyMeta, LinkedFragmentMeta, LinkedFragmentPayload,
-    LinkedIndexMeta, LinkedMetaModel, LinkedStructMeta, LinkedStructType, LinkedTableMeta,
-    MetaModel, OrderDirection, PrimitiveFieldType, ResolvedForeignKeyMeta, RowExportPolicy,
-    SourceRef, StructForeignKeyMeta, StructMeta, TableKind, TableMeta, TagMatchMode, TargetTags,
-    ValidationSeverity, ValidatorMeta, ValidatorReportMeta, ValueLayout, VectorFormat,
-    list_element_type_name,
+    IndexValue, LinkedField, LinkedFieldMeta, LinkedForeignKeyMeta, LinkedFragmentMeta,
+    LinkedFragmentPayload, LinkedIndexMeta, LinkedMetaModel, LinkedStructMeta, LinkedStructType,
+    LinkedTableMeta, MetaModel, OrderDirection, PrimitiveFieldType, ResolvedForeignKeyMeta,
+    RowExportPolicy, SourceRef, StructForeignKeyMeta, StructMeta, TableKind, TableMeta,
+    TagMatchMode, TargetTags, ValidationSeverity, ValidatorMeta, ValidatorReportMeta, ValueLayout,
+    VectorFormat, list_element_type_name,
 };
 
 mod provenance;

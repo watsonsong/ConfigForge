@@ -101,8 +101,8 @@ pub(super) fn render_table(
     if !table.indexes.is_empty() {
         content.raw("        for (row_index, row) in rows.iter().enumerate() {\n");
         for index in &table.indexes {
-            let key = names.rust_key_expr(index)?;
             if index.unique {
+                let key = names.rust_key_expr(index)?;
                 content.raw_fmt(format_args!(
                     "            if {}.insert({}, row_index).is_some() {{ return Err(RuntimeDataError::schema_mismatch(format!(\"duplicate unique index {}\"))); }}\n",
                     names.index_storage_name(index)?,
@@ -110,16 +110,13 @@ pub(super) fn render_table(
                     index.name
                 ));
             } else {
-                content.raw_fmt(format_args!(
-                    "            {}.entry({}).or_insert_with(Vec::new).push(row_index);\n",
-                    names.index_storage_name(index)?,
-                    key
-                ));
+                super::advanced::insert(content, index, names)?;
             }
         }
         content.raw("        }\n");
     }
     for index in &table.indexes {
+        super::advanced::build_interval(content, index, names)?;
         super::queries::build(content, index, names)?;
     }
     content.raw("        Ok(Self {\n");
@@ -157,7 +154,9 @@ pub(super) fn render_table(
         names.row_type_name(&table.name)?
     ));
     for index in &table.indexes {
-        render_index_function(content, table, index, names)?;
+        if !index.fields.is_empty() {
+            render_index_function(content, table, index, names)?;
+        }
         super::queries::render(content, index, names, &names.row_type_name(&table.name)?)?;
         if index.unique {
             render_row_handle_function(content, index, names)?;

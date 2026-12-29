@@ -11,7 +11,11 @@ use crate::{
 
 use super::types::RustNames;
 
-pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_>) -> Result<()> {
+pub(super) fn validate_generated_symbols(
+    model: &CodeModel,
+    names: &RustNames<'_>,
+    reverse: &[super::reverse::Reverse],
+) -> Result<()> {
     let mut type_symbols = vec![
         GeneratedSymbol::new(
             "runtime interface",
@@ -133,6 +137,13 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                         names.field_name(&fragment.name)?,
                     ))
                 }))
+                .chain(reverse.iter().filter(|r| r.target == table.name).map(|r| {
+                    Ok(GeneratedSymbol::new(
+                        "reverse relation",
+                        &r.method,
+                        r.method.clone(),
+                    ))
+                }))
                 .chain(table.relations().map(|relation| {
                     Ok(GeneratedSymbol::new(
                         "relation function",
@@ -227,6 +238,9 @@ pub(super) fn validate_generated_symbols(model: &CodeModel, names: &RustNames<'_
                     &index.name,
                     names.query_name(index, prefix)?,
                 ));
+            }
+            if index.fields.is_empty() {
+                continue;
             }
             method_symbols.push(GeneratedSymbol::new(
                 "index function",

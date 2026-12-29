@@ -927,6 +927,16 @@ fn hidden_weight_omits_the_secondary_index() {
         name="by_rank"
         fields=["pool"]
         order_by=["chance"]
+        [[tables.indexes]]
+        name="by_available"
+        fields=["pool"]
+        where={chance=1}
+        [[tables.indexes]]
+        name="by_exclusive"
+        fields=["pool"]
+        kind="weighted"
+        weight="pool"
+        distinct_by=["chance"]
     "#,
     )
     .unwrap();
@@ -935,8 +945,99 @@ fn hidden_weight_omits_the_secondary_index() {
     let code = RustCodeGenerator.generate(&input).unwrap();
     assert!(!code[0].content.contains("by_pool"));
     assert!(!code[0].content.contains("by_rank"));
+    assert!(!code[0].content.contains("by_available"));
+    assert!(!code[0].content.contains("by_exclusive"));
     input.target_tags = TargetTags::new(["server"]);
     let code = RustCodeGenerator.generate(&input).unwrap();
     assert!(code[0].content.contains("choose_by_pool"));
     assert!(code[0].content.contains("first_by_rank"));
+    assert!(code[0].content.contains("find_by_available"));
+    assert!(code[0].content.contains("choose_unique_by_exclusive"));
+}
+
+#[test]
+fn advanced_indexes_compile_and_query_visible_rows() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+primary_index="by_id"
+fields=[{name="id",type="int",required=true}]
+indexes=[{name="by_id",fields=["id"],unique=true}]
+[[tables]]
+name="offers"
+source="offers.csv"
+primary_index="by_id"
+fields=[
+ {name="id",type="int",required=true},
+ {name="category",type="int",required=true},
+ {name="item",type="int",required=true, foreign_key={target_table="items",reverse_field="offers"}},
+ {name="tags",type="int[]",required=true,foreign_key={target_table="items",reverse_field="tagged_offers"}},
+ {name="lo",type="int",required=true},
+ {name="hi",type="int",required=true},
+ {name="active",type="bool",required=true},
+ {name="label",type="string",required=true},
+]
+indexes=[
+ {name="by_id",fields=["id"],unique=true},
+ {name="by_tag",kind="inverted",fields=["tags"]},
+ {name="by_sale",fields=["item"],ordered=true,where={active=true,category=1,label="yes"}},
+ {name="by_level",kind="interval",start="lo",end="hi",bounds="closed",where={active=true}},
+ {name="by_event",kind="interval",fields=["item"],start="lo",end="hi",overlap="allow"},
+ {name="by_pool",kind="weighted",fields=["item"],weight="id",distinct_by=["category","label"]},
+]
+"#,
+    )
+    .unwrap();
+    let input = input_for(&meta, LANGUAGE);
+    let code = RustCodeGenerator.generate(&input).unwrap();
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("tables.rs"), &code[0].content).unwrap();
+    fs::write(root.join("main.rs"),r#"
+#![allow(dead_code,unused)]
+include!("tables.rs");
+fn main(){
+    let make=|id,category,lo,hi,active|OffersRow{id,category,item:7,tags:vec![1,2,1],lo,hi,active,label:"yes".into()};
+    let rows=vec![make(1,1,10,20,true),make(2,1,3,15,false),make(3,2,1,5,true)];
+    let data=GameData{items:ItemsTable::from_rows(vec![ItemsRow{id:7},ItemsRow{id:9},ItemsRow{id:1},ItemsRow{id:2}]).unwrap(),offers:OffersTable::from_rows(rows).unwrap()};
+    let t=&data.offers;
+    assert_eq!(t.iter_by_tag(1).map(|r|r.id).collect::<Vec<_>>(),[1,2,3]);
+    assert_eq!(t.iter_by_tag(3).len(),0);
+    assert_eq!(t.find_by_sale(7).len(),1);
+    assert_eq!(t.range_by_sale(0,10).len(),1);
+    assert_eq!(t.match_by_level(5).unwrap().id,3);
+    assert_eq!(t.match_by_level(10).unwrap().id,1);
+    assert!(t.match_by_level(6).is_none());
+    assert!(t.match_by_level(0).is_none());
+    assert_eq!(t.iter_active_by_event(7,10).map(|r|r.id).collect::<Vec<_>>(),[2,1]);
+    assert_eq!(t.iter_active_by_event(7,15).count(),1);
+    assert_eq!(t.iter_active_by_event(8,10).count(),0);
+    assert_eq!(data.items.get_by_id(1).unwrap().tagged_offers(&data).unwrap().len(),3);
+    assert_eq!(data.items.get_by_id(7).unwrap().offers(&data).unwrap().len(),3);
+    assert!(data.items.get_by_id(9).unwrap().offers(&data).unwrap().is_empty());
+    let mut totals=vec![];
+    let picks=t.choose_unique_by_pool(7,2,|n|{totals.push(n);1}).unwrap();
+    assert_eq!(totals,[6,3]);
+    assert_eq!(picks.iter().map(|r|r.id).collect::<Vec<_>>(),[2,3]);
+    assert!(t.choose_unique_by_pool(7,3,|_|panic!()).is_none());
+    assert_eq!(t.total_weight_by_pool(7),Some(6));
+    assert!(OffersTable::from_rows(vec![make(1,1,1,2,true),make(2,1,2,5,true)]).is_err());
+    assert!(OffersTable::from_rows(vec![make(1,1,8,7,true)]).is_err());
+}
+"#).unwrap();
+    let bin = root.join(format!("advanced{}", std::env::consts::EXE_SUFFIX));
+    let output = std::process::Command::new("rustc")
+        .current_dir(root)
+        .args(["--edition=2021", "main.rs", "-o"])
+        .arg(&bin)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(std::process::Command::new(bin).status().unwrap().success());
 }

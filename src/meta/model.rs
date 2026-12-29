@@ -16,8 +16,8 @@ pub use raw::{
     AssetExtensionPolicy, AssetInputKind, AssetKindMeta, AssetPathStyle, AssetRegexRuleMeta,
     AssetRegexTarget, AssetSearchPathConfig, AssetsConfig, ColorAlphaPolicy, ColorChannel,
     ColorFormat, ColorSpace, EnumMeta, EnumValueMeta, FieldForeignKeyMeta, FieldMeta,
-    ForeignKeyDeclarationSite, ForeignKeyMeta, FragmentMeta, IndexMeta, IndexOrder, MetaModel,
-    OrderDirection, ResolvedForeignKeyMeta, SourceRef, StructForeignKeyMeta, StructMeta, TableMeta,
-    ValidatorMeta, ValidatorReportMeta, VectorFormat, list_element_type_name,
+    ForeignKeyDeclarationSite, ForeignKeyMeta, FragmentMeta, IndexMeta, IndexOrder, IndexValue,
+    MetaModel, OrderDirection, ResolvedForeignKeyMeta, SourceRef, StructForeignKeyMeta, StructMeta,
+    TableMeta, ValidatorMeta, ValidatorReportMeta, VectorFormat, list_element_type_name,
 };
 pub use types::{PrimitiveFieldType, TableKind, ValidationSeverity, ValueLayout};

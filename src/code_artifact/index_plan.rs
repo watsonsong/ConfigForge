@@ -49,6 +49,7 @@ mod tests {
                 unique,
                 primary: false,
                 fields: vec![],
+                ..Default::default()
             },
         );
         assert_eq!(indexes[1].build_plan(), IndexBuildPlan::InsertUnique);

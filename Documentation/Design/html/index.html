@@ -2811,7 +2811,7 @@ export_when = { any = [&quot;server&quot;] }
 </tr>
 <tr>
 <td><code>choose_unique_by_pool(pool_id, count, draw)</code></td>
-<td>仅加权索引。返回 <code>Option&lt;Vec&lt;&amp;Row&gt;&gt;</code>，每次用剩余总权重调用 <code>FnMut(i64) -&gt; i64</code>，移除命中行，按抽取顺序返回。按行去重，相同业务值的两行仍可同时命中。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。</td>
+<td>仅加权索引。返回 <code>Option&lt;Vec&lt;&amp;Row&gt;&gt;</code>，每次用剩余总权重调用 <code>FnMut(i64) -&gt; i64</code>，移除命中行，按抽取顺序返回。默认按行去重，声明 <code>distinct_by</code> 后按互斥组移除。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。</td>
 </tr>
 </tbody></table>
 <p><strong>Rust 全表有序查询与组内排序</strong></p>
@@ -2889,6 +2889,52 @@ desc = &quot;按物品 ID 精确查找。&quot;
 <li>ordered index 额外生成边界和范围 API：<code>lower_bound_by_&lt;index&gt;(key)</code> 返回第一个 <code>index_key &gt;= key</code> 的 row/range cursor；<code>upper_bound_by_&lt;index&gt;(key)</code> 返回第一个 <code>index_key &gt; key</code> 的 cursor；<code>range_by_&lt;index&gt;(lower, upper)</code> 返回 <code>[lower, upper)</code> 范围中的 rows。目标语言可以用 iterator、slice/view 或只读数组表达，但不得暴露可修改内部索引结构。</li>
 <li>复合 ordered index 的边界 key 第一阶段使用完整 key（例如 <code>by_class_level(class_id, level)</code>）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 <code>range_by_class(class_id)</code>），本质仍由完整 key 的 lower/upper bound 推导。</li>
 </ul>
+<h3 id="design-4-区间倒排与条件索引">区间、倒排与条件索引</h3>
+<p>以下运行时查询由 Rust 后端生成。其他代码后端跳过 interval、inverted 和带非空 where 的索引，普通 weighted 索引仍保留分组查询。若索引依赖的字段在目标中隐藏，跳过该二级索引。可用 <code>export_when</code> 限定目标。所有示例均使用默认命名。</p>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_level&quot;
+kind = &quot;interval&quot;
+start = &quot;min_level&quot;
+end = &quot;max_level&quot;
+bounds = &quot;closed&quot;
+overlap = &quot;forbid&quot;
+
+[[tables.indexes]]
+name = &quot;by_region_time&quot;
+kind = &quot;interval&quot;
+fields = [&quot;region_id&quot;]
+start = &quot;begin_time&quot;
+end = &quot;end_time&quot;
+bounds = &quot;left_closed&quot;
+overlap = &quot;allow&quot;
+</code></pre>
+<ul>
+<li>省略 <code>fields</code> 时全表共用一组。指定时按字段精确分组，支持复合键。两端必须是同类型必填整数。默认 <code>left_closed</code> 表示左闭右开，<code>closed</code> 包含两端。左闭右开要求起点小于终点，闭区间允许两端相等。</li>
+<li>默认 <code>forbid</code> 禁止组内重叠，导表和 Rust 加载都会检查。调用 <code>drops.match_by_level(23)</code> 返回包含 23 的行，落在空档时为 None。允许空档。</li>
+<li><code>allow</code> 允许重叠，调用 <code>activities.iter_active_by_region_time(region_id, now)</code> 返回所有命中行，按起点升序，同起点保持源行相对顺序。调用方负责时间单位与时区。</li>
+<li>区间和倒排均为非唯一二级索引，不能声明 <code>ordered = true</code> 或非空 <code>order_by</code>。</li>
+</ul>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_tag&quot;
+kind = &quot;inverted&quot;
+fields = [&quot;tags&quot;]
+
+[[tables.indexes]]
+name = &quot;by_sale&quot;
+fields = [&quot;item_type&quot;]
+where = { sellable = true, region = 1 }
+</code></pre>
+<p><code>items.iter_by_tag(tag)</code> 按数组元素查询。只接受一个必填标量键数组，支持整数、布尔、字符串、文本、资源和枚举。单行重复元素只收录一次，空数组不入索引。也可用 <code>find_by_tag</code> 和 <code>random_by_tag</code>。</p>
+<p><code>items.iter_by_sale(item_type)</code> 只返回可售且地区为 1 的配置。<code>where</code> 对必填布尔、整数、字符串、文本和资源列做类型匹配的等值比较，多个条件全部满足才进入索引。整数常量须能用 TOML 的有符号 64 位整数表示，并符合字段取值范围。仅支持非唯一索引。条件应用于该索引的全部查询及区间检查，不改变导出行、其他索引或外键。动态条件请在业务层处理。</p>
+<h3 id="design-4-加权互斥组">加权互斥组</h3>
+<pre><code class="language-toml">[[tables.indexes]]
+name = &quot;by_pool&quot;
+fields = [&quot;pool_id&quot;]
+kind = &quot;weighted&quot;
+weight = &quot;weight&quot;
+distinct_by = [&quot;affix_group&quot;]
+</code></pre>
+<p><code>affixes.choose_unique_by_pool(pool_id, 2, draw)</code> 先按所有候选行各自的权重抽一行，再移除相同互斥键的所有行。例：攻击类两行权重 2、3，防御类一行权重 4，第一次总权重为 9。命中任一攻击行后，下次上界为 4。若要求抽取 3 行，只有两组，直接返回 None 且不调用 draw。可指定多个不同的必填标量键列，按完整元组分组。此选项只影响无放回抽取，单抽、过滤抽取、总权重保持原义。</p>
 <h2 id="design-4-412-foreign-key">4.12 Foreign Key</h2>
 <p>外键声明字段值引用另一张表的 unique index。</p>
 <p>单字段外键推荐直接写在字段上，作为便捷语法：</p>
@@ -2967,6 +3013,16 @@ linked_field = &quot;item&quot;
 <li><code>link_all</code> 应是幂等的；多次调用不得改变语义。若 target row 不存在，理论上表示 runtime data 未经过对应 validation 或数据/代码版本不匹配，生成代码应返回错误 / throw，而不是静默缓存空值。</li>
 <li>关系 cache 属于 generated typed object，不写回 runtime data，也不影响 JSON/MessagePack/bin reader。</li>
 </ul>
+<h3 id="design-4-rust-反向关联">Rust 反向关联</h3>
+<p>在商品表的外键中声明目标道具行上的反向方法。</p>
+<pre><code class="language-toml">[[tables.foreign_keys]]
+name = &quot;goods_item&quot;
+fields = [&quot;item_id&quot;]
+target_table = &quot;items&quot;
+linked_field = &quot;item&quot;
+reverse_field = &quot;shop_goods&quot;
+</code></pre>
+<p><code>item.shop_goods(&amp;data)?</code> 返回引用此道具的所有商品行，类型为 <code>Vec&lt;&amp;GoodsRow&gt;</code>（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 <code>reverse_field</code>，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。</p>
 <h2 id="design-4-413-multi-source-与-override">4.13 Multi-source 与 Override</h2>
 <blockquote>
 <p>实现状态：Stable（CSV/XLSX 的已定义组合规则）。当前版本已支持 fragment variant source mode 这一受限多源能力：polymorphic CollectionTable 可声明多个 CSV/XLSX <code>sources</code>，但至少一个 source 必须声明 <code>fragments</code>；同时已支持 CollectionTable CSV/XLSX <code>override_sources</code> 按 primary index 匹配整行覆盖，并支持 source-level <code>export_when</code> 按 effective target tags 启用。ObjectTable CSV/XLSX multi-source / override 已稳定支持 base split merge + field-path-level override patch。base source <code>export_when</code>、通用 CollectionTable split merge 与远端 provider 仍会在 Meta 校验或 DataLoadPlan 构造阶段报错，避免静默忽略。</p>

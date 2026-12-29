@@ -1517,6 +1517,9 @@
         "name": {
           "type": "string"
         },
+        "reverse_field": {
+          "type": "string"
+        },
         "target_index": {
           "type": "string"
         },
@@ -1582,6 +1585,9 @@
           "type": "string"
         },
         "name": {
+          "type": "string"
+        },
+        "reverse_field": {
           "type": "string"
         },
         "target_index": {
@@ -2048,8 +2054,49 @@
     },
     "index": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "required": [
+              "fields"
+            ]
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "interval"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "start",
+              "end"
+            ]
+          }
+        }
+      ],
       "properties": {
+        "bounds": {
+          "enum": [
+            "closed",
+            "left_closed"
+          ],
+          "type": "string"
+        },
         "desc": {
+          "type": "string"
+        },
+        "distinct_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "end": {
           "type": "string"
         },
         "export": {
@@ -2066,7 +2113,9 @@
         },
         "kind": {
           "enum": [
-            "weighted"
+            "weighted",
+            "interval",
+            "inverted"
           ],
           "type": "string"
         },
@@ -2106,19 +2155,38 @@
         "ordered": {
           "type": "boolean"
         },
+        "overlap": {
+          "enum": [
+            "allow",
+            "forbid"
+          ],
+          "type": "string"
+        },
         "primary": {
           "type": "boolean"
+        },
+        "start": {
+          "type": "string"
         },
         "unique": {
           "type": "boolean"
         },
         "weight": {
           "type": "string"
+        },
+        "where": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "boolean"
+            ]
+          },
+          "type": "object"
         }
       },
       "required": [
-        "name",
-        "fields"
+        "name"
       ],
       "type": "object"
     },

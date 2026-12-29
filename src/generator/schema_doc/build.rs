@@ -356,9 +356,13 @@ fn index_docs(
         .filter_map(|index| {
             let fields_documented = index
                 .meta
-                .order_by
-                .iter()
-                .all(|order| visible_fields.contains(order.field()))
+                .extra_fields()
+                .all(|name| visible_fields.contains(name))
+                && index
+                    .meta
+                    .order_by
+                    .iter()
+                    .all(|order| visible_fields.contains(order.field()))
                 && index
                     .meta
                     .weight

@@ -431,6 +431,8 @@ impl VectorFormat {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FieldForeignKeyMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_field: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
@@ -477,6 +479,7 @@ pub struct StructForeignKeyMeta {
 impl StructForeignKeyMeta {
     pub(crate) fn target(&self, table: &str, index: Option<&str>) -> ForeignKeyMeta {
         ForeignKeyMeta {
+            reverse_field: None,
             name: self.name.clone(),
             desc: self.desc.clone(),
             export: self.export,
@@ -535,6 +538,8 @@ impl StructForeignKeyMeta {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ForeignKeyMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_field: Option<String>,
     pub name: String,
     #[serde(default)]
     pub desc: Option<String>,
@@ -634,8 +639,28 @@ impl IndexOrder {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum IndexValue {
+    Bool(bool),
+    Int(i64),
+    String(String),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct IndexMeta {
+    #[serde(default, rename = "where", skip_serializing_if = "BTreeMap::is_empty")]
+    pub filter: BTreeMap<String, IndexValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub distinct_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order_by: Vec<IndexOrder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -908,7 +933,36 @@ impl FragmentMeta {
     }
 }
 
+impl<'a> ForeignKeyDeclarationSite<'a> {
+    pub(crate) fn reverse_field(self) -> Option<&'a str> {
+        match self {
+            Self::Table(fk) => fk.reverse_field.as_deref(),
+            Self::Field(_, fk) => fk.reverse_field.as_deref(),
+        }
+    }
+}
 impl IndexMeta {
+    pub(crate) fn extra_fields(&self) -> impl Iterator<Item = &str> {
+        self.filter
+            .keys()
+            .chain(&self.distinct_by)
+            .chain(&self.start)
+            .chain(&self.end)
+            .map(String::as_str)
+    }
+    pub(crate) fn interval(&self) -> bool {
+        self.kind.as_deref() == Some("interval")
+    }
+    pub(crate) fn inverted(&self) -> bool {
+        self.kind.as_deref() == Some("inverted")
+    }
+    pub(crate) fn closed(&self) -> bool {
+        self.bounds.as_deref() == Some("closed")
+    }
+    pub(crate) fn allow_overlap(&self) -> bool {
+        self.overlap.as_deref() == Some("allow")
+    }
+
     pub fn is_exported_for(&self, target: &TargetTags) -> bool {
         self.export && self.export_when.matches(target)
     }

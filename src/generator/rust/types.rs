@@ -129,6 +129,10 @@ impl<'a> RustNames<'a> {
         )
     }
 
+    pub(super) fn reverse_name(&self, name: &str) -> Result<String> {
+        self.identifier(name, self.options.naming.function)
+    }
+
     pub(super) fn relation_function_name(&self, foreign_key: &CodeForeignKey) -> Result<String> {
         self.identifier(
             foreign_key

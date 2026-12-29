@@ -24,7 +24,14 @@ pub(super) fn prefixes(index: &CodeIndex) -> Vec<&'static str> {
     if index.ordered || !index.order_by.is_empty() {
         methods.extend_from_slice(ORDERED);
     }
-    if !index.unique {
+    if let Some(interval) = &index.interval {
+        methods.push(if interval.allow_overlap {
+            "iter_active"
+        } else {
+            "match"
+        });
+    }
+    if !index.unique && !index.fields.is_empty() {
         methods.push("random");
     }
     if index.weight.is_some() {
@@ -74,7 +81,13 @@ pub(super) fn build(
     let storage = names.index_storage_name(index)?;
     if index.ordered {
         let key = sort_key(index, names, "rows[i]", false)?;
-        out.raw_fmt(format_args!("        let mut sorted_{storage}: Vec<usize> = (0..rows.len()).collect();\n        sorted_{storage}.sort_by_key(|&i| {key});\n"));
+        // Each equal-key bucket preserves input order even when HashMap traversal varies.
+        let ids = if index.filter.is_empty() {
+            "(0..rows.len())".to_owned()
+        } else {
+            format!("{storage}.values().flatten().copied()")
+        };
+        out.raw_fmt(format_args!("        let mut sorted_{storage}: Vec<usize> = {ids}.collect();\n        sorted_{storage}.sort_by_key(|&i| {key});\n"));
     } else if !index.order_by.is_empty() {
         let key = sort_key(index, names, "rows[i]", false)?;
         out.raw_fmt(format_args!(
@@ -100,7 +113,8 @@ pub(super) fn render(
         .zip(&args)
         .map(|(f, arg)| Ok(format!(", {arg}: {}", names.rust_field_type(f)?)))
         .collect::<Result<String>>()?;
-    if !index.unique {
+    super::advanced::render_interval(out, index, names, row, &params, &args)?;
+    if !index.unique && !index.fields.is_empty() {
         let iter = names.index_iter_name(index)?;
         let random = names.query_name(index, "random")?;
         let call = args.join(", ");
@@ -116,6 +130,7 @@ pub(super) fn render(
             let weight = names.field_name(weight)?;
             let [_, _, sum] = names.weighted_names(index)?;
             let filtered = names.query_name(index, "choose_filtered")?;
+            let (precheck, remove) = super::advanced::exclusion(index, names, &weight)?;
             let unique = names.query_name(index, "choose_unique")?;
             out.raw_fmt(format_args!(r#"    pub fn {filtered}(&self{params}, mut keep: impl FnMut(&{row}) -> bool, draw: impl FnOnce(i64) -> i64) -> Option<&{row}> {{
         let candidates: Vec<_> = self.{iter}({call}).filter(|row| keep(row)).collect();
@@ -132,6 +147,7 @@ pub(super) fn render(
         if count == 0 {{ return Some(Vec::new()); }}
         let rows = self.{iter}({call});
         if count > rows.len() {{ return None; }}
+        {precheck}
         let mut total = Self::{sum}(rows.clone())?;
         let mut candidates: Vec<_> = rows.collect();
         let mut chosen = Vec::with_capacity(count);
@@ -143,7 +159,7 @@ pub(super) fn render(
                 ticket < 0
             }})?;
             let row = candidates.remove(hit);
-            total -= row.{weight} as i64;
+            {remove}
             chosen.push(row);
         }}
         Some(chosen)

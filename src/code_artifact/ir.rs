@@ -146,7 +146,18 @@ pub(crate) struct CodeVectorOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Interval {
+    pub start: CodeField,
+    pub end: String,
+    pub closed: bool,
+    pub allow_overlap: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct CodeIndex {
+    pub interval: Option<Interval>,
+    pub inverted: bool,
+    pub filter: std::collections::BTreeMap<String, crate::meta::IndexValue>,
+    pub distinct_by: Vec<String>,
     pub order_by: Vec<(CodeField, bool)>,
     pub weight: Option<String>,
     pub name: String,
@@ -253,6 +264,14 @@ pub(crate) fn build_code_model(
     meta: &LinkedMetaModel<'_>,
     target_tags: &crate::meta::TargetTags,
     _runtime_data_files: &[RuntimeDataFile],
+) -> Result<CodeModel> {
+    build_index_model(meta, target_tags, false)
+}
+
+pub(crate) fn build_index_model(
+    meta: &LinkedMetaModel<'_>,
+    target_tags: &crate::meta::TargetTags,
+    advanced: bool,
 ) -> Result<CodeModel> {
     let enums = meta
         .model
@@ -385,13 +404,21 @@ pub(crate) fn build_code_model(
                         }
                         continue;
                     }
+                    let spec = index_meta.meta;
+                    if (!advanced && (spec.inverted() || spec.interval() || !spec.filter.is_empty()))
+                        || spec.extra_fields().any(|name| !field_index.contains_key(name)) {
+                        continue;
+                    }
                     let mut index_fields = Vec::new();
                     let mut missing_exported_field = None;
                     for field in &index_meta.fields {
-                        let Some(code_field) = field_index.get(field.meta.name.as_str()).cloned() else {
+                        let Some(mut code_field) = field_index.get(field.meta.name.as_str()).cloned() else {
                             missing_exported_field = Some(field.meta.name.as_str());
                             break;
                         };
+                        if spec.inverted() && let CodeTypeRef::List(element) = &code_field.code_type {
+                            code_field.code_type = element.as_ref().clone();
+                        }
                         validate_index_key_type(
                             &table_meta.meta.name,
                             &index_meta.meta.name,
@@ -430,6 +457,15 @@ pub(crate) fn build_code_model(
                         validate_index_key_type(&table_meta.meta.name, &index_meta.meta.name, field)?;
                     }
                     indexes.push(CodeIndex {
+                        interval: spec.start.as_ref().zip(spec.end.as_ref()).map(|(start, end)| Interval {
+                            start: field_index[start.as_str()].clone(),
+                            end: end.clone(),
+                            closed: spec.closed(),
+                            allow_overlap: spec.allow_overlap(),
+                        }),
+                        inverted: spec.inverted(),
+                        filter: spec.filter.clone(),
+                        distinct_by: spec.distinct_by.clone(),
                         order_by,
                         weight,
                         name: index_meta.meta.name.clone(),
@@ -456,6 +492,7 @@ pub(crate) fn build_code_model(
                             primary: false,
                             ordered: false,
                             fields: vec![field.clone()],
+                            ..Default::default()
                         });
                     }
                 }
@@ -995,7 +1032,7 @@ fn default_vector_components(dimension: usize) -> Vec<String> {
 pub fn require_non_empty_index_fields(model: &CodeModel) -> Result<()> {
     for table in &model.tables {
         for index in &table.indexes {
-            if index.fields.is_empty() {
+            if index.fields.is_empty() && index.interval.is_none() {
                 return Err(code_model_error(
                     format!(
                         "table `{}` index `{}` has no codegen fields",

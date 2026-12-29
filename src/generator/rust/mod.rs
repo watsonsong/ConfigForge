@@ -19,12 +19,14 @@ use super::{
     ArtifactGenerator, CaseStyle, CodeExportInput, CodeField, CodeFragmentPayload, CodeGenerator,
     CodeWriterConfig, CodeWriterLike, GeneratorCommonInput, GeneratorRequirements,
     I18nFunctionReturn, I18nMode, I18nOptions, NamingConfig, RuntimeInterfaceEmit,
-    RuntimeInterfaceMode, build_code_model, ir::require_non_empty_index_fields,
+    RuntimeInterfaceMode, ir::require_non_empty_index_fields,
 };
 
+mod advanced;
 mod queries;
 mod reader;
 mod repository;
+mod reverse;
 mod runtime;
 mod symbols;
 mod types;
@@ -214,7 +216,8 @@ fn render_rust_code(
     content: &mut impl CodeWriterLike,
     input: &CodeExportInput<'_>,
 ) -> Result<()> {
-    let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
+    let mut model =
+        crate::code_artifact::ir::build_index_model(input.meta, &input.target_tags, true)?;
     require_non_empty_index_fields(&model)?;
     let rust_options = input
         .target
@@ -222,7 +225,8 @@ fn render_rust_code(
         .language_options::<RustCodegenOptions>(LANGUAGE)?;
     validate_runtime_interface_options(&rust_options)?;
     let names = RustNames::new(&input.target.options);
-    validate_generated_symbols(&model, &names)?;
+    let reverse = reverse::plan(&mut model, input.meta, &names)?;
+    validate_generated_symbols(&model, &names, &reverse)?;
     write_file_header(generator, content, input);
     content.raw("use std::{cell::{Cell, OnceCell, RefCell}, collections::HashMap};\n\n");
     render_runtime_reader_contract(content, &rust_options);
@@ -417,6 +421,9 @@ fn render_rust_code(
             ));
         }
         render_row_relation_methods(content, &model, table, &names)?;
+        for relation in reverse.iter().filter(|r| r.target == table.name) {
+            relation.render(content, &names)?;
+        }
         content.raw("}\n\n");
         render_table(content, table, &names)?;
     }

@@ -6128,3 +6128,41 @@ fn resolved_column_hint_cannot_hide_missing_required_values() {
         assert_eq!(issue.location.row_index, Some(index));
     }
 }
+
+#[test]
+fn interval_indexes_validate_filtered_groups_and_boundaries() {
+    let meta = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+source="items.csv"
+fields=[
+ {name="lo",type="int",required=true},
+ {name="hi",type="int",required=true},
+ {name="pool",type="int",required=true},
+ {name="active",type="bool",required=true}
+]
+indexes=[{name="by_window",kind="interval",fields=["pool"],start="lo",end="hi",where={active=true}}]
+"#,
+    )
+    .unwrap();
+    let linked = meta.link().unwrap();
+    let check = |start: &str, end: &str, pool: &str, active: &str| {
+        let rows = [("1", "5", "1", "true"), (start, end, pool, active)].map(|(lo, hi, k, a)| {
+            BTreeMap::from([
+                ("lo".into(), lo.into()),
+                ("hi".into(), hi.into()),
+                ("pool".into(), k.into()),
+                ("active".into(), a.into()),
+            ])
+        });
+        let data = DataSet::new(vec![DataTable::new("items", rows.into())]);
+        validate_data_set_with_report(&linked, &data)
+    };
+    assert!(check("5", "7", "1", "true").is_ok());
+    assert!(check("2", "4", "2", "true").is_ok());
+    assert!(check("2", "4", "1", "false").is_ok());
+    assert!(check("2", "4", "01", "1").is_err());
+    assert!(check("5", "5", "1", "true").is_err());
+    assert!(check("9", "3", "1", "true").is_err());
+}

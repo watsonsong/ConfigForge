@@ -185,6 +185,25 @@ pub(super) fn validate_normalized_table_view_with_report(
             }
             continue;
         }
+        if index.meta.interval() {
+            if index
+                .meta
+                .extra_fields()
+                .all(|field| table_view.is_field_visible(field))
+            {
+                collect_table_check(
+                    &mut report,
+                    "index.interval",
+                    "interval",
+                    validate_intervals(table_view, index),
+                    DiagnosticLocation {
+                        table: Some(meta.meta.name.clone()),
+                        ..Default::default()
+                    },
+                );
+            }
+            continue;
+        }
         collect_table_check(
             &mut report,
             "index.unique",
@@ -394,6 +413,69 @@ fn validate_object_table_view_row_count(
         ));
     }
     Ok(())
+}
+
+fn validate_intervals(view: &ExportTableView<'_, '_>, index: &LinkedIndexMeta<'_>) -> Result<()> {
+    use crate::meta::IndexValue;
+    let spec = index.meta;
+    let (Some(start), Some(end)) = (&spec.start, &spec.end) else {
+        return Ok(());
+    };
+    let mut groups = std::collections::BTreeMap::new();
+    let mut errors = ValidationErrors::default();
+    let error = |row, reason: &str| {
+        table_schema_error(
+            format!(
+                "table `{}` interval index `{}`: {reason}",
+                view.table.name, spec.name
+            ),
+            related_row_location(view.table, row, Some(start)),
+            &spec.name,
+            "valid interval bounds and overlap policy",
+        )
+    };
+    for (i, visible) in view.visible_rows.iter().enumerate() {
+        let Some(row) = view.visible_raw_row(i) else {
+            continue;
+        };
+        let value = |name: &str| {
+            view.meta
+                .field(name)
+                .and_then(|field| unique_key(view, i, row, std::slice::from_ref(field)).pop())
+        };
+        if !spec.filter.iter().all(|(field, want)| {
+            value(field).is_some_and(|v| match want {
+                IndexValue::Bool(b) => v == b.to_string(),
+                IndexValue::Int(n) => v == n.to_string(),
+                IndexValue::String(s) => &v == s,
+            })
+        }) {
+            continue;
+        }
+        let number = |name: &str| value(name)?.parse::<i128>().ok();
+        let (Some(lo), Some(hi)) = (number(start), number(end)) else {
+            continue;
+        };
+        if lo > hi || (!spec.closed() && lo == hi) {
+            errors.push(error(visible.row_index, "empty or reversed interval"));
+        } else if !spec.allow_overlap() {
+            groups
+                .entry(unique_key(view, i, row, &index.fields))
+                .or_insert_with(Vec::new)
+                .push((lo, hi, visible.row_index));
+        }
+    }
+    for group in groups.values_mut() {
+        group.sort_by_key(|entry| entry.0);
+        let mut maximum = None;
+        for &(lo, hi, row) in group.iter() {
+            if maximum.is_some_and(|end| lo < end || (spec.closed() && lo == end)) {
+                errors.push(error(row, "overlapping intervals"));
+            }
+            maximum = Some(maximum.unwrap_or(hi).max(hi));
+        }
+    }
+    errors.finish()
 }
 
 fn validate_index_uniqueness_view(

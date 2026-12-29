@@ -819,7 +819,7 @@ Rust 的非唯一索引还提供下列抽样方法。调用方负责均匀生成
 |---|---|
 | `random_by_pool(pool_id, draw)` | 按行等概率抽取，传入 `usize` 行数，返回 `Option<&Row>`。即使索引声明了权重，该方法也忽略权重。空组不调用 draw，越界返回 None。 |
 | `choose_filtered_by_pool(pool_id, keep, draw)` | 仅加权索引。按组内顺序对每行调用一次谓词，使用保留行的权重抽一次。无候选或保留行权重非法时不调用 draw。 |
-| `choose_unique_by_pool(pool_id, count, draw)` | 仅加权索引。返回 `Option<Vec<&Row>>`，每次用剩余总权重调用 `FnMut(i64) -> i64`，移除命中行，按抽取顺序返回。按行去重，相同业务值的两行仍可同时命中。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。 |
+| `choose_unique_by_pool(pool_id, count, draw)` | 仅加权索引。返回 `Option<Vec<&Row>>`，每次用剩余总权重调用 `FnMut(i64) -> i64`，移除命中行，按抽取顺序返回。默认按行去重，声明 `distinct_by` 后按互斥组移除。零次返回空列表，数量超过组大小时返回 None，两者均不调用 draw。非法权重或任一次抽取越界返回 None，已发生的回调不会回滚。 |
 
 **Rust 全表有序查询与组内排序**
 
@@ -883,6 +883,64 @@ Index order：
 - ordered index 的 exact lookup 语义与 unordered index 相同：unique 返回 0/1 条，non-unique 返回所有同 key rows。对于 non-unique ordered index，同 key rows 应保持当前 target visible row 的稳定相对顺序。
 - ordered index 额外生成边界和范围 API：`lower_bound_by_<index>(key)` 返回第一个 `index_key >= key` 的 row/range cursor；`upper_bound_by_<index>(key)` 返回第一个 `index_key > key` 的 cursor；`range_by_<index>(lower, upper)` 返回 `[lower, upper)` 范围中的 rows。目标语言可以用 iterator、slice/view 或只读数组表达，但不得暴露可修改内部索引结构。
 - 复合 ordered index 的边界 key 第一阶段使用完整 key（例如 `by_class_level(class_id, level)`）；后续可在保持兼容的前提下为 leftmost prefix 生成便捷 API（例如 `range_by_class(class_id)`），本质仍由完整 key 的 lower/upper bound 推导。
+
+### 区间、倒排与条件索引
+
+以下运行时查询由 Rust 后端生成。其他代码后端跳过 interval、inverted 和带非空 where 的索引，普通 weighted 索引仍保留分组查询。若索引依赖的字段在目标中隐藏，跳过该二级索引。可用 `export_when` 限定目标。所有示例均使用默认命名。
+
+```toml
+[[tables.indexes]]
+name = "by_level"
+kind = "interval"
+start = "min_level"
+end = "max_level"
+bounds = "closed"
+overlap = "forbid"
+
+[[tables.indexes]]
+name = "by_region_time"
+kind = "interval"
+fields = ["region_id"]
+start = "begin_time"
+end = "end_time"
+bounds = "left_closed"
+overlap = "allow"
+```
+
+- 省略 `fields` 时全表共用一组。指定时按字段精确分组，支持复合键。两端必须是同类型必填整数。默认 `left_closed` 表示左闭右开，`closed` 包含两端。左闭右开要求起点小于终点，闭区间允许两端相等。
+- 默认 `forbid` 禁止组内重叠，导表和 Rust 加载都会检查。调用 `drops.match_by_level(23)` 返回包含 23 的行，落在空档时为 None。允许空档。
+- `allow` 允许重叠，调用 `activities.iter_active_by_region_time(region_id, now)` 返回所有命中行，按起点升序，同起点保持源行相对顺序。调用方负责时间单位与时区。
+- 区间和倒排均为非唯一二级索引，不能声明 `ordered = true` 或非空 `order_by`。
+
+```toml
+[[tables.indexes]]
+name = "by_tag"
+kind = "inverted"
+fields = ["tags"]
+
+[[tables.indexes]]
+name = "by_sale"
+fields = ["item_type"]
+where = { sellable = true, region = 1 }
+```
+
+`items.iter_by_tag(tag)` 按数组元素查询。只接受一个必填标量键数组，支持整数、布尔、字符串、文本、资源和枚举。单行重复元素只收录一次，空数组不入索引。也可用 `find_by_tag` 和 `random_by_tag`。
+
+`items.iter_by_sale(item_type)` 只返回可售且地区为 1 的配置。`where` 对必填布尔、整数、字符串、文本和资源列做类型匹配的等值比较，多个条件全部满足才进入索引。整数常量须能用 TOML 的有符号 64 位整数表示，并符合字段取值范围。仅支持非唯一索引。条件应用于该索引的全部查询及区间检查，不改变导出行、其他索引或外键。动态条件请在业务层处理。
+
+### 加权互斥组
+
+```toml
+[[tables.indexes]]
+name = "by_pool"
+fields = ["pool_id"]
+kind = "weighted"
+weight = "weight"
+distinct_by = ["affix_group"]
+```
+
+`affixes.choose_unique_by_pool(pool_id, 2, draw)` 先按所有候选行各自的权重抽一行，再移除相同互斥键的所有行。例：攻击类两行权重 2、3，防御类一行权重 4，第一次总权重为 9。命中任一攻击行后，下次上界为 4。若要求抽取 3 行，只有两组，直接返回 None 且不调用 draw。可指定多个不同的必填标量键列，按完整元组分组。此选项只影响无放回抽取，单抽、过滤抽取、总权重保持原义。
+
 
 ## 4.12 Foreign Key
 
@@ -976,6 +1034,22 @@ linked_field = "item"
 - 每个 Table repository 和整个 DataSet facade 都应提供 `link` / `link_all` 能力：预先遍历当前 table 或所有 tables 的 rows/object，填充所有可见 `linked_field` cache。调用后再访问 relation getter 不应执行 index lookup，只做 cache index 读取。
 - `link_all` 应是幂等的；多次调用不得改变语义。若 target row 不存在，理论上表示 runtime data 未经过对应 validation 或数据/代码版本不匹配，生成代码应返回错误 / throw，而不是静默缓存空值。
 - 关系 cache 属于 generated typed object，不写回 runtime data，也不影响 JSON/MessagePack/bin reader。
+
+### Rust 反向关联
+
+在商品表的外键中声明目标道具行上的反向方法。
+
+```toml
+[[tables.foreign_keys]]
+name = "goods_item"
+fields = ["item_id"]
+target_table = "items"
+linked_field = "item"
+reverse_field = "shop_goods"
+```
+
+`item.shop_goods(&data)?` 返回引用此道具的所有商品行，类型为 `Vec<&GoodsRow>`（假设来源表名为 goods）。没有引用时返回空列表，来源表加载错误向调用方传播。可单独声明 `reverse_field`，无须先调用 link。字段内联外键也可声明它。支持 CollectionTable 的必填单列、复合键和单列标量数组外键。数组中多次引用同一目标只返回一次来源行。目标行方法名应避开字段和其他生成方法。结构体成员、可选来源字段和 ObjectTable 不提供反向方法。
+
 
 ## 4.13 Multi-source 与 Override
 

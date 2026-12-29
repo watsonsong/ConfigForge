@@ -16,6 +16,16 @@ Rust 的[查询生成器](../../src/generator/rust/queries.rs)保留 HashMap 精
 
 等概率抽取通过行号迭代器 nth 定位。过滤抽取收集一次谓词结果，避免有状态谓词在求和和抽取间改变候选。无放回抽取先校验整个组，再从临时引用列表按票号选行并稳定删除，抽 k 行最坏 O(kn)，临时空间 O(n)。两者均复用正权重和 i64 溢出检查，不修改仓库。详见 [Meta 示例](../Design/04-meta-model.md#411-index-与-primary-index)和[编译运行测试](../../src/generator/rust/tests.rs)。
 
+### Rust 二级索引与反向查询
+
+[Meta 契约](../Design/04-meta-model.md#区间倒排与条件索引)定义声明格式和边界。[Rust 生成器](../../src/generator/rust/advanced.rs)在仓库构造时先判定 where，再写入该索引的行号桶。带条件的 ordered 全表排序仅从已接收的桶取行号。同键均来自同一桶，稳定排序保留行序。倒排按元素展开，检查桶末行号去除同一行内重复值，构建成本与数组元素总数线性相关。
+
+区间按分组键建桶，未分组使用单位键。导表在目标可见视图按转换后的键和端点校验，Rust 加载对排序后的区间再次校验。禁止重叠时二分找到最后一个起点不大于查询值的候选，再核对终点，耗时 O(log n)。允许重叠时二分截取起点满足要求的前缀，再惰性检查终点，最坏 O(n)。n 为组大小。
+
+声明 distinct_by 后，先按互斥键引用去重检查可用组数，再按票号抽行。每次保序删除同组其余行，同时扣减所有移除行的权重。临时空间 O(n)，抽 k 次最坏 O(kn)，不会更新仓库数据。
+
+[反向关联规划](../../src/generator/rust/reverse.rs)只遍历当前目标导出的外键，按来源字段和列表展开方式复用无条件、无组内排序的普通分组桶或倒排桶。缺少时合成独立索引。目标行通过 GameDataAccess 访问来源仓库，无须双向缓存。测试见 [Rust 生成代码编译运行](../../src/generator/rust/tests.rs)与[区间导表校验](../../src/validation/tests.rs)。
+
 ### 9.9.1 索引来源
 
 索引来自 `TableMeta.indexes`，Link 后为 `LinkedTableMeta.indexes`。每个 index 包含：

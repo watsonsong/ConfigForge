@@ -118,20 +118,27 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
             "order_by": array(json!({"oneOf":[string(), object(json!({
                 "field":string(), "direction":choices(&["asc","desc"])
             }), &["field","direction"])]})),
-            "kind": choices(&["weighted"]),
+            "kind": choices(&["weighted","interval","inverted"]),
+            "start":string(), "end":string(),
+            "bounds":choices(&["closed","left_closed"]),
+            "overlap":choices(&["allow","forbid"]),
+            "where":{"type":"object","additionalProperties":{"type":["string","integer","boolean"]}},
+            "distinct_by":strings(),
             "weight": string()
         }),
-        &["name", "fields"],
+        &["name"],
     );
+    defs["index"]["allOf"] = json!([{"if":{"properties":{"kind":{"const":"interval"}},"required":["kind"]},"then":{"required":["start","end"]},"else":{"required":["fields"]}}]);
     let mut fk = json!({
         "target_table": string(),
         "target_index": string(),
         "allow_empty": boolean(),
-        "linked_field": string()
+        "reverse_field": string(), "linked_field": string()
     });
     defs["fieldForeignKey"] = exportable(fk.clone(), &["target_table"]);
     fk["fields"] = strings();
     defs["foreignKey"] = exportable(fk.clone(), &["name", "fields", "target_table"]);
+    fk.as_object_mut().unwrap().remove("reverse_field");
     fk["fields"]["minItems"] = json!(2);
     fk["fields"]["uniqueItems"] = json!(true);
     fk["discriminator"] = string();

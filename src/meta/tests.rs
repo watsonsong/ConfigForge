@@ -2849,3 +2849,37 @@ unique=true"#,
         );
     }
 }
+
+#[test]
+fn rejects_invalid_advanced_indexes() {
+    for (options, reason) in [
+        ("kind='interval', start='id', end='flag'", "interval"),
+        (
+            "kind='interval', start='id', end='id', bounds='open'",
+            "interval",
+        ),
+        ("kind='inverted'", "inverted"),
+        ("where={flag=1}", "where"),
+        ("where={flag=true}, unique=true", "where"),
+        ("distinct_by=['flag']", "distinct_by"),
+        (
+            "kind='weighted',weight='id',distinct_by=['bad']",
+            "distinct_by",
+        ),
+        ("overlap='allow'", "interval"),
+    ] {
+        let issues = diagnostics(&format!(
+            r#"
+[[tables]]
+name='items'
+source='items.csv'
+fields=[{{name='id',type='int',required=true}},{{name='flag',type='bool',required=true}}]
+indexes=[{{name='test',fields=['id'],{options}}}]
+"#
+        ));
+        assert!(
+            issues.iter().any(|issue| issue.message.contains(reason)),
+            "{options}: {issues:?}"
+        );
+    }
+}

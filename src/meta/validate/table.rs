@@ -72,7 +72,7 @@ pub(super) fn validate_table_meta(
         );
     }
 
-    let primary_indexes = validate_indexes(table, &field_names, diagnostics);
+    let primary_indexes = validate_indexes(model, table, &field_names, diagnostics);
     validate_row_export_policy(table, &field_names, diagnostics);
     validate_primary_index(table, &primary_indexes, diagnostics);
     validate_foreign_keys(model, table, &field_names, diagnostics);

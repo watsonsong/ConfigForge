@@ -19,6 +19,17 @@ pub(super) fn validate_foreign_keys(
     let mut linked_field_names = BTreeSet::new();
     for foreign_key in table.resolved_foreign_keys() {
         let owner = format!("table `{}` foreign key `{}`", table.name, foreign_key.name);
+        if let Some(name) = foreign_key.declared_at.reverse_field()
+            && (name.trim().is_empty()
+                || table.kind != TableKind::Collection
+                || foreign_key
+                    .fields
+                    .iter()
+                    .any(|n| !table.field(n).is_some_and(|f| f.required)))
+        {
+            diagnostics.push(MetaDiagnostic::new(MetaDiagnosticCode::InvalidForeignKeyDeclaration,
+            format!("{owner} reverse_field needs a non-empty name and required CollectionTable source fields")));
+        }
         if foreign_key.name.trim().is_empty() {
             diagnostics.push(MetaDiagnostic::new(
                 MetaDiagnosticCode::InvalidForeignKeyDeclaration,

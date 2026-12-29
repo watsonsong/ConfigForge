@@ -7,6 +7,7 @@ use super::options::validate_export_condition_tags;
 use crate::meta::{MetaDiagnostic, MetaDiagnosticCode, TableMeta};
 
 pub(super) fn validate_indexes<'a>(
+    model: &crate::meta::MetaModel,
     table: &'a TableMeta,
     field_names: &BTreeSet<&str>,
     diagnostics: &mut Vec<MetaDiagnostic>,
@@ -32,8 +33,14 @@ pub(super) fn validate_indexes<'a>(
                     format!("table `{}` index `{}`: order_by requires a non-unique unordered group and distinct required non-key fields, got `{field}`",table.name,index.name)));
             }
         }
+        if let Some(reason) = advanced_error(model, table, index) {
+            diagnostics.push(MetaDiagnostic::new(
+                MetaDiagnosticCode::UnsupportedFeature,
+                format!("table `{}` index `{}`: {reason}", table.name, index.name),
+            ));
+        }
         let error = match (index.kind.as_deref(), index.weight.as_deref()) {
-            (None, None) => None,
+            (None | Some("interval" | "inverted"), None) => None,
             (None, Some(_)) => Some("weight requires kind = `weighted`"),
             (Some("weighted"), _) if index.unique || index.primary => {
                 Some("weighted indexes must be non-unique secondary indexes")
@@ -69,7 +76,7 @@ pub(super) fn validate_indexes<'a>(
             ));
         }
 
-        if index.fields.is_empty() {
+        if index.fields.is_empty() && !index.interval() {
             diagnostics.push(MetaDiagnostic::new(
                 MetaDiagnosticCode::EmptyIndexFields,
                 format!(
@@ -163,4 +170,97 @@ pub(super) fn validate_primary_index(
             ),
         ));
     }
+}
+
+fn advanced_error(
+    model: &crate::meta::MetaModel,
+    table: &TableMeta,
+    index: &crate::meta::IndexMeta,
+) -> Option<&'static str> {
+    use crate::meta::{IndexValue, PrimitiveFieldType as P, list_element_type_name};
+    let integer = |ty| {
+        matches!(
+            ty,
+            Some(P::Int | P::Int32 | P::Int64 | P::UInt | P::UInt32 | P::UInt64)
+        )
+    };
+    let key = |ty: &str| {
+        integer(P::parse(ty))
+            || matches!(P::parse(ty), Some(P::String | P::Text | P::Asset | P::Bool))
+            || model.enum_meta(ty).is_some()
+    };
+    if (index.interval() || index.inverted())
+        && (index.unique || index.primary || index.ordered || !index.order_by.is_empty())
+    {
+        return Some(
+            "interval and inverted require non-unique secondary indexes without ordered or order_by",
+        );
+    }
+    if index.interval() {
+        let endpoint = |name: &String| {
+            table
+                .field(name)
+                .filter(|f| f.required)
+                .and_then(|f| f.primitive_type())
+        };
+        let start = index.start.as_ref().and_then(endpoint);
+        if !integer(start)
+            || start != index.end.as_ref().and_then(endpoint)
+            || !matches!(
+                index.bounds.as_deref(),
+                None | Some("closed" | "left_closed")
+            )
+            || !matches!(index.overlap.as_deref(), None | Some("allow" | "forbid"))
+        {
+            return Some(
+                "interval needs required start/end of the same integer type, closed/left_closed bounds and allow/forbid overlap",
+            );
+        }
+    } else if index.start.is_some()
+        || index.end.is_some()
+        || index.bounds.is_some()
+        || index.overlap.is_some()
+    {
+        return Some("start/end, bounds and overlap require kind=interval");
+    }
+    if index.inverted()
+        && (index.fields.len() != 1
+            || !table.field(&index.fields[0]).is_some_and(|f| {
+                f.required && list_element_type_name(&f.field_type).is_some_and(key)
+            }))
+    {
+        return Some("inverted requires one required scalar key list");
+    }
+    let mut seen = BTreeSet::new();
+    for name in &index.distinct_by {
+        if index.weight.is_none()
+            || !seen.insert(name)
+            || !table
+                .field(name)
+                .is_some_and(|f| f.required && key(&f.field_type))
+        {
+            return Some("distinct_by requires weighted and distinct required scalar columns");
+        }
+    }
+    for (name, value) in &index.filter {
+        if index.unique
+            || !table.field(name).is_some_and(|f| {
+                f.required
+                    && match (f.primitive_type(), value) {
+                        (Some(P::String | P::Text | P::Asset), IndexValue::String(_))
+                        | (Some(P::Bool), IndexValue::Bool(_)) => true,
+                        (Some(P::UInt | P::UInt64), IndexValue::Int(n)) => *n >= 0,
+                        (Some(P::UInt32), IndexValue::Int(n)) => u32::try_from(*n).is_ok(),
+                        (Some(P::Int32), IndexValue::Int(n)) => i32::try_from(*n).is_ok(),
+                        (Some(P::Int | P::Int64), IndexValue::Int(_)) => true,
+                        _ => false,
+                    }
+            })
+        {
+            return Some(
+                "where requires a non-unique index and matching required boolean, string or integer fields",
+            );
+        }
+    }
+    None
 }
