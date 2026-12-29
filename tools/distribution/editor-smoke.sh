@@ -6,7 +6,20 @@ set -euo pipefail
 export CFS_TEST_PROJECT="$AGENT_WORK/editor"
 export CFS_TEST_RECEIPT="$AGENT_WORK/passed"
 export PATH="$(dirname "$1"):$PATH"
-cp -R tests/fixtures/editor_project "$CFS_TEST_PROJECT"
+if [[ "${3:-}" == --apfs ]]; then
+  : "${CODE_BIN:?provide the macOS VS Code executable}"
+  export CFS_TEST_EXTERNAL=volume
+  cp -R tests/fixtures/editor_navigation "$CFS_TEST_PROJECT"
+  mkdir -p "$CFS_TEST_PROJECT/.vscode"
+  echo '{"configforge.validation.onSave":true}' > "$CFS_TEST_PROJECT/.vscode/settings.json"
+  mount="$CFS_TEST_PROJECT/art/Volume"
+  mkdir "$mount"
+  hdiutil create -quiet -size 64m -fs APFS -volname CFTest "$AGENT_WORK/test.dmg"
+  hdiutil attach -noautoopen -nobrowse -mountpoint "$mount" "$AGENT_WORK/test.dmg"
+  trap 'hdiutil detach "$mount"' EXIT
+else
+  cp -R tests/fixtures/editor_project "$CFS_TEST_PROJECT"
+fi
 unzip -q "$2" -d "$AGENT_WORK/vsix"
 set --
 if [[ -z "${CODE_BIN:-}" ]]; then

@@ -266,4 +266,39 @@ R2 的[索引缓存](../../editors/vscode/index-cache.cjs)将磁盘快照与编�
 
 与 93b0c5b 对照时，使用 editor_navigation 的 CFS 工程、发行版 YAML 示例和 standard_project 的 TOML 工程。两版绑定器使用同一份新索引，旧版只读取原有字段。1,828 个投影单元格的绑定及候选集合一致，538 个选点的重命名位置集合或拒绝结果一致。这组比较不测大工程延迟，也不代表所有用户工程。
 
-后续 R5–R6 尚未实施。真实用户配置的密钥跨重启验证、大工程延迟和内存、其他操作系统的故障回归仍属 R5。
+### R5 大型工程与宿主验证
+
+#### 索引与重命名基准
+
+[基准程序](../../editors/vscode/benchmark.cjs)生成两张 CSV 表，按逆序外键连接。它复用扩展的导航、缓存、CLI 调用和重命名逻辑，模拟 VS Code 值类型和注册接口。对每行检查外键绑定，选取一个键，要求影响位置恰好为定义和引用各一处，并通过常驻语言服务器校验新键。先构建 release CLI，在 editors/vscode 下安装锁定依赖并打包。以下命令从仓库根目录执行。
+
+```sh
+python3 tools/agent_work.py run -- node editors/vscode/benchmark.cjs target/release/config-forge 10000
+```
+
+macOS arm64、Node 24.24.0、每表 10,000 行的一次本地对照如下。单位为毫秒，重命名先预热一次。冷请求只测一次，刷新仅三次，均不作为发布阈值。
+
+| 操作 | 样本 | 优化前 P50 / P95 | 优化后 P50 / P95 |
+| --- | ---: | ---: | ---: |
+| 冷启动并发 20 次 | 1 批 | 310.53 / 310.53 | 313.98 / 313.98 |
+| 缓存读取 | 100 | <0.001 / <0.001 | <0.001 / <0.001 |
+| 显式刷新 | 3 | 290.71 / 297.82 | 294.40 / 296.46 |
+| 单键重命名规划和候选校验 | 30 | 29.86 / 31.65 | 8.57 / 10.48 |
+
+两次均启动 4 次索引和 1 个 stdio 服务。冷请求合并为 1 次，缓存命中不启动 CLI，每次显式刷新启动 1 次。Node 进程峰值 RSS 分别为 748 和 749 MiB，包含表生成与多次索引构建，不含 CLI 子进程和 VS Code 窗口。重命名先排除与选中拼写起始行不同的单元格，再比较 URI 和完整范围，保留同位置不同解释的拒绝逻辑。高峰值内存仍需单独分析。此样本未测大工作簿和高频同名值。
+
+[原生打包任务](../../.github/actions/package/action.yml)用匹配平台的 CLI 跑每表 500 行的正确性检查和扩展单测，记录分布，不限制耗时。Windows 可直接用 Node 和 .exe 运行基准。Linux、Windows 和 Intel Mac 的结果待对应任务验证。
+
+#### 真实用户配置与跨卷回滚
+
+macOS 本地验证使用同一版 VSIX 和 CLI。下列命令使用一次性目录，需要图形桌面。第二条测试创建 64 MiB APFS 映像并在结束时卸载。
+
+```sh
+export CODE_BIN="/Applications/Visual Studio Code.app/Contents/MacOS/Code"
+python3 tools/agent_work.py run -- python3 tools/distribution/editor-profile.py "$CODE_BIN" target/release/config-forge editors/vscode/configforge-cfs.vsix
+python3 tools/agent_work.py run -- bash tools/distribution/editor-smoke.sh "$PWD/target/release/config-forge" editors/vscode/configforge-cfs.vsix --apfs
+```
+
+[桌面测试](../../tools/distribution/editor-profile.py)在独立用户目录安装 VSIX 和测试驱动，使用普通窗口的 SecretStorage，不注入密钥。三次启动依次建立关联、以两个扩展宿主执行移动与回放、完全退出后重新打开并恢复历史。双窗口覆盖未保存 CSV、配套文件、Excel 锁文件，以及两个窗口争用最后一次重做时仅一次成功。重启后再次撤销和重做目录移动，检查配套文件和两个工程中 CSV、Excel 的字节内容。此验证针对临时配置下的密钥持久性，不读取日常用户配置。
+
+[跨卷测试](../../tools/distribution/editor-smoke.sh)先检查设备号不同，再验证跨卷同步、歧义拒绝及校验失败回滚。以上两组测试在 macOS arm64 本地通过。图形桌面和挂载卷测试按需执行，不计入各平台的无界面基准。R6 尚未实施。

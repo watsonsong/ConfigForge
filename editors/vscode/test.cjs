@@ -212,8 +212,8 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   const { project } = require('./data-plan.cjs');
   const index = { files: new Map() };
   function view(name, table) {
-    const def = { value: '2', scalar: 'uint32', location: { uri: 'shared', range: 1 } };
-    const use = { ...def, location: { uri: name, range: 2 } };
+    const def = { value: '2', scalar: 'uint32', location: { uri: 'shared', range: { start: { line: 1 } } } };
+    const use = { ...def, location: { uri: name, range: { start: { line: 2 } } } };
     const group = { key: ['key', table, ['id'], ['2'], 0], entry: 'project',
       definitions: new Set([def]), uses: new Set([use]), exists: () => false };
     def.groups = use.groups = new Set([group]);
@@ -228,6 +228,11 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   assert.deepEqual(params.cells.map(c => c.roles), [[0], [0], [1], [1]]);
   assert.equal(params.groups.length, 2);
   assert(!JSON.stringify(params).includes('shared'));
+  index.files.set('other', [
+    { value: '02', location: { uri: 'shared', range: { start: { line: 1 } } } },
+    { value: '03', location: { uri: 'shared', range: { start: { line: 3 } } } }
+  ]);
+  assert.deepEqual(project(index, [a]).params.cells.slice(4), [{ site: 0, roles: [] }]);
 }
 
 {

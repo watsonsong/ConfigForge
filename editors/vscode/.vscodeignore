@@ -34,3 +34,5 @@ asset-scan.cjs
 index-cache.cjs
 history-model.cjs
 data-plan.cjs
+test-provider.cjs
+benchmark.cjs

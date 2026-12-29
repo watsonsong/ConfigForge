@@ -9,11 +9,12 @@ function project(index, selected) {
     if (!map.has(item)) map.set(item, map.size);
     return map.get(item);
   };
-  const rows = [];
+  const rows = [], lines = new Set();
   const location = cell => JSON.stringify([cell.location.uri.toString(), cell.location.range]);
   for (const items of index.files.values()) for (const cell of items) {
     if (cell.value !== value || cell.anchor || cell.property || !cell.location || cells.has(cell)) continue;
     cells.set(cell, cells.size);
+    lines.add(cell.location.range.start.line);
     const site = id(sites, location(cell));
     const roles = [...(cell.groups || [])].filter(g => g.key[0] !== 'property').map(g => id(groups, g));
     rows.push({ site, roles, scalar: cell.scalar });
@@ -22,6 +23,9 @@ function project(index, selected) {
   // Mark it as unbound without sending unrelated cell contents.
   for (const items of index.files.values()) for (const cell of items) {
     if (!cell.value || cell.value === value || cell.anchor || cell.property || !cell.location) continue;
+    // An alias must start on a selected line. Avoid serializing every
+    // unrelated URI and range in large tables for a single key.
+    if (!lines.has(cell.location.range.start.line)) continue;
     const site = sites.get(location(cell));
     if (site !== undefined) rows.push({ site, roles: [] });
   }

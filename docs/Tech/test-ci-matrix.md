@@ -30,7 +30,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 
 [打包 action](../../.github/actions/package/action.yml) 使用 Python 3.12 调用[脚本](../../tools/distribution/package.py)。平台包包含 CLI、许可证、双语安装说明、离线用户手册和完整 [Skill](../../skills/config-forge/SKILL.md)。独立 docs ZIP 根目录为 index.html 和 LICENSE，skill ZIP 根目录为 config-forge/。各平台检查本地锚点、Skill 引用及无工程 schema、validators 查询。
 
-仅 GNU 任务使用 Node 24 执行扩展单测和打包，复制同一 VSIX 到示例和独立下载。通过 [VS Code 宿主测试](../../tools/distribution/editor-smoke.sh) 用独立配置加载解包后的插件，检查 YAML 跳转和 CSV 修复。Linux CI 需要 xvfb-run 和 VS Code stable 下载，已有可执行文件时设置 CODE_BIN。解压 examples 后检查五份 Schema、Taplo 和 YAML 关联，执行 TOML、YAML、CFS 示例和 Skill 命令，复核 refs、预检无写出和两种 Schema Doc。
+各原生打包任务使用 Node 24 执行扩展单测和[双表基准](../../editors/vscode/benchmark.cjs)，每表 500 行，检查实际索引调用次数和重命名结果。仅 GNU 任务打包扩展，复制同一 VSIX 到示例和独立下载。通过 [VS Code 宿主测试](../../tools/distribution/editor-smoke.sh) 用独立配置加载解包后的插件，检查 YAML 跳转和 CSV 修复。Linux CI 需要 xvfb-run 和 VS Code stable 下载，已有可执行文件时设置 CODE_BIN。解压 examples 后检查五份 Schema、Taplo 和 YAML 关联，执行 TOML、YAML、CFS 示例和 Skill 命令，复核 refs、预检无写出和两种 Schema Doc。
 
 CI 另用 Chrome 覆盖两版 HTML 的第 7～14 课。Ubuntu 质量检查确保 Lua 5.4 可用，执行生成的 Lua 模块，覆盖空键、位置参数和局部名称遮蔽。[矩阵测试](../../src/generator/index_tests.rs)按列名核对全部 11 行，结合[Lua 测试](../../src/generator/lua/tests.rs)和六个代码后端的接口断言。新增能力时同步扩展测试和[能力矩阵](../Design/04a-index.md#跨语言索引能力矩阵)。标准工程 Rust 读取器测试编译运行 Cookbook 的六段 Rust 示例，文档检查将 TOML 片段与对应 Meta 对照。
 

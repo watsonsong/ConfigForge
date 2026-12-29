@@ -718,6 +718,11 @@ async function checkWindows(role) {
     await wait('undone-file');
     await eventually(() => workspaceHistory('redo'), 'Peer could not redo the file move');
     await signal('redone-file');
+    await wait('race-ready');
+    await signal('race-go');
+    const won = await workspaceHistory('redo');
+    await signal(won ? 'peer-won' : 'peer-lost');
+    await signal('peer-finished');
     await wait('redone-dir');
   } else {
     await wait('dirty');
@@ -788,7 +793,12 @@ async function checkWindows(role) {
     await wait('redone-file');
     assert.deepEqual(await snapshot(), before);
     await fs.access(target + '.meta');
-    assert(await workspaceHistory('redo'));
+    // Both windows request the only remaining redo. Exactly one may commit.
+    await signal('race-ready');
+    await wait('race-go');
+    const won = await workspaceHistory('redo');
+    await wait('peer-finished');
+    await fs.access(at(won ? 'peer-lost' : 'peer-won'));
     assert.deepEqual(await snapshot(), final);
     await fs.access(at('editor', 'art', 'Recovered.meta'));
     await signal('redone-dir');
@@ -1240,3 +1250,7 @@ exports.run = async () => {
     require('node:fs').writeFileSync(process.env.CFS_TEST_RECEIPT, 'CFS extension host test passed\n');
   }
 };
+
+// Also exercised by the persistent-profile desktop harness.
+exports.checkExplorer = checkExplorer;
+exports.checkWindows = checkWindows;

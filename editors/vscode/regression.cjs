@@ -15,18 +15,7 @@ async function navigation(root) {
   const [a, b] = folders;
   for (const folder of folders) await fs.mkdir(folder.uri.fsPath);
   const uri = { scheme: 'file', fsPath: path.join(a.uri.fsPath, 'ConfigForge.cfs') };
-  const noop = () => {};
-  let api, changed, edit, count = 0;
-  const watcher = { onDidChange: fn => { changed = fn; }, onDidCreate: noop, onDidDelete: noop };
-  const vscode = {
-    EventEmitter: class { fire() {} },
-    workspace: { isTrusted: true, textDocuments: [], workspaceFolders: folders,
-      getWorkspaceFolder: () => a, createFileSystemWatcher: () => watcher,
-      onDidChangeWorkspaceFolders: noop, onDidChangeConfiguration: noop,
-      onDidChangeTextDocument: fn => { edit = fn; }, onDidCloseTextDocument: noop, registerTextDocumentContentProvider: noop },
-    commands: { registerCommand: noop },
-    languages: { registerDefinitionProvider: noop, registerReferenceProvider: noop, registerCompletionItemProvider: noop }
-  };
+  let count = 0;
   const project = {
     inputs: /\.cfs$/,
     config: () => ({ get: (_, fallback) => fallback }),
@@ -36,14 +25,7 @@ async function navigation(root) {
       return { schemaFiles: [entry], literals: [], declarations: [], views: [] };
     }
   };
-  const mocks = { vscode,
-    './project.cjs': { ...project, projects: f => project.projects(f), invoke: (...args) => project.invoke(...args) },
-    './cell-help.cjs': { install: noop },
-    './data-rename.cjs': { install: (_, methods) => { api = methods; } } };
-  const source = await fs.readFile(path.join(__dirname, 'navigation.cjs'), 'utf8');
-  const provider = {};
-  require('node:vm').compileFunction(source, ['exports', 'require'])(provider, name => mocks[name] || require(name));
-  provider.install({ subscriptions: [] }, watcher);
+  const { api, changed, edit } = await require('./test-provider.cjs').install(folders, project);
   const many = folder => Promise.all(Array.from({ length: 20 }, () => api.load(folder)));
   const first = await many(a);
   assert(first[0] && first.every(value => value === first[0]));
