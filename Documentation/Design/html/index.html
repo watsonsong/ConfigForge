@@ -1050,6 +1050,12 @@ dd{margin:0;text-align:right;color:var(--teal);font-weight:600}
 <p>配置按文件显式导入。每个文件可以引用自己的声明和直接导入文件的声明。根文件同时加载两个片段，两个片段也必须自行声明依赖。没有全局可见开关。允许相互导入和自导入，同一规范路径只读取一次。文件环不会放宽内联类型递归或数据校验规则。</p>
 <p>类型、表和资源类型按声明文件检查直接可见性。资源搜索路径属于项目设置，合并后按项目校验。配置对象必须用具名属性表示，禁止用字段位置数组替代。CFS 的参数键可以写成标识符或双引号字符串，含点号的字符串作为一个完整的键处理。</p>
 <p>项目构建、doctor、snapshot 和 refs 均可添加 <code>--restrict-imports</code>。启用后只接受相对导入，解析符号链接后的文件必须位于入口文件目录内。模块可以使用 <code>../</code> 回到该目录。该选项只限制模块导入，数据源和导出目录仍遵守各自的路径规则。普通项目默认允许跨目录导入。可用 <code>config-forge frontends --json</code> 查询已注册的格式标识和扩展名。</p>
+<p>同一组命令还支持两项独立策略。</p>
+<ul>
+<li><code>--isolate-inputs</code> 包含 <code>--restrict-imports</code>。每个模块声明的 <code>project.input</code>、<code>assets.root</code> 和 <code>assets.search_paths[].root</code> 必须为相对路径，并指向入口目录内已存在的目录。路径相对于声明文件，合并前逐项检查，包括被覆盖的设置。拒绝符号链接重定向。调用者应提供无链接、独立的输入副本。</li>
+<li><code>--strict-formats</code> 对入口和所有导入只接受已注册的后缀。省略该项时，内置 CLI 保留未知后缀按 TOML 解析的历史行为。</li>
+</ul>
+<p>GameConfig 对构建和评审快照同时启用两项策略。历史基线和当前项目分别复制，缺失的历史数据必须报错。</p>
 <p>举例，入口按以下顺序声明模块。</p>
 <pre><code class="language-toml">imports = [&quot;Meta/Items.toml&quot;, &quot;Meta/Avatar.toml&quot;, &quot;Meta/Inventory.toml&quot;]
 </code></pre>

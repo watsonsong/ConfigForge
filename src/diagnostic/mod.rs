@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub mod code;
 mod error;
 
-pub use error::{ConfigForgeError, Result};
+pub use error::{ConfigForgeError, ImportChain, Result};
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]

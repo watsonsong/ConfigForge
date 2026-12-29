@@ -4,7 +4,7 @@
 use config_forge::{ConfigFrontend, MetaModel, ProjectConfig, SourceFile, YamlFrontend};
 use std::{fs, path::Path};
 
-fn parse(text: &str) -> config_forge::Result<ProjectConfig> {
+fn parse(text: &str) -> Result<ProjectConfig, Box<config_forge::ConfigForgeError>> {
     Ok(YamlFrontend
         .parse(&SourceFile::new(Path::new("test.yaml"), text))?
         .config)

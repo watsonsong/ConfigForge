@@ -21,7 +21,7 @@ mod runtime_contract;
 mod validation;
 
 pub mod error {
-    pub use crate::diagnostic::{ConfigForgeError, Result};
+    pub use crate::diagnostic::{ConfigForgeError, ImportChain, Result};
 }
 
 pub use artifact::{

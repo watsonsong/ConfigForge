@@ -24,17 +24,31 @@ pub use crate::frontend::{ProjectConfig, ProjectConfigMeta, TargetConfig, Target
 pub struct ProjectLoader<'a> {
     registry: &'a FrontendRegistry,
     restricted: bool,
+    isolated: bool,
+    strict: bool,
 }
 impl<'a> ProjectLoader<'a> {
     pub fn new(registry: &'a FrontendRegistry) -> Self {
         Self {
             registry,
             restricted: false,
+            isolated: false,
+            strict: false,
         }
     }
     /// Require relative imports resolving inside the entry file's directory.
     pub fn restrict_imports(mut self) -> Self {
         self.restricted = true;
+        self
+    }
+    /// Restrict module imports and require project-local data and asset directories.
+    pub fn isolate_inputs(mut self) -> Self {
+        self.isolated = true;
+        self.restrict_imports()
+    }
+    /// Disable the legacy fallback to TOML for unknown extensions.
+    pub fn strict_formats(mut self) -> Self {
+        self.strict = true;
         self
     }
     pub fn load(self, path: impl AsRef<Path>) -> Result<ProjectConfig> {
@@ -90,11 +104,15 @@ impl ProjectConfig {
         let mut graph = crate::frontend::ModuleGraph::default();
         let entry = graph.discover(
             path,
-            &|path| Ok(loader.registry.parse_project(path)?.config),
+            &|path| Ok(loader.registry.parse_project(path, loader.strict)?.config),
             loader.restricted,
         )?;
         let mut visited = BTreeSet::new();
+        let root = graph.nodes[entry].path.parent().unwrap().to_owned();
         for node in &mut graph.nodes {
+            if loader.isolated {
+                validate_input_roots(&node.config, &node.path, &root)?;
+            }
             visited.insert(node.path.clone());
             normalize_project_config_paths(
                 &mut node.config,
@@ -144,6 +162,46 @@ impl ProjectConfig {
 pub(crate) struct ImportAudit {
     pub(crate) origins: std::collections::BTreeMap<String, PathBuf>,
     pub(crate) files: Vec<PathBuf>,
+}
+
+// Check every declaration before merging, including overridden settings.
+fn validate_input_roots(config: &ProjectConfig, file: &Path, root: &Path) -> Result<()> {
+    let inputs = config
+        .project
+        .input
+        .iter()
+        .map(|p| ("project.input", p))
+        .chain(config.assets.root.iter().map(|p| ("assets.root", p)))
+        .chain(
+            config
+                .assets
+                .search_paths
+                .iter()
+                .map(|s| ("assets.search_paths.root", &s.root)),
+        );
+    for (key, path) in inputs {
+        let base = file.parent().unwrap();
+        let valid = path.components().all(|c| {
+            !matches!(
+                c,
+                std::path::Component::RootDir | std::path::Component::Prefix(_)
+            )
+        }) && base.join(path).canonicalize().is_ok_and(|real| {
+            real.starts_with(root) && real.is_dir() && real == normalize_config_path(base, path)
+        });
+        if !valid {
+            return Err(project_config_error(
+                format!(
+                    "{}: {key} must resolve to a relative directory inside the isolated project",
+                    file.display()
+                ),
+                key,
+                path.display().to_string(),
+                "an existing project-local directory without symlink redirection",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn normalize_project_config_paths(config: &mut ProjectConfig, base_dir: &Path) {
@@ -318,7 +376,7 @@ fn target_not_found_error(target_name: &str) -> ConfigForgeError {
         .with_target(target_name)
         .with_current_value(target_name)
         .with_expected("declared target name")
-        .with_hint("Check the CLI --target value and [[targets]].name in ConfigForge.toml."),
+        .with_hint("Check the CLI --target value and the declared target names."),
     )
 }
 
@@ -339,9 +397,7 @@ fn project_config_error(
         .with_domain("project")
         .with_current_value(current_value)
         .with_expected(expected)
-        .with_hint(
-            "Check ConfigForge.toml project, assets, asset_kinds, and targets declarations.",
-        ),
+        .with_hint("Check project, assets, asset_kinds, and targets in the project settings."),
     )
 }
 

@@ -23,7 +23,7 @@ fn report_visibility_paths_and_related_context_are_structured() {
     let linked = meta.link().unwrap();
     let temp = tempfile::tempdir().unwrap();
     let mut options = options();
-    options.project_path = Some(temp.path().join("ConfigForge.toml"));
+    options.project_file = Some(temp.path().join("ConfigForge.toml"));
     let mut source = issue("custom.code", ValidationSeverity::Error, "items", 3);
     source.location.source_path = Some(temp.path().join("items.csv"));
     source.related_locations.push(source.location.clone());
@@ -40,7 +40,12 @@ fn report_visibility_paths_and_related_context_are_structured() {
     );
     for name in ["ConfigForge.yaml", "ConfigForge.cfs", "entry.paths", ""] {
         let mut alternate = options.clone();
-        alternate.project_path = Some(temp.path().join(name));
+        if name.is_empty() {
+            alternate.project_file = None;
+            alternate.project_root = Some(temp.path().to_owned());
+        } else {
+            alternate.project_file = Some(temp.path().join(name));
+        }
         let other = DesignerValidationReport::from_validation_report_with_schema(
             &validation,
             &linked,
@@ -76,7 +81,8 @@ fn options() -> DesignerReportOptions {
     DesignerReportOptions {
         title: None,
         project_name: Some("demo".to_owned()),
-        project_path: Some(PathBuf::from("ConfigForge.toml")),
+        project_root: None,
+        project_file: Some(PathBuf::from("ConfigForge.toml")),
         target: Some("client".to_owned()),
         target_tags: TargetTags::new(["client".to_owned(), "shipping".to_owned()]),
         generated_at: "2026-06-07T00:00:00Z".to_owned(),
@@ -466,4 +472,22 @@ fn validation_report_with_schema_includes_builtin_metadata() {
     let html = render_designer_validation_report(&report, DesignerReportFormat::Html).unwrap();
     assert!(html.contains("Schema"));
     assert!(html.contains("unit=meter"));
+}
+
+#[test]
+fn explicit_project_root_needs_no_filesystem_inference() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("GameConfig.v2");
+    let mut options = options();
+    options.project_file = None;
+    options.project_root = Some(root.clone());
+    let mut issue = issue("custom.code", ValidationSeverity::Error, "items", 3);
+    issue.location.source_path = Some(root.join("Data/items.csv"));
+    let mut validation = ValidationReport::new();
+    validation.push(issue);
+    let report = DesignerValidationReport::from_validation_report(&validation, options);
+    assert_eq!(
+        report.issues[0].source_path.as_deref(),
+        Some("Data/items.csv")
+    );
 }

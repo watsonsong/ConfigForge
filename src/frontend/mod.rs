@@ -188,9 +188,11 @@ impl FrontendRegistry {
     fn read<T>(
         &self,
         path: &Path,
+        strict: bool,
         parse: impl FnOnce(&dyn ConfigFrontend, &SourceFile<'_>) -> Result<T>,
     ) -> Result<T> {
         let text = fs::read_to_string(path).map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
             path: path.to_owned(),
             source,
         })?;
@@ -203,7 +205,7 @@ impl FrontendRegistry {
             .extensions
             .get(&ext)
             .copied()
-            .or(self.fallback)
+            .or(if strict { None } else { self.fallback })
             .ok_or_else(|| {
                 invalid(
                     Some(path),
@@ -221,12 +223,13 @@ impl FrontendRegistry {
         parse(self.parsers[id].as_ref(), &SourceFile::new(path, &text))
     }
 
-    pub(crate) fn parse_project(&self, path: &Path) -> Result<ProjectFragment> {
-        self.read(path, |parser, source| parser.parse(source))
+    pub(crate) fn parse_project(&self, path: &Path, strict: bool) -> Result<ProjectFragment> {
+        self.read(path, strict, |parser, source| parser.parse(source))
     }
     fn read_meta(&self, path: &Path) -> Result<ProjectConfig> {
-        let (imports, model) =
-            self.read(path, |parser, source| parser.parse_meta_document(source))?;
+        let (imports, model) = self.read(path, false, |parser, source| {
+            parser.parse_meta_document(source)
+        })?;
         Ok(ProjectConfig {
             imports,
             enums: model.enums,

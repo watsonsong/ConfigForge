@@ -18,6 +18,7 @@ impl ConfigFrontend for TomlFrontend {
     fn parse(&self, source: &SourceFile<'_>) -> Result<ProjectFragment> {
         let mut config: ProjectConfig =
             toml::from_str(source.text).map_err(|error| ConfigForgeError::ParseProject {
+                import_chain: None,
                 path: source.path.to_owned(),
                 source: error,
             })?;
@@ -28,6 +29,7 @@ impl ConfigFrontend for TomlFrontend {
     fn parse_meta(&self, source: &SourceFile<'_>) -> Result<MetaModel> {
         let mut model: MetaModel =
             toml::from_str(source.text).map_err(|error| ConfigForgeError::ParseMeta {
+                import_chain: None,
                 path: source.path.to_owned(),
                 source: error,
             })?;
@@ -53,6 +55,7 @@ impl ConfigFrontend for TomlFrontend {
         }
         let doc: Document =
             toml::from_str(source.text).map_err(|error| ConfigForgeError::ParseMeta {
+                import_chain: None,
                 path: source.path.to_owned(),
                 source: error,
             })?;

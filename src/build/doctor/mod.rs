@@ -107,6 +107,7 @@ pub(crate) fn inspect(
     let root = path
         .canonicalize()
         .map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
             path: path.into(),
             source,
         })?;

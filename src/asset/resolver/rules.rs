@@ -406,11 +406,13 @@ fn validate_case_sensitive_path(path: &Path) -> Result<()> {
         return Ok(());
     };
     let entries = std::fs::read_dir(parent).map_err(|source| ConfigForgeError::ReadFile {
+        import_chain: None,
         path: parent.to_path_buf(),
         source,
     })?;
     for entry in entries {
         let entry = entry.map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
             path: parent.to_path_buf(),
             source,
         })?;

@@ -20,9 +20,8 @@ fn print_json(value: &impl serde::Serialize) -> anyhow::Result<()> {
 pub(super) struct Snapshot {
     #[arg(long, default_value = "ConfigForge.toml")]
     project: PathBuf,
-    /// Require relative imports inside the project directory.
-    #[arg(long)]
-    restrict_imports: bool,
+    #[command(flatten)]
+    loading: super::LoadOptions,
     #[arg(long)]
     target: String,
     #[arg(long = "tag")]
@@ -39,7 +38,7 @@ impl Snapshot {
     pub(super) fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
         print_json(&crate::build::snapshot(
-            super::loader(registry, self.restrict_imports),
+            self.loading.loader(registry),
             &self.project,
             &self.target,
             &self.tags,

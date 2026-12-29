@@ -179,6 +179,7 @@ pub(crate) fn snapshot(
 
 pub(crate) fn read_snapshot(path: &Path) -> Result<crate::generator::Snapshot> {
     let bytes = fs::read(path).map_err(|source| ConfigForgeError::ReadFile {
+        import_chain: None,
         path: path.to_owned(),
         source,
     })?;
@@ -213,6 +214,7 @@ fn build_target_inner(
         .unwrap_or_else(|| Path::new("."));
     let project_file =
         fs::canonicalize(options.project_path).map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
             path: options.project_path.to_owned(),
             source,
         })?;
@@ -457,7 +459,9 @@ pub(super) fn input_required_error(target_tags: &TargetTags) -> ConfigForgeError
         .with_domain("build")
         .with_current_value("<unset>")
         .with_expected("project.input path for Data-dependent export tasks")
-        .with_hint("Set [project].input in ConfigForge.toml or remove Data-dependent export tasks.")
+        .with_hint(
+            "Set project.input in the project settings or remove Data-dependent export tasks.",
+        )
         .with_target(tags),
     )
 }

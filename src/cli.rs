@@ -29,9 +29,8 @@ struct Cli {
     /// Path to ConfigForge project config.
     #[arg(long)]
     project: PathBuf,
-    /// Require relative imports inside the project directory.
-    #[arg(long)]
-    restrict_imports: bool,
+    #[command(flatten)]
+    loading: LoadOptions,
     /// Target to build. Repeat for multiple targets.
     #[arg(
         long,
@@ -124,9 +123,8 @@ impl From<CliWriteMode> for ArtifactWriteMode {
 struct Doctor {
     #[arg(long, default_value = "ConfigForge.toml")]
     project: PathBuf,
-    /// Require relative imports inside the project directory.
-    #[arg(long)]
-    restrict_imports: bool,
+    #[command(flatten)]
+    loading: LoadOptions,
     #[arg(long, conflicts_with = "all_targets")]
     target: Option<String>,
     #[arg(long)]
@@ -156,9 +154,8 @@ enum Scope {
 struct Refs {
     #[arg(long, default_value = "ConfigForge.toml")]
     project: PathBuf,
-    /// Require relative imports inside the project directory.
-    #[arg(long)]
-    restrict_imports: bool,
+    #[command(flatten)]
+    loading: LoadOptions,
     #[arg(long)]
     target: String,
     #[arg(long = "tag")]
@@ -180,7 +177,7 @@ impl Refs {
     fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         let execution = ExecutionOptions::from_cli(self.jobs, None, None, self.serial)?;
         let hits = crate::build::query_references(
-            loader(registry, self.restrict_imports),
+            self.loading.loader(registry),
             &self.project,
             &self.target,
             &self.tags,
@@ -258,11 +255,30 @@ impl Schema {
     }
 }
 
-fn loader(registry: &crate::FrontendRegistry, restricted: bool) -> crate::ProjectLoader<'_> {
-    let loader = crate::ProjectLoader::new(registry);
-    if restricted {
-        loader.restrict_imports()
-    } else {
+#[derive(Debug, clap::Args)]
+struct LoadOptions {
+    /// Require relative imports inside the project directory.
+    #[arg(long)]
+    restrict_imports: bool,
+    /// Also require all data and asset roots to be relative, existing project directories.
+    #[arg(long)]
+    isolate_inputs: bool,
+    /// Reject extensions not advertised by frontends --json.
+    #[arg(long)]
+    strict_formats: bool,
+}
+impl LoadOptions {
+    fn loader<'a>(&self, registry: &'a crate::FrontendRegistry) -> crate::ProjectLoader<'a> {
+        let mut loader = crate::ProjectLoader::new(registry);
+        if self.restrict_imports {
+            loader = loader.restrict_imports();
+        }
+        if self.isolate_inputs {
+            loader = loader.isolate_inputs();
+        }
+        if self.strict_formats {
+            loader = loader.strict_formats();
+        }
         loader
     }
 }
@@ -328,7 +344,7 @@ impl Request {
 impl Doctor {
     fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         let checks = crate::build::doctor::inspect(
-            loader(registry, self.restrict_imports),
+            self.loading.loader(registry),
             &self.project,
             self.target.as_deref(),
             self.all_targets,
@@ -508,7 +524,7 @@ fn run_with_args(cli: Cli, registry: &crate::FrontendRegistry) -> anyhow::Result
         cli.target.join(", ")
     };
     let build_result = build_target_with_trace(
-        loader(registry, cli.restrict_imports),
+        cli.loading.loader(registry),
         BuildOptions {
             project_path: &cli.project,
             target_name: &label,

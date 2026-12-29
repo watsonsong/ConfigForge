@@ -29,7 +29,8 @@ fn export_validation_report_to_sink(
         DesignerReportOptions {
             title: None,
             project_name: input.project.name.clone(),
-            project_path: Some(input.project_root.clone()),
+            project_root: Some(input.project_root.clone()),
+            project_file: None,
             target: Some(input.target_name.clone()),
             target_tags: input.target_tags.clone(),
             generated_at: input.generated_at.clone(),

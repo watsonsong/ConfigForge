@@ -185,7 +185,7 @@ fn build_config_error(
         .with_target(target_name)
         .with_current_value(current_value)
         .with_expected(expected)
-        .with_hint("Check target export task declarations in ConfigForge.toml."),
+        .with_hint("Check the export tasks declared for this target."),
     )
 }
 

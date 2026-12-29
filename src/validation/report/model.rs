@@ -86,7 +86,8 @@ fn report_config_error(
 pub struct DesignerReportOptions {
     pub title: Option<String>,
     pub project_name: Option<String>,
-    pub project_path: Option<PathBuf>,
+    pub project_root: Option<PathBuf>,
+    pub project_file: Option<PathBuf>,
     pub target: Option<String>,
     pub target_tags: TargetTags,
     pub generated_at: String,
@@ -176,20 +177,7 @@ impl DesignerValidationReport {
         validation_report: &ValidationReport,
         options: DesignerReportOptions,
     ) -> Self {
-        let mut source_issues = validation_report.issues.clone();
-        source_issues.sort_by(compare_validation_issues_for_report);
-
-        let metadata = ReportMetadata::from_options(options);
-        let issues = enrich_issues(source_issues, None, &metadata);
-        let summary = summarize_issues(&issues);
-        let groups = build_groups(&issues);
-        Self {
-            schema_version: 1,
-            metadata,
-            summary,
-            groups,
-            issues,
-        }
+        Self::build(validation_report, None, options)
     }
 
     pub fn from_validation_report_with_schema(
@@ -197,11 +185,24 @@ impl DesignerValidationReport {
         linked_meta: &LinkedMetaModel<'_>,
         options: DesignerReportOptions,
     ) -> Self {
+        Self::build(validation_report, Some(linked_meta), options)
+    }
+
+    fn build(
+        validation_report: &ValidationReport,
+        linked_meta: Option<&LinkedMetaModel<'_>>,
+        options: DesignerReportOptions,
+    ) -> Self {
         let mut source_issues = validation_report.issues.clone();
         source_issues.sort_by(compare_validation_issues_for_report);
 
-        let metadata = ReportMetadata::from_options(options);
-        let issues = enrich_issues(source_issues, Some(linked_meta), &metadata);
+        let mut options = options;
+        let root = options
+            .project_root
+            .take()
+            .or_else(|| options.project_file.as_ref()?.parent().map(PathBuf::from));
+        let metadata = ReportMetadata::from_options(options, root.as_deref());
+        let issues = enrich_issues(source_issues, linked_meta, &metadata, root.as_deref());
         let summary = summarize_issues(&issues);
         let groups = build_groups(&issues);
         Self {
@@ -259,7 +260,7 @@ impl DesignerValidationReport {
 }
 
 impl ReportMetadata {
-    fn from_options(options: DesignerReportOptions) -> Self {
+    fn from_options(options: DesignerReportOptions, root: Option<&std::path::Path>) -> Self {
         let target_label = options.target.as_deref().unwrap_or("<full>");
         let title = options.title.unwrap_or_else(|| {
             let project = options.project_name.as_deref().unwrap_or("ConfigForge");
@@ -269,8 +270,9 @@ impl ReportMetadata {
             title,
             project_name: options.project_name,
             project_path: options
-                .project_path
-                .as_ref()
+                .project_file
+                .as_deref()
+                .or(root)
                 .map(|path| path.display().to_string()),
             target: options.target,
             target_tags: options.target_tags.iter().map(str::to_owned).collect(),
@@ -288,18 +290,10 @@ fn enrich_issues(
     source_issues: Vec<ValidationIssue>,
     linked_meta: Option<&LinkedMetaModel<'_>>,
     metadata: &ReportMetadata,
+    root: Option<&std::path::Path>,
 ) -> Vec<DesignerValidationIssue> {
-    let roots = metadata
-        .project_path
-        .as_deref()
-        .map(std::path::Path::new)
-        .map(|project| {
-            let root = if project.is_file() || (!project.exists() && project.extension().is_some())
-            {
-                project.parent().unwrap_or(project)
-            } else {
-                project
-            };
+    let roots = root
+        .map(|root| {
             let absolute = if root.is_absolute() {
                 root.to_path_buf()
             } else {

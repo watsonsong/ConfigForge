@@ -9,10 +9,21 @@ use crate::diagnostic::{Diagnostic, DiagnosticLocation, DiagnosticReport, Diagno
 
 pub type Result<T> = std::result::Result<T, ConfigForgeError>;
 
+/// Entry-to-failure route, allocated only for imported files.
+#[derive(Debug)]
+pub struct ImportChain {
+    pub paths: Vec<PathBuf>,
+}
+
+fn import_context(chain: Option<&ImportChain>) -> String {
+    chain.map(|c| import_prefix(&c.paths)).unwrap_or_default()
+}
+
 #[derive(Debug, Error)]
 pub enum ConfigForgeError {
-    #[error("failed to read `{path}`: {source}")]
+    #[error("{}failed to read `{path}`: {source}", import_context(.import_chain.as_deref()))]
     ReadFile {
+        import_chain: Option<Box<ImportChain>>,
         path: PathBuf,
         #[source]
         source: std::io::Error,
@@ -25,8 +36,9 @@ pub enum ConfigForgeError {
         source: std::io::Error,
     },
 
-    #[error("failed to parse meta `{path}`: {source}")]
+    #[error("{}failed to parse meta `{path}`: {source}", import_context(.import_chain.as_deref()))]
     ParseMeta {
+        import_chain: Option<Box<ImportChain>>,
         path: PathBuf,
         #[source]
         source: toml::de::Error,
@@ -35,8 +47,9 @@ pub enum ConfigForgeError {
     #[error("failed to parse meta: {0}")]
     ParseMetaString(#[source] toml::de::Error),
 
-    #[error("failed to parse project `{path}`: {source}")]
+    #[error("{}failed to parse project `{path}`: {source}", import_context(.import_chain.as_deref()))]
     ParseProject {
+        import_chain: Option<Box<ImportChain>>,
         path: PathBuf,
         #[source]
         source: toml::de::Error,
@@ -70,7 +83,40 @@ pub enum ConfigForgeError {
     ValidationReport(DiagnosticReport<Diagnostic>),
 }
 
+fn import_prefix(chain: &[PathBuf]) -> String {
+    if chain.is_empty() {
+        return String::new();
+    }
+    let route = chain
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    format!("Import chain {route}: ")
+}
 impl ConfigForgeError {
+    pub(crate) fn with_import_chain(mut self, chain: Vec<PathBuf>) -> Self {
+        if chain.len() < 2 {
+            return self;
+        }
+        match &mut self {
+            Self::ReadFile { import_chain, .. }
+            | Self::ParseProject { import_chain, .. }
+            | Self::ParseMeta { import_chain, .. } => {
+                *import_chain = Some(Box::new(ImportChain { paths: chain }))
+            }
+            Self::ValidationReport(report) | Self::MetaValidation(report) => {
+                let prefix = import_prefix(&chain);
+                for d in &mut report.diagnostics {
+                    d.message.insert_str(0, &prefix);
+                }
+            }
+            Self::Validation(message) => message.insert_str(0, &import_prefix(&chain)),
+            _ => {}
+        }
+        self
+    }
+
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         use super::code::*;
         let (code, path, domain) = match self {
@@ -98,9 +144,8 @@ impl ConfigForgeError {
             location.source_row_number = usize::try_from(position.line()).ok();
         }
         let parse_error = match self {
-            Self::ParseProject { source, .. }
-            | Self::ParseMeta { source, .. }
-            | Self::ParseMetaString(source) => Some(source),
+            Self::ParseProject { source, .. } | Self::ParseMeta { source, .. } => Some(source),
+            Self::ParseMetaString(source) => Some(source),
             _ => None,
         };
         if let Some(source) = parse_error
@@ -184,6 +229,7 @@ mod tests {
         let source =
             toml::from_str::<toml::Table>(&fs::read_to_string(&path).unwrap()).unwrap_err();
         let error = ConfigForgeError::ParseMeta {
+            import_chain: None,
             path: path.clone(),
             source,
         };

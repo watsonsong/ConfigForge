@@ -396,3 +396,39 @@ fn reject_positional_objects() {
         assert!(ProjectConfig::from_path(path).is_err(), "{text}");
     }
 }
+
+#[test]
+fn strict_cli_rejects_unregistered_imports_in_all_operations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("entry.yaml");
+    fs::write(&root, "imports: [settings.txt]").unwrap();
+    fs::write(tmp.path().join("settings.txt"), "[project]\nname='legacy'").unwrap();
+    ProjectConfig::from_path(&root).unwrap();
+    for args in [
+        vec![],
+        vec!["doctor"],
+        vec!["snapshot"],
+        vec!["refs", "--table", "items", "--key", "1"],
+    ] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+            .args(args)
+            .args([
+                "--strict-formats",
+                "--isolate-inputs",
+                "--target",
+                "server",
+                "--project",
+            ])
+            .arg(&root)
+            .output()
+            .unwrap();
+        let msg = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success()
+                && msg.contains("unknown configuration format")
+                && msg.contains("entry.yaml")
+                && msg.contains("settings.txt"),
+            "{msg}"
+        );
+    }
+}

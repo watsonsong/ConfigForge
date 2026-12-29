@@ -6,7 +6,7 @@ use config_forge::{
 };
 use std::{fs, path::Path};
 
-fn parse(input: &str) -> config_forge::Result<ProjectConfig> {
+fn parse(input: &str) -> Result<ProjectConfig, Box<config_forge::ConfigForgeError>> {
     Ok(CfsFrontend
         .parse(&SourceFile::new(Path::new("test.cfs"), input))?
         .config)

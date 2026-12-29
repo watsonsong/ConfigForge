@@ -34,21 +34,7 @@ impl ModuleGraph {
     ) -> Result<usize> {
         let mut chain = Vec::new();
         self.visit(path, read, restricted, &mut chain)
-            .map_err(|err| {
-                if chain.len() < 2 {
-                    return err;
-                }
-                let route = chain
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(" -> ");
-                let mut diagnostics = err.diagnostics();
-                for d in &mut diagnostics {
-                    d.message = format!("Import chain {route}: {}", d.message);
-                }
-                ConfigForgeError::ValidationReport(crate::DiagnosticReport { diagnostics })
-            })
+            .map_err(|err| err.with_import_chain(chain))
     }
 
     fn visit(
@@ -60,6 +46,7 @@ impl ModuleGraph {
     ) -> Result<usize> {
         chain.push(path.to_owned());
         let path = fs::canonicalize(path).map_err(|source| ConfigForgeError::ReadFile {
+            import_chain: None,
             path: path.to_owned(),
             source,
         })?;

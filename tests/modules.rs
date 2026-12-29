@@ -261,3 +261,87 @@ fn asset_search_paths_are_project_settings() {
     let config = ProjectConfig::from_path(dir.join("entry.toml")).unwrap();
     assert_eq!(config.asset_kinds[0].search_paths, ["local"]);
 }
+
+#[test]
+fn isolated_inputs_check_every_declaring_file_and_all_roots() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("stage");
+    fs::create_dir_all(root.join("modules")).unwrap();
+    fs::create_dir(root.join("Data")).unwrap();
+    fs::create_dir(tmp.path().join("outside")).unwrap();
+    let entry = root.join("entry.toml");
+    fs::write(
+        &entry,
+        "imports=['modules/mid.yaml']\n[project]\ninput='Data'",
+    )
+    .unwrap();
+    let mid = root.join("modules/mid.yaml");
+    let registry = config_forge::FrontendRegistry::default();
+    let loader = config_forge::ProjectLoader::new(&registry)
+        .isolate_inputs()
+        .strict_formats();
+    for path in [
+        "../../outside".into(),
+        root.join("Data").display().to_string(),
+        "../missing".into(),
+    ] {
+        for setting in [
+            format!("project: {{input: '{path}'}}"),
+            format!("assets: {{root: '{path}'}}"),
+            format!("assets: {{search_paths: [{{name: extra, root: '{path}'}}]}}"),
+        ] {
+            fs::write(&mid, &setting).unwrap();
+            ProjectConfig::from_path(&entry).unwrap();
+            let error = loader.load(&entry).unwrap_err();
+            assert!(error.to_string().contains("isolated project"), "{error}");
+        }
+    }
+    fs::write(
+        &mid,
+        "imports: [../entry.toml, local.cfs]\nproject: {input: ../Data}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("modules/local.cfs"),
+        "assets { root = \"../Data\"; }",
+    )
+    .unwrap();
+    loader.load(&entry).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(tmp.path().join("outside"), root.join("redirect")).unwrap();
+        fs::write(mid, "project: {input: ../redirect}").unwrap();
+        assert!(loader.load(&entry).is_err());
+    }
+}
+
+#[test]
+fn import_diagnostics_keep_typed_causes() {
+    use config_forge::ConfigForgeError;
+    use std::error::Error;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("root.yaml");
+    fs::write(&root, "imports: [child.toml]").unwrap();
+    let child = tmp.path().join("child.toml");
+    let err = ProjectConfig::from_path(&root).unwrap_err();
+    assert!(
+        matches!(&err,ConfigForgeError::ReadFile{source,..} if source.kind()==std::io::ErrorKind::NotFound)
+    );
+    assert!(err.source().unwrap().is::<std::io::Error>());
+    assert!(err.diagnostics()[0].message.contains("root.yaml"));
+    fs::write(child, "[broken").unwrap();
+    for (err, meta) in [
+        (ProjectConfig::from_path(&root).unwrap_err(), false),
+        (MetaModel::from_path(&root).unwrap_err(), true),
+    ] {
+        assert!(matches!(
+            (&err, meta),
+            (ConfigForgeError::ParseProject { .. }, false)
+                | (ConfigForgeError::ParseMeta { .. }, true)
+        ));
+        assert!(err.source().unwrap().is::<toml::de::Error>());
+        let d = &err.diagnostics()[0];
+        assert!(d.message.contains("root.yaml") && d.message.contains("child.toml"));
+        assert!(d.location.source_row_number.is_some());
+    }
+}
