@@ -1,0 +1,433 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1380" height="672" viewBox="0 0 1380 672" font-family="Hiragino Sans GB, PingFang SC, sans-serif">
+<title>ConfigForge 宝箱绘制顺序</title>
+<defs>
+
+    <linearGradient id="mint" x2="1" y2=".2"><stop offset="0" stop-color="#c4ffdb"/><stop offset="0.5" stop-color="#94f4c4"/><stop offset="1" stop-color="#70e5b2"/></linearGradient>
+    <linearGradient id="edge" x2="1" y2="0"><stop offset="0" stop-color="#82deb1"/><stop offset="0.1" stop-color="#7ae3b0"/><stop offset="0.2" stop-color="#7fe3b3"/><stop offset="0.3" stop-color="#7adeae"/><stop offset="0.4" stop-color="#7ee3b6"/><stop offset="0.5" stop-color="#7fe1b5"/><stop offset="0.6" stop-color="#6ccea1"/><stop offset="0.7" stop-color="#4cb487"/><stop offset="0.8" stop-color="#42ac81"/><stop offset="0.9" stop-color="#48b689"/><stop offset="1" stop-color="#43ae82"/></linearGradient>
+    <filter id="soft" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="24"/></filter>
+    <filter id="contact" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="small" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4"/></filter>
+    <g id="sheet">
+      <path fill="url(#edge)" d="M19 315V344Q19 352 31 356L308 465Q324 471 341 463L575 343Q585 338 585 331V302Z"/>
+      <path fill="url(#mint)" d="M19 315Q19 308 30 303L249 190Q265 182 280 188L573 291Q596 302 575 313L341 433Q324 441 308 435L31 326Q19 322 19 315Z"/>
+      <path fill="none" stroke="#f4fff5" stroke-width="5" opacity=".94" d="M48 319L268 205 552 307 331 425Q324 429 315 426ZM87 298L373 404M122 347L341 231M195 377L414 258M268 405L486 283M418 280L505 328M399 317L460 353"/>
+      <path fill="none" stroke="#e6ffeb" stroke-width="3" opacity=".8" d="M20 314Q20 321 31 325L308 434Q324 440 341 432L575 312Q584 307 584 302"/>
+    </g>
+    <path id="tint" fill="#00754e" d="M19 315V344Q19 352 31 356L308 465Q324 471 341 463L575 343Q585 338 585 331V302Q585 307 575 313L341 433Q324 441 308 435L31 326Q19 322 19 315Z"/>
+    <g id="spark">
+      <path fill="#ffbb00" d="M-25 0h5v10h-5Z"/>
+      <path fill="#f79b00" d="M-20 0h10v10h-10Z"/>
+      <path fill="#ffcb00" d="M-10 0h10v10h-10Z"/>
+      <path fill="#ffb800" d="M0 -25h10v5h-10Z"/>
+      <path fill="#f99a00" d="M0 -20h10v10h-10Z"/>
+      <path fill="#ffd400" d="M0 -10h10v10h-10Z"/>
+      <path fill="#fff173" d="M0 0h10v10h-10Z"/>
+      <path fill="#ffbf00" d="M0 10h10v10h-10Z"/>
+      <path fill="#ff9900" d="M0 20h10v10h-10Z"/>
+      <path fill="#ffcd00" d="M10 0h10v10h-10Z"/>
+      <path fill="#f89e00" d="M20 0h10v10h-10Z"/>
+    </g><g id="pixel"><use xlink:href="#spark"/><path fill="#ffbc00" d="M-6-6H16V16H-6Z"/><path fill="#fff18c" d="M0 0H10V10H0Z"/><path fill="#ef9100" d="M-18 0H-9V10H-18ZM0 13H10V20H0Z"/></g>
+    <g id="large">
+      <path fill="#ffb000" d="M-5-30H5V-15H15V-5H30V5H15V15H5V30H-5V15H-15V5H-30V-5H-15V-15H-5Z"/>
+      <path fill="#ffca00" d="M-5-30H5V-21H-5ZM-5 21H5V30H-5ZM-30-5H-21V5H-30ZM21-5H30V5H21Z"/>
+      <path fill="#ef9300" d="M-15-15H-5V-5H-15ZM5-15H15V-5H5ZM-15 5H-5V15H-15ZM5 5H15V15H5Z"/>
+      <path fill="#ffd434" d="M-5-15H5V15H-5ZM-15-5H15V5H-15Z"/>
+      <path fill="#fff694" d="M-5-5H5V5H-5Z"/>
+    </g>
+    <filter id="bevel" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.84"/></filter>
+    <filter id="joint" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.6"/></filter>
+    <filter id="softEdge" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.4"/></filter>
+    <linearGradient id="rail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c37309"/>
+      <stop offset=".09" stop-color="#e3990e"/>
+      <stop offset=".68" stop-color="#e69c0e"/>
+      <stop offset=".96" stop-color="#e1960e"/>
+      <stop offset="1" stop-color="#bd680c"/>
+    </linearGradient>
+    <linearGradient id="lowerPlank" x1="0" y1="0" x2=".24" y2="1">
+      <stop offset="0" stop-color="#672807"/>
+      <stop offset="0.5" stop-color="#a14d0b"/>
+      <stop offset="1" stop-color="#ce7109"/>
+    </linearGradient>
+    <linearGradient id="brassPost" x1="0" y1="0" x2=".08" y2="1">
+      <stop offset="0" stop-color="#dc8a0a"/>
+      <stop offset="0.5" stop-color="#e99d0b"/>
+      <stop offset="1" stop-color="#d78008"/>
+    </linearGradient>
+    <linearGradient id="endPost" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#934a0a"/>
+      <stop offset="0.5" stop-color="#ac5d0c"/>
+      <stop offset="1" stop-color="#934d10"/>
+    </linearGradient>
+    <linearGradient id="sideOak" x1="0" y1="0" x2=".4" y2="1">
+      <stop offset="0" stop-color="#8d4410"/>
+      <stop offset="0.5" stop-color="#a25711"/>
+      <stop offset="1" stop-color="#914810"/>
+    </linearGradient>
+    <linearGradient id="sideBase" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#412511"/>
+      <stop offset=".16" stop-color="#50351a"/>
+      <stop offset=".8" stop-color="#4c3118"/>
+      <stop offset="1" stop-color="#382013"/>
+    </linearGradient>
+    <linearGradient id="lidPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bf5e08"/>
+      <stop offset=".35" stop-color="#d9780b"/>
+      <stop offset=".78" stop-color="#c56809"/>
+      <stop offset="1" stop-color="#9f4706"/>
+    </linearGradient>
+    <linearGradient id="foreGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f9b313"/>
+      <stop offset=".23" stop-color="#e99105"/>
+      <stop offset=".85" stop-color="#dc8106"/>
+      <stop offset="1" stop-color="#aa4b07"/>
+    </linearGradient>
+    <linearGradient id="endBrass" x1="0" y1="0" x2=".2" y2="1">
+      <stop offset="0" stop-color="#ffc73c"/>
+      <stop offset=".11" stop-color="#e4940c"/>
+      <stop offset=".53" stop-color="#cc7806"/>
+      <stop offset="1" stop-color="#9c4909"/>
+    </linearGradient>
+    <linearGradient id="rawAmber" x1="0" y1="0" x2="1" y2=".13">
+      <stop offset="0" stop-color="#f3a909"/>
+      <stop offset="0.333" stop-color="#ffca1c"/>
+      <stop offset="0.667" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#f1a112"/>
+    </linearGradient>
+    <linearGradient id="flax" x1="0" y1="0" x2="1" y2=".2">
+      <stop offset="0" stop-color="#ffde46"/>
+      <stop offset="0.5" stop-color="#ffed83"/>
+      <stop offset="1" stop-color="#ffe14a"/>
+    </linearGradient>
+    <linearGradient id="leftJoint" x1="0" y1="0" x2=".8" y2=".35">
+      <stop offset="0" stop-color="#d67a02"/>
+      <stop offset="0.5" stop-color="#ac5309"/>
+      <stop offset="1" stop-color="#723308"/>
+    </linearGradient>
+    <linearGradient id="jadeTop" x1=".02" y1=".2" x2="1" y2=".45">
+      <stop offset="0" stop-color="#34b793"/>
+      <stop offset="0.333" stop-color="#40c098"/>
+      <stop offset="0.667" stop-color="#3dbc99"/>
+      <stop offset="1" stop-color="#2cad8d"/>
+    </linearGradient>
+    <linearGradient id="jadeLip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#42c4a0"/>
+      <stop offset="0.5" stop-color="#44c6a0"/>
+      <stop offset="1" stop-color="#40c49b"/>
+    </linearGradient>
+    <linearGradient id="jadeSide" x1="0" y1="0" x2=".38" y2="1">
+      <stop offset="0" stop-color="#105f49"/>
+      <stop offset="0.333" stop-color="#044936"/>
+      <stop offset="0.667" stop-color="#0a533c"/>
+      <stop offset="1" stop-color="#033d2c"/>
+    </linearGradient>
+    <linearGradient id="jadeFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#18896b"/>
+      <stop offset="0.5" stop-color="#148366"/>
+      <stop offset="1" stop-color="#0e7255"/>
+    </linearGradient>
+    <linearGradient id="jadePost" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#002e24"/>
+      <stop offset=".21" stop-color="#0a6048"/>
+      <stop offset=".33" stop-color="#117259"/>
+      <stop offset=".36" stop-color="#138363"/>
+      <stop offset=".66" stop-color="#11795d"/>
+      <stop offset=".68" stop-color="#0f7057"/>
+      <stop offset=".94" stop-color="#0a654d"/>
+      <stop offset="1" stop-color="#07533e"/>
+    </linearGradient>
+    <linearGradient id="jadeReturn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#02241b"/>
+      <stop offset="0.333" stop-color="#054634"/>
+      <stop offset="0.667" stop-color="#014836"/>
+      <stop offset="1" stop-color="#002c22"/>
+    </linearGradient>
+    <linearGradient id="jadeBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#17866a"/>
+      <stop offset=".17" stop-color="#178b69"/>
+      <stop offset=".29" stop-color="#168868"/>
+      <stop offset=".34" stop-color="#117055"/>
+      <stop offset=".6" stop-color="#0a6e51"/>
+      <stop offset=".72" stop-color="#188f6c"/>
+      <stop offset=".86" stop-color="#168664"/>
+      <stop offset="1" stop-color="#158761"/>
+    </linearGradient>
+    <linearGradient id="sideBelt" x1="0" y1="0" x2=".2" y2="1">
+      <stop offset="0" stop-color="#ca820b"/>
+      <stop offset=".25" stop-color="#bb7210"/>
+      <stop offset=".76" stop-color="#c0770f"/>
+      <stop offset="1" stop-color="#b36d0f"/>
+    </linearGradient>
+    <linearGradient id="foot" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0" stop-color="#ffdb46"/>
+      <stop offset=".14" stop-color="#fcc823"/>
+      <stop offset=".87" stop-color="#fbc11b"/>
+      <stop offset="1" stop-color="#eba814"/>
+    </linearGradient>
+    <linearGradient id="footSide" x1="0" y1="0" x2=".34" y2="1">
+      <stop offset="0" stop-color="#d88c0e"/>
+      <stop offset="0.5" stop-color="#c48110"/>
+      <stop offset="1" stop-color="#ad6a14"/>
+    </linearGradient>
+    <linearGradient id="lockFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffdc42"/>
+      <stop offset=".19" stop-color="#fec820"/>
+      <stop offset=".56" stop-color="#fdc31c"/>
+      <stop offset=".96" stop-color="#fabe17"/>
+      <stop offset="1" stop-color="#e5950b"/>
+    </linearGradient>
+    <linearGradient id="lockSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8ae0e"/>
+      <stop offset=".4" stop-color="#b97007"/>
+      <stop offset="1" stop-color="#985507"/>
+    </linearGradient>
+    <g id="lidBand">
+      <path fill="none" stroke="#823800" stroke-width="8" d="M313 46L270 71 246 91 229 109 225 121 217 136 216.5 171" opacity="0.32" filter="url(#softEdge)"/>
+      <path fill="none" stroke="#4a2002" stroke-width="3" d="M313 46L270 71 246 91 229 109 225 121 217 136 216.5 171" opacity="0.56" filter="url(#joint)"/>
+      <path fill="url(#jadeSide)" d="M178 126L186 110 190 94 207 73 239 47 276 25Q279 23 283 24L309 34Q314 36 314.6 46L271 71 246 91 229 109 225 121 217 136 216.5 173 206 177 178 168Z"/>
+      <path fill="url(#jadeTop)" d="M178 126L186 110 190 94 207 73 239 47 276 25Q279 23 283 24L309 34 267 57 238 82 220 104 216 116 206.5 135Z"/>
+      <path fill="#36b891" d="M207 73L224 59 253 69 238 82Z"/>
+      <path fill="url(#jadeLip)" d="M190 94L207 73 238 82 220 104Z"/>
+      <path fill="#209e7b" d="M186 110L190 94 220 104 216 119Z"/>
+      <path fill="#2eb38f" d="M178 126L186 110 216 119 206.5 135Z"/>
+      <path fill="url(#jadeFace)" d="M178 126L206.5 135 206 174 178 163Z"/>
+      <path fill="none" stroke="#76e9bb" stroke-width="1.1" d="M178 126L206.5 135 216 116 220 104 238 82 267 57 309 34M190 94L219 104M239 47L267 57" opacity="0.81"/>
+      <path fill="none" stroke="#72d7aa" stroke-width="1.2" d="M207 73L238 82M224 59L253 69M178 126V162M206.5 135V172" opacity="0.49"/>
+      <path fill="none" stroke="#052d22" stroke-width="1.6" d="M313 46L270 71 246 91 229 109 225 121 217 136 216.5 171" opacity="0.54"/>
+      <path fill="none" stroke="#2b886d" stroke-width="1" d="M207 137L216 116 220 104 238 82 267 57 310 34" opacity="0.6"/>
+      <path fill="none" stroke="#70deaf" stroke-width="1.4" d="M178 127L206 136 216 116 220 104 238 82 267 57 310 35" opacity="0.48"/>
+      <path fill="none" stroke="#39ac88" stroke-width="1.25" d="M216 116L225 121M238 82L247 91M267 57L271 71" opacity="0.18"/>
+      <path fill="none" stroke="#01342a" stroke-width="1.2" d="M217 137L216 172M206 136V170" opacity="0.5"/>
+    </g>
+
+<g id="chest" stroke-linecap="round" stroke-linejoin="round" filter="url(#bevel)">
+    <!-- Right wall. All rows share the same receding axis. -->
+    <g transform="matrix(1 -.615 0 1 380 298)">
+      <path fill="url(#sideBase)" d="M0-39H116V62H0Z"/>
+      <path fill="#512a12" d="M0-32H116V48H0Z"/>
+      <path fill="#6c3412" d="M0-26H116V0H0Z"/>
+      <path fill="#451e0f" d="M18-34H25V43H18ZM81-34H98V41H81Z" opacity="0.6"/>
+      <path fill="#632f10" d="M24-16H81V-6H24Z"/>
+      <path fill="url(#endPost)" d="M0 0H17V42H0Z"/>
+      <path fill="#7c3f11" d="M24 0H43V38H24Z"/>
+      <path fill="url(#sideOak)" d="M43 0H77V38H43Z"/>
+      <path fill="#713914" d="M77 0H97V38H77Z"/>
+      <path fill="#aa6214" d="M98 0H116V40H98Z"/>
+      <path fill="none" stroke="#aa762e" stroke-width="1" d="M24 48H95" opacity="0.45"/>
+      <path fill="none" stroke="#542308" stroke-width="1" d="M44 0V37M77 0V37" opacity="0.35"/>
+    </g>
+    <!-- Front frame and inset oak panels, aligned with the bottom rail. -->
+    <g transform="matrix(1 .34 0 1 144 218)">
+      <path fill="#8d3e07" d="M0-40H236V36H0Z"/>
+      <path fill="url(#brassPost)" d="M0 0H23V38H0ZM212 0H236V36H212Z"/>
+      <path fill="#a2520d" d="M0-34H23V0H0ZM212-33H236V0H212Z"/>
+      <path fill="none" stroke="#fabc48" stroke-width="1" d="M1 0H23M212 0H235" opacity="0.58"/>
+    </g>
+    <g transform="matrix(1 .365 0 1 214 282)">
+      <path fill="#8b3d08" d="M-3-75H108V24H-3Z"/>
+      <path fill="url(#lowerPlank)" d="M0-60H23V-11H0ZM26-60H67V-11H26ZM71-60H105V-11H71Z"/>
+      <path fill="#a24d0b" d="M0-9H22V0H0ZM27-9H67V0H27ZM72-9H105V0H72Z"/>
+      <path fill="#642707" d="M0-65H105V-40H0Z" opacity="0.63"/>
+      <path fill="none" stroke="#883b08" stroke-width="1.5" d="M0-10H104" opacity="0.6"/>
+      <path fill="url(#rail)" d="M-2 0H107V25H-2Z"/>
+      <path fill="none" stroke="#ffc934" stroke-width="1.15" d="M0 .5H104" opacity="0.75"/>
+      <path fill="none" stroke="#924406" stroke-width="1.2" d="M0 25H105" opacity="0.6"/>
+    </g>
+    <!-- Lid. The end profile defines the breaks across the whole lid. -->
+    <path fill="url(#rawAmber)" d="M144 150V116L158 98V86L170 79 174 69 198 54 211 40 243 20Q245 19 248 20L479 102 481 105 481 116 491 114 492 125 501 127V159L382 235Z"/>
+    <path fill="url(#foreGold)" d="M144 115L384 196V230L144 149Z"/>
+    <path fill="url(#lidPanel)" d="M217 137L320 173V212L217 175Z"/>
+    <path fill="#cf6c09" d="M219 137L320 172V211L216 175Z"/>
+    <path fill="#eb9320" d="M221 144L283 166V194L219 171Z" opacity="0.24"/>
+    <path fill="#b35309" d="M217 137L320 173V179L217 143Z"/>
+    <path fill="#a6550c" d="M252 150L258 152 255 157 250 155ZM283 160L286 162 283 195 280 193Z" opacity="0.48"/>
+    <path fill="url(#flax)" d="M211 40L243 20Q245 19 248 20L479 102 454 120Z"/>
+    <path fill="#ffba1d" d="M290 36L418 82 391 101 260 54Z"/>
+    <path fill="#f4a114" d="M198 54L211 40 454 120 442 127Z"/>
+    <path fill="#ffda43" d="M236 49L390 101 361 119 211 66Z"/>
+    <path fill="#e78a0b" d="M293 56L393 91 380 99 282 64Z"/>
+    <path fill="#f5a012" d="M260 76L360 112 345 128 244 92Z"/>
+    <path fill="#ffe96a" d="M174 69L198 54 244 70 227 87Z"/>
+    <path fill="url(#flax)" d="M158 86L171 78 174 69 414 145 397 167Z"/>
+    <path fill="#ffce26" d="M158 86L397 167 396 178 158 98Z"/>
+    <path fill="url(#flax)" d="M144 115L158 98 396 178 384 196Z"/>
+    <path fill="url(#rawAmber)" d="M217 137L229 109 333 145 319 172Z"/>
+    <path fill="url(#flax)" d="M230 109L246 92 346 125 329 144Z"/>
+    <path fill="url(#flax)" d="M373 158L386 136 413 145 411 158 396 166Z"/>
+    <path fill="#ffcb24" d="M371 170L373 158 396 166 396 178Z"/>
+    <path fill="url(#flax)" d="M359 187L371 170 396 178 384 196Z"/>
+    <path fill="#ffeb6d" d="M174 69L198 54 235 66 221 84Z"/>
+    <path fill="#ffcf27" d="M158 86L190 96 187 107 158 98Z"/>
+    <path fill="#ffda45" d="M376 158L390 137 412 145 411 158 397 166Z"/>
+    <path fill="#ffeb6c" d="M386 137L412 145 410 157 397 166 373 158Z"/>
+    <path fill="#ffc226" d="M422 108L454 120 440 127 408 117Z"/>
+    <path fill="#ffe56e" d="M408 117L440 127 413 145 386 136Z"/>
+    <path fill="none" stroke="#fff6a9" stroke-width="1.5" d="M389 136L413 144M420 108L453 119M372 158L397 166"/>
+    <path fill="#f59713" d="M357 62L374 68 340 86 305 111 288 105 323 80Z" opacity="0.71"/>
+    <path fill="#c96204" d="M335 72L353 78 341 86 323 80Z" opacity="0.45"/>
+    <path fill="#efa312" d="M252 148L268 122 256 151ZM286 159L302 133 289 162Z" opacity="0.6"/>
+    <path fill="url(#leftJoint)" d="M169 123L183 100 194 95 179 163 169 159Z"/>
+    <path fill="#a04206" d="M169 123L181 127V164L169 159Z" opacity="0.52"/>
+    <path fill="none" stroke="#fffab8" stroke-width="1.5" d="M145 115L169 123M359 187L384 196M159 86L191 96M229 109L331 144M373 158L397 166M175 69L206 79M391 137L413 145M211 40L239 49M423 109L454 120" opacity="0.96"/>
+    <path fill="none" stroke="#fff9a2" stroke-width="1" d="M261 76L360 112M246 92L346 125M251 149L268 122" opacity="0.22"/>
+    <!-- Stepped brass return around the inset dark wood. -->
+    <path fill="url(#endBrass)" d="M384 196L396 178 397 166 411 158 413 145 454 120 481 103 482 116 492 114V126L501 127V160L384 231Z"/>
+    <path fill="#b46608" d="M384 196L401 186V219L384 229Z"/>
+    <path fill="#c37b06" d="M397 166L412 158V184L397 194Z"/>
+    <path fill="#e59109" d="M413 145L428 136V161L413 170Z"/>
+    <path fill="#c87706" d="M428 136L443 127V151L428 161Z"/>
+    <path fill="#efa10a" d="M443 127L454 120V143L443 151Z"/>
+    <path fill="#94500c" d="M481 142L500 130V158L481 171Z"/>
+    <path fill="#ffbd1e" d="M481 111L492 114 482 119ZM492 122L501 127 492 132Z"/>
+    <path fill="#59270c" d="M401 218V191L414 183V169L470 133V148L481 141V172Z"/>
+    <path fill="#74350d" d="M403 205V192L415 184V170L469 136V163Z"/>
+    <path fill="#873e0f" d="M428 162L459 143V168L428 187Z"/>
+    <path fill="#4c210a" d="M470 148L481 142V172L470 178Z"/>
+    <path fill="none" stroke="#fff088" stroke-width="1.8" d="M384 196L396 178 397 166 411 158 413 145 454 120 480 104" opacity="0.91"/>
+    <path fill="none" stroke="#ffdb56" stroke-width="1.35" d="M428 136V159M443 127V149M454 120V143M481 105V118" opacity="0.45"/>
+    <path fill="none" stroke="#67300b" stroke-width="1.8" d="M384 197V228M401 191V217M414 169V183M470 134V148" opacity="0.5"/>
+    <!-- Lower straps stay vertical and disappear under the horizontal band. -->
+    <g transform="matrix(1.01 .36 0 1 177.7 198.5)">
+      <path fill="url(#jadeReturn)" d="M0-11H37V97L28 104H0Z"/>
+      <path fill="url(#jadePost)" d="M0-6H28V104H0Z"/>
+      <path fill="#03513f" d="M28 32L37 25V63L28 70Z"/>
+      <path fill="none" stroke="#219471" stroke-width="1.1" d="M.6 1V101" opacity="0.6"/>
+      <path fill="none" stroke="#01291e" stroke-width="1.3" d="M28 0V103M36.7 0V97" opacity="0.62"/>
+      <path fill="none" stroke="#0f7356" stroke-width="1" d="M1 70H27" opacity="0.75"/>
+    </g>
+    <g transform="matrix(1.01 .36 0 1 317.5 247.8)">
+      <path fill="url(#jadeReturn)" d="M0-11H37V97L28 104H0Z"/>
+      <path fill="url(#jadePost)" d="M0-6H28V104H0Z"/>
+      <path fill="#03513f" d="M28 32L37 25V63L28 70Z"/>
+      <path fill="none" stroke="#219471" stroke-width="1.1" d="M.6 1V101" opacity="0.6"/>
+      <path fill="none" stroke="#01291e" stroke-width="1.3" d="M28 0V103M36.7 0V97" opacity="0.62"/>
+      <path fill="none" stroke="#0f7356" stroke-width="1" d="M1 70H27" opacity="0.75"/>
+    </g>
+    <!-- Lid bands. Creases run across the strap at each change of plane. -->
+    <use xlink:href="#lidBand"/>
+    <use xlink:href="#lidBand" x="142" y="48.6"/>
+    <path fill="none" stroke="#803906" stroke-width="3" d="M143 147L177 159M216 170L319 207M359 220L384 228 500 156" opacity="0.58" filter="url(#joint)"/>
+    <!-- The belt overlaps the straps and casts a narrow shadow on both walls. -->
+    <path fill="none" stroke="#210e02" stroke-width="7" d="M146 195L379 273 495 203" opacity="0.62" filter="url(#softEdge)"/>
+    <path fill="url(#jadeBar)" d="M133 151L382 236V274.5L133 190Z"/>
+    <path fill="#29a17d" d="M171 165L178 160 206 170 211 168 222 173 222 182ZM292 205L292 199 346 219 355 220 346 225Z"/>
+    <path fill="none" stroke="#91f2cb" stroke-width="1.8" d="M171 166L216 182M297 208L346 225" opacity="0.88"/>
+    <path fill="none" stroke="#034132" stroke-width="1.6" d="M171 203L210 216M297 246L347 262" opacity="0.28"/>
+    <path fill="url(#sideBelt)" d="M381 236L507 160V195Q507 197 504 198L479 211V209L382 265Z"/>
+    <path fill="#ac6107" d="M406 214L480 170 480 176 406 220Z"/>
+    <path fill="#cb8412" d="M479 176L506 160V197L479 211Z"/>
+    <path fill="#d88a0b" d="M383 229L500 155 507 160 480 177 480 172 407 216Z"/>
+    <path fill="none" stroke="#633202" stroke-width="2.4" d="M409 215L480 171 500 159" opacity="0.65" filter="url(#joint)"/>
+    <path fill="none" stroke="#f3b329" stroke-width="0.9" d="M408 220L479 177M480 176L505 161"/>
+    <path fill="none" stroke="#8d4a06" stroke-width="1.5" d="M409 248L479 209M480 211L505 197" opacity="0.68"/>
+    <path fill="none" stroke="#f9bf34" stroke-width="1" d="M479 177V210" opacity="0.62"/>
+    <!-- Corner guards. Each bright front wraps into a darker side and a thin top. -->
+    <g transform="translate(133 150.6)">
+      <path fill="#3b1c00" d="M1 1L38.7 13.4 38.90 13.3V55.8L38.7 55.9 1 41.5Z" opacity="0.6" filter="url(#joint)"/>
+      <path fill="url(#footSide)" d="M36.7 13.4L38.90 13.3V50.8Q38.90 52.8 36.90 53.8L38.7 52.9H36.7Z"/>
+      <path fill="url(#foot)" d="M0 0L38.7 13.4V50.9Q38.7 52.9 36.7 52.5L2 40.1Q0 39.5 0 37.5Z"/>
+      <path fill="#ffe558" d="M0 0L11 -6.93 11-3 38.7 9.5V13.4Z"/>
+      <path fill="none" stroke="#ffffbf" stroke-width="1.9" d="M1 .3L38.7 13.4"/>
+      <path fill="none" stroke="#ffdb47" stroke-width="1.8" d="M38.7 13.4L37.90 13.3M38.0 13.4V50.9" opacity="0.93"/>
+      <path fill="none" stroke="#ffec75" stroke-width="1.1" d="M.7 1V37.5" opacity="0.75"/>
+    </g>
+    <g transform="translate(345.6 225)">
+      <path fill="#3b1c00" d="M1 1L35.9 12.4 62.9 -3.6V36.2L35.9 52.2 1 38.8Z" opacity="0.6" filter="url(#joint)"/>
+      <path fill="url(#footSide)" d="M33.9 12.4L62.9 -3.6V31.2Q62.9 33.2 60.9 34.2L35.9 49.2H33.9Z"/>
+      <path fill="url(#foot)" d="M0 0L35.9 12.4V47.2Q35.9 49.2 33.9 48.9L2 37.4Q0 36.8 0 34.8Z"/>
+      <path fill="#ffe558" d="M0 0L8 -4.7 35.9 5.6 54.9 -6.5 62.9 -3.6 35.9 12.4Z"/>
+      <path fill="none" stroke="#ffffbf" stroke-width="1.9" d="M1 .3L35.9 12.4"/>
+      <path fill="none" stroke="#ffdb47" stroke-width="1.8" d="M35.9 12.4L61.9 -3.6M35.19 12.4V47.2" opacity="0.93"/>
+      <path fill="none" stroke="#ffec75" stroke-width="1.1" d="M.7 1V34.8" opacity="0.75"/>
+    </g>
+    <g transform="translate(139.5 257)">
+      <path fill="#3b1c00" d="M1 1L33.5 11.6 38.5 8.1V45.4L33.5 48.9 1 36.3Z" opacity="0.6" filter="url(#joint)"/>
+      <path fill="url(#footSide)" d="M31.5 11.6L38.5 8.1V40.4Q38.5 42.4 36.5 43.4L33.5 45.9H31.5Z"/>
+      <path fill="url(#foot)" d="M0 0L33.5 11.6V43.9Q33.5 45.9 31.5 45.5L2 34.9Q0 34.3 0 32.3Z"/>
+      <path fill="#ffe558" d="M0 0L5 -3.1 38.5 8.1 33.5 11.6Z"/>
+      <path fill="none" stroke="#ffffbf" stroke-width="1.9" d="M1 .3L33.5 11.6"/>
+      <path fill="none" stroke="#ffdb47" stroke-width="1.8" d="M33.5 11.6L37.5 8.1M32.8 11.6V43.9" opacity="0.93"/>
+      <path fill="none" stroke="#ffec75" stroke-width="1.1" d="M.7 1V32.3" opacity="0.75"/>
+    </g>
+    <g transform="translate(345.3 328)">
+      <path fill="#3b1c00" d="M1 1L32.4 11.2 59.4 -5.3V31.7L32.4 48.2 1 36Z" opacity="0.6" filter="url(#joint)"/>
+      <path fill="url(#footSide)" d="M30.4 11.2L59.4 -5.3V26.7Q59.4 28.7 57.4 29.7L32.4 45.2H30.4Z"/>
+      <path fill="url(#foot)" d="M0 0L32.4 11.2V43.2Q32.4 45.2 30.4 44.9L2 34.6Q0 34 0 32Z"/>
+      <path fill="#ffe558" d="M0 0L7 -4.1 32.4 5.3 52.4 -7.8 59.4 -5.3 32.4 11.2Z"/>
+      <path fill="none" stroke="#ffffbf" stroke-width="1.9" d="M1 .3L32.4 11.2"/>
+      <path fill="none" stroke="#ffdb47" stroke-width="1.8" d="M32.4 11.2L58.4 -5.3M31.7 11.2V43.2" opacity="0.93"/>
+      <path fill="none" stroke="#ffec75" stroke-width="1.1" d="M.7 1V32" opacity="0.75"/>
+    </g>
+    <path fill="none" stroke="#402002" stroke-width="4" d="M405 330V353M467 280V313" opacity="0.65" filter="url(#joint)"/>
+    <path fill="url(#footSide)" d="M467 277L495 260 499 262V297Q499 299 497 300L472 316 467 314Z"/>
+    <path fill="#eaa927" d="M467 277L495 259 499 262 471 280Z"/>
+    <path fill="none" stroke="#f1b535" stroke-width="1.6" d="M471 313V280L498 263"/>
+    <path fill="none" stroke="#6c3907" stroke-width="1.9" d="M467 278V313" opacity="0.7"/>
+    <!-- Recessed keyway and raised lock plate. -->
+    <path fill="#381500" d="M210 192L299 210 302 273 285 294 218 271Z" opacity="0.57" filter="url(#contact)"/>
+    <path fill="#331703" d="M209 191L298 210V265L278 284 220 264V251L209 246Z" opacity="0.78" filter="url(#small)"/>
+    <path fill="none" stroke="#552707" stroke-width="6" d="M216 216V302M315 257V342" opacity="0.5" filter="url(#softEdge)"/>
+    <path fill="url(#lockSide)" d="M209.5 187L222 180V175L232.5 169 291.5 189V201L298.5 205V263L287.5 269 280 267V277L274 281 223 262V249L209.5 245Z"/>
+    <path fill="#ffe354" d="M222 175L233 169 291.5 189 279 197ZM279 208L291.5 201 298.5 205 288 212Z"/>
+    <path fill="url(#lockFace)" d="M209.5 186.5L222.5 191V175L279 197V208L288 212V268L275 265V279Q275 281 273 280L222.5 262.5V250L209.5 245Z"/>
+    <path fill="#ffe14b" d="M209.5 186.5L220 181 222.5 182V191Z"/>
+    <path fill="none" stroke="#fffcac" stroke-width="1.8" d="M210 186L222.5 191V175L279 197V208L288 212"/>
+    <path fill="none" stroke="#ffe766" stroke-width="1.1" d="M210 187V244M223 250V261M275 278V265L287.5 268V212L298 205M279 197L291 190"/>
+    <path fill="#ffdf68" d="M235 209L242 211V202L261 209V216L267 218V237L260 235V261L239 254V238L243 237V230L235 227Z"/>
+    <path fill="#7a3900" d="M236.5 209L243 211V203L259 209V216L265 218V234L258 232V259L240.5 253V239L244 238V229L236.5 226Z"/>
+    <path fill="#0a2924" d="M241.5 211L243 212V203L259 209V216L265 218V234L260 232 257 234V254L244.5 250V240L247 239V227L241.5 224Z"/>
+    <path fill="#051813" d="M241 211L243 212V203L259 209V212L245 207V215L242 214V225L241 224ZM244 240L247 239V250L244 251Z"/>
+    <path fill="none" stroke="#ffe761" stroke-width="2" d="M279 197L291 189M222.5 175L233 169" opacity="0.83"/>
+    <path fill="none" stroke="#ffdb44" stroke-width="1" d="M288 212V267M279 197V207"/>
+    <path fill="none" stroke="#f4ad16" stroke-width="1" d="M224 262L274 280"/>
+    <path fill="#422c13" d="M244 250L250 249 257 252V257L244 253Z"/>
+  </g>
+
+<g id="frame" stroke-linejoin="round" stroke="#174b47" stroke-width="1.8">
+<path fill="#e5f5ed" d="M144 115L158 98V86L171 78 174 69 198 54 211 40 245 20 481 104 492 114 501 126V159L495 164V294L380 363 144 283Z"/>
+<path fill="#b4dcd1" d="M380 363V195L396 178 397 166 411 158 413 145 454 120 481 104 481 117 492 114V126H501V159L495 164V294Z"/>
+<path fill="#d0ece4" d="M144 115L380 195V363L144 283Z"/>
+<path fill="#f9feff" d="M133 151L144 145 381 229 500 157 507 160 382 236Z"/>
+<path fill="#9acec1" d="M133 151L382 236 507 160V196L382 273 133 190Z"/>
+<path fill="none" d="M382 236V273M144 218L380 298 495 227M144 255L380 338 495 267M158 98L396 178M158 86L397 166M174 69L413 145M198 54L443 127M211 40L454 120"/>
+</g></defs>
+<rect width="1380" height="672" fill="#f5faf7"/>
+<text x="36" y="49" font-size="19" fill="#087860" font-family="Arial" font-weight="bold" letter-spacing="2">CONFIGFORGE  /  SVG</text>
+<text x="36" y="101" font-size="38" font-weight="bold" fill="#113a36">宝箱的结构与走线</text>
+<path stroke="#bfd9d0" d="M36 128H1344M466 156V630M914 156V630"/>
+<g stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(-44 197) scale(.91)">
+<use xlink:href="#frame"/>
+<g fill="none" stroke-width="4">
+<path stroke="#007765" d="M133 190L382 273M144 218L380 298M144 255L380 338M144 283L380 363"/>
+<path stroke="#b26008" d="M382 273L507 196M380 298L495 227M380 338L495 267M380 363L495 294"/>
+<path stroke="#345988" d="M144 194V283M380 273V363M495 203V294"/>
+<path stroke="#007765" stroke-dasharray="6 7" stroke-width="2" d="M144 283L103 269M380 363L422 377"/>
+<path stroke="#b26008" stroke-dasharray="6 7" stroke-width="2" d="M495 294L530 273M380 363L353 380"/>
+</g>
+</g>
+<g transform="translate(400 197) scale(.91)">
+<use xlink:href="#frame" opacity=".55"/>
+<g fill="none" stroke="#ab5605" stroke-width="2.2" stroke-dasharray="5 5">
+<path d="M192 130L334 179M203 99L345 148M221 78L363 127M252 52L394 101M294 30L436 79"/>
+</g>
+<g transform="translate(0 0)">
+ <path fill="#bfeadf" stroke="#137761" stroke-width="1.8" d="M178 162V126L186 110 190 94 207 73 239 47 278 24 309 34 267 57 238 82 220 104 216 119 206 135V172Z"/>
+ <path fill="#78bca7" stroke="#137761" stroke-width="1.8" d="M206 172V135L216 119 220 104 238 82 267 57 309 34 314 46 271 71 246 91 229 109 225 121 217 136V168Z"/>
+ <path fill="none" stroke="#005648" stroke-width="3.5" d="M192 163V130L203 99 221 78 252 52 294 30M192 212V303"/>
+ <path fill="none" stroke="#005648" stroke-width="2" stroke-dasharray="5 6" d="M192 166V210"/>
+ <circle cx="192" cy="130" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="203" cy="99" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="221" cy="78" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="252" cy="52" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="294" cy="30" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/></g>
+<g transform="translate(142 48.6)">
+ <path fill="#bfeadf" stroke="#137761" stroke-width="1.8" d="M178 162V126L186 110 190 94 207 73 239 47 278 24 309 34 267 57 238 82 220 104 216 119 206 135V172Z"/>
+ <path fill="#78bca7" stroke="#137761" stroke-width="1.8" d="M206 172V135L216 119 220 104 238 82 267 57 309 34 314 46 271 71 246 91 229 109 225 121 217 136V168Z"/>
+ <path fill="none" stroke="#005648" stroke-width="3.5" d="M192 163V130L203 99 221 78 252 52 294 30M192 212V303"/>
+ <path fill="none" stroke="#005648" stroke-width="2" stroke-dasharray="5 6" d="M192 166V210"/>
+ <circle cx="192" cy="130" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="203" cy="99" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="221" cy="78" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="252" cy="52" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/><circle cx="294" cy="30" r="4.6" fill="#ffbf39" stroke="#99500a" stroke-width="1.5"/></g>
+<path fill="none" stroke="#b26008" stroke-width="3.5" d="M384 195L396 178 397 166 411 158 413 145 454 120 481 104"/>
+</g>
+<g transform="translate(850 197) scale(.91)"><use xlink:href="#chest"/></g>
+</g>
+<text x="38" y="176" font-size="23" font-weight="bold" fill="#153d37"><tspan fill="#108167" font-family="Arial">01  </tspan><tspan dx="10">先定三组方向</tspan></text><text x="38" y="591" font-size="18" fill="#224d44">正面向右下延伸，侧面向右上退。</text><text x="38" y="622" font-size="18" fill="#224d44">板缝在同一条竖棱上相接。</text>
+<text x="486" y="176" font-size="23" font-weight="bold" fill="#153d37"><tspan fill="#108167" font-family="Arial">02  </tspan><tspan dx="10">沿折面铺设束带</tspan></text><text x="486" y="591" font-size="18" fill="#224d44">两条带共用折点，沿箱宽平移。</text><text x="486" y="622" font-size="18" fill="#224d44">虚线段被横梁遮住，带身在下方接续。</text>
+<text x="934" y="176" font-size="23" font-weight="bold" fill="#153d37"><tspan fill="#108167" font-family="Arial">03  </tspan><tspan dx="10">按前后关系叠放</tspan></text><text x="934" y="591" font-size="18" fill="#224d44">箱体、束带、横梁、包角、锁扣依次覆盖。</text><text x="934" y="622" font-size="18" fill="#224d44">亮边留在受光面，暗线贴着接触面。</text>
+</svg>
