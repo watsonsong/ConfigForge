@@ -271,3 +271,20 @@ assert.deepEqual(suggestions(unknown, 'CF_DATA_SOURCE_SCHEMA_INVALID'), ['state'
   small.clear();
   assert(!small.find('b', '-2'));
 }
+
+{
+  const { append, select } = require('./workspace-history.cjs');
+  const item = n => ({ size: 1, moves: [{ from: 'old' + n, to: 'new' + n, native: true }] });
+  let history = { steps: [], cursor: 0 };
+  for (let i = 0; i < 25; i++) history = append(history, item(i));
+  assert.equal(history.cursor, 24);
+  assert.equal(history.steps[0].moves[0].from, 'old1');
+  assert(!select(history, undefined, new Map([['new23', 'old23']])));
+  const undo = select(history, undefined, new Map([['new24', 'old24']]));
+  assert(undo.undo && undo.cursor === 23);
+  history.cursor = undo.cursor;
+  assert(!select(history, 'redo').undo);
+  history = append(history, item(99));
+  assert(!select(history, 'redo'));
+  assert.equal(append(history, { size: 64 * 1024 * 1024 + 1 }).cursor, 0);
+}

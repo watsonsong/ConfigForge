@@ -68,6 +68,21 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "configforge.undoWorkspaceAssets",
+        "title": "ConfigForge: Undo Workspace Asset Move",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.redoWorkspaceAssets",
+        "title": "ConfigForge: Redo Workspace Asset Move",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "configforge.clearWorkspaceAssets",
+        "title": "ConfigForge: Clear Workspace Asset History",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "configforge.syncExternalAssets",
         "title": "ConfigForge: Check External Asset Moves",
         "enablement": "isWorkspaceTrusted"
@@ -138,6 +153,12 @@
           ],
           "default": "prompt",
           "description": "Update sidecars and saved CSV/Excel references after VS Code moves or renames indexed assets. Changes are written to disk. Matching Explorer Undo and Redo can restore them during this session."
+        },
+        "configforge.assets.workspaceHistory": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Keep local undo and redo history for multi-root and linked workspaces. Stores exact saved table versions in extension storage (24 steps, 64 MiB per group). Use Clear Workspace Asset History to remove them."
         },
         "configforge.assets.linkedWorkspaces": {
           "type": "array",

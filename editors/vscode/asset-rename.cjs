@@ -179,7 +179,7 @@ async function inspect(root, index, moves, external = false) {
     if (m.parentId && m.parentId !== parentId) throw Error('Destination folder changed during preview.');
     m.parentId = parentId;
     m.transfer = parentStat.dev !== (await fs.stat(actual, { bigint: true })).dev;
-    if (m.transfer && (!external || m.directory)) throw Error('Move within the same filesystem.');
+    if (m.transfer && (!external || (m.directory && !m.replay))) throw Error('Move within the same filesystem.');
     const tree = m.directory && await treeStamp(m.from);
     const current = tree ? tree.hash : await stamp(m.from);
     if (tree) m.count = tree.count;
@@ -220,8 +220,39 @@ async function transfer(from, to, original) {
   }
 }
 
-// Files use exclusive links. Rename directory trees as a unit so unreferenced
-// files, permissions and empty subdirectories travel with the indexed assets.
+// Cross-device history replay cannot rename a directory atomically. Journal
+// every exclusive creation and verified transfer. Only remove empty folders.
+async function transferTree(from, to, original, history) {
+  const entries = [];
+  async function collect(dir, target) {
+    const stat = await fs.lstat(dir);
+    if (!stat.isDirectory() || await fs.realpath(dir) !== dir) throw Error('Directory changed: ' + dir);
+    const mode = stat.mode & 0o777;
+    entries.push({ create: target, mode });
+    for (const item of await fs.readdir(dir, { withFileTypes: true })) {
+      const file = path.join(dir, item.name), dest = path.join(target, item.name);
+      if (item.isDirectory()) await collect(file, dest);
+      else entries.push({ file, dest, stamp: await stamp(file) });
+    }
+    entries.push({ remove: dir, mode });
+  }
+  await collect(from, to);
+  if ((await treeStamp(from)).hash !== original) throw Error('Directory contents changed: ' + from);
+  for (const entry of entries) {
+    const { create, remove, mode, file, dest } = entry;
+    if (create) {
+      await fs.mkdir(create, { mode });
+      history.push({ path: create, rollback: () => fs.rmdir(create) });
+    } else if (remove) {
+      await fs.rmdir(remove);
+      history.push({ path: remove, rollback: () => fs.mkdir(remove, { mode }) });
+    } else {
+      const copied = await transfer(file, dest, entry.stamp);
+      history.push({ path: dest, rollback: () => transfer(dest, file, copied) });
+    }
+  }
+}
+
 async function moveAndCheck(moves, check) {
   const history = [];
   async function move(from, to, original, directory, cross) {
@@ -242,6 +273,10 @@ async function moveAndCheck(moves, check) {
   }
   try {
     for (const { from, to, original, caseOnly, directory, transfer: cross } of moves) {
+      if (cross && directory) {
+        await transferTree(from, to, original, history);
+        continue;
+      }
       let current = from;
       if (caseOnly) {
         current = path.join(path.dirname(from), '.configforge-' + randomUUID());
@@ -255,7 +290,10 @@ async function moveAndCheck(moves, check) {
   } catch (error) {
     const recovery = [];
     for (const step of history.reverse()) {
-      try { await move(...step); } catch { recovery.push(step[0] + ' → ' + step[1]); }
+      try {
+        if (step.rollback) await step.rollback();
+        else await move(...step);
+      } catch { recovery.push(step.path || step[0] + ' → ' + step[1]); }
     }
     if (recovery.length) throw Error(error.message + ' Restore manually: ' + recovery.join(', '));
     throw error;

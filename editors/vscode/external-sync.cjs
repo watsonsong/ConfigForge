@@ -3,6 +3,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
+const history = require('./workspace-history.cjs');
 const windows = require('./asset-windows.cjs');
 const workspaces = require('./asset-workspaces.cjs');
 const { config, inside, inputs } = require('./project.cjs');
@@ -58,7 +59,10 @@ exports.install = (context, api) => {
         await fs.rm(tmp, { force: true });
         throw error;
       }
-    }).then(published);
+    }).then(async () => {
+      published();
+      await history.prune(state, snapshot?.history).catch(e => console.warn('ConfigForge history cleanup:', e.message));
+    });
     return state.writes;
   }
 
@@ -71,13 +75,6 @@ exports.install = (context, api) => {
       if (manual) vscode.window.showWarningMessage('Enable external checks for all participating folders.');
       return false;
     }
-    const scope = await workspaces.scope(state, api);
-    const { root, entries } = scope;
-    if (!entries.length) {
-      if (manual) vscode.window.showWarningMessage('No ConfigForge project found in ' + folder.name);
-      return false;
-    }
-    if (!valid()) return;
     if (!state.loaded && state.file) {
       const saved = await fs.readFile(state.file, 'utf8').catch(e => {
         if (e.code !== 'ENOENT') throw e;
@@ -87,24 +84,55 @@ exports.install = (context, api) => {
       state.loaded = true;
     }
     const previous = state.previous;
+    if (previous) state.roots = previous.roots;
+    const keepHistory = state.folders.length > 1 && config(folder).get('assets.workspaceHistory', true);
+    const direction = typeof manual === 'string' ? manual : undefined;
+    if (direction === 'clear') {
+      if (previous) await store(state, { ...previous, history: undefined });
+      await history.prune(state);
+      vscode.window.showInformationMessage('Cleared workspace asset history.');
+      return true;
+    }
+    if (!keepHistory && previous?.history) {
+      delete previous.history;
+      await store(state, previous);
+    }
+    const scope = await workspaces.scope(state, api);
+    const { root, entries } = scope;
+    if (!entries.length) {
+      if (manual) vscode.window.showWarningMessage('No ConfigForge project found in ' + folder.name);
+      return false;
+    }
+    if (!valid()) return;
     const sameRoots = JSON.stringify(previous?.root) === JSON.stringify(root);
     const sameProject = sameRoots && JSON.stringify(entries) === JSON.stringify(previous.entries);
     if (sameRoots && state.shared && !sameProject && previous.entries.some(entry => !entries.includes(entry))) {
       throw Error('A linked project is missing. Restore its entry or review linked workspace settings.');
     }
-    let index, revision;
+    if (direction && (!sameProject || state.rebase || !previous.history)) throw Error('No matching workspace asset history.');
+    let index, revision, continuous = false;
     const channel = await state.channel;
-    async function checkpoint(verified, confirm) {
+    async function checkpoint(verified, confirm, operation) {
       if (verified.incomplete) throw Error('Incomplete project index.');
       const current = await api.fingerprint(root, verified);
       const next = await capture(root, verified, current);
       next.schemaRevision = await schemaRevision(root, verified);
       next.entries = entries;
       next.inputs = [...verified.inputs];
-      if (confirm) await confirm();
-      if (!valid() || current !== await api.fingerprint(root, verified)) throw Error('Inputs changed during snapshot.');
-      if (!confirm && api.busy()) return schedule(folder);
-      await store(state, next);
+      const currentHistory = continuous ? previous.history : undefined;
+      const publish = async records => {
+        if (confirm) await confirm();
+        if (!valid() || current !== await api.fingerprint(root, verified)) throw Error('Inputs changed during snapshot.');
+        if (records) next.history = records;
+        await store(state, next);
+      };
+      if (operation && keepHistory) {
+        await history.commit(state, currentHistory, operation, verified, publish);
+        if (!next.history.steps.length) vscode.window.showWarningMessage('Workspace history cleared. This change exceeds 64 MiB.');
+      } else {
+        if (!confirm && api.busy()) return schedule(folder);
+        await publish(currentHistory);
+      }
       state.roots = next.roots;
       state.ask = false;
       state.rebase = false;
@@ -129,12 +157,18 @@ exports.install = (context, api) => {
     if (sameProject && !state.rebase) {
       revision = await api.fingerprint(root, previous).catch(() => undefined);
       const unchanged = revision === previous.revision;
+      if (direction && !unchanged) throw Error('Project inputs changed since the last asset sync.');
       // After saving a dirty table, rebuild offsets and values from disk. Never
       // reuse old bindings across schema changes or a changed input set.
       const savedData = !unchanged && revision && previous.schemaRevision &&
         previous.schemaRevision === await schemaRevision(root, previous);
       if (unchanged || savedData) {
         const { pairs, changed } = await detect(previous);
+        continuous = unchanged && (!changed || pairs.size > 0);
+        if (direction && changed) throw Error('Pending asset changes. Check external moves before replay.');
+        const replay = history.select(previous.history, direction, pairs);
+        if (direction && !replay) throw Error('No workspace asset operation to ' + direction + '.');
+        if (replay && !continuous) throw Error('Project inputs changed. Cannot restore the recorded operation.');
         if (unchanged && !changed && !manual && previous.schemaRevision &&
             (previous.volume || !previous.items.length || state.checked)) {
           if (previous.skipped || previous.failure) {
@@ -146,19 +180,29 @@ exports.install = (context, api) => {
           return;
         }
         if (!valid()) return;
-        if (pairs.size) {
+        if (pairs.size || replay) {
           const signature = createHash('sha256').update(JSON.stringify([...pairs].sort(([a], [b]) => a.localeCompare(b)))).digest('hex');
           if (!manual && (previous.skipped === signature ||
               (previous.failure?.revision === revision && previous.failure.signature === signature))) return;
           index = await scope.reindex(new Map(previous.bindings));
           if (index.incomplete || revision !== await api.fingerprint(root, index)) throw Error('Inputs changed. Retry the external check.');
-          const plan = await api.planBatch(index, pairs, true);
+          const plan = await api.planBatch(index, direction ? replay.original : pairs, true);
           if (!plan) throw Error('Could not match the external paths to indexed references.');
+          if (direction) for (const m of plan.moves) {
+            m.native = false;
+            m.replay = true;
+          }
           await inspect(previous, plan, pairs);
-          plan.ask = state.ask;
+          if (replay) await history.verifyMoves(replay, plan, index);
+          plan.ask = state.ask && !replay;
+          plan.keepHistory = keepHistory;
           if (!valid()) return;
-          if (api.busy()) return schedule(folder);
+          if (api.busy()) {
+            if (direction) throw Error('Another asset operation is running.');
+            return schedule(folder);
+          }
           const recheck = async () => {
+            if (replay) await history.verifyMoves(replay, plan, index);
             const current = (await detect(previous)).pairs;
             if (current.size !== pairs.size || [...pairs].some(([from, to]) => current.get(from) !== to)) {
               throw Error('External destinations changed during preview.');
@@ -166,8 +210,10 @@ exports.install = (context, api) => {
           };
           api.lock(true);
           try {
-            index = await api.after(folder, { root, index, plan, revision, valid, scope, recheck, guard, checkpoint });
+            const restore = files => history.restore(state, replay, files);
+            index = await api.after(folder, { root, index, plan, revision, valid, scope, recheck, guard, checkpoint, replay, restore });
             if (!index) {
+              if (direction) return false;
               previous.skipped = signature;
               await store(state, previous);
               return;
@@ -181,6 +227,7 @@ exports.install = (context, api) => {
               previous.failure = { signature, revision: await api.fingerprint(root, previous).catch(() => null) };
               await store(state, previous);
             }
+            if (direction) throw Error('Workspace ' + direction + ' stopped. ' + error.message);
             throw Error('External move remains in place. ' + error.message);
           } finally {
             api.lock(false);
@@ -218,8 +265,14 @@ exports.install = (context, api) => {
     }
     const state = stateFor(folder);
     clearTimeout(state.timer);
-    if (state.task) return manual ? state.task.then(() => !state.obsolete && run(folder, true)) : schedule(folder);
-    if (api.busy()) return schedule(folder);
+    if (state.task) return manual ? state.task.then(() => !state.obsolete && run(folder, manual)) : schedule(folder);
+    if (api.busy()) {
+      if (typeof manual === 'string') {
+        vscode.window.showWarningMessage('Another asset operation is running. Retry after it completes.');
+        return false;
+      }
+      return schedule(folder);
+    }
     state.task = workspaces.exclusive(state, () => scan(folder, state, manual)).catch(error => {
       if (!manual && state.shared && error.code === 'EBUSY' && !state.obsolete && (state.retries || 0) < 4) {
         state.retries = (state.retries || 0) + 1;
@@ -300,6 +353,20 @@ exports.install = (context, api) => {
     state.rebase = true;
     workspaces.exclusive(state, () => store(state, undefined)).catch(e => console.warn('ConfigForge external', e.message));
   }
+  for (const action of ['undo', 'redo', 'clear']) {
+    const command = 'configforge.' + action + 'WorkspaceAssets';
+    context.subscriptions.push(vscode.commands.registerCommand(command, async () => {
+      const groups = leaders().filter(f => stateFor(f).folders.length > 1);
+      if (!groups.length) {
+        vscode.window.showWarningMessage('Open an enabled multi-root or linked workspace group.');
+        return false;
+      }
+      const selected = groups.length === 1 ? groups[0] : (await vscode.window.showQuickPick(
+        groups.map(folder => ({ label: stateFor(folder).folders.map(f => f.uri.fsPath).join(' · '), folder })),
+        { title: 'Select a workspace group' }))?.folder;
+      return selected ? run(selected, action) : false;
+    }));
+  }
   const watcher = vscode.workspace.createFileSystemWatcher('**/*');
   const cleanDocument = doc => {
     if (doc.uri.scheme !== 'file') return;
@@ -317,6 +384,7 @@ exports.install = (context, api) => {
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('configforge.assets.externalSync') ||
           e.affectsConfiguration('configforge.assets.linkedWorkspaces') ||
+          e.affectsConfiguration('configforge.assets.workspaceHistory') ||
           e.affectsConfiguration('configforge.languageServer')) configure();
     }),
     vscode.commands.registerCommand('configforge.syncExternalAssets', async () => {
@@ -343,7 +411,8 @@ exports.install = (context, api) => {
     const member = uri => uri?.scheme === 'file' && group.folders.find(f => inside(f.uri.fsPath, uri.fsPath));
     return files.some(({ oldUri, newUri }) => {
       const source = member(oldUri), target = member(newUri);
-      return source && target && source !== target;
+      return source && target && (source !== target ||
+        (group.folders.length > 1 && group.roots?.some(root => inside(root, oldUri.fsPath))));
     });
   }
   return {

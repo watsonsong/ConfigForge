@@ -643,6 +643,8 @@ async function checkRename() {
 
 // WorkspaceEdit.renameFile emits VS Code's native will/did pair. Never run
 // this test against a user project or the checked-in fixture.
+const workspaceHistory = action => vscode.commands.executeCommand('configforge.' + action + 'WorkspaceAssets');
+
 async function checkWindows(role) {
   const fs = require('node:fs/promises');
   const path = require('node:path');
@@ -692,6 +694,20 @@ async function checkWindows(role) {
     assert(meta.isDirty && meta.getText().startsWith('unsaved '));
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     await wait('directory-done');
+    await eventually(() => doc.getText().includes('Recovered/Night.svg'), 'Directory change not visible in peer');
+    const active = await vscode.window.showTextDocument(doc);
+    assert(await active.edit(edit => edit.insert(new vscode.Position(0, 0), 'dirty')));
+    await signal('dirty-undo');
+    await wait('undo-stopped');
+    assert(doc.isDirty);
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await eventually(() => workspaceHistory('undo'), 'Peer could not undo the directory move');
+    await signal('undone-dir');
+    await wait('undone-file');
+    await eventually(() => workspaceHistory('redo'), 'Peer could not redo the file move');
+    await signal('redone-file');
+    await wait('redone-dir');
   } else {
     await wait('dirty');
     const original = await snapshot();
@@ -744,7 +760,27 @@ async function checkWindows(role) {
       assert.deepEqual((await invoke(folder, project, undefined, '--check-project')).diagnostics, []);
     }
     await eventually(sync, 'Directory batch did not commit');
+    const final = await snapshot();
     await signal('directory-done');
+    await wait('dirty-undo');
+    assert.equal(await workspaceHistory('undo'), false);
+    assert.deepEqual(await snapshot(), final);
+    await signal('undo-stopped');
+    await wait('undone-dir');
+    assert.deepEqual(await snapshot(), before);
+    await fs.access(at('peer', 'art', 'Archive.meta'));
+    await fs.access(target + '.meta');
+    assert(await workspaceHistory('undo'));
+    assert.deepEqual(await snapshot(), saved);
+    await fs.access(source + '.meta');
+    await signal('undone-file');
+    await wait('redone-file');
+    assert.deepEqual(await snapshot(), before);
+    await fs.access(target + '.meta');
+    assert(await workspaceHistory('redo'));
+    assert.deepEqual(await snapshot(), final);
+    await fs.access(at('editor', 'art', 'Recovered.meta'));
+    await signal('redone-dir');
   }
   console.log('CFS extension concurrent windows passed', role);
 }
@@ -777,6 +813,39 @@ async function checkExplorer() {
     for (const name of ['gallery.csv', 'uses.csv', 'links.xlsx', 'bundles.csv', 'bundles.xlsx']) {
       assert.deepEqual(await fs.readFile(path.join(root, name)), await fs.readFile(path.join(root, '../editor', name)));
     }
+    const old = path.join(root, '../editor/art/Star.svg');
+    assert(await workspaceHistory('undo'));
+    await fs.access(old + '.meta');
+    assert((await read('uses.csv')).includes('Star.svg'));
+    assert(await workspaceHistory('redo'));
+    await fs.access(file('Archive/Night.svg.meta'));
+    const next = path.join(root, '../editor/art/Recovered');
+    await fs.mkdir(file('Archive/empty'));
+    await fs.writeFile(file('Archive/extra.txt'), 'unreferenced');
+    assert(await sync());
+    if ((await fs.stat(file('Archive'))).dev === (await fs.stat(path.dirname(next))).dev) {
+      await fs.rename(file('Archive'), next);
+    } else {
+      await fs.cp(file('Archive'), next, { recursive: true, force: false, errorOnExist: true });
+      await fs.rm(file('Archive'), { recursive: true });
+    }
+    assert(await sync());
+    await fs.writeFile(path.join(next, 'extra.txt'), 'later change');
+    assert.equal(await workspaceHistory('undo'), false);
+    assert.equal(await fs.readFile(path.join(next, 'extra.txt'), 'utf8'), 'later change');
+    await fs.writeFile(path.join(next, 'extra.txt'), 'unreferenced');
+    assert(await workspaceHistory('undo'));
+    await fs.access(file('Archive/empty'));
+    await fs.access(file('Archive.meta'));
+    assert(await workspaceHistory('redo'));
+    await fs.access(next + '.meta');
+    assert.equal(await fs.readFile(path.join(next, 'extra.txt'), 'utf8'), 'unreferenced');
+    assert((await read('uses.csv')).includes('Recovered/Night.svg'));
+    assert(await workspaceHistory('undo'));
+    await fs.rename(file('Archive/Night.svg'), file('Archive/New.svg'));
+    assert(await sync());
+    assert.equal(await workspaceHistory('redo'), false);
+    assert((await read('uses.csv')).includes('Archive/New.svg'));
     console.log('CFS extension linked workspace resume passed');
     return;
   }
@@ -898,21 +967,40 @@ async function checkExplorer() {
       await fs.writeFile(silent, JSON.stringify({ id: 'stale' }));
       await assert.rejects(a.check(['clean']), /did not respond/);
     } finally { await a.dispose(); await b.dispose(); }
+    const versions = [await snapshot()];
     const peerBytes = () => Promise.all(inputs.map(name => fs.readFile(path.join(peer, name))));
     async function verify(star, moon) {
       await checkRefs(star, moon);
       assert(await sync());
       assert.deepEqual(await peerBytes(), await snapshot());
+      versions.push(await snapshot());
       assert.deepEqual((await invoke(folder, path.join(peer, 'ConfigForge.cfs'), undefined, '--check-project')).diagnostics, []);
     }
     physical = name => name === 'Moon.svg' ? file(name) : destination(name);
     if (external === 'multi') {
+      await fs.writeFile(control.fsPath, 'move');
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(control));
       const move = new vscode.WorkspaceEdit();
+      move.insert(control, new vscode.Position(0, 0), 'linked ');
       move.renameFile(uri('Star.svg'), vscode.Uri.file(destination('Star.svg')));
       assert(await vscode.workspace.applyEdit(move));
     } else await fs.rename(file('Star.svg'), destination('Star.svg'));
     await eventually(() => fs.stat(destination('Star.svg.meta')).then(() => true, () => false), 'Missing unchanged path transfer');
     await verify('Star.svg', 'Moon.svg');
+    if (external === 'multi') {
+      const doc = await vscode.workspace.openTextDocument(control);
+      await vscode.window.showTextDocument(doc, { preserveFocus: false });
+      assert.equal(doc.getText(), 'linked move');
+      await vscode.commands.executeCommand('undo');
+      await eventually(async () => doc.getText() === 'move' && await exists('Star.svg'), 'Missing VS Code native undo event');
+      await eventually(() => exists('Star.svg.meta'), 'Missing multi-root native undo');
+      assert(await sync());
+      await vscode.window.showTextDocument(doc, { preserveFocus: false });
+      await vscode.commands.executeCommand('redo');
+      await eventually(async () => doc.getText() === 'linked move' && !await exists('Star.svg'), 'Missing VS Code native redo event');
+      await eventually(() => fs.stat(destination('Star.svg.meta')).then(() => true, () => false), 'Missing multi-root native redo');
+      assert(await sync());
+    }
     await fs.rename(destination('Star.svg'), destination('Archive/Nova.svg'));
     await verify('Archive/Nova.svg', 'Moon.svg');
     await fs.rename(destination('Archive/Nova.svg'), destination('Archive/Local.svg'));
@@ -926,6 +1014,28 @@ async function checkExplorer() {
     await fs.rename(file('Icons'), destination('Sprites'));
     await verify('Sprites/Star.svg', 'Sprites/Moon.svg');
     assert.equal(await fs.readFile(destination('Sprites.meta'), 'utf8'), 'identity');
+    for (const action of ['undo', 'redo']) {
+      for (let step = 1; step < versions.length; step++) {
+        assert(await workspaceHistory(action), action + ' step ' + step);
+        const expected = versions[action === 'undo' ? versions.length - step - 1 : step];
+        assert.deepEqual(await snapshot(), expected);
+        assert.deepEqual(await peerBytes(), expected);
+      }
+    }
+    await fs.rename(destination('Sprites'), file('Icons'));
+    assert(await sync());
+    assert.deepEqual(await snapshot(), versions.at(-2));
+    assert(await workspaceHistory('redo'));
+    assert.deepEqual(await snapshot(), versions.at(-1));
+    await fs.writeFile(file('Icons.meta'), 'conflict');
+    assert.equal(await workspaceHistory('undo'), false);
+    assert.equal(await read('art/Icons.meta'), 'conflict');
+    assert.deepEqual(await snapshot(), versions.at(-1));
+    await fs.unlink(file('Icons.meta'));
+    assert(await workspaceHistory('undo'));
+    assert(await workspaceHistory('redo'));
+    assert(await workspaceHistory('clear'));
+    assert.equal(await workspaceHistory('undo'), false);
     const second = path.join(peer, 'ConfigForge.cfs');
     await fs.writeFile(second, (await fs.readFile(second, 'utf8')).replace('asset_kind Icon {',
       'asset_kind Icon {\n    deny_path_prefixes = ["Rejected"];'));

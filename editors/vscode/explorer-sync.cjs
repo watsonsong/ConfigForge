@@ -135,15 +135,21 @@ exports.install = (context, api) => {
     }
     await check();
     const files = await prepare(root, plan);
+    if (state.replay) await state.restore(files);
     if (plan.ask || mode(folder, plan.external) !== 'always') {
       const detail = summary(plan, undefined, files, root);
+      const note = plan.keepHistory
+        ? 'The workspace group keeps exact table versions locally for undo and redo. Keep a backup.'
+        : plan.external ? 'External moves have no Explorer Undo. Keep a backup.'
+          : 'Skipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.';
       const choice = await vscode.window.showWarningMessage(
+        state.replay ? 'Confirm workspace asset ' + (state.replay.undo ? 'undo' : 'redo') + ' and restore saved table versions?' :
         Array.isArray(root) ? 'Update saved references and sidecars across workspaces? Save all windows and close Excel first.' :
           plan.crossVolume ? 'Cross-volume content match. Confirm the source and destination before updating files.' :
           plan.external ? 'External asset move detected. Save related changes to disk? Close Excel first.' :
           'VS Code moved the asset. Save related changes to disk? Close Excel first.',
-        { modal: true, detail: detail + (plan.external ? '\n\nExternal moves have no Explorer Undo. Keep a backup.' : '\n\nSkipping leaves the original VS Code move in place. Matching Explorer Undo/Redo can also restore these changes while the session history is available.') },
-        'Update references and sidecars');
+        { modal: true, detail: detail + '\n\n' + note },
+        state.replay ? 'Restore references and sidecars' : 'Update references and sidecars');
       if (!choice && plan.external) return false;
       if (!choice) throw Error('Update skipped.');
     }
@@ -162,7 +168,7 @@ exports.install = (context, api) => {
         for (const entry of plan.entries) await validate(folder, entry);
         verified = await reindex(folder, plan.entries);
       }
-      assets.verify(plan, verified);
+      if (!state.replay) assets.verify(plan, verified);
       // Publish the verified bindings while the input and sidecar recovery
       // paths are still available. A failed checkpoint aborts the whole edit.
       if (guard) await state.checkpoint(verified, async () => {
@@ -170,14 +176,15 @@ exports.install = (context, api) => {
         for (const file of files) {
           if (!(await fs.readFile(file.file)).equals(file.after)) throw Error('Concurrent edit: ' + file.file);
         }
-      });
+      }, { plan, index, files, replay: state.replay });
     }), guard);
     if (plan.external) for (const dir of state.scope.roots) journal.clear(dir);
     else if (!journal.push(record(events, state, files, verified))) {
       vscode.window.showWarningMessage('ConfigForge updated the files. This change exceeds the 64 MiB Explorer Undo history limit.');
       return;
     }
-    vscode.window.showInformationMessage('ConfigForge updated ' + plan.cells.length + ' references and ' + remaining.length + ' related files.');
+    const action = state.replay ? (state.replay.undo ? 'undid' : 'redid') + ' the workspace move and restored ' : 'updated ';
+    vscode.window.showInformationMessage('ConfigForge ' + action + plan.cells.length + ' references and ' + remaining.length + ' related files.');
     return verified;
   }
 

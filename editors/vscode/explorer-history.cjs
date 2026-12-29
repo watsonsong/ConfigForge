@@ -89,4 +89,4 @@ async function replay(step, check, validate) {
   step.undone = undo;
 }
 
-module.exports = { history, eventKey, record, replay };
+module.exports = { bindings, history, eventKey, record, replay };
