@@ -40,6 +40,11 @@ struct Journal {
     changes: Vec<Change>,
 }
 
+pub(super) enum Source {
+    File(PathBuf),
+    Memory(Box<[u8]>),
+}
+
 struct Paths {
     dest: PathBuf,
     old: PathBuf,
@@ -152,16 +157,27 @@ impl Journal {
     }
 
     // All replacement copies finish before the first published file moves.
-    fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, PathBuf>) -> Result<()> {
+    fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, Source>) -> Result<()> {
         super::ordered_results(&self.changes, |i, change| {
             if change.after.is_none() {
                 return Ok(());
             }
             let paths = self.paths(root, i);
             directory(paths.dest.parent().unwrap(), true)?;
-            let source = &sources[&change.path];
-            let input = File::open(source).map_err(io_error(source))?;
-            prepare_replacement(input, &paths.new)?;
+            let source = match &sources[&change.path] {
+                Source::File(source) => {
+                    let input = File::open(source).map_err(io_error(source))?;
+                    prepare_replacement(input, &paths.new)?;
+                    source
+                }
+                Source::Memory(bytes) => {
+                    let mut file = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
+                    file.write_all(bytes)
+                        .and_then(|()| file.sync_all())
+                        .map_err(io_error(&paths.new))?;
+                    &paths.new
+                }
+            };
             if checksum(&paths.new)? != change.after {
                 return Err(conflict(source, "staged content changed"));
             }
@@ -299,7 +315,7 @@ pub(super) fn commit(
     root: &Path,
     stage: &TempDir,
     changes: Vec<Change>,
-    sources: &BTreeMap<PathBuf, PathBuf>,
+    sources: &BTreeMap<PathBuf, Source>,
     protected: &BTreeSet<PathBuf>,
 ) -> Result<()> {
     if changes.is_empty() {

@@ -24,11 +24,11 @@ Artifact 模块需要解决：
 
 [产物模型](../../src/artifact/model.rs)与[写入实现](../../src/artifact/writer.rs)分离。`ArtifactWriter::write` 兼容批量调用，构建中的各生成器共用同一个 sink。
 
-- Build 先通过 `protect_paths` 登记 Project 递归加载的文件、声明的源表和显式 trace，再调用 `reserve_task_paths(paths)` 预留整个 target 的产物。保护路径只参与冲突检查，不计入待完成的产物。成功预留后才允许覆盖已有 trace。TempCommit 以独占新建方式打开临时文件，避免截断同名文件。
+- Build 先通过 `protect_paths` 登记 Project 递归加载的文件、声明的源表和显式 trace，再调用 `reserve_task_paths(paths)` 预留整个 target 的产物。保护路径只参与冲突检查，不计入待完成的产物。成功预留后才允许覆盖已有 trace。TempCommit 需要落盘时以独占新建方式打开临时文件，避免截断同名文件。
 - `create(path)` 是唯一打开 artifact 写入流的入口。严格计划模式下只允许打开 `Reserved` 路径一次，并再次检查 filesystem conflict key；未声明路径或重复打开都会失败。独立调用 `open_sink()` 的低层调用方仍可使用动态路径模式。
 - `write_text()` / `write_binary()` 是 convenience API，内部等价于 `create(path) -> write_all(...) -> finish()`；它们不是另一套写入机制。
 - `ArtifactWriteStream` 实现 `std::io::Write`，使 JSON / MessagePack / bin / Lua / codegen 都可以使用同一套 `write_all()` / serializer-to-writer 接口。
-- `finish()` 关闭当前 stream，记录 bytes 与临时文件路径；`ArtifactSink::finish()` 检查所有预留路径均已生成且所有 stream 已完成，并在 `TempCommit` 模式执行统一 commit。
+- `finish()` 关闭当前 stream，记录 bytes 与暂存内容或临时文件路径；`ArtifactSink::finish()` 检查所有预留路径均已生成且所有 stream 已完成，并在 `TempCommit` 模式执行统一 commit。
 - `ArtifactWriter::write(Vec<Artifact>)` 保留为兼容入口，但实现上应转调 `ArtifactSink`，避免长期维护两套写入路径。
 
 `paths` 的 key 必须使用 artifact 模块统一的 path normalization 结果；filesystem-aware conflict key 也只在 artifact 模块中实现，不能让 build / artifact generator 各自维护不同规则。
@@ -85,13 +85,18 @@ runtime table exporter、aggregate exporter 和 codegen 可以并行生成 artif
 
 - `DryRun`：仍执行 full build、validation 和内容生成，以获得准确 bytes；`ArtifactSink::create()` 返回 `CountingWriter`，`write()` 只累计 bytes，不创建目录、不写文件。若后续需要纯 path-only dry-run，可另加 `--dry-run=plan-only`，不能改变现有 dry-run 语义。
 - `Direct`：`ArtifactSink::create()` 创建父目录并打开最终路径文件；`write()` 同步写入最终文件并统计 bytes。Direct 模式失败时可能已经留下部分最终文件，这是该模式的既有弱语义；需要“全部成功后再可见”时应使用 `TempCommit`。
-- `TempCommit` 在工程级 `Publication` 中按相对路径创建独立暂存文件。只在完整计划全部完成且没有错误时，对照成功清单与正式文件执行差异提交。内容相同的 entry 保留原时间戳，`written=false`。报告路径独立使用 `NamedTempFile::persist`，即使某份失败也继续尝试其余报告。
+- `TempCommit` 在工程级 `Publication` 中按输出路径独立暂存。只在完整计划全部完成且没有错误时，对照成功清单与正式文件执行差异提交。内容相同的 entry 保留原时间戳，`written=false`。报告路径独立使用 `NamedTempFile::persist`，即使某份失败也继续尝试其余报告。
 - `TempDir` 负责本次暂存的生命周期。实际构建持有 `File::lock`，先恢复未完成事务，再清理带所有权标记的失效暂存。状态目录拒绝符号链接。清单使用 SHA-256 校验文件内容，按工程文件名和 target 区分所有者。
 - 失败持久化：duplicate path、final/temp file open 失败、stream write/flush 失败、stream drop 未 finish 都会记录 `first_error`；即使调用方忽略即时返回的错误，后续 `ArtifactSink::finish()` 仍必须失败，并优先保留最早的真实根因。若存在 `Failed` path 但没有 `first_error`，`finish()` 会返回 fallback validation error。
 
 #### Stream 生命周期与并发安全
 
-普通 Direct 文件和 TempCommit 暂存文件通过标准库 `BufWriter<File>` 合并小块写入。TempCommit 每个打开的流使用 128 KiB，Direct 沿用标准库默认容量。缓冲区随打开的 stream 分配，按调用方提交的字节计数。`stream.finish()` 先显式 flush，再关闭文件并登记完成，flush 错误会阻止提交。DryRun 保持纯计数，独立报告的临时文件继续使用原有持久化路径。
+Direct 使用标准库默认容量的 `BufWriter<File>`。TempCommit 每个打开的流使用 128 KiB 写缓冲，按调用方提交的字节计数。独立 Writer 仍使用磁盘暂存。工程级发布按以下规则处理。
+
+- macOS 首次构建某个 target、没有成功清单时，保留文件暂存及同卷克隆。已有清单时允许内存暂存。其他系统的替换流程原本需要复制文件，两种构建都允许内存暂存。
+- 允许内存暂存时，写缓冲溢出、大块直接写入或显式刷新非空缓冲才打开文件。流完成时，未落盘且满足预算的内容按实际长度保留，跳过缓冲析构时的磁盘刷新。所有目标的保留内容及内存中的待发布清单共享 8 MiB 预算。预算用尽时回到磁盘路径。此预算不含并行流缓冲、解析结果、清单序列化和路径元数据。
+- 落盘流完成时显式 flush 后关闭，打开、写入或刷新失败阻止整次提交。内容未变化的内存项不创建临时文件。发生变化时，内存项直接写入独占新建的事务替换文件，仍执行 `sync_all` 和落盘 SHA-256 复核。中断恢复依赖日志、备份和正式文件，无需保留进程内暂存。
+- 清单及事务日志用 `BufReader` 分块读取后按原有 JSON 契约解析。DryRun 保持纯计数，独立报告的临时文件继续使用原有持久化路径。
 
 `ArtifactWriteStream` 的生命周期必须显式结束：
 
@@ -209,4 +214,4 @@ Artifact 模块单元测试应覆盖：
 
 ## 7.10 发布与恢复
 - CLI 支持 `--dry-run`、`--write-mode direct|temp-commit`；artifact 写入资源控制不再暴露独立参数。
-- `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。发布时先按文件并行复核路径、归属和 SHA-256，按规范化路径顺序汇总差异。事务预检先串行验证日志结构、清单顺序和路径唯一性，再复用构建线程池并行检查各条目的输出路径、受保护输入和事务临时文件冲突，并复核已有文件摘要。按日志顺序报告首个文件系统错误，所有预检通过后才写入 pending 日志。同步 pending 日志后，在各正式文件旁并行创建独占副本（macOS 优先尝试同卷文件克隆，失败则独占创建并复制），每份都执行 `sync_all` 和摘要复核。等待全部准备任务结束后，按日志顺序返回首个错误并回滚，或在全部成功时逐个串行备份与替换。所有受选 target 各自保留成功清单，变更的清单作为同一日志的最后一组操作。日志校验拒绝在清单之后出现普通产物。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。提交后有至少两份预期备份时，复用构建线程池并行核对和删除各自的备份。清理失败时按日志顺序报告首个错误，保留被修改的备份和 committed 日志，允许下次恢复跳过已清理项。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。
+- `src/artifact/publication/transaction.rs` 记录相对路径、提交前后摘要与事务 ID。发布时先按文件并行复核路径、归属和 SHA-256，按规范化路径顺序汇总差异。事务预检先串行验证日志结构、清单顺序和路径唯一性，再复用构建线程池并行检查各条目的输出路径、受保护输入和事务临时文件冲突，并复核已有文件摘要。按日志顺序报告首个文件系统错误，所有预检通过后才写入 pending 日志。同步 pending 日志后，在各正式文件旁并行创建独占副本（内存项直接写入，磁盘项在 macOS 优先尝试同卷克隆，失败则独占创建并复制），每份都执行 `sync_all` 和摘要复核。等待全部准备任务结束后，按日志顺序返回首个错误并回滚，或在全部成功时逐个串行备份与替换。所有受选 target 各自保留成功清单，变更的清单作为同一日志的最后一组操作。日志校验拒绝在清单之后出现普通产物。日志改名为 committed 前的失败按逆序回滚，之后的失败只重试清理。提交后有至少两份预期备份时，复用构建线程池并行核对和删除各自的备份。清理失败时按日志顺序报告首个错误，保留被修改的备份和 committed 日志，允许下次恢复跳过已清理项。恢复前重新检查路径、输入和摘要，无法安全恢复时保留日志和备份，阻止后续实际构建。清单、归属和文件状态冲突使用 `CF_ARTIFACT_PUBLICATION_CONFLICT`，底层 I/O 失败保留原始路径和错误。详见[平台文件系统语义](../Tech/platform-filesystem-semantics.md)。

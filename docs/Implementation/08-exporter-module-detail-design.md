@@ -90,7 +90,7 @@ Build-facing 查询和执行通过统一 `GeneratorRegistry` facade 完成：内
 
 ## 8.4 Runtime payload contract
 
-JSON 和 MessagePack 的内存接口与流式接口共用 [named.rs](../../src/data_artifact/named.rs)。Collection 先检查解析状态和可见行数量，再按原顺序写入已知长度的行序列。纯标量行直接借用有序字段名和导出文本，保持资产补齐后的字符串及数字原文。当行内仅有标量和成员均为标量的单层 Struct 时，核对 Struct 类型及成员名后，按局部键顺序借用成员文本，保留显式空对象。标量列表和仅含标量成员的 Struct 列表也可直接写入有序序列，保留元素原始拼写、空数组和空对象。其他复杂行调用与物化路径相同的转换函数，每次只保留一行临时映射。转换失败时保留原始结构化诊断。ObjectTable 继续使用单个对象，Lua 可继续使用整表 payload。
+JSON 和 MessagePack 的内存接口与流式接口共用 [named.rs](../../src/data_artifact/named.rs)。Collection 先检查解析状态和可见行数量，再按原顺序写入已知长度的行序列。纯标量行直接借用有序字段名和导出文本，保持资产补齐后的字符串及数字原文。当行内仅有标量和成员均为标量的单层 Struct 时，核对 Struct 类型及成员名后，按局部键顺序借用成员文本，保留显式空对象。标量列表和仅含标量成员的 Struct 列表也可直接写入有序序列，保留元素原始拼写、空数组和空对象。对于嵌套 Struct、含列表的 Struct 和嵌套成员的 Struct 列表，在开始写出该行前递归核对成员名和链接类型，核对成功后直接借用有序成员和列表元素。单层结构体与普通列表保留原有专用路径。含 Fragment、Color、Vector 或不能匹配的复杂行调用与物化路径相同的转换函数，每次只保留一行临时映射。转换失败时保留原始结构化诊断。ObjectTable 继续使用单个对象，Lua 可继续使用整表 payload。
 
 当前共享 payload enum：
 

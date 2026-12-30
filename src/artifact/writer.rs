@@ -25,6 +25,8 @@ use super::{
     },
 };
 
+const STAGING_BUFFER_BYTES: usize = 128 * 1024;
+
 pub trait ArtifactProducer {
     fn plan(&self) -> &ArtifactPlan;
 
@@ -238,7 +240,7 @@ impl ArtifactSink {
         let path = path.into();
         let normalized_path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
         let conflict_key = artifact_conflict_key(self.output_root.as_deref(), &normalized_path)?;
-        let (index, temp_path, report) = {
+        let (index, temp_path, report, buffer_stage) = {
             let mut state = self.inner.lock_state();
             if state.closed {
                 return Err(artifact_state_error(
@@ -319,7 +321,14 @@ impl ArtifactSink {
                 }
                 _ => None,
             };
-            (index, temp_path, report)
+            let buffer_stage = state.publication.as_ref().is_some_and(|publication| {
+                state
+                    .tasks
+                    .get(&normalized_path)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|(target, _)| publication.buffer_stage(target))
+            });
+            (index, temp_path, report, buffer_stage)
         };
 
         let target = match self.mode {
@@ -350,6 +359,13 @@ impl ArtifactSink {
                     return Err(error);
                 }
             },
+            ArtifactWriteMode::TempCommit if buffer_stage => {
+                let path = temp_path.clone().expect("managed staging path");
+                ArtifactWriteTarget::Staging(BufWriter::with_capacity(
+                    STAGING_BUFFER_BYTES,
+                    StagingFile { path, file: None },
+                ))
+            }
             ArtifactWriteMode::TempCommit => {
                 let Some(temp_path) = temp_path.clone() else {
                     return Err(artifact_state_error(
@@ -362,7 +378,6 @@ impl ArtifactSink {
                     ));
                 };
                 // Batch small serializer writes without buffering the whole artifact.
-                const STAGING_BUFFER_BYTES: usize = 128 * 1024;
                 match open_file_for_write(&temp_path, true) {
                     Ok(file) => ArtifactWriteTarget::File(BufWriter::with_capacity(
                         STAGING_BUFFER_BYTES,
@@ -509,6 +524,26 @@ impl ArtifactWriteStream {
     }
 
     pub fn finish(mut self) -> Result<ArtifactWriteEntry> {
+        // Reuse the serializer buffer for small managed files. A previous flush
+        // or a full buffer has already committed this stream to disk staging.
+        if let ArtifactWriteTarget::Staging(writer) = &self.target
+            && writer.get_ref().file.is_none()
+            && self
+                .sink
+                .lock_state()
+                .publication
+                .as_mut()
+                .is_some_and(|p| p.try_inline(&self.path, writer.buffer()))
+        {
+            let ArtifactWriteTarget::Staging(writer) =
+                std::mem::replace(&mut self.target, ArtifactWriteTarget::Count)
+            else {
+                unreachable!()
+            };
+            // Do not let BufWriter::drop flush the retained bytes to disk.
+            let _ = writer.into_parts();
+            self.temp_path = None;
+        }
         if let Err(source) = self.target.flush() {
             let path = self.write_error_path();
             self.sink.fail_path_with_message(
@@ -549,6 +584,7 @@ impl Write for ArtifactWriteStream {
         let result = match &mut self.target {
             ArtifactWriteTarget::Count => Ok(buf.len()),
             ArtifactWriteTarget::File(file) => file.write(buf),
+            ArtifactWriteTarget::Staging(file) => file.write(buf),
             ArtifactWriteTarget::Report(file) => file.write(buf),
             #[cfg(test)]
             ArtifactWriteTarget::FailFlush => Ok(buf.len()),
@@ -587,9 +623,43 @@ impl Drop for ArtifactWriteStream {
                     self.path.display()
                 ),
             );
+            if let ArtifactWriteTarget::Staging(writer) =
+                std::mem::replace(&mut self.target, ArtifactWriteTarget::Count)
+            {
+                // Discard incomplete bytes without opening a new file on drop.
+                let (stage, _) = writer.into_parts();
+                if stage.file.is_none() {
+                    return;
+                }
+            }
             if let Some(temp_path) = &self.temp_path {
                 let _ = fs::remove_file(temp_path);
             }
+        }
+    }
+}
+
+// The publication owns a private staging directory. Open an exclusive
+// file only on overflow, explicit flush, or exhaustion of its byte budget.
+#[derive(Debug)]
+pub(super) struct StagingFile {
+    path: PathBuf,
+    file: Option<File>,
+}
+
+impl Write for StagingFile {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.file.is_none() {
+            fs::create_dir_all(self.path.parent().expect("private staging directory"))?;
+            self.file = Some(File::create_new(&self.path)?);
+        }
+        self.file.as_mut().unwrap().write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match &mut self.file {
+            Some(file) => file.flush(),
+            None => Ok(()),
         }
     }
 }
@@ -599,6 +669,7 @@ pub(super) enum ArtifactWriteTarget {
     Count,
     // Streaming serializers issue many small writes. finish() flushes before publication.
     File(BufWriter<File>),
+    Staging(BufWriter<StagingFile>),
     Report(tempfile::NamedTempFile),
     #[cfg(test)]
     FailFlush,
@@ -609,6 +680,7 @@ impl ArtifactWriteTarget {
         match self {
             Self::Count => Ok(()),
             Self::File(file) => file.flush(),
+            Self::Staging(file) => file.flush(),
             Self::Report(file) => file.flush(),
             #[cfg(test)]
             Self::FailFlush => Err(io::Error::other("injected flush failure")),

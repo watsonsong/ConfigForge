@@ -4,7 +4,14 @@
 use super::*;
 use crate::artifact::publication::{digest, stage};
 
-fn fixture(root: &Path) -> (Journal, BTreeMap<PathBuf, PathBuf>) {
+fn staged_file(source: &Source) -> &Path {
+    let Source::File(path) = source else {
+        panic!("expected a staged file")
+    };
+    path
+}
+
+fn fixture(root: &Path) -> (Journal, BTreeMap<PathBuf, Source>) {
     fs::create_dir_all(root.join(MANIFESTS)).unwrap();
     let mut changes = Vec::new();
     let mut sources = BTreeMap::new();
@@ -25,7 +32,7 @@ fn fixture(root: &Path) -> (Journal, BTreeMap<PathBuf, PathBuf>) {
         if let Some(content) = new {
             let source = root.join(format!("source-{i}"));
             fs::write(&source, content).unwrap();
-            sources.insert(path.to_owned(), source);
+            sources.insert(path.to_owned(), Source::File(source));
         }
         changes.push(Change::new(
             path,
@@ -125,7 +132,7 @@ fn failure_preparing_last_copy_preserves_finals_and_reclaims_siblings() {
     let root = tmp.path();
     let (journal, sources) = fixture(root);
     let stage = stage(root).unwrap();
-    fs::remove_file(&sources[&journal.changes.last().unwrap().path]).unwrap();
+    fs::remove_file(staged_file(&sources[&journal.changes.last().unwrap().path])).unwrap();
     assert!(commit(root, &stage, journal.changes, &sources, &BTreeSet::new()).is_err());
     assert!(!root.join(PENDING).exists());
     assert!(!root.join("added").exists());
@@ -172,7 +179,7 @@ fn recovery_between_target_manifests_restores_the_whole_batch() {
     let path = Path::new(MANIFESTS).join(format!("{}.json", digest(b"server")));
     let source = root.join("server-manifest");
     fs::write(&source, "second").unwrap();
-    sources.insert(path.clone(), source);
+    sources.insert(path.clone(), Source::File(source));
     journal
         .changes
         .push(Change::new(&path, None, Some(digest(b"second"))));
@@ -195,8 +202,8 @@ fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
     // Two failures and a valid replacement exercise journal-order error selection
     // and cleanup of independently prepared files.
     let first = &sources[&journal.changes[0].path];
-    fs::write(first, "tampered").unwrap();
-    fs::remove_file(&sources[&journal.changes.last().unwrap().path]).unwrap();
+    fs::write(staged_file(first), "tampered").unwrap();
+    fs::remove_file(staged_file(&sources[&journal.changes.last().unwrap().path])).unwrap();
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(4)
         .build()
@@ -307,4 +314,22 @@ fn replacement_copy_fallback_preserves_bytes_and_refuses_existing_files() {
     fs::write(&source, "changed").unwrap();
     assert!(copy_replacement(File::open(&source).unwrap(), &dest).is_err());
     assert_eq!(fs::read(dest).unwrap(), b"payload");
+}
+
+#[test]
+fn inline_replacement_requires_matching_digest_and_rolls_back_file_siblings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (journal, mut sources) = fixture(root);
+    let stage = stage(root).unwrap();
+    sources.insert(
+        "changed".into(),
+        Source::Memory(b"wrong".to_vec().into_boxed_slice()),
+    );
+    let error = commit(root, &stage, journal.changes, &sources, &BTreeSet::new()).unwrap_err();
+    assert!(error.to_string().contains("staged content changed"));
+    assert!(!root.join(PENDING).exists());
+    assert!(!root.join("added").exists());
+    assert_eq!(fs::read(root.join("changed")).unwrap(), b"old");
+    assert_eq!(fs::read(root.join("removed")).unwrap(), b"old");
 }

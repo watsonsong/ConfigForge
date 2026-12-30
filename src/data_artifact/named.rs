@@ -14,7 +14,10 @@ use super::{
 };
 use crate::{
     ConfigForgeError, Result,
-    data::{ArrayElementValue, DataRow, DataValue, ExportTableView, ResolvedRow, ResolvedStruct},
+    data::{
+        ArrayElementValue, DataRow, DataValue, ExportTableView, ResolvedRow, ResolvedStruct,
+        ResolvedValue,
+    },
     meta::{LinkedField, LinkedTableMeta, TableKind},
 };
 
@@ -104,6 +107,14 @@ impl Serialize for Rows<'_> {
                 _ => false,
             }) {
                 seq.serialize_element(&ScalarFields(row))?;
+            } else if row.iter().all(|(key, value)| {
+                matches!(value.value, DataValue::Scalar(_))
+                    || self
+                        .meta
+                        .field(key)
+                        .is_some_and(|field| can_borrow(&value.value, &field.linked_field))
+            }) {
+                seq.serialize_element(&BorrowedRow(row))?;
             } else {
                 let fields = collection_row(self.meta, row).map_err(|error| {
                     self.error.set(Some(error));
@@ -169,6 +180,76 @@ impl Serialize for ScalarMembers<'_> {
                 .iter()
                 .map(|(name, member)| (name, member.scalar_export_text().expect("scalar member"))),
         )
+    }
+}
+
+// Verify the whole row before starting a streaming serializer. Unknown
+// members, fragments and builtins need the original schema-aware conversion.
+fn can_borrow(value: &DataValue, ty: &LinkedField<'_>) -> bool {
+    match (value, ty) {
+        (DataValue::Scalar(_), _) => true,
+        (DataValue::Struct(members), LinkedField::Struct(schema)) => {
+            members.iter().all(|(name, member)| {
+                schema
+                    .field(name)
+                    .is_some_and(|field| can_borrow(&member.value, &field.linked_field))
+            })
+        }
+        (DataValue::Array(elements), LinkedField::List(element)) => {
+            elements.iter().all(|item| can_borrow(&item.value, element))
+        }
+        _ => false,
+    }
+}
+
+// Resolved rows and struct members are already in lexical order.
+struct BorrowedRow<'a>(&'a ResolvedRow);
+
+impl Serialize for BorrowedRow<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_map(
+            self.0
+                .iter()
+                .map(|(key, value)| (key, BorrowedValue::Field(value))),
+        )
+    }
+}
+
+enum BorrowedValue<'a> {
+    Field(&'a ResolvedValue),
+    Element(&'a ArrayElementValue),
+}
+
+impl Serialize for BorrowedValue<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let value = match self {
+            Self::Field(field) => &field.value,
+            Self::Element(item) => &item.value,
+        };
+        match value {
+            DataValue::Struct(members) => serializer.collect_map(
+                members
+                    .iter()
+                    .map(|(key, member)| (key, BorrowedValue::Field(member))),
+            ),
+            DataValue::Array(elements) => {
+                serializer.collect_seq(elements.iter().map(BorrowedValue::Element))
+            }
+            DataValue::Scalar(_) => match self {
+                Self::Field(field) => field
+                    .scalar_export_text()
+                    .expect("scalar field")
+                    .serialize(serializer),
+                Self::Element(item) => match &item.raw_value {
+                    Some(raw) => raw.serialize(serializer),
+                    None => item
+                        .scalar_export_string()
+                        .expect("scalar element")
+                        .serialize(serializer),
+                },
+            },
+            _ => unreachable!("checked by can_borrow"),
+        }
     }
 }
 

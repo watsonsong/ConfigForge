@@ -25,10 +25,11 @@ use crate::{
     diagnostic::code::CF_ARTIFACT_PUBLICATION_CONFLICT,
     path_util::{filesystem_aware_path_key, lexical_normalize_path},
 };
-use transaction::Change;
+use transaction::{Change, Source};
 
 const STATE: &str = ".configforge";
 const MANIFESTS: &str = ".configforge/manifests";
+const INLINE_BUDGET: usize = 8 * 1024 * 1024;
 const MARKER: &str = "ConfigForge staging v1";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -172,7 +173,9 @@ fn read_state<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     if !regular(path)? {
         return Err(conflict(path, "missing publication state"));
     }
-    serde_json::from_reader(File::open(path).map_err(io_error(path))?)
+    // Serde reads the JSON stream byte by byte. Keep state reads bounded.
+    let file = File::open(path).map_err(io_error(path))?;
+    serde_json::from_reader(io::BufReader::new(file))
         .map_err(|err| conflict(path, &format!("invalid publication state ({err})")))
 }
 
@@ -243,6 +246,8 @@ fn stage(root: &Path) -> Result<TempDir> {
 pub(crate) struct Publication {
     root: PathBuf,
     stage: Option<TempDir>,
+    inline: BTreeMap<PathBuf, Box<[u8]>>,
+    inline_bytes: usize,
     previous: BTreeMap<String, (Manifest, Option<String>)>,
     // Keyed by physical identity as well as checking literal ownership.
     owners: BTreeMap<PathBuf, (PathBuf, Option<String>)>,
@@ -378,6 +383,8 @@ impl Publication {
         Ok(Self {
             root,
             stage,
+            inline: BTreeMap::new(),
+            inline_bytes: 0,
             previous,
 
             owners,
@@ -424,6 +431,21 @@ impl Publication {
         Ok(())
     }
 
+    pub(super) fn buffer_stage(&self, target: &str) -> bool {
+        // On a fresh macOS build every replacement normally needs syncing.
+        // Preserve the same-volume clone path until a manifest exists.
+        !cfg!(target_os = "macos") || self.previous[target].1.is_some()
+    }
+
+    pub(super) fn try_inline(&mut self, path: &Path, bytes: &[u8]) -> bool {
+        if bytes.len() > INLINE_BUDGET - self.inline_bytes {
+            return false;
+        }
+        self.inline_bytes += bytes.len();
+        self.inline.insert(path.to_owned(), bytes.into());
+        true
+    }
+
     pub(super) fn staged_path(&self, path: &Path) -> Result<PathBuf> {
         Ok(self
             .stage
@@ -455,9 +477,12 @@ impl Publication {
             check_output(&self.root, &path)?;
             let dest = self.root.join(&path);
             check_protected(&dest, &protected)?;
-            let source = if direct { &dest } else { &staged[&entry.path] };
-            let sha256 =
-                checksum(source)?.ok_or_else(|| conflict(source, "missing generated file"))?;
+            let sha256 = if let Some(bytes) = self.inline.get(&entry.path) {
+                digest(bytes)
+            } else {
+                let source = if direct { &dest } else { &staged[&entry.path] };
+                checksum(source)?.ok_or_else(|| conflict(source, "missing generated file"))?
+            };
             let before = if direct { None } else { checksum(&dest)? };
             if let Some(hash) = &before
                 && hash != &sha256
@@ -496,7 +521,11 @@ impl Publication {
                         summary.added += 1;
                     }
                     changes.push(Change::new(&path, before, Some(record.sha256.clone())));
-                    sources.insert(path.clone(), staged[&entry.path].clone());
+                    let source = match self.inline.remove(&entry.path) {
+                        Some(bytes) => Source::Memory(bytes),
+                        None => Source::File(staged[&entry.path].clone()),
+                    };
+                    sources.insert(path.clone(), source);
                 }
             }
             by_target
@@ -539,15 +568,23 @@ impl Publication {
                 if direct {
                     transaction::save(&dest, &bytes)?;
                 } else {
-                    let source = self
-                        .stage
-                        .as_ref()
-                        .unwrap()
-                        .path()
-                        .join(&manifest)
-                        .with_extension("staged");
-                    fs::create_dir_all(source.parent().unwrap()).map_err(io_error(&source))?;
-                    fs::write(&source, bytes).map_err(io_error(&source))?;
+                    let source = if (!cfg!(target_os = "macos") || previous_hash.is_some())
+                        && bytes.len() <= INLINE_BUDGET - self.inline_bytes
+                    {
+                        self.inline_bytes += bytes.len();
+                        Source::Memory(bytes.into_boxed_slice())
+                    } else {
+                        let path = self
+                            .stage
+                            .as_ref()
+                            .unwrap()
+                            .path()
+                            .join(&manifest)
+                            .with_extension("staged");
+                        fs::create_dir_all(path.parent().unwrap()).map_err(io_error(&path))?;
+                        fs::write(&path, bytes).map_err(io_error(&path))?;
+                        Source::File(path)
+                    };
                     manifests.push(Change::new(&manifest, previous_hash, Some(hash)));
                     sources.insert(manifest, source);
                 }
@@ -595,6 +632,122 @@ fn check_protected(path: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffered_state_handles_long_documents_and_rejects_trailing_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("state.json");
+        let value = "配置".repeat(8192);
+        let mut bytes = serde_json::to_vec(&value).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(read_state::<String>(&path).unwrap(), value);
+        bytes.push(b'!');
+        fs::write(&path, bytes).unwrap();
+        assert!(read_state::<String>(&path).is_err());
+    }
+
+    #[test]
+    fn failed_spill_never_overwrites_a_taken_name_or_publishes_retained_bytes() {
+        use crate::artifact::ArtifactWriter;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let mut lock = None;
+        let mode = ArtifactWriteMode::TempCommit;
+        let sink = ArtifactWriter::new(mode).open_sink();
+        let mut publication = Publication::open(
+            &root.join("project.toml"),
+            &["client"],
+            mode,
+            BTreeSet::new(),
+            None,
+            &mut lock,
+        )
+        .unwrap();
+        // Force the managed rebuild path without needing an existing target.
+        publication.previous.get_mut("client").unwrap().1 = Some(digest(b"earlier"));
+        let taken = publication.staged_path(&root.join("big")).unwrap();
+        fs::create_dir_all(taken.parent().unwrap()).unwrap();
+        fs::write(&taken, b"original").unwrap();
+        sink.set_publication(publication);
+        sink.reserve_task_paths(
+            ["small", "big"].map(|name| (root.join(name), Some(("client".into(), "json".into())))),
+        )
+        .unwrap();
+        sink.write_binary(root.join("small"), b"kept").unwrap();
+        assert!(
+            sink.write_binary(root.join("big"), vec![0; 200_000])
+                .is_err()
+        );
+        assert_eq!(fs::read(taken).unwrap(), b"original");
+        assert!(sink.finish().is_err());
+        assert!(!root.join("small").exists());
+        assert!(!root.join("big").exists());
+    }
+
+    #[test]
+    fn managed_staging_retains_small_files_and_spills_on_budget_flush_or_overflow() {
+        use crate::artifact::ArtifactWriter;
+        use std::io::Write;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let mut lock = None;
+        let mode = ArtifactWriteMode::TempCommit;
+        let sink = ArtifactWriter::new(mode).open_sink();
+        let open = |lock: &mut Option<File>| {
+            Publication::open(
+                &root.join("project.toml"),
+                &["client"],
+                mode,
+                BTreeSet::new(),
+                None,
+                lock,
+            )
+            .unwrap()
+        };
+        let first = open(&mut lock);
+        assert_eq!(first.buffer_stage("client"), !cfg!(target_os = "macos"));
+        first
+            .finish(&mut [], &BTreeMap::new(), &BTreeMap::new())
+            .unwrap();
+        drop(lock.take());
+        let mut publication = open(&mut lock);
+        assert!(publication.buffer_stage("client"));
+        // Leave four retained bytes for this test, then exercise disk fallback.
+        publication.inline_bytes = INLINE_BUDGET - 4;
+        let stage = publication.stage.as_ref().unwrap().path().join("files");
+        sink.set_publication(publication);
+        let names = ["empty", "flushed", "big", "kept", "spill"];
+        sink.reserve_task_paths(
+            names
+                .iter()
+                .map(|name| (root.join(name), Some(("client".into(), "json".into())))),
+        )
+        .unwrap();
+        sink.write_binary(root.join("empty"), []).unwrap();
+        let mut out = sink.create(root.join("flushed")).unwrap();
+        out.write_all(b"a").unwrap();
+        out.flush().unwrap();
+        out.write_all(b"b").unwrap();
+        out.finish().unwrap();
+        let big = vec![7; 200_000];
+        sink.write_binary(root.join("big"), &big).unwrap();
+        sink.write_binary(root.join("kept"), b"kept").unwrap();
+        sink.write_binary(root.join("spill"), b"s").unwrap();
+        assert!(!stage.join("empty").exists());
+        assert!(!stage.join("kept").exists());
+        assert_eq!(fs::read(stage.join("flushed")).unwrap(), b"ab");
+        assert_eq!(fs::read(stage.join("big")).unwrap(), big);
+        assert_eq!(fs::read(stage.join("spill")).unwrap(), b"s");
+        assert!(names.iter().all(|name| !root.join(name).exists()));
+        let result = sink.finish().unwrap();
+        assert_eq!(result.publication.unwrap().added, 5);
+        assert_eq!(fs::read(root.join("empty")).unwrap(), b"");
+        assert_eq!(fs::read(root.join("kept")).unwrap(), b"kept");
+        assert_eq!(fs::read(root.join("big")).unwrap(), big);
+        assert_eq!(fs::read(root.join("flushed")).unwrap(), b"ab");
+        assert_eq!(fs::read(root.join("spill")).unwrap(), b"s");
+        assert!(!stage.exists());
+    }
 
     #[test]
     fn parallel_diff_keeps_mixed_entries_and_summary_in_path_order() {

@@ -1453,3 +1453,43 @@ fn list_streams_match_materialized_bytes_for_spelling_sparse_members_and_empty_l
     );
     build_exported_table_payload(&linked.tables[0], &table, &TargetTags::empty()).unwrap();
 }
+
+#[test]
+fn nested_members_and_struct_lists_preserve_sparse_values_and_spelling() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Bonus"
+        fields = [
+            {name = "z", type = "int"},
+            {name = "text", type = "string"},
+            {name = "hidden", type = "string", export = false}
+        ]
+        [[structs]]
+        name = "Stats"
+        fields = [
+            {name = "primary", type = "Bonus"},
+            {name = "extra", type = "Bonus[]"},
+            {name = "weights", type = "int[]"}
+        ]
+        [[tables]]
+        name = "items"
+        sources = [{path = "items.csv"}]
+        fields = [{name = "stats", type = "Stats"}, {name = "list", type = "Stats[]"}]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let stats = r#"{"primary":{"z":"007","hidden":"x"},"weights":["0003",4],"extra":[{},{"text":"雪\n\t","z":2}]}"#;
+    let table = DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([
+                ("stats".into(), stats.to_owned()),
+                ("list".into(), format!("[{stats},{{}}]")),
+            ]),
+            BTreeMap::from([("stats".into(), r#"{"extra":[],"weights":[]}"#.into())]),
+        ],
+    );
+    build_exported_table_payload(&linked.tables[0], &table, &TargetTags::empty()).unwrap();
+}

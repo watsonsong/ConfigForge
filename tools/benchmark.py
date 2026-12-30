@@ -22,6 +22,7 @@ CASES = {
     "lists": (4, 25000, 25),
     "lists-single": (1, 50000, 25),
     "nested-single": (1, 50000, 12),
+    "deep": (1, 50000, 13),
     "wide-large": (1, 5000, 500),
     "short-default": (5, 2000, 12),
     "long-default": (5, 2000, 12),
@@ -52,12 +53,35 @@ def generate(root, case, tables, rows, width, rules="all", interleave=False, out
         formats.extend(["bin", "messagepack", "rust", "typescript"])
     for fmt in formats:
         meta.extend(['[[targets.exports]]', f'type = "{fmt}"', f'output = "out/{fmt}"'])
-    if case in ("nested", "nested-large", "nested-single", "lists", "lists-single", "short-default", "long-default"):
+    if case == "deep":
+        generate_deep_input(data, meta, rows)
+    elif case in ("nested", "nested-large", "nested-single", "lists", "lists-single", "short-default", "long-default"):
         generate_trace_inputs(data, meta, case, tables, rows, width)
     else:
         generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave)
     (root / "ConfigForge.toml").write_text("\n".join(meta) + "\n")
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+
+
+def generate_deep_input(data, meta, rows):
+    import csv
+
+    meta.extend([
+        '[[structs]]', 'name = "Bonus"',
+        'fields = [{name = "id", type = "int"}, {name = "text", type = "string"}]',
+        '[[structs]]', 'name = "Stats"',
+        'fields = [{name = "base", type = "Bonus"}, {name = "extras", type = "Bonus[]"},'
+        ' {name = "weights", type = "int[]"}]',
+        '[[tables]]', 'name = "items"', 'sources = [{path = "items.csv"}]',
+        'fields = [{name = "id", type = "int"}, {name = "stats", type = "Stats"}]',
+    ])
+    with (data / "items.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerows([["id", "stats"]] * 2)
+        bonuses = [dict(id=i, text=f"奖励 {i}") for i in range(3)]
+        for row in range(1, rows + 1):
+            stats = dict(base=dict(id=row, text=f"基础 {row}"), extras=bonuses, weights=[1, 2, 3, 4])
+            writer.writerow([row, json.dumps(stats, ensure_ascii=False)])
 
 
 def generate_trace_inputs(data, meta, case, tables, rows, width):
@@ -167,11 +191,12 @@ def stage_samples(trace, samples, trace_written_ns):
     return results
 
 
-def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False):
+def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *, all_targets=False):
     trace = root / f"trace{iteration}.json"
     report = root / "report.json"
     log = root / "stderr"
-    cmd = [binary, "--project", "ConfigForge.toml", "--target", "bench", "--trace-tasks", trace]
+    cmd = [binary, "--project", "ConfigForge.toml", "--trace-tasks", trace]
+    cmd.extend(["--all-targets", "--isolate-inputs"] if all_targets else ["--target", "bench"])
     cmd.extend(["--serial"] if jobs == 1 else ["--jobs", str(jobs)])
     if dry_run:
         cmd.append("--dry-run")
@@ -189,7 +214,8 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False):
                 sample_rss(child.pid, rss_ms, samples)
             child.returncode = os.waitstatus_to_exitcode(status)
         seconds = time.perf_counter() - start
-    artifacts = [p for p in (root / "out").rglob("*") if p.is_file()]
+    out = root / ("Out" if all_targets else "out")
+    artifacts = [p for p in out.rglob("*") if p.is_file()]
     if case == "errors":
         ok = (child.returncode > 0 and not artifacts and report.exists()
               and len(json.loads(report.read_bytes())["issues"]) == rows)

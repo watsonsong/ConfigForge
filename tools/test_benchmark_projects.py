@@ -1,0 +1,64 @@
+# Copyright (c) 2026 ConfigForge contributors
+# SPDX-License-Identifier: Apache-2.0
+import csv
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+from benchmark import generate
+from benchmark_projects import copy_inputs, make_workbook, project_snapshot
+
+
+class ProjectBenchmarkTests(unittest.TestCase):
+    def test_generated_sheet_has_exact_headers_and_numbered_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_workbook(root, 3)
+            with ZipFile(root / "data/items.xlsx") as archive:
+                for part in archive.namelist():
+                    ET.fromstring(archive.read(part))
+                sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            header, *rows = sheet.findall(".//{*}row")
+            self.assertEqual([c.text for c in header.findall(".//{*}t")],
+                             ["id"] + [f"value{i}" for i in range(1, 10)])
+            self.assertEqual(len(rows), 3)
+            for n, row in enumerate(rows, 1):
+                self.assertEqual([int(c.text) for c in row.findall(".//{*}v")], list(range(n, n + 10)))
+
+    def test_deep_rows_include_lists_and_changing_nested_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root, "deep", 1, 2, 13)
+            with (root / "data/items.csv").open(newline="") as stream:
+                _, _, *rows = csv.reader(stream)
+            self.assertEqual(len(rows), 2)
+            for key, value in rows:
+                stats = json.loads(value)
+                self.assertEqual(stats["base"]["id"], int(key))
+                self.assertEqual(len(stats["extras"]), 3)
+                self.assertEqual(stats["weights"], [1, 2, 3, 4])
+
+    def test_only_copy_inputs_and_only_ignore_document_generation_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ConfigForge.toml").touch()
+            for name in ["Meta", "Data", ".configforge", "Out/Docs/client"]:
+                (root / name).mkdir(parents=True)
+            dest = root / "isolated"
+            dest.mkdir()
+            copy_inputs(root, dest)
+            self.assertEqual({p.name for p in dest.iterdir()}, {"Meta", "Data", "ConfigForge.toml"})
+            doc = root / "Out/Docs/client/index.html"
+            content = '>Generated</span>: <span class="meta-value">2026-12-30T01:02:03Z</span>'
+            doc.write_text(content)
+            original = project_snapshot(root)["Docs/client/index.html"][0]
+            doc.write_text(content.replace("03Z", "04Z"))
+            self.assertEqual(project_snapshot(root)["Docs/client/index.html"][0], original)
+            doc.write_text(content + "different")
+            self.assertNotEqual(project_snapshot(root)["Docs/client/index.html"][0], original)
+            doc.write_text(content + content)
+            with self.assertRaises(SystemExit):
+                project_snapshot(root)

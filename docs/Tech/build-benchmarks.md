@@ -26,6 +26,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | large | 200 × 10,000 | 多表调度与内存 |
 | ten-million | 100 × 100,000 | 3,000 万个整数单元格，检查千万行多表 CSV 导出 JSON 的耗时和进程峰值 |
 | wide | 1 × 1,000 | 每行 500 个整数字段 |
+| deep | 1 × 50,000 | 每行一个嵌套结构体，包含子结构体、结构体数组和整数数组，共 13 个叶子值 |
 | wide-large | 1 × 5,000 | 每行 500 个整数字段，覆盖分批校验 |
 | lists-single | 1 × 50,000 | 每行 16 个整数和 4 个双成员对象，两个数组的首元素随行变化 |
 | nested-single | 1 × 50,000 | 每行一个 11 成员结构体，第一个字符串带行号 |
@@ -88,6 +89,24 @@ python3 tools/benchmark.py lists --output-format mixed --jobs 4 --repeat 6 --bas
 python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
 python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
 ```
+
+## 暂存、复杂结构体与工程输入
+
+[第五阶段实测](../Archive/2026-12-30-staging.md)把正式构建、重建和不落盘对照分开。所有命令的 `$BASELINE` 应指向同机编译的基准 Release。建议在低负载时运行，保留预热后的全部样本并分别按阶段统计。
+
+```bash
+python3 tools/benchmark.py publication --publication-updates 10 --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py deep --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py deep --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE" --dry-run
+python3 tools/benchmark_projects.py --game-config ../GameConfig --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --xlsx --rows 200000 --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --xlsx --rows 500000 --baseline-binary "$BASELINE"
+```
+
+[工程基准脚本](../../tools/benchmark_projects.py)默认 4 线程、6 对交替样本。工作簿生成、创建副本、产物校验及清理不计入 CLI 时间。
+
+- `--game-config` 适用使用 `ConfigForge.toml`、`Data`、`Meta` 和 `Out` 布局的 GameConfig 工程。只复制配置和输入目录，使用 `--all-targets --isolate-inputs` 构建服务端与客户端，每次在同一副本继续重建。比较相对路径及各文件 SHA-256，仅对两份文档首页的 Generated 时间做归一化。其余文件重建时还核对修改时间。输入包含真实项目数据，发布基准报告时只保留汇总与摘要。
+- `--xlsx` 用标准库流式生成单工作表，第一行列名，其后每行 10 个随行变化的整数。数据行数上限 1,048,575。实际导出 JSON、MessagePack 和二进制，并跨版本与轮次检查路径、文件数量和内容摘要。该负载不包含公式、样式和共享字符串。
 
 ## 表内解析和多格式吞吐
 
