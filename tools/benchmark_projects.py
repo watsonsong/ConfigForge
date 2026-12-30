@@ -153,7 +153,9 @@ indexes = [{name = "by_id", fields = ["id"], unique = true}]
 
 def input_digest(root):
     digest = hashlib.sha256()
-    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+    # WindowsPath orders case-insensitively. Hash in the same order on every host.
+    files = (p for p in root.rglob("*") if p.is_file())
+    for path in sorted(files, key=lambda p: p.relative_to(root).parts):
         digest.update(path.relative_to(root).as_posix().encode())
         digest.update(b"\0")
         with path.open("rb") as stream:
@@ -167,7 +169,7 @@ def input_digest(root):
 def copy_inputs(project, root):
     shutil.copyfile(project / "ConfigForge.toml", root / "ConfigForge.toml")
     for name in ("Meta", "Data"):
-        shutil.copytree(project / name, root / name)
+        shutil.copytree(project / name, root / name, copy_function=shutil.copyfile)
 
 
 def update_game_copy(root):

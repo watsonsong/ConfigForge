@@ -179,14 +179,24 @@ def sample_rss(pid, interval_ms, samples):
     time.sleep(max(0, interval_ms / 1000 - (after - before)))
 
 
+def trace_us(record, field="duration"):
+    """Read additive microsecond fields and keep archived millisecond traces usable."""
+    if field + "_us" in record:
+        value = record[field + "_us"]
+        if type(value) is not int or value < 0 or record[field + "_ms"] != value // 1000:
+            raise ValueError(f"inconsistent trace {field}")
+        return value
+    return record[field + "_ms"] * 1000
+
+
 def stage_samples(trace, samples, trace_written_ns):
-    start = trace_written_ns - trace["total_duration_ms"] * 1_000_000
-    samples = [((stamp - start) / 1e6, rss) for stamp, rss in samples]
+    start = trace_written_ns - trace_us(trace, "total_duration") * 1000
+    samples = [(stamp - start, rss) for stamp, rss in samples]
     results = []
     for stage in trace["stages"]:
-        begin = stage["started_at_ms"]
-        end = begin + stage["duration_ms"]
-        values = [rss for ms, rss in samples if begin <= ms < end]
+        begin = trace_us(stage, "started_at") * 1000
+        end = begin + trace_us(stage) * 1000
+        values = [rss for ns, rss in samples if begin <= ns < end]
         results.append(dict(stage=stage["name"], count=len(values),
                             max_rss_bytes=max(values, default=None)))
     return results

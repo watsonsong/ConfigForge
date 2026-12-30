@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 
+from benchmark import trace_us
+
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
     "parsing": ("object_pair", "objects_16", "ints_64", "mixed"),
@@ -123,7 +125,7 @@ def publication_stats(group, variant):
     stages = [r["trace"]["stages"] for r in rows]
 
     def durations(*names):
-        return [sum(s["duration_ms"] for s in trace if s.get("name") in names)
+        return [sum(trace_us(s) for s in trace if s.get("name") in names) / 1000
                 for trace in stages]
 
     # Some paths include write, sync or clone in prepare. Add only siblings,
@@ -131,7 +133,17 @@ def publication_stats(group, variant):
     prep = durations("publication_clone", "publication_write", "publication_sync", "publication_prepare")
     cleanup = durations("publication_cleanup")
     sync = durations("publication_sync")
-    return dict(samples=len(rows), p90_prepare_ms=p90(prep),
+    # Missing steps are distinct from genuine sub-millisecond (or zero) work.
+    steps = {}
+    for name in ("load_shared_sources", "read_shared_rows", "open_publication", "publication_preflight",
+                 "publication_journal", "publication_hints", "publication_release", "finish_artifacts"):
+        values = [sum(trace_us(s) for s in trace if s.get("name") == name)
+                  for trace in stages if any(s.get("name") == name for s in trace)]
+        if values:
+            steps[name] = dict(samples=len(values), median=statistics.median(values), p90=p90(values))
+    return dict(samples=len(rows), stages_us=steps,
+                microsecond_traces=sum(all("duration_us" in s for s in t) for t in stages),
+                p90_prepare_ms=p90(prep),
                 sync_samples=sum(any(s.get("name") == "publication_sync" for s in t) for t in stages),
                 p90_sync_ms=p90(sync), journals=sum(any(s.get("name") == "publication_journal" for s in t) for t in stages),
                 document_rewrites=sum(r.get("document_rewrites", 0) for r in rows),

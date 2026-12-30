@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import re
 
-from benchmark import CASES
+from benchmark import CASES, trace_us
 
 WORKLOADS = ("heavy", "multi", "text", "million", "large", "ten-million")
 STAGES = ("prepare_export_branches", "validate_data", "generate_data_artifacts", "finish_artifacts")
@@ -42,7 +42,7 @@ def collect(directory, revision, cpu, rustc):
                 if not math.isfinite(record[field]) or record[field] <= 0:
                     raise ValueError(f"{case}: invalid {field}")
                 series.setdefault(field, []).append(record[field])
-            stages = {s["name"]: s["duration_ms"] for s in record["trace"]["stages"]
+            stages = {s["name"]: trace_us(s) / 1000 for s in record["trace"]["stages"]
                       if s["status"] == "succeeded"}
             for name in STAGES:
                 series.setdefault(name + "_ms", []).append(stages[name])

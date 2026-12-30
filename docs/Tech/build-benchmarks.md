@@ -394,8 +394,10 @@ python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-
 
 ## 跨平台与长期趋势
 
-[第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
+[第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
 
+- CLI trace 先按整数微秒累计同名步骤，再转换到毫秒。旧版本只提供毫秒时按其原精度比较。阶段摘要另列微秒覆盖率和中位数 / P90，缺失与零用时分开。读取行属于共享加载，发布子项属于完成阶段。端到端计时继续从启动子进程到回收，包含 CLI 启动与退出。RSS 的阶段定位依赖 trace 写入时间和采样间隔，不能推断微秒级内存峰值。
+- 实测前核对输入摘要、每个阶段的产物摘要及工作线程数。文件路径按区分大小写的路径分量排序，在 Windows 和 Unix 上使用同一顺序。只复制配置和输入文件的内容，避免将原文件的只读属性带到要修改的副本。虚拟机在本地临时盘完成计时，不用共享目录做输出。分平台记录基线、候选、计时器、架构和内存指标。两轮样本只用于校准本机，不据此调整其他运行器的阈值。
 - 手动运行和每周二、五 UTC 03:17 的定时任务使用 Ubuntu 24.04、macOS 15、Windows 2025。PR 继续在 Ubuntu 检查。定时任务将默认分支当前提交与第一父提交配对。每个平台单独归档，只有定时任务读写平台与架构隔离的缓存，保留最近 30 份 report.json。缓存可能被清退。私有 GameConfig 仍只在持有工程的环境中测试。
 - Unix 从 wait4 读取进程峰值，macOS 直接用字节，Linux 从 KiB 换算。Windows 在进程退出、句柄关闭前通过 K32GetProcessMemoryInfo 读取峰值工作集，I/O 块计数为 null，阶段采样仅支持 Unix。Windows 运行基准请启用 UTF-8 模式并使用 .exe 文件。只在同一平台内比较。
 - 使用 `--history` 时，原有变化率依然要求基线相同。另在 trend.json 和任务摘要中按相同环境及夹具筛选候选绝对值，可跨基线。最近一次和本次分别与再往前 3 至 5 次的中位数比较。两次都超过阈值时提示持续增加。CPU 与真实工程中位数阈值为 10%，其余 CLI 中位数为 20%，真实工程 P90 为 25%。历史提示独立于当次配对复测门禁，不改变退出码。更换平台、编译器、夹具、真实工程输入后需要积累新历史。相同环境字段仍可能来自不同主机。

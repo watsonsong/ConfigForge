@@ -95,12 +95,32 @@ def write_summary(report, output, history):
         for case, series in run["cli"].items():
             for key, sample in series.items():
                 for version, stats in sample.get("publication", {}).items():
+                    stats = {k: round(v, 4) if isinstance(v, float) else v for k, v in stats.items()}
                     sync = stats["p90_sync_ms"] if stats["sync_samples"] == stats["samples"] else "—"
                     lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
                                  f"| {stats['samples']} | {stats['journals']} | {stats['document_rewrites']} "
                                  f"| {stats['prepare_ms']} / {stats['p90_prepare_ms']} / "
                                  f"{stats['max_prepare_ms']} | {sync} "
                                  f"| {stats['cleanup_ms']} / {stats['max_cleanup_ms']} |")
+    lines.extend(["", "### Stage timings", "",
+                  "Median / P90 in µs. A dash means the stage was absent. "
+                  "Legacy ms traces retain their original precision. Load shared includes Read rows. Finish includes publication steps.", "",
+                  "| Case | Version | µs traces | Load shared | Read rows | Open | Preflight | Journal | Hints | Release | Finish |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
+    for prefix, run in (("", report), ("Recheck ", report["recheck"])):
+        for case, series in run["cli"].items():
+            for key, sample in series.items():
+                for version, stats in sample.get("publication", {}).items():
+                    def cell(name):
+                        step = stats.get("stages_us", {}).get(name)
+                        if not step:
+                            return "—"
+                        return f"{step['median']:g} / {step['p90']}"
+                    values = " | ".join(cell(name) for name in (
+                        "load_shared_sources", "read_shared_rows", "open_publication", "publication_preflight",
+                        "publication_journal", "publication_hints", "publication_release", "finish_artifacts"))
+                    lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
+                                 f"| {stats.get('microsecond_traces', 0)}/{stats['samples']} | {values} |")
     changes = trend(report, output, history)
     lines.extend(["", "### Candidate history", "",
                   "Absolute values across baselines on matching environments. "

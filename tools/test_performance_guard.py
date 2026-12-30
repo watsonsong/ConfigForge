@@ -7,11 +7,27 @@ import unittest
 
 from unittest.mock import patch
 
-from performance_guard import cli_target, cli_series, compare, compare_case, failed, regression
+from benchmark import stage_samples, trace_us
+from performance_guard import publication_stats, cli_target, cli_series, compare, compare_case, failed, regression
 from performance_summary import previous, write_summary
 
 
 class PerformanceTests(unittest.TestCase):
+    def test_microsecond_trace_and_legacy_boundaries(self):
+        stage = dict(name="publication_hints", started_at_ms=0, started_at_us=300,
+                     duration_ms=0, duration_us=125)
+        trace = dict(total_duration_ms=1, total_duration_us=1200, stages=[stage])
+        samples = [(299999, 99), (300000, 10), (424999, 12), (425000, 50)]
+        self.assertEqual(stage_samples(trace, samples, 1200000),
+                         [dict(stage="publication_hints", count=2, max_rss_bytes=12)])
+        stats = publication_stats([dict(variant="a", sample=1, trace=trace)], "a")
+        self.assertEqual(stats["stages_us"]["publication_hints"]["median"], 125)
+        self.assertEqual(stats["microsecond_traces"], 1)
+        self.assertNotIn("publication_journal", stats["stages_us"])
+        self.assertEqual(trace_us(dict(duration_ms=7)), 7000)
+        with self.assertRaises(ValueError):
+            trace_us(dict(duration_us=900, duration_ms=1))
+
     def test_checkout_targets_do_not_alias(self):
         with patch.dict("os.environ", {"CARGO_TARGET_DIR": "/tmp/target"}):
             self.assertNotEqual(cli_target(Path("base")), cli_target(Path("candidate")))

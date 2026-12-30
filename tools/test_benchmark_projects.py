@@ -1,6 +1,7 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
 import csv
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -124,6 +125,17 @@ class ProjectBenchmarkTests(unittest.TestCase):
             self.assertNotEqual(document_snapshot(root), docs)
             self.assertEqual(document_snapshot(root)["Docs/server/index.html"],
                              docs["Docs/server/index.html"])
+
+    def test_digest_has_platform_independent_path_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            digest = hashlib.sha256()
+            for name in ("Z/x", "a/x"):
+                file = root / name
+                file.parent.mkdir()
+                file.write_bytes(b"x")
+                digest.update(name.encode() + b"\0" + hashlib.sha256(b"x").digest())
+            self.assertEqual(input_digest(root), digest.hexdigest())
 
     def test_only_copy_inputs_and_only_ignore_document_generation_time(self):
         with tempfile.TemporaryDirectory() as tmp:
