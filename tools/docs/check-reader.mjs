@@ -21,7 +21,11 @@ assert.equal(excel.micro.rows.length,18);
 assert.deepEqual(excel.micro.rows.map(row=>row[2]),englishExcel.micro.rows.map(row=>row[2]));
 const catalog = validatorCatalog();
 for (const [file,heading,slug] of [['README.md','Built-in validators','built-in-validators'],['README.zh-CN.md','内置校验器','内置校验器']]) {
-  const source = readFileSync(new URL('../../'+file,import.meta.url),'utf8');
+  const source = readFileSync(new URL('../../'+file,import.meta.url),'utf8').replaceAll('\r\n','\n');
+  const visible = source.replace(/<details>[^]*?<\/details>/g,'');
+  for (const command of ['review','csharp','cpp'])
+    assert(visible.includes('python3 cases/run.py '+command+' --output '),file+' '+command);
+  assert(visible.includes(excel.excelTime) && !visible.includes('encoding/resolve_distinct'));
   assert(source.includes('['+inventory.rules.length+(file==='README.md'?' ':' 个')+heading.toLowerCase()+'](#'+slug+')'));
   for (const [title,names,key] of [[heading,inventory.rules,'kind'],
     [file==='README.md'?'Export types':'导出类型',inventory.generatorNames,'type']]) {

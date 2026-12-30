@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { examples } from './downloads.mjs';
-import { sourceFile } from './game-cases.mjs';
+import { sourceFile, trialCommand } from './game-cases.mjs';
 
-const result = JSON.parse(readFileSync(new URL('review-result.json',import.meta.url),'utf8'));
+export const result = JSON.parse(readFileSync(new URL('review-result.json',import.meta.url),'utf8'));
 const commands = JSON.parse(sourceFile('review.json'));
 const command = key => 'config-forge ' + commands[key];
 const shell = (...lines) => ['```sh', ...lines, '```'].join('\n');
@@ -16,7 +16,7 @@ export function walkthrough(en) {
     '[' + t('下载游戏案例','Download game examples') + '](' + examples + ') · ' +
       t('准备同版本 CLI、Python 3.9+、Lua 5.3+。在 examples.json 所在目录执行。每次换一个新目录名即可重建基线。',
         'Use the matching CLI, Python 3.9+ and Lua 5.3+. Run beside examples.json. Choose a fresh output directory to repeat the exercise.'),
-    shell('python3 cases/run.py review --output ore-review', 'cd ore-review'),
+    shell(trialCommand('review'), 'cd ore-review'),
     t('看到 `PASS review` 时，目录里已经是修复版。下面按顺序复盘。手动重做时，先用 `quests-before.csv` 覆盖 `data/quests.csv`，再执行第 1 步。',
       'After `PASS review` the copy contains the fix. To replay the steps below, first copy `quests-before.csv` over `data/quests.csv`.'),
     t('**1 · 保存客户端基线**　快照需要可见主索引。脚本仅在 `Review.toml` 的元数据副本中，给按序号读取的两张名字表复用姓氏表的 `by_value` 索引。前后快照用同一配置。查询、校验和导出沿用原工程。',
@@ -67,6 +67,7 @@ function mountReview(root) {
     steps.forEach((step,n) => step.setAttribute('aria-pressed', n===i));
     panels.forEach((panel,n) => panel.hidden = n!==i);
     next.textContent = steps[i].dataset.step;
+    root.querySelector('.readerNext').hidden = i!==steps.length-1;
     if (!i) side('client');
   }
   targets.forEach(button => button.onclick = () => side(button.dataset.side));
@@ -97,8 +98,8 @@ export function reviewPanel(en, data, guide, error) {
     <b>${esc(hit.table)}${hit.key.startsWith('quest_id=')?' · '+esc(hit.key.split('=')[1]):''}</b>
     <span>${esc(hit.field)}</span><span>${esc(hit.file)}:${hit.row}</span></li>`).join('');
   const file = esc(source.file)+':'+source.row;
-  return `<section class="questReview" aria-label="Quest ${quest}">
-    <small>QUEST ${quest}　/　${t('标准工程实测回放','Recorded project run')}</small>
+  return `<section id="try-quest" tabindex="-1" class="questReview" aria-label="Quest ${quest}">
+    <small>02　/　QUEST ${quest}　/　${t('标准工程实测回放','Recorded project run')}</small>
     <h2>${t('只改一笔任务消耗，会影响谁？','What changes when one quest cost changes?')}</h2>
     <p>${t('把第一笔消耗从铁矿石换成药草，保留原奖励。','Replace Iron Ore with Health Herb in the first cost. Keep the reward intact.')}</p>
     <div class="reviewSteps">${labels.map(([label,action],i)=>`<button type="button" data-step="${action}">${i+1} · ${label}</button>`).join('')}</div>
@@ -141,6 +142,7 @@ export function reviewPanel(en, data, guide, error) {
     </div>
     <div class="reviewActions"><button class="reviewNext" type="button"></button>
       <a href="${guide}">${t('用 CLI 和 Lua 复现','Reproduce with CLI and Lua')} →</a></div>
+    <a class="readerNext" href="#try-readers" hidden>${t('下一步 · 用 C# 或 C++ 验证任务消耗','Next · Check the cost in C# or C++')} →</a>
     <script>(${mountReview.toString()})(document.currentScript.parentElement)</script>
   </section>`;
 }

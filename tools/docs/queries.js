@@ -39,6 +39,8 @@ function mountSword(form) {
     const attack = field.value.trim();
     const valid = validSwordAttack(attack);
     output.classList.toggle('conflict', !valid);
+    const next = form.querySelector('.questNext');
+    if (next) next.hidden = !valid;
     output.textContent = valid
       ? 'items.json\n' + JSON.stringify({id,name,attack}) +
         '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack

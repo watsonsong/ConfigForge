@@ -194,6 +194,12 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 
 [任务目录](../../tools/docs/manual.mjs) 同时控制单文件导航、首页、双语分章和 Wiki。移动章节保留标识和 slug。教程从 lab-sword 开始，lab-bare 仍对应共享额度。源码示例和实现资料使用仓库链接，正式包与线上发布均固定到该版本。离线阅读章节无需网络，访问仓库链接需联网。
 
+### 首页试用路径
+
+[运行时示例](../../tools/docs/journey.mjs)从标准工程 C#、C++ 测试提取任务 5001 的关联断言，链接由手册对应语言的标题生成。命令来自[随包说明](../../tools/distribution/cases/README.md)。首页、Wiki 和 README 使用相同的任务顺序，维护时区分 `review` 修复副本和两个独立读取器的原始数据。
+
+修改后运行 `docs:public`，再用 `python3 tools/agent_work.py run -- python3 tools/docs/check-cases.py` 验证可下载示例。浏览器检查覆盖铁剑越界与恢复、任务回放、语言按钮、代码片段与窄屏换行。
+
 ### Wiki 导航与分享预览
 
 [Wiki 导航生成器](../../tools/docs/wiki.mjs)复用任务目录、分章标题、教程标识和游戏案例清单。调整常用入口时同时检查两种语言的首页和共享侧栏。页内目录优先提取二级标题，二级标题较少时补充三级标题。CLI 选项沿用自己的索引。公共页脚显示版本，章节末尾返回同语言目录和互动示例。构建时核对 Wiki 页面和小节，发布后由[匿名访问检查](../../tools/docs/verify_publication.py)验证真实页面、参数锚点及分享图片。

@@ -4,7 +4,14 @@ import { readFileSync } from 'node:fs';
 
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8').trim().replaceAll('\r\n','\n');
 export const sourceFile = file => read('../distribution/cases/' + file);
-export const consumerCommands = sourceFile('README.md').split('\n').filter(line =>
+const caseGuide = sourceFile('README.md').split('\n');
+export function trialCommand(id) {
+  const matches = caseGuide.filter(line=>line.startsWith('python3 cases/run.py '+id+' --output '));
+  if (matches.length!==1) throw Error('Expected a single packaged command for '+id);
+  return matches[0];
+}
+
+export const consumerCommands = caseGuide.filter(line =>
   line.startsWith('python3 cases/run.py ') && line.includes(' --runtime '));
 if (consumerCommands.length !== 2) throw Error('Missing standalone reader examples');
 export const scenarios = Object.entries(JSON.parse(sourceFile('scenarios.json')));
@@ -50,20 +57,21 @@ export function caseView(en) {
 }
 
 // One widget for the product page, both guide indexes and the English lesson.
-export function swordPanel(en, walkthrough) {
+export function swordPanel(en, walkthrough, home=false) {
   const [id,name,attack] = swordCsv.split('\n')[1].split(',');
   const t = (zh,us) => en ? us : zh;
   const field = landingCfs.match(/@range\([^)]*\)\s+attack: [^;]+;/)[0];
   const lookup = sourceFile('read_sword.lua').match(/get_by_id\(\d+\)/)[0];
   if (!field.includes('@range(1, 99)') || lookup !== 'get_by_id('+id+')')
     throw Error('Sword preview must match the DSL and generated lookup');
-  return `<form class="demo swordDemo" data-lesson="sword" data-item="${id}" data-name="${name}" lang="${en?'en':'zh-CN'}" hidden>
-    <fieldset><legend>${t('铁剑','Iron Sword')} · ${id} <span>${t('浏览器模拟','Browser simulation')}</span></legend>
+  return `<form ${home?'id="try-sword" tabindex="-1"':''} class="demo swordDemo" data-lesson="sword" data-item="${id}" data-name="${name}" lang="${en?'en':'zh-CN'}" hidden>
+    <fieldset><legend>${home?'01　/　':''}${t('铁剑','Iron Sword')} · ${id} <span>${t('浏览器模拟','Browser simulation')}</span></legend>
     <div class="swordRule">ConfigForge.cfs　<b>${field}</b></div>
-    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="10"></label>
+    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="${attack}"></label>
     <button type="button" data-value="150">${t('试错','Try')} 150</button>
     <button type="button" data-value="${attack}">${t('修复','Fix')} ${attack}</button></div>
     <output class="card" aria-live="polite"></output>
     <div class="swordNext"><button type="reset">${t('重置','Reset')}</button>
-    <a href="${walkthrough}">${t('用 CLI 导出并读回','Export and read with the CLI')} →</a></div></fieldset></form>`;
+    <a href="${walkthrough}">${t('用 CLI 导出并读回','Export and read with the CLI')} →</a></div>
+    ${home?`<a class="questNext" href="#try-quest">${t('下一步 · 修改任务 5001','Next · Change quest 5001')} →</a>`:''}</fieldset></form>`;
 }

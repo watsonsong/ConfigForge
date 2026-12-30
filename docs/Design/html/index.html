@@ -1343,7 +1343,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p><strong>本地进展</strong>　双语首页和单文件手册使用<a href="../../../tools/docs/review.mjs">同一组件</a>。用户可切换客户端和服务端，选择原值、失效 ID 或修复值，逐步查看外键错误、快照差异、写盘清单和 Lua 结果。错误码直达字典，复现入口直达任务 5001。浏览器只回放由 CLI 和 Lua 核验的有限状态，不执行本地命令。</p>
 <p><strong>统计边界</strong>　任务案例只统计 <code>out/client_data</code> 和 <code>out/client_lua</code>。成功构建后按内容摘要识别变更，用时间戳核对其他文件未被改写。单字段变更只说明记录差异。不能据此推断只做了单表解析或跳过了跨表校验。Excel 的独立单表重建性能按<a href="../../Tech/build-benchmarks.md#更新公开样本">基准方法</a>单列。</p>
 <h3 id="design-0-第十阶段--让用户找到可用版本并完成一次真实操作">第十阶段 · 让用户找到可用版本并完成一次真实操作</h3>
-<p><strong>状态</strong>　基于 <code>e54a7f1</code> 评审。10.1、10.2 已在本地实施，首次正式发布及远端工作流待验收。10.3、10.4 待实施。第九阶段的任务 5001 互动已提交。此次检查时，远端 main 的 <code>ab9b60a</code> 在 HTML 一致性检查失败，较早的 <code>c92e71a</code> 仍提供试用附件。仓库没有正式 Release，Pages 未启用，Wiki 已开启但匿名访问返回仓库首页。以上只记录评审时的观测，用户入口应读取实际发布结果，不固定到这两个提交。</p>
+<p><strong>状态</strong>　基于 <code>e54a7f1</code> 评审。10.1、10.2 已提交，10.3 已在本地实施。首次正式发布及远端工作流待验收。10.4 待实施。第九阶段的任务 5001 互动已提交。此次检查时，远端 main 的 <code>ab9b60a</code> 在 HTML 一致性检查失败，较早的 <code>c92e71a</code> 仍提供试用附件。仓库没有正式 Release，Pages 未启用，Wiki 已开启但匿名访问返回仓库首页。以上只记录评审时的观测，用户入口应读取实际发布结果，不固定到这两个提交。</p>
 <h4 id="design-0-101--p0-首次发布与失败恢复">10.1 · P0 首次发布与失败恢复</h4>
 <ul>
 <li><strong>试用入口</strong>　README 保留无需登录的源码路径，预编译包优先引导至成功的 main 推送记录，核对同次摘要和附件是否过期。正式发布前保持仓库手册可达。公开验收通过后再切换稳定版下载、Pages 和双语 Wiki 入口。保留开发版与正式版的区别。</li>
@@ -1364,6 +1364,8 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li>Pages 首屏突出“在线改一次”和“本地跑一次”。串联铁剑、任务 5001 和 C# / C++ 读取，按任务进入手册。明确浏览器回放与本地 CLI 验证范围。Wiki 首页与侧栏复用相同任务顺序，长 CLI 页按命令直达，静态示例保留在线实验入口。</li>
 <li><strong>验收</strong>　中英文、390 和 1280 像素下从入口能找到错误定位、修复与读回结果。复用现有浏览器检查和案例脚本，核对示例包路径、版本及实际输出。</li>
 </ul>
+<p><strong>本地进展</strong>　README 将完整基准折叠，保留首轮 Excel 导出和无改动重建中位数。首页可直达 <code>#try-sword</code>、<code>#try-quest</code>、<code>#try-readers</code>。铁剑输入合法时可继续，任务 5001 的 Lua 回放展示修改后的副本。切换 C# / C++ 可查看命令、运行环境和标准工程断言，继续到独立 Runtime 接入。Wiki 首页、侧栏和下一步链接指向相应静态小节。</p>
+<p><strong>结果边界</strong>　<code>review</code> 的 Lua 读回为药草 2003。<code>csharp</code> 与 <code>cpp</code> 在各自的新目录重新导出原始标准工程，验证第一笔消耗指向铁矿石 2001。读者无需先执行上一条命令。页面只展示本地测试中的代码和预期结果，运行示例需在自己的环境执行。</p>
 <h4 id="design-0-104--p1-离线阅读与跨渠道回归">10.4 · P1 离线阅读与跨渠道回归</h4>
 <ul>
 <li>在已有搜索、位置保持和语言映射上补齐“规则 → 错误码 → 修复 → 返回原段”的往返路径。区分当前文件内可用、需要下载包和需要联网的操作。Wiki 与 Pages 链接复用稳定章节标识，保留旧锚点。</li>
@@ -10769,6 +10771,8 @@ function mountSword(form) {
     const attack = field.value.trim();
     const valid = validSwordAttack(attack);
     output.classList.toggle('conflict', !valid);
+    const next = form.querySelector('.questNext');
+    if (next) next.hidden = !valid;
     output.textContent = valid
       ? 'items.json\n' + JSON.stringify({id,name,attack}) +
         '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
@@ -11486,13 +11490,13 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home' && id !== 'case-gallery';
+    home.hidden = !['home','case-gallery','try-sword','try-quest','try-readers'].includes(id);
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      if (id === 'case-gallery') byId(id).scrollIntoView();
+      if (id !== 'home') byId(id).scrollIntoView();
       else window.scrollTo(0, 0);
       return;
     }
@@ -11806,7 +11810,8 @@ route();
     if (!switcher) return;
     reading = current;
     const section = current?.matches('h2,h3,h4,h5,h6');
-    const equivalent = local ? peers[current?.id] : current?.dataset.peer;
+    const demo = current?.closest('#try-sword,#try-quest,#try-readers')?.id;
+    const equivalent = local ? peers[current?.id] : demo || current?.dataset.peer;
     const fallback = section && !equivalent;
     const caption = local ? label('English','中文') : language;
     const text = caption + (fallback ? label(' · 章首',' · Top') : '');
@@ -11822,7 +11827,7 @@ route();
     const parent = current?.closest('article,.lesson');
     const target = equivalent || peers[parent?.id] || 'en-quick-start';
     switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
-      new URL('en/',canonical).href : '#' + target;
+      new URL('en/'+(demo?'#'+demo:''),canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
   }
   const shareNotice = make(document.body,'div','','shareNotice');

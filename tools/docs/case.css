@@ -69,3 +69,20 @@
   .reviewSides strong{width:100%}
   .reviewSteps button{padding:6px 8px;font-size:13px}
 }
+
+#try-sword,#try-quest,#try-readers{scroll-margin-top:95px}
+.questNext,.readerNext{display:block;width:fit-content;margin-top:18px;font-weight:650}
+.questNext[hidden],.readerTrial [hidden]{display:none!important}
+.swordDemo .questNext,.swordDemo .questNext:hover{color:#aef1df}
+.readerTrial{border-block:1px solid #c5ded9;padding:32px 0;line-height:1.65;overflow-wrap:anywhere}
+.readerTrial h2{font-size:clamp(23px,3vw,32px);margin:6px 0 10px;line-height:1.3}
+.readerTrial p{margin:10px 0 16px}
+.trialCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+.trialCompare div{border-radius:10px;background:#eef3f7;color:#425b70;padding:15px 18px;font-size:14px}
+.trialCompare div+div{color:#07594f;background:#def5ed}
+.trialCompare strong{display:block;font:600 16px/1.6 ui-monospace,monospace;margin-top:3px}
+.trialSelect{display:flex;gap:8px;margin-top:20px}
+.trialSelect button{font:650 16px system-ui;cursor:pointer;border:1px solid #94bdb8;background:white;color:#07594f;padding:10px 28px;border-radius:8px}
+.trialSelect button[aria-pressed=true]{background:#086c64;color:white;border-color:#086c64}
+.readerTrial summary{cursor:pointer;color:#086c64;font-weight:600}
+.readerTrial pre,.readerTrial pre code{white-space:pre-wrap;overflow-wrap:anywhere}

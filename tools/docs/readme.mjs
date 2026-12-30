@@ -1,9 +1,10 @@
 import { exportExamples } from './catalog-examples.mjs';
 import { englishRecipes, catalogRows } from './catalog.mjs';
-import { sourceCommands } from './cli-commands.mjs';
+import { readers } from './journey.mjs';
+import { result as review } from './review.mjs';
 import { ci } from './downloads.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { landingCfs, swordCsv, swordCommand, swordRead, sourceFile } from './game-cases.mjs';
+import { landingCfs, swordCsv, swordCommand, swordRead, sourceFile, trialCommand } from './game-cases.mjs';
 import { inventory, measurements } from './reference.mjs';
 
 const start = '<!-- generated:sword · npm run docs:build --prefix tools/docs -->';
@@ -27,7 +28,7 @@ function showcase(en) {
   const {headers,rows,intro,method,setup,archive,game,micro,paired,sampleLabel,rowCount,excelTime,parallel} = measurements(en);
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');
-  const commands = [swordCommand, swordRead('lua')].join('\n');
+  const commands = [swordCommand, swordRead('py')].join('\n');
   for (const ext of ['lua','py']) {
     if (!swordRead(ext).endsWith(' '+attack)) throw Error('Wrong example attack in '+ext+' command');
   }
@@ -44,50 +45,46 @@ function showcase(en) {
       [t('游戏读取','Read in Lua'),lookup+' → '+result]
     ]),
     '### '+t('从源码试用铁剑','Try the sword from source'),
-    t('准备 Rust 和 Python 3.9+，在含 `Cargo.toml` 的仓库根目录运行。脚本从手册提取 DSL 与 CSV，在临时目录验证导出、越界和恢复。有 Lua 时还会运行[生成代码的查询示例](tools/distribution/cases/read_sword.lua)。',
-      'With Rust and Python 3.9+, run these commands beside `Cargo.toml` in the repository root. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).'),
+    t('用 Rust 和 Python 3.9+ 在[源码](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip)根目录运行，无需登录。',
+      'Run at the root of the [source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) with Rust and Python 3.9+. No sign-in required.'),
     '```sh\ncargo build --locked\npython3 tools/distribution/try_sword.py\n```',
-    t('预期看到 `PASS Iron Sword 1001`。没有账号也可以[下载源码](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip)后解压试用。',
-      'Look for `PASS Iron Sword 1001`. You can also [download the source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) without signing in and extract it first.'),
+    t('看到 `PASS Iron Sword 1001` 即已验证导出、报错和修复。安装 Lua 后还会运行生成的查询代码。',
+      '`PASS Iron Sword 1001` confirms export, rejection and recovery. With Lua installed, the script also checks the generated lookup.'),
     '### '+t('下载 CLI 和示例','Download the CLI and examples'),
-    t('登录 GitHub，打开 [main 的成功构建]('+ci+')。查看成功运行摘要的 **Ready / 可试用** 清单，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。缺少清单、目标平台、附件过期或没有账号时可[直接从源码试用]('+source+')。',
-      'Sign in to GitHub and pick a successful [main CI run]('+ci+'). Check the **Ready** list in its summary. Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. If the list or platform is missing, artifacts expired or you cannot sign in, [try the source checkout]('+source+').'),
-    t('按操作系统和 CPU 选择平台包，解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。有正式版后可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。',
-      'Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).'),
-    t('接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按[接入步骤](tools/distribution/cases/README.md)验证 C# 或 C++。只跑示例无需另装 Runtime。',
-      'For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the [C# or C++ integration steps](tools/distribution/cases/README.md). The examples run independently.'),
-    t('先导出。退出成功后，若清单 `readers` 含 `cases/read_sword.lua` 且已安装 Lua 5.3+，再执行第二行。','Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.'),
+    t('登录 GitHub，从[成功构建]('+ci+')的 **Ready** 清单下载同一提交的平台包和 `examples`。解开两层归档，将 CLI 加入 PATH。附件过期时可[从源码试用]('+source+')。',
+      'Sign in to GitHub. From the **Ready** list of [one successful build]('+ci+'), download your platform and `examples`. Unpack both layers and add the CLI to PATH. Expired artifacts? [Use the source]('+source+').'),
+    t('在 `examples.json` 所在目录核对 `config-forge --version`，再导出并读回铁剑（Python 3.9+）。',
+      'Match `config-forge --version` to `examples.json`. In that directory, export the sword and read it back with Python 3.9+.'),
     '```sh\n'+commands+'\n```',
-    t('没有 Lua 或旧包不含 Lua 脚本时，若清单含 `cases/read_sword.py`，用 ','Without Lua or its script, if `cases/read_sword.py` is listed, run ')+code(swordRead('py'))+
-      t(' 验证 JSON。更早版本请按随包手册操作。',' to verify JSON. For older packages follow the bundled manual.'),
-    '### '+t('查错和下一步','Troubleshooting and next steps'),
-    table([t('任务','Task'),t('入口','Start here')],[
-      [t('查错误码','Look up an error'), t('下载 '+manual+' 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 '+error+'。修复后重新预检。','Use **Download raw file** on '+manual+', open it and select English. Press `Ctrl/⌘ + K` and paste '+error+'. Fix the value and preview again.')],
-      [t('查引用','Find references'),t('在手册搜索 `refs`，查看哪些表引用铁矿石 2001。','Search the manual for `refs` to find uses of Iron Ore 2001.')],
-      [t('运行游戏案例','Run game examples'),t('在含 `examples.json` 的解压目录按[案例说明](tools/distribution/cases/README.md)运行。','Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`.')],
-      [t('编辑 .cfs','Edit .cfs files'),t('同一次 CI 提供 [VS Code](editors/vscode/README.md) 和 [Zed](editors/zed/INSTALL.md) 插件，请搭配同版 CLI。','Get the [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md) extension and CLI from the same CI run.')]
+    t('**从单表到关联查询**　以下示例各用一个新目录。Lua 读取改表副本，C# 和 C++ 分别验证原始工程。',
+      '**From one row to related tables**　Each command uses a fresh directory. Lua reads the edited copy. C# and C++ each verify the original project.'),
+    table([t('任务','Task'),t('在示例包运行','Run in the examples package'),t('预期结果','Expected result')],[
+      ['['+t('任务','Quest')+' '+review.quest+'](tools/distribution/cases/README.md#quest-5001--任务改表) · Lua 5.3+',code(trialCommand('review')),review.runtime.slice(1).join(' · ')],
+      ...readers.map(r=>[r.label+' · '+r.requires,code(r.command),code('PASS '+r.id)+' · '+review.change.before+' Iron Ore'])
     ]),
-    '<details>\n<summary>'+t('源码用户：预检标准工程并反查铁矿石','Source checkout · preview the standard project and find uses of Iron Ore')+'</summary>\n\n'+
-      t('在含 `Cargo.toml` 的仓库根目录运行。去掉第一行的 `--dry-run` 可生成客户端文件。','Run at the repository root containing `Cargo.toml`. Remove `--dry-run` from the first line to write client files.')+
-      '\n\n```sh\n'+sourceCommands.join('\n')+'\n```\n\n</details>',
+    t('接入自己的工程时，另取同版 `runtime`，按[独立接入步骤](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包)替换读取器。',
+      'For your own game, get the matching `runtime` and follow the [standalone integration steps](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包).'),
+    '### '+t('查错和下一步','Troubleshooting and next steps'),
+    t('下载 '+manual+' 原文件，按 `Ctrl/⌘ + K` 搜索 '+error+' 或 `refs`。编辑 `.cfs` 可使用 [VS Code](editors/vscode/README.md) 或 [Zed](editors/zed/INSTALL.md)。',
+      'Download the raw '+manual+', open it and select English. Press `Ctrl/⌘ + K` to find '+error+' or `refs`. Edit `.cfs` in [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md).'),
+    '## '+t('核心能力','Features'),
+    t('按目标筛选客户端与服务端数据，在导出前检查引用、资源和跨表规则。[生成代码能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)',
+      'Filter client and server data by target. Check references, assets and cross-table rules before export. [Code generation matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)'),
     '## '+t('内置校验器','Built-in validators'),
     t('按任务选择规则，点击规则名查看配置示例。','Choose a rule by task. Each rule links to a configuration example, a failing input and a fix.'),
     table([t('检查内容','What to check'),checks],catalogRows(en,'validators',inventory.rules,true)),
-    t('用 `config-forge validators list` 核对本机版本，用 `config-forge validators describe range` 查看一条规则的参数。',
-      'Run `config-forge validators list` to check your build or `config-forge validators describe range` for one rule’s parameters.'),
     '## '+t('导出类型','Export types'),
     table([t('用途','Use'),exports],catalogRows(en,'exports',inventory.generatorNames,true)),
-    t('在 DSL 的 `target` 中使用这些标识，例如 `export json { output = "out"; }`。详见 [DSL 导出配置](docs/Manual/dsl.md#选择目标并导出)。',
-      'Use these identifiers inside a DSL `target`, for example `export json { output = "out"; }`. See the [DSL export example](docs/Manual/dsl.md#选择目标并导出) (Chinese).'),
     '## '+t('构建性能','Build performance'),
-    intro,
+    intro+' '+setup,
+    '<details>\n<summary>'+t('Excel 明细、真实工程与 Criterion 微基准','Excel results, game project and Criterion benchmarks')+'</summary>',
     table(headers,rows),
-    '<sub>'+setup+' · '+method+' ['+sampleLabel+']('+archive+') · ['+
+    '<sub>'+method+' ['+sampleLabel+']('+archive+') · ['+
       t('复测方法','Method')+'](docs/Tech/build-benchmarks.md#更新公开样本)</sub>',
     '### '+game.title,
     table(game.headers,game.rows),
     '<sub>'+game.note+' ['+sampleLabel+']('+paired+')</sub>',
-    '<details>\n<summary>'+micro.title+'</summary>\n\n'+micro.note+'\n\n'+table(micro.headers,micro.rows)+
+    '### '+micro.title+'\n\n'+micro.note+'\n\n'+table(micro.headers,micro.rows)+
       '\n\n['+t('微基准方案与命令','Benchmark setup and commands')+'](docs/Tech/build-benchmarks.md#criterion-微基准)\n\n</details>'
   ].join('\n\n');
 }

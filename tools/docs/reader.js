@@ -168,7 +168,8 @@
     if (!switcher) return;
     reading = current;
     const section = current?.matches('h2,h3,h4,h5,h6');
-    const equivalent = local ? peers[current?.id] : current?.dataset.peer;
+    const demo = current?.closest('#try-sword,#try-quest,#try-readers')?.id;
+    const equivalent = local ? peers[current?.id] : demo || current?.dataset.peer;
     const fallback = section && !equivalent;
     const caption = local ? label('English','中文') : language;
     const text = caption + (fallback ? label(' · 章首',' · Top') : '');
@@ -184,7 +185,7 @@
     const parent = current?.closest('article,.lesson');
     const target = equivalent || peers[parent?.id] || 'en-quick-start';
     switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
-      new URL('en/',canonical).href : '#' + target;
+      new URL('en/'+(demo?'#'+demo:''),canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
   }
   const shareNotice = make(document.body,'div','','shareNotice');

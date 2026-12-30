@@ -24,52 +24,43 @@ Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and g
 
 ### Try the sword from source
 
-With Rust and Python 3.9+, run these commands beside `Cargo.toml` in the repository root. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).
+Run at the root of the [source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) with Rust and Python 3.9+. No sign-in required.
 
 ```sh
 cargo build --locked
 python3 tools/distribution/try_sword.py
 ```
 
-Look for `PASS Iron Sword 1001`. You can also [download the source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) without signing in and extract it first.
+`PASS Iron Sword 1001` confirms export, rejection and recovery. With Lua installed, the script also checks the generated lookup.
 
 ### Download the CLI and examples
 
-Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess). Check the **Ready** list in its summary. Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. If the list or platform is missing, artifacts expired or you cannot sign in, [try the source checkout](#try-the-sword-from-source).
+Sign in to GitHub. From the **Ready** list of [one successful build](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess), download your platform and `examples`. Unpack both layers and add the CLI to PATH. Expired artifacts? [Use the source](#try-the-sword-from-source).
 
-Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).
-
-For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the [C# or C++ integration steps](tools/distribution/cases/README.md). The examples run independently.
-
-Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.
+Match `config-forge --version` to `examples.json`. In that directory, export the sword and read it back with Python 3.9+.
 
 ```sh
 config-forge --project sword/ConfigForge.cfs --target client
-lua cases/read_sword.lua 15
+python3 cases/read_sword.py 15
 ```
 
-Without Lua or its script, if `cases/read_sword.py` is listed, run `python3 cases/read_sword.py 15` to verify JSON. For older packages follow the bundled manual.
+**From one row to related tables**　Each command uses a fresh directory. Lua reads the edited copy. C# and C++ each verify the original project.
+
+| Task | Run in the examples package | Expected result |
+| --- | --- | --- |
+| [Quest 5001](tools/distribution/cases/README.md#quest-5001--任务改表) · Lua 5.3+ | `python3 cases/run.py review --output ore-review` | 2003 · Health Herb |
+| C# · .NET 8 SDK | `python3 cases/run.py csharp --output demo-csharp` | `PASS csharp` · 2001 Iron Ore |
+| C++ · CMake 3.20+ · CTest · C++17 | `python3 cases/run.py cpp --output demo-cpp` | `PASS cpp` · 2001 Iron Ore |
+
+For your own game, get the matching `runtime` and follow the [standalone integration steps](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包).
 
 ### Troubleshooting and next steps
 
-| Task | Start here |
-| --- | --- |
-| Look up an error | Use **Download raw file** on [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `CF_VALIDATION_RANGE_VIOLATION`. Fix the value and preview again. |
-| Find references | Search the manual for `refs` to find uses of Iron Ore 2001. |
-| Run game examples | Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`. |
-| Edit .cfs files | Get the [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md) extension and CLI from the same CI run. |
+Download the raw [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` to find `CF_VALIDATION_RANGE_VIOLATION` or `refs`. Edit `.cfs` in [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md).
 
-<details>
-<summary>Source checkout · preview the standard project and find uses of Iron Ore</summary>
+## Features
 
-Run at the repository root containing `Cargo.toml`. Remove `--dry-run` from the first line to write client files.
-
-```sh
-cargo run -- --project tests/fixtures/standard_project/ConfigForge.toml --target client --dry-run
-cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --target client --table items --key 2001
-```
-
-</details>
+Filter client and server data by target. Check references, assets and cross-table rules before export. [Code generation matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)
 
 ## Built-in validators
 
@@ -85,8 +76,6 @@ Choose a rule by task. Each rule links to a configuration example, a failing inp
 | Sequences and intervals | [`continuous`](docs/Manual/catalog.en.md#continuous) · [`monotonic`](docs/Manual/catalog.en.md#monotonic) · [`interval_coverage`](docs/Manual/catalog.en.md#interval_coverage) · [`no_gap`](docs/Manual/catalog.en.md#no_gap) · [`no_overlap`](docs/Manual/catalog.en.md#no_overlap) |
 | References and graphs | [`foreign_key`](docs/Manual/catalog.en.md#foreign_key) · [`max_depth`](docs/Manual/catalog.en.md#max_depth) · [`no_cycle`](docs/Manual/catalog.en.md#no_cycle) · [`no_isolated`](docs/Manual/catalog.en.md#no_isolated) · [`reachable`](docs/Manual/catalog.en.md#reachable) · [`symmetric_relation`](docs/Manual/catalog.en.md#symmetric_relation) |
 
-Run `config-forge validators list` to check your build or `config-forge validators describe range` for one rule’s parameters.
-
 ## Export types
 
 | Use | 14 export types |
@@ -97,11 +86,12 @@ Run `config-forge validators list` to check your build or `config-forge validato
 | Localization and assets | [`gettext_pot`](docs/Manual/catalog.en.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.en.md#export-asset_manifest) |
 | Dictionaries and reports | [`schema_doc`](docs/Manual/catalog.en.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.en.md#export-validation_report) |
 
-Use these identifiers inside a DSL `target`, for example `export json { output = "out"; }`. See the [DSL export example](docs/Manual/dsl.md#选择目标并导出) (Chinese).
-
 ## Build performance
 
-With 4 workers, the first export of 500,000 Excel rows of integers to JSON, binary and MessagePack took a median of 761.12 ms. Rebuilding unchanged inputs took 66.74 ms.
+With 4 workers, the first export of 500,000 Excel rows of integers to JSON, binary and MessagePack took a median of 761.12 ms. Rebuilding unchanged inputs took 66.74 ms. Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 workers
+
+<details>
+<summary>Excel results, game project and Criterion benchmarks</summary>
 
 | Excel rows | Build | Median | P90 | Peak RSS | Rows/s | Output |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -110,7 +100,7 @@ With 4 workers, the first export of 500,000 Excel rows of integers to JSON, bina
 | 200,000 · mixed | First export | 397.33 ms | 402.10 ms | 134.0 MiB | 503,358 | 92.5 MiB |
 | 200,000 · mixed | Unchanged | 33.18 ms | 34.16 ms | 18.4 MiB | — | 92.5 MiB |
 
-<sub>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 workers · One XLSX sheet with 10 columns. Mixed rows include Chinese text, booleans, decimals and cached formula results. Each phase includes 10 Release CLI runs after two warm-ups, including startup and writes. Peak RSS is a median. [Samples](tools/docs/benchmark.json) · [Method](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
+<sub>One XLSX sheet with 10 columns. Mixed rows include Chinese text, booleans, decimals and cached formula results. Each phase includes 10 Release CLI runs after two warm-ups, including startup and writes. Peak RSS is a median. [Samples](tools/docs/benchmark.json) · [Method](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
 
 ### Game project · First build, rebuild and single-field edit
 
@@ -125,8 +115,7 @@ With 4 workers, the first export of 500,000 Excel rows of integers to JSON, bina
 
 <sub>GameConfig c6d9253 · CLI 4b39abd · 40 runs per action, 4 workers. Windows 11 ran in Parallels. Rebuilds restarted the CLI in a later second. Compare within each platform only. [Samples](docs/Archive/2026-12-30-paired-publication.json)</sub>
 
-<details>
-<summary>Criterion microbenchmarks · Parsing, validation and encoding</summary>
+### Criterion microbenchmarks · Parsing, validation and encoding
 
 Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times normalized by iteration count. Encoding uses a counting sink. Inputs differ across groups. These times do not add up to CLI latency.
 
@@ -157,24 +146,9 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 
 <!-- /generated:sword -->
 
-## Features
-
-- Tables, enums, structs, scalar lists, polymorphic fragments, indexes, foreign keys, defaults, and target tags.
-- Local CSV/XLSX sources, with mixed providers under the supported multi-source and override rules. Remote Sheet providers are planned.
-- Target-aware validation and asset reference checks/completion; range, regex, string length, conditional required, comparison, sum, and monotonic rules.
-- JSON, MessagePack, and ConfigForge binary runtime data; Lua embedded data/code; gettext POT and asset manifests. CSV output is available for asset manifests and validation reports.
-- Generated access code for Rust, C++, Unreal C++, C#, Java, and TypeScript; Lua access helpers accompany embedded data. See the [backend capability matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) for each backend's scope.
-- HTML/Markdown/JSON/CSV validation reports and Markdown/HTML schema documentation with table relationships and source maps.
-
 ## Documentation and development
 
-- [Designer workflow](docs/Manual/editing.md), [runtime integration](docs/Manual/runtime-integration.md), [QA](docs/Design/12-qa.md) (Chinese).
-- [Minimal project](docs/Manual/first-project.md), [configuration](docs/Design/03-configuration.md), and [CLI design notes](docs/Design/06-export-cli.md#66-cli-总体形式) (Chinese).
-- [Documentation map](docs/README.md), [feature status](docs/Design/README.md), and [Design HTML reading edition](docs/Design/html/index.html).
-- [Architecture](docs/Implementation/01-module-outline.md), [code/commit conventions](docs/code-style.md), and [test/CI matrix](docs/Tech/test-ci-matrix.md).
-- [AGENTS.md](AGENTS.md) is the short agent entry index; human and AI-assisted contributions use the same canonical docs.
-
-Report bugs through [GitHub Issues](https://github.com/watsonsong/ConfigForge/issues). Before submitting code changes, run `cargo fmt`, `cargo lint`, and `cargo test`, including relevant runtime harnesses. Documentation-only changes follow the [documentation maintenance workflow](docs/Tech/documentation-maintenance.md).
+[Documentation map](docs/README.md) · [Feature status](docs/Design/README.md) · [Contributing](docs/code-style.md) · [Tests](docs/Tech/test-ci-matrix.md) · [Issues](https://github.com/watsonsong/ConfigForge/issues)
 
 ## License
 

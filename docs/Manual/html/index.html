@@ -456,6 +456,23 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
   .reviewSides strong{width:100%}
   .reviewSteps button{padding:6px 8px;font-size:13px}
 }
+
+#try-sword,#try-quest,#try-readers{scroll-margin-top:95px}
+.questNext,.readerNext{display:block;width:fit-content;margin-top:18px;font-weight:650}
+.questNext[hidden],.readerTrial [hidden]{display:none!important}
+.swordDemo .questNext,.swordDemo .questNext:hover{color:#aef1df}
+.readerTrial{border-block:1px solid #c5ded9;padding:32px 0;line-height:1.65;overflow-wrap:anywhere}
+.readerTrial h2{font-size:clamp(23px,3vw,32px);margin:6px 0 10px;line-height:1.3}
+.readerTrial p{margin:10px 0 16px}
+.trialCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+.trialCompare div{border-radius:10px;background:#eef3f7;color:#425b70;padding:15px 18px;font-size:14px}
+.trialCompare div+div{color:#07594f;background:#def5ed}
+.trialCompare strong{display:block;font:600 16px/1.6 ui-monospace,monospace;margin-top:3px}
+.trialSelect{display:flex;gap:8px;margin-top:20px}
+.trialSelect button{font:650 16px system-ui;cursor:pointer;border:1px solid #94bdb8;background:white;color:#07594f;padding:10px 28px;border-radius:8px}
+.trialSelect button[aria-pressed=true]{background:#086c64;color:white;border-color:#086c64}
+.readerTrial summary{cursor:pointer;color:#086c64;font-weight:600}
+.readerTrial pre,.readerTrial pre code{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <link rel="sitemap" type="application/xml" href="https://watsonsong.github.io/ConfigForge/sitemap.xml">
 </head>
@@ -917,26 +934,27 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
     <div class="pitch">
       <small>CONFIGFORGE　/　游戏配置工具</small>
       <h1>从一把铁剑，<br>到<span>游戏里的数据</span></h1>
-      <p>用 ConfigForge DSL 定义道具。把攻击力改成 150，看看哪行出错。修复为 15，再按 ID 读回游戏数据。</p>
+      <p>用 DSL 定义铁剑，把攻击力改到 150，再修复为 15。接着改一笔任务消耗，看看游戏如何读到关联的道具。</p>
       <div class="actions">
-        <a href="#lab-sword">动手改铁剑 →</a>
-        <a href="#design-0">快速开始</a>
+        <a href="#try-sword">在线改铁剑 →</a>
+        <a href="#design-0-用-cfs-导出一把铁剑">本地跑一次</a>
         <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="release">下载工具</a>
       </div>
     </div>
-    <form class="demo swordDemo" data-lesson="sword" data-item="1001" data-name="Iron Sword" lang="zh-CN" hidden>
-    <fieldset><legend>铁剑 · 1001 <span>浏览器模拟</span></legend>
+    <form id="try-sword" tabindex="-1" class="demo swordDemo" data-lesson="sword" data-item="1001" data-name="Iron Sword" lang="zh-CN" hidden>
+    <fieldset><legend>01　/　铁剑 · 1001 <span>浏览器模拟</span></legend>
     <div class="swordRule">ConfigForge.cfs　<b>@range(1, 99) attack: u32;</b></div>
-    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="10"></label>
+    <div class="options"><label>attack <input name="attack" inputmode="numeric" value="15"></label>
     <button type="button" data-value="150">试错 150</button>
     <button type="button" data-value="15">修复 15</button></div>
     <output class="card" aria-live="polite"></output>
     <div class="swordNext"><button type="reset">重置</button>
-    <a href="#design-0">用 CLI 导出并读回 →</a></div></fieldset></form>
+    <a href="#design-0">用 CLI 导出并读回 →</a></div>
+    <a class="questNext" href="#try-quest">下一步 · 修改任务 5001 →</a></fieldset></form>
   </div>
   <section class="proof"><div class="proofLinks"><a href="#editing-quest-5001"><strong>3 张表 · 4 处引用 ↗</strong>保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。</a><a href="#parameters-内置校验器"><strong>34 种内置校验器 ↗</strong>按字段、列表、掉落池和任务依赖选规则。</a><a href="#parameters-导出类型"><strong>14 种导出类型 ↗</strong>查看数据、访问代码和报告的导出标识。</a></div></section>
-  <section class="questReview" aria-label="Quest 5001">
-    <small>QUEST 5001　/　标准工程实测回放</small>
+  <section id="try-quest" tabindex="-1" class="questReview" aria-label="Quest 5001">
+    <small>02　/　QUEST 5001　/　标准工程实测回放</small>
     <h2>只改一笔任务消耗，会影响谁？</h2>
     <p>把第一笔消耗从铁矿石换成药草，保留原奖励。</p>
     <div class="reviewSteps"><button type="button" data-step="试填 404 →">1 · 查引用</button><button type="button" data-step="改为 2003 →">2 · 定位报错</button><button type="button" data-step="查看增量导出 →">3 · 比较修复</button><button type="button" data-step="用 Lua 读回 →">4 · 增量导出</button><button type="button" data-step="重新体验 ↺">5 · 运行时</button></div>
@@ -987,6 +1005,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
     </div>
     <div class="reviewActions"><button class="reviewNext" type="button"></button>
       <a href="#editing-quest-5001">用 CLI 和 Lua 复现 →</a></div>
+    <a class="readerNext" href="#try-readers" hidden>下一步 · 用 C# 或 C++ 验证任务消耗 →</a>
     <script>(function mountReview(root) {
   const cost = root.querySelector('select');
   const steps = [...root.querySelectorAll('[data-step]')];
@@ -1004,6 +1023,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
     steps.forEach((step,n) => step.setAttribute('aria-pressed', n===i));
     panels.forEach((panel,n) => panel.hidden = n!==i);
     next.textContent = steps[i].dataset.step;
+    root.querySelector('.readerNext').hidden = i!==steps.length-1;
     if (!i) side('client');
   }
   targets.forEach(button => button.onclick = () => side(button.dataset.side));
@@ -1011,6 +1031,46 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
   cost.onchange = () => show(cost.selectedIndex);
   next.onclick = () => show((index+1)%steps.length);
   show(0);
+})(document.currentScript.parentElement)</script>
+  </section>
+  <section id="try-readers" class="readerTrial" tabindex="-1">
+    <small>03　/　本地验证</small>
+    <h2>用游戏代码查任务的第一笔消耗</h2>
+    <p>刚才的 Lua 回放读取改表副本。下面两个示例各自从原始标准工程导出，在独立目录验证同一个关联。</p>
+    <div class="trialCompare">
+      <div>改表副本 · Lua<strong>5001 → 2003 · Health Herb</strong></div>
+      <div>原始工程 · C# / C++<strong>5001 → 2001 · Iron Ore</strong></div>
+    </div>
+    <div class="trialSelect" role="group" aria-label="选择语言"><button type="button" data-reader="csharp" aria-pressed="true">C#</button><button type="button" data-reader="cpp" aria-pressed="false">C++</button></div>
+    <p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">下载示例包 ↓</a> · 在含 examples.json 的目录用同版 CLI 和 Python 3.9+ 运行。</p>
+    <div data-language="csharp" >
+      <b>.NET 8 SDK</b>　<span>JSON · MessagePack · Binary</span>
+      <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py csharp <span class="hljs-attr">--output</span> demo-csharp</code></pre>
+
+      <p>成功时显示 <strong>PASS csharp</strong> · <a href="#runtime-c-读取三种格式">打开 C# 接入指南 →</a></p>
+      <details><summary>查看测试中的关联断言</summary>
+      <pre class="syntax"><code class="language-cs">Check(ReferenceEquals(data.Quests.GetById(<span class="hljs-number">5001</span>)?.Costs?[<span class="hljs-number">0</span>].LookupItemId(data), data.Items.GetById(<span class="hljs-number">2001</span>)), label + <span class="hljs-string">&quot;: struct list lookup failed&quot;</span>);</code></pre>
+</details>
+    </div><div data-language="cpp" hidden>
+      <b>CMake 3.20+ · CTest · C++17</b>　<span>Binary</span>
+      <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py cpp <span class="hljs-attr">--output</span> demo-cpp</code></pre>
+
+      <p>成功时显示 <strong>PASS cpp</strong> · <a href="#runtime-c-读取二进制数据">打开 C++ 接入指南 →</a></p>
+      <details><summary>查看测试中的关联断言</summary>
+      <pre class="syntax"><code class="language-cpp"><span class="hljs-type">const</span> <span class="hljs-keyword">auto</span>* quest = data.<span class="hljs-built_in">Quests</span>().<span class="hljs-built_in">GetById</span>(<span class="hljs-number">5001</span>);
+<span class="hljs-keyword">if</span> (!quest || !quest-&gt;costs || quest-&gt;costs-&gt;<span class="hljs-built_in">at</span>(<span class="hljs-number">0</span>).<span class="hljs-built_in">LookupItemId</span>(data) != data.<span class="hljs-built_in">Items</span>().<span class="hljs-built_in">GetById</span>(<span class="hljs-number">2001</span>)) {
+    <span class="hljs-keyword">throw</span> std::<span class="hljs-built_in">runtime_error</span>(<span class="hljs-string">&quot;struct list lookup failed&quot;</span>);
+}</code></pre>
+</details>
+    </div>
+    <p><a href="#runtime-使用-runtime-包">接入自己的工程 · 使用独立 Runtime 包 →</a></p>
+    <script>(function chooseReader(root) {
+  const buttons = root.querySelectorAll('[data-reader]');
+  for (const choice of buttons) choice.onclick = () => {
+    for (const button of buttons) button.setAttribute('aria-pressed',button===choice);
+    for (const panel of root.querySelectorAll('[data-language]'))
+      panel.hidden = panel.dataset.language!==choice.dataset.reader;
+  };
 })(document.currentScript.parentElement)</script>
   </section>
   <section class="explore splitDemo">
@@ -24255,6 +24315,8 @@ function mountSword(form) {
     const attack = field.value.trim();
     const valid = validSwordAttack(attack);
     output.classList.toggle('conflict', !valid);
+    const next = form.querySelector('.questNext');
+    if (next) next.hidden = !valid;
     output.textContent = valid
       ? 'items.json\n' + JSON.stringify({id,name,attack}) +
         '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
@@ -25266,13 +25328,13 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home' && id !== 'case-gallery';
+    home.hidden = !['home','case-gallery','try-sword','try-quest','try-readers'].includes(id);
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      if (id === 'case-gallery') byId(id).scrollIntoView();
+      if (id !== 'home') byId(id).scrollIntoView();
       else window.scrollTo(0, 0);
       return;
     }
@@ -25586,7 +25648,8 @@ route();
     if (!switcher) return;
     reading = current;
     const section = current?.matches('h2,h3,h4,h5,h6');
-    const equivalent = local ? peers[current?.id] : current?.dataset.peer;
+    const demo = current?.closest('#try-sword,#try-quest,#try-readers')?.id;
+    const equivalent = local ? peers[current?.id] : demo || current?.dataset.peer;
     const fallback = section && !equivalent;
     const caption = local ? label('English','中文') : language;
     const text = caption + (fallback ? label(' · 章首',' · Top') : '');
@@ -25602,7 +25665,7 @@ route();
     const parent = current?.closest('article,.lesson');
     const target = equivalent || peers[parent?.id] || 'en-quick-start';
     switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
-      new URL('en/',canonical).href : '#' + target;
+      new URL('en/'+(demo?'#'+demo:''),canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
   }
   const shareNotice = make(document.body,'div','','shareNotice');

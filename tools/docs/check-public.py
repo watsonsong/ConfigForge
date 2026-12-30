@@ -82,6 +82,9 @@ def check_site(folder, version):
     assert len(locations) == len(pages)
     assert (folder / "reader.js").is_file()
     for lang in ("zh-CN", "en"):
+        home = site + lang + "/"
+        assert {"try-sword", "try-quest", "try-readers"} <= pages[home].ids
+        assert any(urljoin(home, link) == site+"game-systems.zip" for link in pages[home].links)
         index = (folder / f"search-{lang}.js").read_text(encoding="utf8")
         rows = json.loads(index.removeprefix("window.configForgeSearch=").removesuffix(";\n"))
         indexed = set()
@@ -257,6 +260,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         assert "ConfigForge "+version in body
         assert body.splitlines()[1].startswith("# "), home
         top = body.split("## ")[0]
+        assert site + ("en/" if prefix else "zh-CN/") + "#try-sword)" in top
         for route in ("Quick-Start#"+("choose-a-download" if prefix else "选择下载与安装"),
                       "Quick-Start#"+("add-a-column-to-the-sword" if prefix else "给铁剑新增一列"),
                       "Parameters#"+("built-in-validators" if prefix else "内置校验器"),
@@ -266,6 +270,14 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         for key in ("CLI", "Errors", "Editing", "Runtime"):
             link = "(" + base + prefix + key + ")"
             assert link in sidebar and link in body.split("## ")[0], link
+        readers = ["c-with-json-messagepack-and-binary-files", "c17-with-the-binary-reader"] if prefix else [
+            "c-读取三种格式", "c-读取二进制数据"]
+        for step in ["Quick-Start#"+("export-and-test-the-limit" if prefix else "用-cfs-导出一把铁剑"),
+                     "Editing#quest-5001", *["Runtime#"+reader for reader in readers]]:
+            link = "(" + base + prefix + step + ")"
+            assert link in sidebar and link in top, link
+            if step.startswith("Runtime"):
+                assert link in (wiki / (prefix+"Editing.md")).read_text(encoding="utf8")
         errors = (wiki / (prefix+"Errors.md")).read_text(encoding="utf8")
         codes = re.findall(r"^### (\S+)$", errors, re.M)
         assert codes and re.findall(r"\[`([^`]+)`\]\(" + re.escape(base + prefix + "Errors#"), errors) == codes

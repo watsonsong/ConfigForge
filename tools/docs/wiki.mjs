@@ -1,9 +1,11 @@
+import { result } from './review.mjs';
+import { readers } from './journey.mjs';
 import { scenarios, pageName } from './game-cases.mjs';
 import { tasks, tutorials } from './manual.mjs';
 
 // Use the same keys as the task catalog and the same heading IDs as Pages.
 const shortcuts = [
-  ['Quick-Start','试用铁剑','Try the sword'], ['CLI','导出','Export'], ['Errors','报错','Errors'],
+  ['CLI','导出','Export'], ['Errors','报错','Errors'],
   ['Editing','查引用','References'], ['Runtime','运行时','Runtime']
 ];
 
@@ -14,7 +16,15 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
   const labs = new Map(tutorials.map(([,id,key])=>[key,id]));
   const preview = label.startsWith('开发') ? 'Development preview' : label;
   const groups = tasks.map(({zh,en})=>'- '+link(zh,'Home#'+slug(zh))+' · '+link(en,'Home-en#'+slug(en)));
-  output.set('_Sidebar', [homes,shortcuts.map(row=>'- '+pair(...row)).join('\n'),groups.join('\n')].join('\n\n')+'\n');
+  const runtimes = en => readers.map(({label,anchors})=>
+    link(label,(en?'EN-':'')+'Runtime#'+anchors[Number(en)])).join(' · ');
+  const path = en => [
+    link(en?'Export the sword':'导出铁剑',(en?'EN-Quick-Start#export-and-test-the-limit':'Quick-Start#用-cfs-导出一把铁剑')),
+    link(en?'Change quest 5001':'修改任务 5001',(en?'EN-':'')+'Editing#quest-5001'),
+    runtimes(en)
+  ];
+  const routes = [false,true].map(en=>path(en).join(' → '));
+  output.set('_Sidebar', [homes,...routes,shortcuts.map(row=>'- '+pair(...row)).join('\n'),groups.join('\n')].join('\n\n')+'\n');
   output.set('_Footer', '[反馈 / Feedback](https://github.com/watsonsong/ConfigForge/issues) · '+
     (label===preview ? label : label+' / '+preview)+'\n');
 
@@ -28,7 +38,6 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       return link(title,prefix+key+'#'+id);
     };
     const quick = [
-      link(en?'Try the sword':'试用铁剑',prefix+'Quick-Start'),
       sectionLink('Quick-Start',en?'Choose a download':'选择下载',/^(选择下载与安装|Choose a download)/),
       link(en?'Look up errors':'查错误码',prefix+'Errors'),
       link(en?'Integrate a game':'接入游戏',prefix+'Runtime')
@@ -39,7 +48,6 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
     ];
     const actions = [
       sectionLink('Quick-Start',en?'Add a column':'新增一列',/^(给铁剑新增|Add a column)/),
-      sectionLink('Editing',en?'Change quest 5001':'修改任务 5001',/^Quest 5001$/),
       link(en?'Find references':'查引用',prefix+'Editing'),
       link(en?'CLI reference':'CLI 参考',prefix+'CLI')
     ];
@@ -51,13 +59,19 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       const chapter = scenarios.some(([id])=>pageName(id)===key) ? key : en ? tutorial : null;
       const target = chapter ? site+(en?'en/':'zh-CN/')+chapter.toLowerCase()+'/' :
         site+'#'+(lesson ? 'lab-'+lesson : labs.get(tutorial));
-      return '\n---\n\n'+link(en?'Guide index':'返回目录',home)+
+      const steps = path(en);
+      const next = key==='Quick-Start'?steps[1]:key==='Editing'?steps[2]:'';
+      return '\n---\n\n'+(next?(en?'Next · ':'下一步 · ')+next+'\n\n':'')+link(en?'Guide index':'返回目录',home)+
         ' · ['+(en?'Try the lesson':'打开互动示例')+']('+target+')\n';
     };
     const language = en ? link('简体中文','Home') : link('English','Home-en');
     const cases = scenarios.map(([id,names])=>link(names[en?'en':'zh'][0].split(' · ')[0],prefix+pageName(id)));
-    const online = en ? '[Try the interactive sword]('+site+'en/tutorial/)' : '[在线修改铁剑]('+site+'#lab-sword)';
+    const online = en ? '[Try the interactive sword]('+site+'en/#try-sword)' : '[在线修改铁剑]('+site+'zh-CN/#try-sword)';
     output.set(home,[en?'# ConfigForge':'# ConfigForge 用户手册', (en?preview:label)+' · '+language+' · '+online,
+      (en?'Step | Run locally | Check the result':'步骤 | 本地操作 | 验证结果')+'\n--- | --- | ---\n'+
+        path(en).map((step,i)=>(i+1)+' | '+step+' | '+(en?
+          ['Reject 150, then read attack 15',`Lua reads ${result.runtime[2]} ${result.change.after} in the edited copy`,`Both readers check Iron Ore ${result.change.before} in the original project`]:
+          ['拦截 150，修复后读回攻击力 15',`Lua 在改表副本读回药草 ${result.change.after}`,`分别在原始工程验证铁矿石 ${result.change.before}`])[i]).join('\n'),
       quick.join(' · '), actions.join(' · '), examples.join(' · '), (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
       output.get(home)].join('\n\n')+footer('Quick-Start'));
     for (const {key,relative,content,headings} of records.values()) {

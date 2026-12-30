@@ -387,13 +387,13 @@ function route(protocol = location.protocol) {
   byId('lab').hidden = index < 0;
   document.body.classList.toggle('learning', index >= 0);
   if (home) {
-    home.hidden = id !== 'home' && id !== 'case-gallery';
+    home.hidden = !['home','case-gallery','try-sword','try-quest','try-readers'].includes(id);
     document.body.classList.toggle('landing', !home.hidden);
     document.title = !home.hidden ? 'ConfigForge · 游戏配置工具' :
       'ConfigForge · ' + (index < 0 ? (english ? 'User manual' : '用户手册') : steps[index].textContent.trim());
     if (!home.hidden) {
       refreshHome();
-      if (id === 'case-gallery') byId(id).scrollIntoView();
+      if (id !== 'home') byId(id).scrollIntoView();
       else window.scrollTo(0, 0);
       return;
     }

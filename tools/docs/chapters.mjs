@@ -1,3 +1,4 @@
+import { readerPanel } from './journey.mjs';
 import { reviewPanel } from './review.mjs';
 import { metadata } from './sharing.mjs';
 import { checkSearch } from './check-search.mjs';
@@ -61,8 +62,8 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
     const en = lang === 'en';
     const other = en ? 'zh-CN' : 'en';
     const heading = en ? 'From an iron sword to game data' : '从一把铁剑到游戏数据';
-    const intro = en ? 'Set attack to 150 to catch a bad CSV value. Fix it to 15 and look up the sword by ID. The browser simulates the result. Run the CLI to generate files.' :
-      '把攻击力改成 150，看看哪行出错。修复为 15，再按 ID 读回铁剑。浏览器仅模拟结果，实际生成文件请运行 CLI。';
+    const intro = en ? 'Set attack to 150 to catch a bad CSV value. Fix it to 15 and look up the sword by ID. Then change a quest cost and follow its item reference in C# or C++.' :
+      '把攻击力改成 150，看看哪行出错。修复为 15，再改一笔任务消耗，用 C# 或 C++ 读回关联的道具。';
     const link = key => '[' + (en && key === 'Configuration' ? 'Project files and imports' : titleOf(lang, key)) + '](' + wiki + key + ')';
     const list = keys => [...keys].map(key => '- ' + link(key)).join('\n');
     const groups = tasks.map(g => [en ? g.en : g.zh, g.entries.map(row => row[2])]);
@@ -131,8 +132,9 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       if (en) article = englishLesson(key, article, labData);
       if (!key) {
         const targets = en ? 'Why does a quest disappear on the server?' : '为什么同一个任务在服务端消失了？';
-        article = article.replace('</p>', () => '</p>' + swordPanel(en,'quick-start/') + highlights(en,labData,page=>base+url(lang,page)) +
+        article = article.replace('</p>', () => '</p>' + swordPanel(en,'quick-start/',true) + highlights(en,labData,page=>base+url(lang,page)) +
           reviewPanel(en,labData,'editing/#quest-5001','errors/#cf_validation_foreign_key') +
+          readerPanel(en,'runtime/#') +
           '<h2>'+targets+'</h2><p>'+(en ? 'Switch targets and break a prerequisite to see which side fails validation.' :
           '切换客户端和服务端，再试着制造失效的前置任务引用。')+'</p>' +
           demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +
@@ -148,7 +150,6 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const alternate = languages.map(l => `<link rel="alternate" hreflang="${l}" href="${site + url(l,key)}">`).join('\n');
       const nav = keys => [...keys].map(k => `<a href="${base + url(lang,k)}"${key===k?' aria-current="page"':''}>${escape(titleOf(lang,k))}</a>`).join('');
       const switcher = `<a lang="${other}" href="${base + url(other,key)}">${en?'简体中文':'English'}</a>`;
-      const lab = en ? 'Try the sword' : '动手改铁剑';
       const preview = `<script>
 if (location.protocol === 'file:') {
   for (const a of document.links) {
@@ -167,7 +168,7 @@ ${alternate}
 <link rel="stylesheet" href="${base}guides.css"></head>
 <body><header><a class="brand" href="${en ? base + lang + '/' : base}"><img src="${base}configforge-icon.svg" width="34" height="34" alt="">ConfigForge</a><a href="${base+lang}/">${en?'Guides':'指南'}</a>${switcher}<a href="${repo}/releases/latest">${en?'Download':'下载'} ↓</a></header>
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>
-${!key ? `<div class="buttons"><a href="${base + url(lang,'Quick-Start')}">${en?'Quick start':'快速开始'} →</a><a href="${en ? base + url(lang, 'Tutorial') : base + '#lab-sword'}">${lab}</a></div>` : ''}
+${!key ? `<div class="buttons"><a href="#try-sword">${en?'Try the sword here':'在线改铁剑'} →</a><a href="quick-start/#${en?'export-and-test-the-limit':'用-cfs-导出一把铁剑'}">${en?'Run locally':'本地跑一次'}</a></div>` : ''}
 ${headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
 ${article}
 ${key ? '' : evidence(en)}

@@ -3,6 +3,7 @@ import { technicalReport, updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
 import { scenarios, swordPanel, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
+import { readerPanel } from './journey.mjs';
 import { reviewPanel } from './review.mjs';
 import {userSource, evidence, highlights} from './reference.mjs';
 import { taskStart, chapters as manual, tutorials, navigationTitle } from './manual.mjs';
@@ -183,10 +184,11 @@ function render({ user, chapters, output: relative }) {
   if (user) labData.cases = Object.fromEntries(scenarios.map(([id,{zh}]) =>
     [id,{...caseSettings(pageName(id),false,labData),intro:zh[1]}]));
   const home = user ? asset('home.html')
-    .replace('<!-- sword -->', () => swordPanel(false,'#design-0'))
+    .replace('<!-- sword -->', () => swordPanel(false,'#design-0',true))
     .replace('<!-- highlights -->', () => highlights(false, labData, key =>
       '#' + manual.find(([, , page]) => page === key)[1]))
     .replace('<!-- quest-review -->', () => reviewPanel(false,labData,'#editing-quest-5001','#error-codes-cf_validation_foreign_key'))
+    .replace('<!-- readers -->', () => readerPanel(false,'#runtime-'))
     .replace('<!-- editor -->', () => editorIntro(false,'#first-project-'))
     .replace('<!-- game-cases -->', () => scenarios.map(([id, {zh}]) => {
       const [title, question] = zh[0].split(' · ');

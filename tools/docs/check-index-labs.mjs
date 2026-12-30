@@ -320,6 +320,21 @@ async function exerciseLesson() {
 }
 
 function exerciseReview() {
+  const initial = location.href;
+  const sword = document.querySelector('#try-sword');
+  const advance = sword.querySelector('.questNext');
+  const local = !!document.querySelector('#contents');
+  sword.querySelector('[data-value="150"]').click();
+  if (!advance.hidden) throw Error('Quest offered after failed export');
+  sword.querySelector('[data-value="15"]').click();
+  if (advance.hidden || advance.hash!=='#try-quest') throw Error('Missing quest preview');
+  function follow(link) {
+    link.click();
+    if (local) route();
+    const panel = document.querySelector(link.hash);
+    if (!panel.offsetWidth || panel.scrollWidth>panel.clientWidth+1) throw Error('Hidden or clipped '+link.hash);
+  }
+  follow(advance);
   const root = document.querySelector('.questReview');
   const pick = selector => root.querySelector(selector);
   const cost = pick('select');
@@ -347,6 +362,26 @@ function exerciseReview() {
   next.click();
   check(4,'2003','Health Herb');
   if (!pick('.reviewActions a').hash.endsWith('quest-5001')) throw Error('Review guide');
+  if (pick('.readerNext').hidden || pick('.readerNext').hash!=='#try-readers') throw Error('Missing reader handoff');
+  follow(pick('.readerNext'));
+  const trial = document.querySelector('#try-readers');
+  for (const lang of ['cpp','csharp']) {
+    const button = trial.querySelector('[data-reader='+lang+']');
+    button.click();
+    const panel = trial.querySelector('[data-language='+lang+']');
+    const anchor = panel.querySelector('a');
+    const details = panel.querySelector('details');
+    details.open = true;
+    if (!panel.offsetWidth || trial.querySelectorAll('[data-language]:not([hidden])').length!==1 ||
+        button.getAttribute('aria-pressed')!=='true' || !panel.textContent.includes('PASS '+lang) ||
+        !panel.textContent.includes('cases/run.py '+lang+' --output demo-'+lang) ||
+        !details.textContent.includes('LookupItemId(data)') || trial.scrollWidth>trial.clientWidth+1 ||
+        !anchor.hash || (local && !document.getElementById(decodeURIComponent(anchor.hash.slice(1)))))
+      throw Error('Reader handoff '+lang);
+    details.open = false;
+  }
+  history.replaceState(null,'',initial);
+  if (local) route();
   next.click();
   check(0,'2001','5003');
   if (pick('li[data-only]').hidden) throw Error('Review did not reset');
