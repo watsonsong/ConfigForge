@@ -2,6 +2,8 @@
 
 ## Quick-Start | Export your first sword with ConfigForge DSL
 
+{{productOverview}}
+
 {{runtimeDownload}} for the sword and runtime readers. For editor projects, get the full examples archive from the {{fullRelease}}. Compare `config-forge --version` with `version` in `examples.json`. For development builds use the CLI and examples from one CI run. Run commands beside `examples.json`.
 
 Before the first release, sign in and get the platform and examples artifacts from the same successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess). Unpack both layers. If the artifacts expired, run `cargo build --locked` and `python3 tools/distribution/try_sword.py` from the repository root for a temporary demo.
@@ -244,6 +246,8 @@ Build the schema documentation from the standard example.
 Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its destination table and check which fields form the key. Validate a data target separately before shipping.
 
 ## Runtime | Load matching runtime data and code
+
+**Choose a language**　{{languageSupport}}
 
 {{runtimeDownload}} or use the examples from your release. Run the command for your language beside `examples.json` with Python 3.9+ and the matching ConfigForge CLI. The Godot GDScript example also requires the matching Runtime ZIP.
 

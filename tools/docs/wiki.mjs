@@ -1,6 +1,7 @@
 import { ruleRoutes } from './catalog.mjs';
 import { result } from './review.mjs';
-import { readers } from './journey.mjs';
+import { readers, supportMarkdown } from './journey.mjs';
+import { benchmarkMarkdown, measurements } from './measurements.mjs';
 import { scenarios, pageName } from './game-cases.mjs';
 import { tasks, tutorials } from './manual.mjs';
 
@@ -38,19 +39,18 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       if (!id) throw Error('Missing Wiki shortcut '+key+' '+title);
       return link(title,prefix+key+'#'+id);
     };
-    const quick = [
-      sectionLink('Quick-Start',en?'Choose a download':'选择下载',/^(选择下载与安装|Choose a download)/),
-      link(en?'Look up errors':'查错误码',prefix+'Errors'),
-      link(en?'Integrate a game':'接入游戏',prefix+'Runtime')
-    ];
-    const examples = [
-      sectionLink('Parameters',en?'Choose a validator':'选择校验器',/^(内置校验器|Built-in validators)$/),
-      sectionLink('Parameters',en?'Choose an export':'选择导出类型',/^(导出类型|Export types)$/)
-    ];
+    const download = sectionLink('Quick-Start',en?'Install the CLI':'安装 CLI',/^(选择下载与安装|Choose a download)/);
     const actions = [
-      sectionLink('Quick-Start',en?'Add a column':'新增一列',/^(给铁剑新增|Add a column)/),
-      link(en?'Find references':'查引用',prefix+'Editing'),
-      link(en?'CLI reference':'CLI 参考',prefix+'CLI')
+      [en?'Change a spreadsheet':'修改表格',
+        sectionLink('Quick-Start',en?'Add a column':'新增一列',/^(给铁剑新增|Add a column)/),
+        link(en?'Find references':'查找引用',prefix+'Editing')],
+      [en?'Fix invalid data':'排查数据错误',link(en?'Look up an error':'查错误码',prefix+'Errors'),
+        sectionLink('Parameters',en?'Choose a validator':'选择校验规则',/^(内置校验器|Built-in validators)$/)],
+      [en?'Build game data':'配置导出',
+        sectionLink('Parameters',en?'Export examples':'导出示例',/^(导出类型|Export types)$/),
+        link(en?'CLI reference':'CLI 命令',prefix+'CLI')],
+      [en?'Read data in a game':'在游戏里读表',link(en?'Choose a language':'按语言接入',prefix+'Runtime'),
+        link(en?'Engine types':'引擎类型映射',prefix+'Engine-Mappings')]
     ];
     const footer = key => {
       const tutorial = labs.has(key) ? key : key.startsWith('Index') || key==='Runtime' ? 'Index-Tutorial' :
@@ -68,12 +68,18 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
     const language = en ? link('简体中文','Home') : link('English','Home-en');
     const cases = scenarios.map(([id,names])=>link(names[en?'en':'zh'][0].split(' · ')[0],prefix+pageName(id)));
     const online = en ? '[Try the interactive sword]('+site+'en/#try-sword)' : '[在线修改铁剑]('+site+'zh-CN/#try-sword)';
-    output.set(home,[en?'# ConfigForge':'# ConfigForge 用户手册', (en?preview:label)+' · '+language+' · '+online,
+    output.set(home,[en?'# ConfigForge user guide':'# ConfigForge 用户手册',supportMarkdown(en),
+      '**'+online+'**　'+download+'　'+language+'　<sub>'+(en?preview:label)+'</sub>',
+      en?'## Find a task':'## 按任务查阅',
+      (en?'I want to | Guides':'我要做什么 | 操作指南')+'\n--- | ---\n'+
+        actions.map(([task,...links])=>task+' | '+links.join(' · ')).join('\n'),
+      en?'## Try the sample project':'## 跑通示例工程',
       (en?'Step | Run locally | Check the result':'步骤 | 本地操作 | 验证结果')+'\n--- | --- | ---\n'+
         path(en).map((step,i)=>(i+1)+' | '+step+' | '+(en?
           ['Reject 150, then read attack 15',`Lua reads ${result.runtime[2]} ${result.change.after} in the edited copy`,`Both readers check Iron Ore ${result.change.before} in the original project`]:
           ['拦截 150，修复后读回攻击力 15',`Lua 在改表副本读回药草 ${result.change.after}`,`分别在原始工程验证铁矿石 ${result.change.before}`])[i]).join('\n'),
-      quick.join(' · '), actions.join(' · '), examples.join(' · '), (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
+      (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
+      '<details>\n<summary>'+(en?'Excel build performance':'Excel 导表性能')+'</summary>\n\n'+benchmarkMarkdown(measurements(en))+'\n\n</details>',
       output.get(home)].join('\n\n')+footer('Quick-Start'));
     for (const {key,relative,content,headings} of records.values()) {
       if (relative.startsWith('en/')!==en) continue;

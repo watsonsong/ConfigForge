@@ -1,4 +1,5 @@
 import { inventory } from './reference.mjs';
+import { runtimeLanguages } from './journey.mjs';
 import { commands } from './cli-commands.mjs';
 import { scenarios } from './game-cases.mjs';
 import { buildFlags } from './cli-reference.mjs';
@@ -75,8 +76,8 @@ function exercise() {
     }
     const links = [...el('home').querySelectorAll('.proofLinks a')];
     if (links.length !== 3 || links.some(link => !el(decodeURIComponent(link.hash.slice(1)))) ||
-        !links[0].textContent.includes('4 处引用') || decodeURIComponent(links[2].hash) !== '#parameters-导出类型')
-      throw Error('Missing product evidence or runtime link');
+        !links[0].textContent.includes('4 处引用'))
+      throw Error('Missing product evidence');
     if (links[0].hash !== '#editing-quest-5001' ||
         !el('error-codes').querySelector('a[href="#editing-quest-5001"]') ||
         !el('en-errors').querySelector('a[href="#en-editing-quest-5001"]')) throw Error('Local review links');
@@ -319,11 +320,21 @@ async function exerciseLesson() {
   }
 }
 
-function exerciseReview() {
+function exerciseReview(languages) {
   const initial = location.href;
   const sword = document.querySelector('#try-sword');
   const advance = sword.querySelector('.questNext');
   const local = !!document.querySelector('#contents');
+  if (local) route('https:');
+  const names = [...document.querySelectorAll('.support .languages span')];
+  const actions = document.querySelector(local?'.pitch .actions':'.buttons');
+  if (document.querySelector('.support a') || names.length!==languages.length || names.some((name,i)=>{
+    const rect = name.getBoundingClientRect();
+    return name.textContent!==languages[i] || !name.offsetWidth || rect.left<0 || rect.right>innerWidth ||
+      rect.bottom>Math.min(innerHeight,actions.getBoundingClientRect().top);
+  })) throw Error('Missing or clipped language in the first viewport');
+  if (actions.querySelectorAll('a').length!==2 || actions.getBoundingClientRect().bottom>innerHeight)
+    throw Error('Missing first-screen demo actions');
   sword.querySelector('[data-value="150"]').click();
   if (!advance.hidden) throw Error('Quest offered after failed export');
   sword.querySelector('[data-value="15"]').click();
@@ -452,9 +463,9 @@ async function exerciseReader(edition, flags, commands, catalogs) {
   if (['Manual','en','zh-CN'].includes(edition)) {
     const links = [...document.querySelectorAll('.proofLinks a')].slice(1);
     const english = edition === 'en';
-    const destinations = english ? ['built-in-validators','export-types'] : ['内置校验器','导出类型'];
-    if (links.length!==2 || links.some((link,i)=>decodeURIComponent(link.hash)!=='#'+(local?'parameters-':'')+destinations[i]))
-      throw Error('Incorrect catalog link '+edition);
+    const destinations = english ? ['built-in-validators','filter-rows-and-fields-by-target'] : ['内置校验器','52-exportview-过滤规则'];
+    if (links.length!==2 || links.some((link,i)=>decodeURIComponent(link.hash)!=='#'+(local?['parameters-','design-5-'][i]:'')+destinations[i]))
+      throw Error('Incorrect validation link '+edition);
     const groups = [...document.querySelectorAll('.benchGroup')];
     if (groups.length!==2) throw Error('Missing performance details');
     for (const [i,group] of groups.entries()) {
@@ -463,12 +474,22 @@ async function exerciseReader(edition, flags, commands, catalogs) {
         throw Error('Performance details '+edition+' '+i);
       group.open = false;
     }
-    const table = pick('.measurements');
+    const detail = pick('.excelDetail');
+    detail.open = true;
+    const table = detail.querySelector('.measurements');
     const rows = [...table.tBodies[0].rows];
+    const bars = [...document.querySelectorAll('.benchChart .duration')];
+    const max = Math.max(...rows.map(row=>parseFloat(row.cells[2].textContent)));
+    if (bars.length!==rows.length || bars.some((bar,i)=>{
+      const time = rows[i].cells[2].textContent;
+      return bar.querySelector('strong').textContent!==time || bar.scrollWidth>bar.clientWidth+1 ||
+        Math.abs(parseFloat(bar.querySelector('i').style.width)-100*parseFloat(time)/max)>.02;
+    })) throw Error('Chart differs from measured medians '+edition);
     if (rows.length < 3 || !table.tHead.textContent.includes('Excel') || !table.tHead.textContent.includes('RSS') ||
         rows.some(row => row.cells.length !== 7 || !/^[0-9.]+ [MG]iB$/.test(row.cells[4].textContent) ||
           [...row.cells].some(cell => cell.clientWidth && cell.scrollWidth > cell.clientWidth + 1)))
       throw Error('Missing or clipped benchmark values');
+    detail.open = false;
   }
   if (edition==='Manual' || edition.endsWith('/quick-start')) {
     const input = pick('.packageCheck input');
@@ -891,7 +912,7 @@ for (const edition of selected) {
         getComputedStyle(document.querySelector('.cfs-' + kind)).color);
       if (new Set(colors).size !== colors.length) throw Error('Missing CFS colors');
     }
-    if (${['Manual','en','zh-CN'].includes(edition)}) (${exerciseReview})();
+    if (${['Manual','en','zh-CN'].includes(edition)}) (${exerciseReview})(${JSON.stringify(runtimeLanguages.map(lang=>lang.label))});
     if (${isCase}) {
       if (${!edition.includes('/')} && !document.querySelector('form.swordDemo')) throw Error('No sword preview');
       await (${exerciseLesson})();

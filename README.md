@@ -1,26 +1,31 @@
-[English](README.md) | [简体中文](README.zh-CN.md)
-
-[![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-
 # <img src="docs/brand/configforge-icon.svg" width="48" alt=""> ConfigForge
-
-Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate data and access code for client and server.
-
-[Try from source](#try-the-sword-from-source) · [Download](#download-the-cli-and-examples) · [Troubleshooting](#troubleshooting-and-next-steps) · [Offline manual · Download raw file → English](docs/Manual/html/index.html)
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 export types](#export-types)** · **[34 built-in validators](#built-in-validators)** · **[500,000 Excel rows → 3 formats on first export · 761.12 ms (4 workers)](#build-performance)**
+**ConfigForge turns Excel and CSV tables into game data and lookup code.** Choose which fields go to the client and server. ConfigForge validates each export.
+
+**Supported languages**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+**Data formats**　JSON, binary or MessagePack, depending on the language. Lua modules include the data.
+
+One potion table supplies both builds. The client gets the icon ID. Only the server gets the daily limit. If the referenced icon is missing from the client data, ConfigForge flags it during export.
+
+**[Try from source](#try-the-sword-from-source)**　[Download CLI and examples](#download-the-cli-and-examples)　[简体中文](README.zh-CN.md)
 
 ## One iron sword, from spreadsheet to game
 
-| Step | Item 1001 · Iron Sword |
-| --- | --- |
-| Define the DSL | `@range(1, 99) attack: u32;` · `primary unique index by_id(id);` |
-| Validate CSV | Setting attack to 150 on row 2 triggers `CF_VALIDATION_RANGE_VIOLATION`. Set attack to **15** to pass. |
-| Generate data and code | `items.json` + `game/items.lua` · includes a primary-key lookup |
-| Read in Lua | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
+Start with the CSV row `1001,Iron Sword,15`. Use ConfigForge DSL (`.cfs`) to set the attack range and index items by ID.
+
+```cfs
+@range(1, 99) attack: u32;
+primary unique index by_id(id);
+```
+
+Set the attack of Iron Sword to **150** and validation flags CSV row 2 with `CF_VALIDATION_RANGE_VIOLATION`. Restore **15** to export `items.json` and a Lua module.
+
+```lua
+local sword = require("game").items().get_by_id(1001)
+print(sword.attack)  -- 15
+```
 
 ### Try the sword from source
 
@@ -58,39 +63,16 @@ For your own game, get the matching `runtime` and follow the [standalone integra
 
 Download the raw [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` to find `CF_VALIDATION_RANGE_VIOLATION` or `refs`. Edit `.cfs` in [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md).
 
-## Features
-
-Filter client and server data by target. Check references, assets and cross-table rules before export. [Code generation matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)
-
-## Built-in validators
-
-Choose a rule by task. Each rule links to a configuration example, a failing input and a fix.
-
-| What to check | 34 built-in validators |
-| --- | --- |
-| Field values and formats | [`range`](docs/Manual/catalog.en.md#range) · [`regex`](docs/Manual/catalog.en.md#regex) · [`string_length`](docs/Manual/catalog.en.md#string_length) · [`color`](docs/Manual/catalog.en.md#color) · [`vector`](docs/Manual/catalog.en.md#vector) · [`placeholder`](docs/Manual/catalog.en.md#placeholder) |
-| Conditional fields | [`required_when`](docs/Manual/catalog.en.md#required_when) · [`at_least_one`](docs/Manual/catalog.en.md#at_least_one) · [`exactly_one`](docs/Manual/catalog.en.md#exactly_one) · [`mutually_exclusive`](docs/Manual/catalog.en.md#mutually_exclusive) · [`fragment_presence`](docs/Manual/catalog.en.md#fragment_presence) |
-| Lists and duplicates | [`list_length`](docs/Manual/catalog.en.md#list_length) · [`same_length`](docs/Manual/catalog.en.md#same_length) · [`list_contains`](docs/Manual/catalog.en.md#list_contains) · [`unique_within_list`](docs/Manual/catalog.en.md#unique_within_list) · [`unique_across_lists`](docs/Manual/catalog.en.md#unique_across_lists) |
-| Comparisons and arithmetic | [`compare`](docs/Manual/catalog.en.md#compare) · [`arithmetic`](docs/Manual/catalog.en.md#arithmetic) · [`cross_table_compare`](docs/Manual/catalog.en.md#cross_table_compare) · [`date_range`](docs/Manual/catalog.en.md#date_range) |
-| Groups and weights | [`group_count`](docs/Manual/catalog.en.md#group_count) · [`sum`](docs/Manual/catalog.en.md#sum) · [`weighted_sum`](docs/Manual/catalog.en.md#weighted_sum) |
-| Sequences and intervals | [`continuous`](docs/Manual/catalog.en.md#continuous) · [`monotonic`](docs/Manual/catalog.en.md#monotonic) · [`interval_coverage`](docs/Manual/catalog.en.md#interval_coverage) · [`no_gap`](docs/Manual/catalog.en.md#no_gap) · [`no_overlap`](docs/Manual/catalog.en.md#no_overlap) |
-| References and graphs | [`foreign_key`](docs/Manual/catalog.en.md#foreign_key) · [`max_depth`](docs/Manual/catalog.en.md#max_depth) · [`no_cycle`](docs/Manual/catalog.en.md#no_cycle) · [`no_isolated`](docs/Manual/catalog.en.md#no_isolated) · [`reachable`](docs/Manual/catalog.en.md#reachable) · [`symmetric_relation`](docs/Manual/catalog.en.md#symmetric_relation) |
-
-[Find a rule and fix by error code](docs/Manual/catalog.en.md#diagnostics-by-rule)
-
-## Export types
-
-| Use | 14 export types |
-| --- | --- |
-| Runtime data | [`json`](docs/Manual/catalog.en.md#export-json) · [`bin`](docs/Manual/catalog.en.md#export-bin) · [`messagepack`](docs/Manual/catalog.en.md#export-messagepack) |
-| Generated readers | [`rust`](docs/Manual/catalog.en.md#export-rust) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`java`](docs/Manual/catalog.en.md#export-java) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) |
-| Embedded data and lookups | [`lua_table`](docs/Manual/catalog.en.md#export-lua_table) |
-| Localization and assets | [`gettext_pot`](docs/Manual/catalog.en.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.en.md#export-asset_manifest) |
-| Dictionaries and reports | [`schema_doc`](docs/Manual/catalog.en.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.en.md#export-validation_report) |
-
 ## Build performance
 
-With 4 workers, the first export of 500,000 Excel rows of integers to JSON, binary and MessagePack took a median of 761.12 ms. Rebuilding unchanged inputs took 66.74 ms. Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 workers
+One run writes JSON, binary and MessagePack. Each time is the median of 10 runs.
+
+| Excel worksheet | First export | Unchanged rebuild |
+| --- | ---: | ---: |
+| 500,000 rows × 10 columns · integers | **761.12 ms** | **66.74 ms** |
+| 200,000 rows × 10 columns · mixed | **397.33 ms** | **33.18 ms** |
+
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 workers</sub>
 
 <details>
 <summary>Excel results, game project and Criterion benchmarks</summary>
@@ -146,9 +128,56 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 
 </details>
 
+## Features
+
+| Task | Examples and reference |
+| --- | --- |
+| Create a table | [Sword project](tools/distribution/cases/README.md#sword--铁剑) |
+| Check references before deleting an item | [Quest 5001](tools/distribution/cases/README.md#quest-5001--任务改表) |
+| Check values, loot weights and quest dependencies | [34 built-in validators](#built-in-validators) |
+| Choose data formats and generated code | [16 export types](#export-types) |
+| Integrate with a game | [Runtime examples](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包) · [Query support](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
+
+## Built-in validators
+
+<details>
+<summary>Browse validation rules and fixes by task</summary>
+
+| What to check | 34 built-in validators |
+| --- | --- |
+| Field values and formats | [`range`](docs/Manual/catalog.en.md#range) · [`regex`](docs/Manual/catalog.en.md#regex) · [`string_length`](docs/Manual/catalog.en.md#string_length) · [`color`](docs/Manual/catalog.en.md#color) · [`vector`](docs/Manual/catalog.en.md#vector) · [`placeholder`](docs/Manual/catalog.en.md#placeholder) |
+| Conditional fields | [`required_when`](docs/Manual/catalog.en.md#required_when) · [`at_least_one`](docs/Manual/catalog.en.md#at_least_one) · [`exactly_one`](docs/Manual/catalog.en.md#exactly_one) · [`mutually_exclusive`](docs/Manual/catalog.en.md#mutually_exclusive) · [`fragment_presence`](docs/Manual/catalog.en.md#fragment_presence) |
+| Lists and duplicates | [`list_length`](docs/Manual/catalog.en.md#list_length) · [`same_length`](docs/Manual/catalog.en.md#same_length) · [`list_contains`](docs/Manual/catalog.en.md#list_contains) · [`unique_within_list`](docs/Manual/catalog.en.md#unique_within_list) · [`unique_across_lists`](docs/Manual/catalog.en.md#unique_across_lists) |
+| Comparisons and arithmetic | [`compare`](docs/Manual/catalog.en.md#compare) · [`arithmetic`](docs/Manual/catalog.en.md#arithmetic) · [`cross_table_compare`](docs/Manual/catalog.en.md#cross_table_compare) · [`date_range`](docs/Manual/catalog.en.md#date_range) |
+| Groups and weights | [`group_count`](docs/Manual/catalog.en.md#group_count) · [`sum`](docs/Manual/catalog.en.md#sum) · [`weighted_sum`](docs/Manual/catalog.en.md#weighted_sum) |
+| Sequences and intervals | [`continuous`](docs/Manual/catalog.en.md#continuous) · [`monotonic`](docs/Manual/catalog.en.md#monotonic) · [`interval_coverage`](docs/Manual/catalog.en.md#interval_coverage) · [`no_gap`](docs/Manual/catalog.en.md#no_gap) · [`no_overlap`](docs/Manual/catalog.en.md#no_overlap) |
+| References and graphs | [`foreign_key`](docs/Manual/catalog.en.md#foreign_key) · [`max_depth`](docs/Manual/catalog.en.md#max_depth) · [`no_cycle`](docs/Manual/catalog.en.md#no_cycle) · [`no_isolated`](docs/Manual/catalog.en.md#no_isolated) · [`reachable`](docs/Manual/catalog.en.md#reachable) · [`symmetric_relation`](docs/Manual/catalog.en.md#symmetric_relation) |
+
+[Find a rule and fix by error code](docs/Manual/catalog.en.md#diagnostics-by-rule)
+
+</details>
+
+## Export types
+
+<details>
+<summary>Browse export and loading examples by task</summary>
+
+| Use | 16 export types |
+| --- | --- |
+| Runtime data | [`json`](docs/Manual/catalog.en.md#export-json) · [`bin`](docs/Manual/catalog.en.md#export-bin) · [`messagepack`](docs/Manual/catalog.en.md#export-messagepack) |
+| Generated readers | [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.en.md#export-gdscript) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) · [`go`](docs/Manual/catalog.en.md#export-go) · [`java`](docs/Manual/catalog.en.md#export-java) · [`rust`](docs/Manual/catalog.en.md#export-rust) |
+| Embedded data and lookups | [`lua_table`](docs/Manual/catalog.en.md#export-lua_table) |
+| Localization and assets | [`gettext_pot`](docs/Manual/catalog.en.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.en.md#export-asset_manifest) |
+| Dictionaries and reports | [`schema_doc`](docs/Manual/catalog.en.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.en.md#export-validation_report) |
+
+</details>
+
 <!-- /generated:sword -->
 
 ## Documentation and development
+
+[![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 [Documentation map](docs/README.md) · [Feature status](docs/Design/README.md) · [Contributing](docs/code-style.md) · [Tests](docs/Tech/test-ci-matrix.md) · [Issues](https://github.com/watsonsong/ConfigForge/issues)
 

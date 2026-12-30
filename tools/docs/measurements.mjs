@@ -22,6 +22,12 @@ export function measurements(en) {
   const headers = t(['Excel 行数','构建','中位数','P90','峰值 RSS','行/秒','产物大小'],
     ['Excel rows','Build','Median','P90','Peak RSS','Rows/s','Output']);
   const rows = [];
+  const comparison = {
+    headers:t(['Excel 工作表','首次导出','无改动重建'],['Excel worksheet','First export','Unchanged rebuild']),
+    caption:t('一次生成 JSON、二进制和 MessagePack。每项取 10 次运行的中位数。',
+      'One run writes JSON, binary and MessagePack. Each time is the median of 10 runs.'),
+    workloads:[]
+  };
   const commands = [];
   const col = name => bench.columns.indexOf(name);
   for (const book of bench.books) {
@@ -29,6 +35,9 @@ export function measurements(en) {
       throw Error('Inconsistent workbook provenance');
     commands.push(`python3 tools/benchmark_projects.py --${book.case} --rows ${book.rows} --jobs ${jobs} --repeat 6 --rebuild --baseline-binary target/release/config-forge`);
     const kind = book.case==='xlsx' ? t('整数','integers') : t('混合','mixed');
+    const label = t(`${count(book.rows)} 行 × ${book.width} 列 · ${kind}`,
+      `${count(book.rows)} rows × ${book.width} columns · ${kind}`);
+    const timesMs = [];
     for (const phase of ['new','rebuild']) {
       const samples = book.samples.filter(row=>row[col('phase')]===phase && row[col('sample')]!==0);
       if (samples.length!==10 || new Set(samples.map(r=>r.slice(0,2).join())).size!==10)
@@ -36,9 +45,11 @@ export function measurements(en) {
       const times = sorted(samples.map(row=>row[col('seconds')]*1000));
       const rss = sorted(samples.map(row=>row[col('peak_rss_bytes')]));
       const time = median(times);
+      timesMs.push(time);
       rows.push([count(book.rows)+' · '+kind, phase==='new'?t('首次导出','First export'):t('无改动重建','Unchanged'),
         ms(time),ms(times[Math.ceil(times.length*.9)-1]),size(median(rss)),phase==='new'?count(Math.round(book.rows*1000/time)):'—',size(book.artifact_bytes)]);
     }
+    comparison.workloads.push({label,timesMs});
   }
   const rowCount = bench.books[0].rows, excelTime = rows[0][2];
   const intro = t(
@@ -81,6 +92,16 @@ export function measurements(en) {
       return [name,id==='sha256_1mib'?'1 MiB':input+t(' 行',' rows'),ns>=1e6?ms(ns/1e6):(ns/1000).toFixed(2)+' µs'];
     })
   };
-  return {headers,rows,intro,method,setup,archive,paired:bench.paired,game,micro,commands,
+  return {headers,rows,comparison,intro,method,setup,archive,paired:bench.paired,game,micro,commands,
     sampleLabel:t('采样记录','Samples'),rowCount,excelTime,parallel};
+}
+
+export function benchmarkMarkdown({comparison,setup}) {
+  return [
+    comparison.caption, '',
+    '| '+comparison.headers.join(' | ')+' |',
+    '| --- | ---: | ---: |',
+    ...comparison.workloads.map(({label,timesMs})=>'| '+label+' | '+timesMs.map(n=>'**'+ms(n)+'**').join(' | ')+' |'),
+    '', '<sub>'+setup+'</sub>'
+  ].join('\n');
 }

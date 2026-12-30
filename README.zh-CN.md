@@ -1,26 +1,31 @@
-[English](README.md) | [简体中文](README.zh-CN.md)
-
-[![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-
 # <img src="docs/brand/configforge-icon.svg" width="48" alt=""> ConfigForge
-
-用 **ConfigForge DSL**（`.cfs`）定义游戏表，校验 CSV 和 Excel，为客户端与服务端生成数据和访问代码。
-
-[源码试用](#从源码试用铁剑) · [下载](#下载-cli-和示例) · [查错](#查错和下一步) · [快速开始](docs/Manual/README.md) · [离线手册](docs/Manual/html/index.html)
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 种导出类型](#导出类型)** · **[34 个内置校验器](#内置校验器)** · **[500,000 行 Excel 首次导出 → 三种格式 · 761.12 ms (4 线程)](#构建性能)**
+**ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。** 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
+
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+**数据格式**　按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。
+
+策划只维护一张药剂表。客户端用外观编号显示图标，只有服务端能读到每日发放上限。如果引用的外观被误设为仅服务端可见，导出客户端数据时就会报错。
+
+**[从源码试用](#从源码试用铁剑)**　[下载 CLI 和示例](#下载-cli-和示例)　[English](README.md)
 
 ## 一把铁剑，从表格到游戏
 
-| 步骤 | 道具 1001 · Iron Sword |
-| --- | --- |
-| 定义 DSL | `@range(1, 99) attack: u32;` · `primary unique index by_id(id);` |
-| 校验 CSV | 第 2 行将攻击力填为 150，触发 `CF_VALIDATION_RANGE_VIOLATION`，改回 **15** 后通过 |
-| 生成数据与代码 | `items.json` + `game/items.lua` · 含主键查询 |
-| 游戏读取 | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
+铁剑的 CSV 记录是 `1001,Iron Sword,15`。用 ConfigForge DSL（`.cfs`）限制攻击力范围，并按道具 ID 建索引。
+
+```cfs
+@range(1, 99) attack: u32;
+primary unique index by_id(id);
+```
+
+把 Iron Sword 的攻击力填成 **150**，校验会定位到 CSV 第 2 行并报 `CF_VALIDATION_RANGE_VIOLATION`。改回 **15**，即可导出 `items.json` 和 Lua 模块。
+
+```lua
+local sword = require("game").items().get_by_id(1001)
+print(sword.attack)  -- 15
+```
 
 ### 从源码试用铁剑
 
@@ -58,39 +63,16 @@ python3 cases/read_sword.py 15
 
 下载 [index.html](docs/Manual/html/index.html) 原文件，按 `Ctrl/⌘ + K` 搜索 `CF_VALIDATION_RANGE_VIOLATION` 或 `refs`。编辑 `.cfs` 可使用 [VS Code](editors/vscode/README.md) 或 [Zed](editors/zed/INSTALL.md)。
 
-## 核心能力
-
-按目标筛选客户端与服务端数据，在导出前检查引用、资源和跨表规则。[生成代码能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)
-
-## 内置校验器
-
-按任务选择规则，点击规则名查看配置示例。
-
-| 检查内容 | 34 个内置校验器 |
-| --- | --- |
-| 字段格式与取值 | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
-| 条件与互斥 | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
-| 列表与去重 | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#套装不能包含自身--list_contains) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
-| 比较与计算 | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
-| 分组与权重 | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
-| 顺序与区间 | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
-| 引用与关系图 | [`foreign_key`](docs/Design/09b-validator-recipes.md#上线道具引用--foreign_key) · [`max_depth`](docs/Design/09b-validator-recipes.md#合成依赖深度--max_depth) · [`no_cycle`](docs/Design/09b-validator-recipes.md#任务前置环--no_cycle) · [`no_isolated`](docs/Design/09b-validator-recipes.md#孤立天赋--no_isolated) · [`reachable`](docs/Design/09b-validator-recipes.md#关卡可达性--reachable) · [`symmetric_relation`](docs/Design/09a-validator-extensions.md#同场次事件互斥) |
-
-[按错误码查规则与修复方法](docs/Manual/catalog.zh-CN.md#按错误码查规则)
-
-## 导出类型
-
-| 用途 | 14 种导出类型 |
-| --- | --- |
-| 运行时数据 | [`json`](docs/Manual/catalog.zh-CN.md#export-json) · [`bin`](docs/Manual/catalog.zh-CN.md#export-bin) · [`messagepack`](docs/Manual/catalog.zh-CN.md#export-messagepack) |
-| 访问代码 | [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) |
-| 嵌入式数据与查询 | [`lua_table`](docs/Manual/catalog.zh-CN.md#export-lua_table) |
-| 本地化与资源 | [`gettext_pot`](docs/Manual/catalog.zh-CN.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.zh-CN.md#export-asset_manifest) |
-| 表字典与校验报告 | [`schema_doc`](docs/Manual/catalog.zh-CN.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.zh-CN.md#export-validation_report) |
-
 ## 构建性能
 
-4 线程将 500,000 行整数 Excel 表首次导出为 JSON、二进制和 MessagePack，中位数 761.12 ms。输入不变时再次构建为 66.74 ms。 Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程
+一次生成 JSON、二进制和 MessagePack。每项取 10 次运行的中位数。
+
+| Excel 工作表 | 首次导出 | 无改动重建 |
+| --- | ---: | ---: |
+| 500,000 行 × 10 列 · 整数 | **761.12 ms** | **66.74 ms** |
+| 200,000 行 × 10 列 · 混合 | **397.33 ms** | **33.18 ms** |
+
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程</sub>
 
 <details>
 <summary>Excel 明细、真实工程与 Criterion 微基准</summary>
@@ -146,9 +128,56 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 
 </details>
 
+## 核心能力
+
+| 任务 | 示例与参考 |
+| --- | --- |
+| 创建第一张表 | [快速开始](docs/Manual/README.md) |
+| 删除道具前查引用 | [策划改表](docs/Manual/editing.md#策划改表) |
+| 检查取值、权重和任务依赖 | [34 个内置校验器](#内置校验器) |
+| 选择数据格式与生成代码 | [16 种导出类型](#导出类型) |
+| 按语言接入游戏 | [运行时示例](docs/Manual/runtime-integration.md) · [查询能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
+
+## 内置校验器
+
+<details>
+<summary>按任务查看校验规则与修复示例</summary>
+
+| 检查内容 | 34 个内置校验器 |
+| --- | --- |
+| 字段格式与取值 | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
+| 条件与互斥 | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
+| 列表与去重 | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#套装不能包含自身--list_contains) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
+| 比较与计算 | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
+| 分组与权重 | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
+| 顺序与区间 | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
+| 引用与关系图 | [`foreign_key`](docs/Design/09b-validator-recipes.md#上线道具引用--foreign_key) · [`max_depth`](docs/Design/09b-validator-recipes.md#合成依赖深度--max_depth) · [`no_cycle`](docs/Design/09b-validator-recipes.md#任务前置环--no_cycle) · [`no_isolated`](docs/Design/09b-validator-recipes.md#孤立天赋--no_isolated) · [`reachable`](docs/Design/09b-validator-recipes.md#关卡可达性--reachable) · [`symmetric_relation`](docs/Design/09a-validator-extensions.md#同场次事件互斥) |
+
+[按错误码查规则与修复方法](docs/Manual/catalog.zh-CN.md#按错误码查规则)
+
+</details>
+
+## 导出类型
+
+<details>
+<summary>按用途查看导出配置与读取示例</summary>
+
+| 用途 | 16 种导出类型 |
+| --- | --- |
+| 运行时数据 | [`json`](docs/Manual/catalog.zh-CN.md#export-json) · [`bin`](docs/Manual/catalog.zh-CN.md#export-bin) · [`messagepack`](docs/Manual/catalog.zh-CN.md#export-messagepack) |
+| 访问代码 | [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.zh-CN.md#export-gdscript) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) · [`go`](docs/Manual/catalog.zh-CN.md#export-go) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) |
+| 嵌入式数据与查询 | [`lua_table`](docs/Manual/catalog.zh-CN.md#export-lua_table) |
+| 本地化与资源 | [`gettext_pot`](docs/Manual/catalog.zh-CN.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.zh-CN.md#export-asset_manifest) |
+| 表字典与校验报告 | [`schema_doc`](docs/Manual/catalog.zh-CN.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.zh-CN.md#export-validation_report) |
+
+</details>
+
 <!-- /generated:sword -->
 
 ## 文档与开发
+
+[![CI Status](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml/badge.svg)](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 [文档地图](docs/README.md) · [功能状态](docs/Design/README.md) · [开发规范](docs/code-style.md) · [测试矩阵](docs/Tech/test-ci-matrix.md) · [问题反馈](https://github.com/watsonsong/ConfigForge/issues)
 

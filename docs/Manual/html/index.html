@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ConfigForge · 互动教程与用户手册</title>
-<meta name="description" content="ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。">
+<meta name="description" content="ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。">
 <link rel="canonical" href="https://watsonsong.github.io/ConfigForge/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:site_name" content="ConfigForge">
 <meta property="og:title" content="ConfigForge · 互动教程与用户手册">
-<meta property="og:description" content="ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。">
+<meta property="og:description" content="ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。">
 <meta property="og:url" content="https://watsonsong.github.io/ConfigForge/">
 <meta property="og:image" content="https://watsonsong.github.io/ConfigForge/configforge-banner.png">
 <meta property="og:image:type" content="image/png">
@@ -243,6 +243,15 @@ h3:target{background:#fff1b6}
 @media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
 @media(max-width:355px){.wordmark img{display:none}}
 @media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}
+.benchChart{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+.benchChart section{padding:18px 22px;border:1px solid #d4e3e3;border-radius:12px;background:#f7fbfb}
+.benchChart h3{font-size:16px;line-height:1.5;margin:0 0 14px}
+.duration{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;color:#40596c;font-size:14px}
+.duration+.duration{margin-top:12px}
+.duration strong{color:#102d45;font-size:20px;font-variant-numeric:tabular-nums}
+.duration div{grid-column:1/-1;height:9px;border-radius:5px;background:#e0ebed}
+.duration i{display:block;background:#087470;border-radius:inherit;height:100%}
+.duration+.duration i{background:#44759b}
 .measurements{width:100%;font-variant-numeric:tabular-nums}
 .measurements :is(td,th){min-width:0;padding:10px 8px;text-align:right;white-space:nowrap}
 .measurements :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:normal}
@@ -314,7 +323,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 .intro,.splitDemo{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
 .pitch h1{font-size:clamp(36px,4.65vw,64px);letter-spacing:-.055em;line-height:1.22;margin:20px 0}
 .pitch h1 span{color:var(--teal)}
-.pitch p{font-size:18px;max-width:27em;color:var(--muted);margin:0 0 32px}
+.pitch p{font-size:18px;color:var(--muted);margin:0 0 20px;text-wrap:pretty}
 .actions,.item,.switcher,.terminal>div,.topics,#home footer{display:flex;align-items:center;gap:12px}
 .actions a{padding:11px 22px;border-radius:9px;background:white;border:1px solid var(--rule);font-weight:650;color:var(--ink)}
 .actions a:first-child{background:var(--teal);color:white;border-color:var(--teal)}
@@ -346,7 +355,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 .courses b{display:block;color:var(--teal);font:600 13px var(--mono);margin-bottom:10px}
 .courses b:after{content:'↗';float:right}
 .manualLinks a{padding:10px 0;border-bottom:1px solid var(--rule)}
-#home footer{padding:24px 0 36px;font-size:14px}
+#home footer{padding:24px 0 36px;font-size:14px;flex-wrap:wrap}
 #home footer strong{margin-right:auto}
 @media(max-width:920px){
   .intro,.splitDemo{grid-template-columns:1fr;gap:32px}
@@ -417,9 +426,20 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 .demo[data-lesson] legend{font-weight:700;margin-bottom:12px}
 .demo[data-lesson] input:not([type=checkbox]){box-sizing:border-box;width:9em;max-width:100%;padding:7px;border-radius:5px;border:1px solid #83b5bd;background:#fff;color:#102d45;font:inherit}
 .demo[data-lesson] output{display:block;overflow-wrap:anywhere;margin-top:14px}
+.support{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;color:#40596c;font:15px/1.7 system-ui,sans-serif;margin:20px 0 26px;border:0;padding:0}
+.support dt{font-weight:650;color:#102d45}
+.support dd{margin:0;text-align:left;font-weight:400;color:inherit;text-wrap:pretty}
+.support .languages{display:flex;flex-wrap:wrap;gap:2px 10px;color:#102d45}
+.languages span{font-weight:600;white-space:nowrap}
+@media(max-width:600px){
+  .support{grid-template-columns:1fr;gap:2px}
+  .support dt{font-size:13px;color:#087470}
+  .support dd+dt{margin-top:8px}
+}
 .demo.swordDemo{min-width:0;box-shadow:0 14px 36px #102d451a}
 .swordDemo legend{width:100%;font-size:18px}
 .swordDemo legend span{float:right;color:#b2c6d4;font:13px/2 system-ui}
+@media(max-width:480px){.swordDemo:lang(en) legend span{float:none;display:block}}
 .swordRule,.swordDemo output{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
 .swordRule{color:#b2c6d4;margin-bottom:14px}
 .swordRule b{color:#aef1df;display:block}
@@ -935,13 +955,13 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <div id="home" hidden>
   <div class="intro">
     <div class="pitch">
-      <small>CONFIGFORGE　/　游戏配置工具</small>
-      <h1>从一把铁剑，<br>到<span>游戏里的数据</span></h1>
-      <p>用 DSL 定义铁剑，把攻击力改到 150，再修复为 15。接着改一笔任务消耗，看看游戏如何读到关联的道具。</p>
+      <h1>从表格生成<br><span>游戏配置</span></h1>
+      <p>ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。</p><dl class="support">
+    <dt>支持语言</dt><dd class="languages"><span>C#</span> <span>C++</span> <span>GDScript (Godot)</span> <span>TypeScript</span> <span>Lua</span> <span>Go</span> <span>Java</span> <span>Rust</span></dd>
+    <dt>数据格式</dt><dd>按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。</dd></dl>
       <div class="actions">
         <a href="#try-sword">在线改铁剑 →</a>
         <a href="#design-0-用-cfs-导出一把铁剑">本地跑一次</a>
-        <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="release">下载工具</a>
       </div>
     </div>
     <form id="try-sword" tabindex="-1" class="demo swordDemo" data-lesson="sword" data-item="1001" data-name="Iron Sword" lang="zh-CN" hidden>
@@ -955,7 +975,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
     <a href="#design-0">用 CLI 导出并读回 →</a></div>
     <a class="questNext" href="#try-quest">下一步 · 修改任务 5001 →</a></fieldset></form>
   </div>
-  <section class="proof"><div class="proofLinks"><a href="#editing-quest-5001"><strong>3 张表 · 4 处引用 ↗</strong>保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。</a><a href="#parameters-内置校验器"><strong>34 种内置校验器 ↗</strong>按字段、列表、掉落池和任务依赖选规则。</a><a href="#parameters-导出类型"><strong>16 种导出类型 ↗</strong>查看数据、访问代码和报告的导出标识。</a></div></section>
+  <section class="proof"><div class="proofLinks"><a href="#editing-quest-5001"><strong>改道具会影响哪些表？ ↗</strong>修改任务消耗前，先查出客户端 3 张表里对铁矿石的 4 处引用。</a><a href="#parameters-内置校验器"><strong>哪些错误能提前发现？ ↗</strong>用 34 个内置校验器检查技能重复、掉落权重错误和任务循环依赖等问题。</a><a href="#design-5-52-exportview-过滤规则"><strong>为什么只有客户端报错？ ↗</strong>道具引用的外观仅服务端可见。看看客户端筛选数据后，哪条引用失效了。</a></div></section>
   <section id="try-quest" tabindex="-1" class="questReview" aria-label="Quest 5001">
     <small>02　/　QUEST 5001　/　标准工程实测回放</small>
     <h2>只改一笔任务消耗，会影响谁？</h2>
@@ -1128,11 +1148,17 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
   <section class="explore">
     <small>BENCHMARK　/　标准负载</small>
     <h2>构建性能</h2>
-    <p>4 线程将 500,000 行整数 Excel 表首次导出为 JSON、二进制和 MessagePack，中位数 761.12 ms。输入不变时再次构建为 66.74 ms。</p><table class="measurements"><thead><tr><th>Excel 行数</th><th>构建</th><th>中位数</th><th>P90</th><th>峰值 RSS</th><th>行/秒</th><th>产物大小</th></tr></thead><tbody><tr><td data-label="Excel 行数">500,000 · 整数</td><td data-label="构建">首次导出</td><td data-label="中位数">761.12 ms</td><td data-label="P90">1104.45 ms</td><td data-label="峰值 RSS">289.4 MiB</td><td data-label="行/秒">656,927</td><td data-label="产物大小">206.2 MiB</td></tr><tr><td data-label="Excel 行数">500,000 · 整数</td><td data-label="构建">无改动重建</td><td data-label="中位数">66.74 ms</td><td data-label="P90">129.45 ms</td><td data-label="峰值 RSS">23.9 MiB</td><td data-label="行/秒">—</td><td data-label="产物大小">206.2 MiB</td></tr><tr><td data-label="Excel 行数">200,000 · 混合</td><td data-label="构建">首次导出</td><td data-label="中位数">397.33 ms</td><td data-label="P90">402.10 ms</td><td data-label="峰值 RSS">134.0 MiB</td><td data-label="行/秒">503,358</td><td data-label="产物大小">92.5 MiB</td></tr><tr><td data-label="Excel 行数">200,000 · 混合</td><td data-label="构建">无改动重建</td><td data-label="中位数">33.18 ms</td><td data-label="P90">34.16 ms</td><td data-label="峰值 RSS">18.4 MiB</td><td data-label="行/秒">—</td><td data-label="产物大小">92.5 MiB</td></tr></tbody></table>
+    <p>一次生成 JSON、二进制和 MessagePack。每项取 10 次运行的中位数。</p>
+    <div class="benchChart"><section><h3>500,000 行 × 10 列 · 整数</h3><div class="duration"><span>首次导出</span><strong>761.12 ms</strong>
+        <div aria-hidden="true"><i style="width:100.00%"></i></div></div><div class="duration"><span>无改动重建</span><strong>66.74 ms</strong>
+        <div aria-hidden="true"><i style="width:8.77%"></i></div></div></section><section><h3>200,000 行 × 10 列 · 混合</h3><div class="duration"><span>首次导出</span><strong>397.33 ms</strong>
+        <div aria-hidden="true"><i style="width:52.20%"></i></div></div><div class="duration"><span>无改动重建</span><strong>33.18 ms</strong>
+        <div aria-hidden="true"><i style="width:4.36%"></i></div></div></section></div>
     <aside class="measureNote">
       <div><b>测试环境</b>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程</div>
-      <div><b>测量方式</b>单张 XLSX，每行 10 列。混合表含中文、布尔值、小数与公式缓存。每组预热两次后计 10 次独立 Release CLI 运行，含启动与写盘。表中峰值内存取中位数。</div>
     </aside>
+    <details class="excelDetail"><summary>Excel 明细、内存与吞吐量</summary>
+      <p class="measureNote">单张 XLSX，每行 10 列。混合表含中文、布尔值、小数与公式缓存。每组预热两次后计 10 次独立 Release CLI 运行，含启动与写盘。表中峰值内存取中位数。</p><table class="measurements"><thead><tr><th>Excel 行数</th><th>构建</th><th>中位数</th><th>P90</th><th>峰值 RSS</th><th>行/秒</th><th>产物大小</th></tr></thead><tbody><tr><td data-label="Excel 行数">500,000 · 整数</td><td data-label="构建">首次导出</td><td data-label="中位数">761.12 ms</td><td data-label="P90">1104.45 ms</td><td data-label="峰值 RSS">289.4 MiB</td><td data-label="行/秒">656,927</td><td data-label="产物大小">206.2 MiB</td></tr><tr><td data-label="Excel 行数">500,000 · 整数</td><td data-label="构建">无改动重建</td><td data-label="中位数">66.74 ms</td><td data-label="P90">129.45 ms</td><td data-label="峰值 RSS">23.9 MiB</td><td data-label="行/秒">—</td><td data-label="产物大小">206.2 MiB</td></tr><tr><td data-label="Excel 行数">200,000 · 混合</td><td data-label="构建">首次导出</td><td data-label="中位数">397.33 ms</td><td data-label="P90">402.10 ms</td><td data-label="峰值 RSS">134.0 MiB</td><td data-label="行/秒">503,358</td><td data-label="产物大小">92.5 MiB</td></tr><tr><td data-label="Excel 行数">200,000 · 混合</td><td data-label="构建">无改动重建</td><td data-label="中位数">33.18 ms</td><td data-label="P90">34.16 ms</td><td data-label="峰值 RSS">18.4 MiB</td><td data-label="行/秒">—</td><td data-label="产物大小">92.5 MiB</td></tr></tbody></table></details>
     <details class="benchGroup"><summary>真实游戏工程 · 首次、重建与改字段</summary>
       <p class="measureNote">GameConfig c6d9253 · CLI 4b39abd · 每种操作 40 次，4 线程。Windows 11 在 Parallels 中运行。重建跨秒并重启 CLI。平台环境不同，仅在同一平台内比较。</p><table class="measurements"><thead><tr><th>平台</th><th>操作</th><th>中位数</th><th>P90</th><th>峰值内存</th></tr></thead><tbody><tr><td data-label="平台">macOS ARM64</td><td data-label="操作">首次构建</td><td data-label="中位数">329.32 ms</td><td data-label="P90">750.53 ms</td><td data-label="峰值内存">14.8 MiB</td></tr><tr><td data-label="平台">macOS ARM64</td><td data-label="操作">无改动重建</td><td data-label="中位数">36.17 ms</td><td data-label="P90">63.93 ms</td><td data-label="峰值内存">13.5 MiB</td></tr><tr><td data-label="平台">macOS ARM64</td><td data-label="操作">改一个字段</td><td data-label="中位数">73.66 ms</td><td data-label="P90">141.62 ms</td><td data-label="峰值内存">13.9 MiB</td></tr><tr><td data-label="平台">Windows ARM64 VM</td><td data-label="操作">首次构建</td><td data-label="中位数">293.87 ms</td><td data-label="P90">484.47 ms</td><td data-label="峰值内存">17.0 MiB</td></tr><tr><td data-label="平台">Windows ARM64 VM</td><td data-label="操作">无改动重建</td><td data-label="中位数">86.09 ms</td><td data-label="P90">109.10 ms</td><td data-label="峰值内存">15.2 MiB</td></tr><tr><td data-label="平台">Windows ARM64 VM</td><td data-label="操作">改一个字段</td><td data-label="中位数">72.78 ms</td><td data-label="P90">119.47 ms</td><td data-label="峰值内存">15.8 MiB</td></tr></tbody></table></details><details class="benchGroup"><summary>Criterion 微基准 · 解析、校验与编码</summary>
       <p class="measureNote">Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本按迭代次数折算后取均值。编码使用内存计数流。各组输入不同，不能相加推算 CLI 时间。</p><table class="measurements"><thead><tr><th>用例</th><th>每轮输入</th><th>平均耗时</th></tr></thead><tbody><tr><td data-label="用例">encoding/bin</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">2.33 ms</td></tr><tr><td data-label="用例">encoding/json</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">753.37 µs</td></tr><tr><td data-label="用例">encoding/messagepack</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">446.36 µs</td></tr><tr><td data-label="用例">encoding/resolve</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">2.54 ms</td></tr><tr><td data-label="用例">encoding/resolve_distinct</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">6.88 ms</td></tr><tr><td data-label="用例">encoding/resolve_varied</td><td data-label="每轮输入">8,192 行</td><td data-label="平均耗时">6.25 ms</td></tr><tr><td data-label="用例">encoding/sha256_1mib</td><td data-label="每轮输入">1 MiB</td><td data-label="平均耗时">310.13 µs</td></tr><tr><td data-label="用例">normalized/nested</td><td data-label="每轮输入">512 行</td><td data-label="平均耗时">296.73 µs</td></tr><tr><td data-label="用例">normalized/scalar</td><td data-label="每轮输入">2,048 行</td><td data-label="平均耗时">174.00 µs</td></tr><tr><td data-label="用例">parsing/ints_64</td><td data-label="每轮输入">2,048 行</td><td data-label="平均耗时">2.57 ms</td></tr><tr><td data-label="用例">parsing/mixed</td><td data-label="每轮输入">2,048 行</td><td data-label="平均耗时">1.06 ms</td></tr><tr><td data-label="用例">parsing/object_pair</td><td data-label="每轮输入">2,048 行</td><td data-label="平均耗时">574.56 µs</td></tr><tr><td data-label="用例">parsing/objects_16</td><td data-label="每轮输入">2,048 行</td><td data-label="平均耗时">1.86 ms</td></tr><tr><td data-label="用例">rules/combined</td><td data-label="每轮输入">4 × 16,384 行</td><td data-label="平均耗时">7.96 ms</td></tr><tr><td data-label="用例">rules/dense_fk</td><td data-label="每轮输入">4 × 16,384 行</td><td data-label="平均耗时">6.07 ms</td></tr><tr><td data-label="用例">rules/grouped_sum</td><td data-label="每轮输入">16,384 行</td><td data-label="平均耗时">1.90 ms</td></tr><tr><td data-label="用例">rules/shuffled_index</td><td data-label="每轮输入">16,384 行</td><td data-label="平均耗时">1.37 ms</td></tr><tr><td data-label="用例">rules/sparse_fk</td><td data-label="每轮输入">4 × 16,384 行</td><td data-label="平均耗时">8.84 ms</td></tr></tbody></table></details>
@@ -1217,6 +1243,7 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --benches</pre>
 <a href="#parameters">配置参数速查</a></div>
   </section>
   <footer><strong>ConfigForge</strong>
+    <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="release">下载工具</a>
     <a href="https://github.com/watsonsong/ConfigForge">GitHub ↗</a>
     <a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki ↗</a>
     <a href="https://github.com/watsonsong/ConfigForge/issues">反馈 ↗</a>
@@ -1300,7 +1327,10 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --benches</pre>
   <p id="empty" hidden>未找到匹配章节</p>
 </nav>
 <main><article id="design-0" data-page="zh-CN/quick-start/"><h1 id="design-0-configforge-快速开始">ConfigForge 快速开始</h1>
-<p>第一次使用，直接<a href="#design-0-用-cfs-导出一把铁剑">用两份文件导出铁剑</a>，或<a href="#lab-sword">在手册里练习改表</a>（仓库内请下载 HTML 原文件后打开）。已有项目请沿用团队的入口和目标，直接查<a href="#editing">改表排错</a>、<a href="#runtime">运行时接入</a>或<a href="#first-project-从下载包开始">配置兼容性</a>。</p>
+<p><strong>ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。</strong> 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。</p>
+<p><strong>支持语言</strong>　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+<strong>数据格式</strong>　按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。</p>
+<p>第一次使用，先<a href="#design-0-用-cfs-导出一把铁剑">用两个文件导出铁剑</a>，或<a href="#lab-sword">在手册里练习改表</a>（在仓库中请先下载 HTML 原文件）。已有工程可直接<a href="#runtime">按语言接入</a>。</p>
 <h2 id="design-0-选择下载与安装">选择下载与安装</h2>
 <p>Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-x64。常见 x64 Linux 发行版选 linux-x64-gnu，Alpine 等 musl 环境选正式版 linux-x64-musl。正式下载可用 SHA256SUMS 对照文件的 SHA-256。Actions 下载先解开外层归档。</p>
 <p>将解压后的可执行文件目录加入 PATH，重新打开终端，运行 <code>config-forge --version</code>。核对结果与手册右上方的版本。配套文件按需下载，开发版按同一次构建配对。</p>
@@ -1348,7 +1378,7 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --benches</pre>
 <td><code>config-forge/SKILL.md</code></td>
 </tr>
 </tbody></table>
-<p>CLI 指对应系统的平台包，已含离线手册和 Skill。只跑案例无需独立 Runtime。要在新目录验证 C# 或 C++ 接入，另取示例包，按<a href="#runtime-使用-runtime-包">独立包接入步骤</a>执行。Lua 直接加载生成模块。</p>
+<p>CLI 指对应系统的平台包，已含离线手册和 Skill。试用铁剑无需独立 Runtime。<a href="#runtime-godot-gdscript">Godot GDScript 示例</a>还需同版 Runtime 包。要在新目录验证 C# 或 C++ 接入，另取示例包，按<a href="#runtime-使用-runtime-包">独立包接入步骤</a>执行。Lua 直接加载生成模块。</p>
 <h3 id="design-0-选对示例包">选对示例包</h3>
 <p><strong>从源码试用</strong>　在含 <code>Cargo.toml</code> 的仓库根目录运行 <code>cargo build --locked</code> 和 <code>python3 tools/distribution/try_sword.py</code>。脚本在临时目录验证下方的铁剑工程，无需下载示例包。</p>
 <p><strong>没有正式版时</strong>　登录 GitHub，从 <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess">main 的 CI 构建</a>选同一次成功运行的 <code>config-forge-dev-&lt;sha&gt;-&lt;平台&gt;</code> 和 <code>config-forge-dev-&lt;sha&gt;-examples</code>，解开两层归档。查看运行摘要中的 <strong>Ready / 可试用</strong> 清单。清单、平台或 <code>examples.json</code> 缺失，版本不符或附件过期时，请使用上方源码步骤。</p>
@@ -1408,7 +1438,8 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --benches</pre>
 <pre class="syntax"><code class="language-sh">lua cases/read_sword.lua 15 80</code></pre>
 <h2 id="design-0-下一步">下一步</h2>
 <ul>
-<li><strong>在游戏中读取</strong>　进入<a href="#runtime">运行时接入</a>，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。</li>
+<li><strong>已有项目</strong>　沿用团队的入口和目标，查看<a href="#editing">改表排错</a>或<a href="#first-project-从下载包开始">配置兼容性</a>。</li>
+<li><strong>在游戏中读取</strong>　按<a href="#runtime">运行时接入</a>选择语言，用标准工程里的道具和任务表验证生成代码与跨表查询。</li>
 <li><strong>继续建模</strong>　<a href="#dsl-类型与字段">用枚举和结构描述道具</a>，再<a href="#dsl-表片段与索引">给掉落表添加外键和权重索引</a>。</li>
 <li><strong>边写边查</strong>　<a href="#first-project-在-vs-code-中修复一处数据错误">配置 VS Code</a> 或 <a href="#first-project-在-zed-中编辑-cfs">安装 Zed 插件</a>，打开 sword 目录，在 by_id 的 id 上跳到字段定义。</li>
 <li><strong>接入已有工程</strong>　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。</li>
@@ -9947,6 +9978,7 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 <p>Lua 表沿用自然有符号整数的数字输出，32 位整数输出数字，<code>uint</code>、<code>int64</code>、<code>uint64</code> 输出十进制字符串以避免浮点截断。读取无损 64 位值时应使用支持相应范围的整数库。</p>
 </article>
 <article id="runtime" data-page="zh-CN/runtime/"><h1 id="runtime-客户端与服务端接入">客户端与服务端接入</h1>
+<p><strong>按语言接入</strong>　<a href="#runtime-c-读取三种格式">C#</a> · <a href="#runtime-c-读取二进制数据">C++</a> · <a href="#runtime-godot-gdscript">GDScript (Godot)</a> · <a href="#runtime-typescript-在-nodejs-中查询任务消耗">TypeScript</a> · <a href="#runtime-lua-从嵌入数据加载初始道具">Lua</a> · <a href="#runtime-go">Go</a> · <a href="#runtime-java-加载数据并查询关联">Java</a> · <a href="#runtime-rust-背包示例">Rust</a></p>
 <p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">获取入门与运行时示例</a>。从 CI 下载时选与 CLI 同一次构建的 <code>-examples</code> 附件。准备 Python 3.9+，将同版本 <code>config-forge</code> 加入 PATH，在 <code>examples.json</code> 所在目录运行所选语言的命令。Godot GDScript 示例还需同版 Runtime 包。</p>
 <p>接入游戏工程时，从同一次 CI 或同一版本 Release 下载 <code>config-forge-&lt;version&gt;-runtime.zip</code>。核对 <code>runtime.json</code> 的 version 与 CLI 版本，按包内 README 选择语言和格式。复制对应的 <code>runtime/&lt;语言&gt;/</code> 目录，保留模块间的相对路径。Lua 直接加载生成的表。</p>
 <h2 id="runtime-go">Go</h2>
@@ -17189,7 +17221,10 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <td>—</td>
 </tr>
 </tbody></table>
-</article><article id="en-quick-start" lang="en" data-page="en/quick-start/" hidden><h1>Export your first sword with ConfigForge DSL</h1><p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">Download the sword and runtime examples</a> for the sword and runtime readers. For editor projects, get the full examples archive from the <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="release">matching release</a>. Compare <code>config-forge --version</code> with <code>version</code> in <code>examples.json</code>. For development builds use the CLI and examples from one CI run. Run commands beside <code>examples.json</code>.</p>
+</article><article id="en-quick-start" lang="en" data-page="en/quick-start/" hidden><h1>Export your first sword with ConfigForge DSL</h1><p><strong>ConfigForge turns Excel and CSV tables into game data and lookup code.</strong> Choose which fields go to the client and server. ConfigForge validates each export.</p>
+<p><strong>Supported languages</strong>　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+<strong>Data formats</strong>　JSON, binary or MessagePack, depending on the language. Lua modules include the data.</p>
+<p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">Download the sword and runtime examples</a> for the sword and runtime readers. For editor projects, get the full examples archive from the <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="release">matching release</a>. Compare <code>config-forge --version</code> with <code>version</code> in <code>examples.json</code>. For development builds use the CLI and examples from one CI run. Run commands beside <code>examples.json</code>.</p>
 <p>Before the first release, sign in and get the platform and examples artifacts from the same successful <a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess">main CI run</a>. Unpack both layers. If the artifacts expired, run <code>cargo build --locked</code> and <code>python3 tools/distribution/try_sword.py</code> from the repository root for a temporary demo.</p>
 <h3 id="en-quick-start-choose-a-download">Choose a download</h3><table>
 <thead>
@@ -18511,7 +18546,8 @@ Area<span class="hljs-punctuation">,</span>Pool<span class="hljs-punctuation">,<
 </tbody></table>
 <p>For a baseline, run the <a href="#en-runtime">C# and C++ readers</a>. Check that the spawn position has X = 1.5 and Z = 3.5 and that rarity 2 retains its white color. After switching profiles, repeat these checks in the engine with the matching data. The standalone reader tests do not compile Unity or Unreal projects.</p>
 </article>
-<article id="en-runtime" lang="en" data-page="en/runtime/" hidden><h1>Load matching runtime data and code</h1><p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">Download the sword and runtime examples</a> or use the examples from your release. Run the command for your language beside <code>examples.json</code> with Python 3.9+ and the matching ConfigForge CLI. The Godot GDScript example also requires the matching Runtime ZIP.</p>
+<article id="en-runtime" lang="en" data-page="en/runtime/" hidden><h1>Load matching runtime data and code</h1><p><strong>Choose a language</strong>　<a href="#en-runtime-c-with-json-messagepack-and-binary-files">C#</a> · <a href="#en-runtime-c17-with-the-binary-reader">C++</a> · <a href="#en-runtime-godot-gdscript">GDScript (Godot)</a> · <a href="#en-runtime-typescript-on-nodejs">TypeScript</a> · <a href="#en-runtime-lua-with-embedded-data">Lua</a> · <a href="#en-runtime-go">Go</a> · <a href="#en-runtime-java-with-the-jdk">Java</a> · <a href="#en-runtime-rust-and-related-rows">Rust</a></p>
+<p><a href="https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess" data-download="examples">Download the sword and runtime examples</a> or use the examples from your release. Run the command for your language beside <code>examples.json</code> with Python 3.9+ and the matching ConfigForge CLI. The Godot GDScript example also requires the matching Runtime ZIP.</p>
 <h3 id="en-runtime-go">Go</h3><p>Install Go 1.26+ and Python 3.9+. From the extracted examples directory run <code>python3 cases/go_example.py /path/to/config-forge</code>. Add <code>--runtime ../config-forge-VERSION-runtime</code> to use a matching Runtime ZIP. Expect JSON, bin and MessagePack checks before and after changing item 2001 from 5 to 6. The script uses a temporary copy.</p>
 <p>Add a <code>go</code> export with <code>output = &quot;app/gamecfg&quot;</code> alongside the data export. The default package is gamecfg. Copy runtime/go into the application as forge. In the main go.mod require <code>github.com/watsonsong/ConfigForge/runtime/go v0.0.0</code> and replace that module with <code>./forge</code>. See cases/go_check.go for imports. Pass <code>forge.Files{Root: os.DirFS(&quot;data&quot;), Format: &quot;bin&quot;}</code> to <code>gamecfg.Load</code>, check the error and call <code>data.Items().ByID(2001)</code>. Use <code>NewLazy</code> for concurrent on-demand access. Keep the data directory unchanged during its lifetime. On schema mismatch restore the matching code, module and data together. Only the ConfigForge MessagePack subset is supported.</p>
 <h3 id="en-runtime-godot-gdscript">Godot GDScript</h3><p>From the examples folder run <code>python3 cases/godot.py --runtime ../config-forge-VERSION-runtime --output game</code> with the matching CLI on PATH. Replace VERSION and use an empty destination path. Open game/project.godot in Godot 4.7 or 4.8. The main scene checks JSON, bin, indexes, forward relations and retry. Keep loader.gd and integer.gd together and include raw data files in the export preset.</p>

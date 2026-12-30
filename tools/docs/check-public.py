@@ -277,23 +277,24 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         body = (wiki / (home + ".md")).read_text(encoding="utf8")
         assert "ConfigForge "+version in body
         assert body.splitlines()[1].startswith("# "), home
-        top = body.split("## ")[0]
+        top, tasks, sample, _ = body.split("\n## ", 3)
         assert site + ("en/" if prefix else "zh-CN/") + "#try-sword)" in top
-        for route in ("Quick-Start#"+("choose-a-download" if prefix else "选择下载与安装"),
-                      "Quick-Start#"+("add-a-column-to-the-sword" if prefix else "给铁剑新增一列"),
+        assert top.count("](") <= 3 and "MessagePack" in top
+        install = "choose-a-download" if prefix else "选择下载与安装"
+        assert base + prefix + "Quick-Start#" + install + ")" in top
+        for route in ("Quick-Start#"+("add-a-column-to-the-sword" if prefix else "给铁剑新增一列"),
                       "Parameters#"+("built-in-validators" if prefix else "内置校验器"),
-                      "Parameters#"+("export-types" if prefix else "导出类型"),
-                      "Editing#quest-5001"):
-            assert base + prefix + route + ")" in top, route
+                      "Parameters#"+("export-types" if prefix else "导出类型")):
+            assert base + prefix + route + ")" in tasks, route
         for key in ("CLI", "Errors", "Editing", "Runtime"):
             link = "(" + base + prefix + key + ")"
-            assert link in sidebar and link in body.split("## ")[0], link
+            assert link in sidebar and link in tasks, link
         readers = ["c-with-json-messagepack-and-binary-files", "c17-with-the-binary-reader"] if prefix else [
             "c-读取三种格式", "c-读取二进制数据"]
         for step in ["Quick-Start#"+("export-and-test-the-limit" if prefix else "用-cfs-导出一把铁剑"),
                      "Editing#quest-5001", *["Runtime#"+reader for reader in readers]]:
             link = "(" + base + prefix + step + ")"
-            assert link in sidebar and link in top, link
+            assert link in sidebar and link in sample, link
             if step.startswith("Runtime"):
                 assert link in (wiki / (prefix+"Editing.md")).read_text(encoding="utf8")
         errors = (wiki / (prefix+"Errors.md")).read_text(encoding="utf8")

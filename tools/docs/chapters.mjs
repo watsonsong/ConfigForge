@@ -1,5 +1,5 @@
 import { ruleRoutes } from './catalog.mjs';
-import { readerPanel } from './journey.mjs';
+import { overview, readerPanel, supportHtml } from './journey.mjs';
 import { reviewPanel } from './review.mjs';
 import { metadata } from './sharing.mjs';
 import { checkSearch } from './check-search.mjs';
@@ -62,14 +62,12 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
     const searchRows = [];
     const en = lang === 'en';
     const other = en ? 'zh-CN' : 'en';
-    const heading = en ? 'From an iron sword to game data' : '从一把铁剑到游戏数据';
-    const intro = en ? 'Set attack to 150 to catch a bad CSV value. Fix it to 15 and look up the sword by ID. Then change a quest cost and follow its item reference in C# or C++.' :
-      '把攻击力改成 150，看看哪行出错。修复为 15，再改一笔任务消耗，用 C# 或 C++ 读回关联的道具。';
+    const {heading,product,intro} = overview(en);
     const link = key => '[' + (en && key === 'Configuration' ? 'Project files and imports' : titleOf(lang, key)) + '](' + wiki + key + ')';
     const list = keys => [...keys].map(key => '- ' + link(key)).join('\n');
     const groups = tasks.map(g => [en ? g.en : g.zh, g.entries.map(row => row[2])]);
     const sections = groups.flatMap(([title,keys]) => ['## ' + title, list(keys)]).join('\n\n');
-    const directory = [intro, sections, en ? '## Runnable game examples' : '## 工程案例', list(cases.keys())].join('\n\n');
+    const directory = [sections, en ? '## Runnable game examples' : '## 工程案例', list(cases.keys())].join('\n\n');
     output.set(en?'Home-en':'Home',en ? sections.replaceAll(wiki, wiki + 'EN-') : sections);
     for (const key of ['', ...names]) {
       const entry = pages.get(key);
@@ -133,20 +131,21 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       if (en) article = englishLesson(key, article, labData);
       if (!key) {
         const targets = en ? 'Why does a quest disappear on the server?' : '为什么同一个任务在服务端消失了？';
-        article = article.replace('</p>', () => '</p>' + swordPanel(en,'quick-start/',true) + highlights(en,labData,page=>base+url(lang,page)) +
+        article = swordPanel(en,'quick-start/',true) + highlights(en,labData,page=>base+url(lang,page)) +
           reviewPanel(en,labData,'editing/#quest-5001','errors/#cf_validation_foreign_key') +
           readerPanel(en,'runtime/#') +
           '<h2>'+targets+'</h2><p>'+(en ? 'Switch targets and break a prerequisite to see which side fails validation.' :
           '切换客户端和服务端，再试着制造失效的前置任务引用。')+'</p>' +
           demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +
-          `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en,'first-project/#'));
+          `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en,'first-project/#') +
+          evidence(en) + article;
       }
       if (cases.has(key)) article = '<p><a href="../#'+(en?'runnable-game-examples':'工程案例')+'">'+
         (en?'All game examples':'全部游戏案例')+' ↑</a></p>' + article.replace('</p>', () => '</p>' + demo(key, en, labData));
       indexArticle(searchRows,relative,title,article,cases.has(key));
       const paragraphs = [...article.matchAll(/<p>(.*?)<\/p>/gs)]
         .map(match => match[1].replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim());
-      const summary = (paragraphs.find(text => text.length >= 40 && !text.includes(' · ')) || intro).slice(0,155);
+      const summary = (key && paragraphs.find(text => text.length >= 40 && !text.includes(' · ')) || product+' '+intro).slice(0,155);
       const canonical = site + relative;
       const alternate = languages.map(l => `<link rel="alternate" hreflang="${l}" href="${site + url(l,key)}">`).join('\n');
       const nav = keys => [...keys].map(k => `<a href="${base + url(lang,k)}"${key===k?' aria-current="page"':''}>${escape(titleOf(lang,k))}</a>`).join('');
@@ -167,12 +166,12 @@ if (location.protocol === 'file:') {
 ${metadata(title+' · ConfigForge',summary,canonical,lang)}
 ${alternate}
 <link rel="stylesheet" href="${base}guides.css"></head>
-<body><header><a class="brand" href="${en ? base + lang + '/' : base}"><img src="${base}configforge-icon.svg" width="34" height="34" alt="">ConfigForge</a><a href="${base+lang}/">${en?'Guides':'指南'}</a>${switcher}<a href="${repo}/releases/latest">${en?'Download':'下载'} ↓</a></header>
+<body><header><a class="brand" href="${en ? base + lang + '/' : base}"><img src="${base}configforge-icon.svg" width="34" height="34" alt="">ConfigForge</a>${key ? `<a href="${base+lang}/">${en?'Guides':'指南'}</a>` : ''}${switcher}<a href="${repo}/releases/latest">${en?'Download':'下载'} ↓</a></header>
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>
-${!key ? `<div class="buttons"><a href="#try-sword">${en?'Try the sword here':'在线改铁剑'} →</a><a href="quick-start/#${en?'export-and-test-the-limit':'用-cfs-导出一把铁剑'}">${en?'Run locally':'本地跑一次'}</a></div>` : ''}
-${headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
+${!key ? `${supportHtml(en)}
+<div class="buttons"><a href="#try-sword">${en?'Try the sword here':'在线改铁剑'} →</a><a href="quick-start/#${en?'export-and-test-the-limit':'用-cfs-导出一把铁剑'}">${en?'Run locally':'本地跑一次'}</a></div>` : ''}
+${key && headings.length >= 5 ? `<details class="outline"><summary>${en?'On this page':'本页目录'} · ${headings.length}</summary><div>${headings.join('')}</div></details>` : ''}
 ${article}
-${key ? '' : evidence(en)}
 <footer><a href="${repo}/releases/latest">${en?'Download CLI and examples':'下载 CLI 和示例'}</a> · <a href="${repo}">GitHub</a></footer></main>
 ${key ? `<nav><b>${en?'Game examples':'工程案例'}</b>${nav(cases.keys())}${groups.map(([title,keys]) => '<b>' + title + '</b>' + nav(keys)).join('')}</nav>` : ''}</div>${preview}<script src="${base}reader.js" data-base="${base}"></script></body></html>\n`;
       if (files.has(relative+'index.html')) throw Error('Duplicate public URL ' + relative);

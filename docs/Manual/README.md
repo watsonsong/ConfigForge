@@ -1,6 +1,11 @@
 # ConfigForge 快速开始
 
-第一次使用，直接[用两份文件导出铁剑](#用-cfs-导出一把铁剑)，或[在手册里练习改表](html/index.html#lab-sword)（仓库内请下载 HTML 原文件后打开）。已有项目请沿用团队的入口和目标，直接查[改表排错](editing.md)、[运行时接入](runtime-integration.md)或[配置兼容性](first-project.md#从下载包开始)。
+**ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。** 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
+
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+**数据格式**　按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。
+
+第一次使用，先[用两个文件导出铁剑](#用-cfs-导出一把铁剑)，或[在手册里练习改表](html/index.html#lab-sword)（在仓库中请先下载 HTML 原文件）。已有工程可直接[按语言接入](runtime-integration.md)。
 
 ## 选择下载与安装
 
@@ -18,7 +23,7 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 | 在 VS Code 编辑 | VSIX / examples.zip | `*.vsix` |
 | 交给 Agent 操作 | skill.zip / CLI | `config-forge/SKILL.md` |
 
-CLI 指对应系统的平台包，已含离线手册和 Skill。只跑案例无需独立 Runtime。要在新目录验证 C# 或 C++ 接入，另取示例包，按[独立包接入步骤](runtime-integration.md#使用-runtime-包)执行。Lua 直接加载生成模块。
+CLI 指对应系统的平台包，已含离线手册和 Skill。试用铁剑无需独立 Runtime。[Godot GDScript 示例](runtime-integration.md#godot-gdscript)还需同版 Runtime 包。要在新目录验证 C# 或 C++ 接入，另取示例包，按[独立包接入步骤](runtime-integration.md#使用-runtime-包)执行。Lua 直接加载生成模块。
 
 ### 选对示例包
 
@@ -119,7 +124,8 @@ lua cases/read_sword.lua 15 80
 
 ## 下一步
 
-- **在游戏中读取**　进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
+- **已有项目**　沿用团队的入口和目标，查看[改表排错](editing.md)或[配置兼容性](first-project.md#从下载包开始)。
+- **在游戏中读取**　按[运行时接入](runtime-integration.md)选择语言，用标准工程里的道具和任务表验证生成代码与跨表查询。
 - **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
 - **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误) 或 [安装 Zed 插件](first-project.md#在-zed-中编辑-cfs)，打开 sword 目录，在 by_id 的 id 上跳到字段定义。
 - **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。

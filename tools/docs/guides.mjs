@@ -1,4 +1,5 @@
 import { walkthrough } from './review.mjs';
+import { runtimeLanguages, supportMarkdown } from './journey.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { optionReference } from './cli-reference.mjs';
 import { cfsExample } from './cfs.mjs';
@@ -47,6 +48,8 @@ export function guides(pages, labData, site) {
     return fence('toml', text.slice(a,b).replace(/^desc = .*\n/gm,'').trim());
   }
   const snippets = {
+    productOverview: supportMarkdown(true),
+    languageSupport: runtimeLanguages.map(({label,anchors})=>'['+label+'](#'+anchors[1]+')').join(' · '),
     commands: commandReference(true), buildOptions: optionReference(true),
     workbook: fence('toml',code('First-Project','toml','game.xlsx')),
     questKind: excerpt(gameplay, '[[enums]]', '[[enums]]'),

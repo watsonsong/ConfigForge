@@ -173,12 +173,15 @@ export function highlights(en, data, href) {
   const hits = data.incoming['2001'];
   const tables = new Set(hits.map(hit => hit.table)).size;
   const cards = [
-    ['Editing', en ? `${hits.length} references in ${tables} tables` : `${tables} 张表 · ${hits.length} 处引用`,
-      en ? 'Keep Iron Ore for other uses. Quest 5001 now consumes Health Herb in Lua.' : '保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。','quest-5001'],
-    ['Parameters', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
-      en ? 'Choose a check for a field, list, loot pool or quest graph.' : '按字段、列表、掉落池和任务依赖选规则。',en?'built-in-validators':'内置校验器'],
-    ['Parameters', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
-      en ? 'Find identifiers for game data, generated readers and reports.' : '查看数据、访问代码和报告的导出标识。',en?'export-types':'导出类型']
+    ['Editing', en ? 'Who uses this item?' : '改道具会影响哪些表？',
+      en ? `Trace all ${hits.length} references to Iron Ore across ${tables} client tables before changing a quest cost.` :
+        `修改任务消耗前，先查出客户端 ${tables} 张表里对铁矿石的 ${hits.length} 处引用。`,'quest-5001'],
+    ['Parameters', en ? 'What can I check?' : '哪些错误能提前发现？',
+      en ? `Use ${rules.length} built-in validators to catch duplicate skills, bad loot weights and quest cycles.` :
+        `用 ${rules.length} 个内置校验器检查技能重复、掉落权重错误和任务循环依赖等问题。`,en?'built-in-validators':'内置校验器'],
+    ['Target-Validation', en ? 'Why does only the client fail?' : '为什么只有客户端报错？',
+      en ? 'See how filtering out a server-only skin breaks an item reference on the client.' :
+        '道具引用的外观仅服务端可见。看看客户端筛选数据后，哪条引用失效了。',en?'filter-rows-and-fields-by-target':'52-exportview-过滤规则']
   ];
   return '<div class="proofLinks">' + cards.map(([key,title,body,anchor]) => {
     const link = href(key);
@@ -193,13 +196,20 @@ function resultTable({headers,rows}) {
 
 export function evidence(en) {
   const report = measurements(en);
-  const {intro, method, setup, commands, game, micro} = report;
+  const {comparison, method, setup, commands, game, micro} = report;
+  const max = Math.max(...comparison.workloads.flatMap(row=>row.timesMs));
+  const chart = comparison.workloads.map(({label,timesMs})=>
+    `<section><h3>${label}</h3>${timesMs.map((time,i)=>
+      `<div class="duration"><span>${comparison.headers[i+1]}</span><strong>${time.toFixed(2)} ms</strong>
+        <div aria-hidden="true"><i style="width:${(100*time/max).toFixed(2)}%"></i></div></div>`).join('')}</section>`).join('');
   return `<h2>${en?'Build performance':'构建性能'}</h2>
-    <p>${intro}</p>${resultTable(report)}
+    <p>${comparison.caption}</p>
+    <div class="benchChart">${chart}</div>
     <aside class="measureNote">
       <div><b>${en?'Setup':'测试环境'}</b>${setup}</div>
-      <div><b>${en?'Method':'测量方式'}</b>${method}</div>
     </aside>
+    <details class="excelDetail"><summary>${en?'Excel results, memory and throughput':'Excel 明细、内存与吞吐量'}</summary>
+      <p class="measureNote">${method}</p>${resultTable(report)}</details>
     ${[game,micro].map(group=>`<details class="benchGroup"><summary>${group.title}</summary>
       <p class="measureNote">${group.note}</p>${resultTable(group)}</details>`).join('')}
     <details><summary>${en?'Reproduce from the source checkout':'从源码复测'}</summary>

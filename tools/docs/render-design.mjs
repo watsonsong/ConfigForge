@@ -3,7 +3,7 @@ import { technicalReport, updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
 import { scenarios, swordPanel, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
-import { readerPanel } from './journey.mjs';
+import { overview, readerPanel, supportHtml } from './journey.mjs';
 import { reviewPanel } from './review.mjs';
 import {userSource, evidence, highlights} from './reference.mjs';
 import { taskStart, chapters as manual, tutorials, navigationTitle } from './manual.mjs';
@@ -184,6 +184,7 @@ function render({ user, chapters, output: relative }) {
   if (user) labData.cases = Object.fromEntries(scenarios.map(([id,{zh}]) =>
     [id,{...caseSettings(pageName(id),false,labData),intro:zh[1]}]));
   const home = user ? asset('home.html')
+    .replace('<!-- overview -->', () => supportHtml(false))
     .replace('<!-- sword -->', () => swordPanel(false,'#design-0',true))
     .replace('<!-- highlights -->', () => highlights(false, labData, key =>
       '#' + manual.find(([, , page]) => page === key)[1]))
@@ -231,7 +232,7 @@ ${asset('design.js')}</script>
 
   if (user) {
     html = html.replace(/<title>.*?<\/title>/, () => metadata('ConfigForge · 互动教程与用户手册',
-      'ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。',site,'zh-CN'))
+      overview(false).product+overview(false).intro,site,'zh-CN'))
       .replace('</head>', `<link rel="sitemap" type="application/xml" href="${site}sitemap.xml">\n</head>`)
       .replaceAll('设计手册', '用户手册').replace('设计文档目录', '用户手册目录')
       .replace('class="wordmark" href="#lab-bare"', 'class="wordmark" href="#home" aria-label="ConfigForge 首页"')

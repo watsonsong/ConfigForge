@@ -227,6 +227,15 @@ h3:target{background:#fff1b6}
 @media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
 @media(max-width:355px){.wordmark img{display:none}}
 @media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}
+.benchChart{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+.benchChart section{padding:18px 22px;border:1px solid #d4e3e3;border-radius:12px;background:#f7fbfb}
+.benchChart h3{font-size:16px;line-height:1.5;margin:0 0 14px}
+.duration{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;color:#40596c;font-size:14px}
+.duration+.duration{margin-top:12px}
+.duration strong{color:#102d45;font-size:20px;font-variant-numeric:tabular-nums}
+.duration div{grid-column:1/-1;height:9px;border-radius:5px;background:#e0ebed}
+.duration i{display:block;background:#087470;border-radius:inherit;height:100%}
+.duration+.duration i{background:#44759b}
 .measurements{width:100%;font-variant-numeric:tabular-nums}
 .measurements :is(td,th){min-width:0;padding:10px 8px;text-align:right;white-space:nowrap}
 .measurements :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:normal}
@@ -1160,6 +1169,34 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 </tr>
 </tbody></table>
 <h2 id="design-0-用户文档的统一发布">用户文档的统一发布</h2>
+<h3 id="design-0-首页信息顺序">首页信息顺序</h3>
+<p>首次访问者先判断工具是否适合自己的项目。首句说明 ConfigForge 是游戏导表工具，接着说明 Excel 和 CSV 输入、客户端与服务端的数据和查询代码。语言与数据格式直接写出名称。C++ 与 Unreal C++ 合并展示，Lua 生成内嵌数据的查询模块。各语言支持的格式和查询能力以<a href="../../Manual/runtime-integration.md">接入手册</a>为准。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>首先帮助读者做什么</th>
+<th>后续内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>README</td>
+<td>看一个双端用表的例子，决定从源码试用还是下载</td>
+<td>铁剑的约束与查询代码、性能对照、按需展开的规则和导出清单</td>
+</tr>
+<tr>
+<td>Wiki</td>
+<td>根据改表、排错、导出或游戏接入查步骤</td>
+<td>本地示例、性能摘要与完整章节目录</td>
+</tr>
+<tr>
+<td>Pages</td>
+<td>在线试改铁剑或在本地导出</td>
+<td>查引用、校验两端数据、验证游戏读取和性能</td>
+</tr>
+</tbody></table>
+<p>首次导出和输入无改动的重建并列比较，整数表和混合表分开标明规模。README 与 Wiki 提供表格，Pages 和单文件首页用同一刻度的条形图。保留测试环境、统计口径和复测入口。校验器与导出类型总数只在查阅对应清单时展示。</p>
+<h3 id="design-0-发布渠道">发布渠道</h3>
 <p>用户手册按任务组织，Markdown、示例工程和课程各维护一份。独立编写 Wiki 会让参数、步骤与版本逐渐分叉，只给下载链接又使 GitHub 访客无法直接阅读。采用共享目录生成两种载体，三处发布。</p>
 <ul>
 <li>GitHub Pages 是对外分享入口。第一阶段根地址直接打开最新稳定版互动手册，章节和实验使用稳定锚点。</li>
@@ -1285,7 +1322,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <h4 id="design-0-81--p0-让仓库访客直接用得上">8.1 · P0 让仓库访客直接用得上</h4>
 <p>改进前匿名检查时，<a href="https://github.com/watsonsong/ConfigForge">仓库</a>可打开，<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a>回到仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新发行版</a>回到发布列表，<a href="https://watsonsong.github.io/ConfigForge/">Pages</a> 和<a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">入门包</a>返回 404。该结果仅代表抽查时的公开状态。中文快速开始仍直接链接入门包。英文 README 的查错入口打开 Rust 注册表，中文打开<a href="../../Manual/errors.md">字典源稿</a>，其中完整条目要到生成时才展开。两种 README 的游戏案例入口都打开按下载包目录编写的说明，在源码目录直接复制命令容易失败。</p>
 <ul>
-<li><a href="../../../tools/docs/readme.mjs">README 生成器</a>共用一组任务链接。首屏保留铁剑、导出与校验数量和一条可复现实测。把源码试用、已解压示例和只读手册分清，代码块前给出工作目录和辨认文件。编辑器长篇操作迁回手册，README 保留最短步骤及链接。性能表折叠时仍保留负载、线程、测量范围和复测入口。</li>
+<li><a href="../../../tools/docs/readme.mjs">README 生成器</a>共用一组任务链接。首屏遵循<a href="#design-0-首页信息顺序">首页信息顺序</a>。把源码试用、已解压示例和只读手册分清，代码块前给出工作目录和辨认文件。编辑器长篇操作迁回手册，README 保留最短步骤及链接。性能表折叠时仍保留负载、线程、测量范围和复测入口。</li>
 <li>首发前用本地手册的实际检索步骤承接查错，示例包指向同次 CI 和源码备选。将仓库源稿中的下载意图与最终 URL 分开。正式入口经<a href="../../../tools/docs/verify_publication.py">发布检查</a>验证后再切换，保留稳定版标签和旧包说明。普通文档构建无需访问网络。</li>
 <li><strong>验收</strong>　中英文读者从 README 都能在不登录 GitHub 的情况下完成源码试用，并在下载的手册中查到 <code>CF_VALIDATION_RANGE_VIOLATION</code> 的原因和修复步骤。复用<a href="../../../tools/distribution/try_sword.py">源码试用脚本</a>和<a href="../../../tools/docs/check-public.py">打包测试</a>，覆盖开发包、正式包、缺少读取器的旧包和重定向到错误落点的情形。正式发布和仓库设置单独执行。</li>
 </ul>
@@ -1370,7 +1407,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <p><strong>本地进展</strong>　中英文 README、Pages、Wiki 与单文件分类表均可逐项打开示例。英文规则配方沿用中文声明，错误码链接在手册中直达对应语言的字典。14 项导出共享标准工程的 client 任务，读者可一次构建并核对产物。测试核对声明、跳转、目标段落和实际产物。示例中的业务数据用于说明规则，独立运行请使用标准工程。</p>
 <h4 id="design-0-103--p1-缩短从首页到第一次成功的路径">10.3 · P1 缩短从首页到第一次成功的路径</h4>
 <ul>
-<li>README 保留铁剑闭环与三项数字入口，合并 Features 重复列举，性能区默认突出一组 Excel 首次和重建结果，实测环境、真实工程与微基准详情可展开。保留现有分享锚点。</li>
+<li>README 按<a href="#design-0-首页信息顺序">首页信息顺序</a>介绍用途和支持语言，保留铁剑练习。性能区默认显示两类 Excel 工作表的首次导出和无改动重建结果，真实工程与微基准详情可展开。保留现有分享锚点。</li>
 <li>Pages 首屏突出“在线改一次”和“本地跑一次”。串联铁剑、任务 5001 和 C# / C++ 读取，按任务进入手册。明确浏览器回放与本地 CLI 验证范围。Wiki 首页与侧栏复用相同任务顺序，长 CLI 页按命令直达，静态示例保留在线实验入口。</li>
 <li><strong>验收</strong>　中英文、390 和 1280 像素下从入口能找到错误定位、修复与读回结果。复用现有浏览器检查和案例脚本，核对示例包路径、版本及实际输出。</li>
 </ul>

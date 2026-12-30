@@ -1,20 +1,12 @@
 # ConfigForge 文档地图
 
+ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
+
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust
+
+第一次使用，跟着[快速开始](Manual/README.md)导出一把铁剑。已有工程可以直接[按语言接入](Manual/runtime-integration.md)。
+
 ## 按任务进入
-
-[品牌图标与横幅](brand/README.md) · [错误码字典](Manual/errors.md) · [配置参数速查](Manual/parameters.md) · 发布时从项目 Schema 生成参数表。
-
-[标准工程导出示例](Manual/catalog.zh-CN.md) · [Validator and export examples](Manual/catalog.en.md) · 根据现有配方和客户端目标生成。
-
-[DSL 语法参考](Manual/dsl.md) · [English field guide](Manual/english.md) · 本地构建时从手册和标准工程插入示例。
-
-[CFS 语法迁移](Design/03-configuration.md#cfs-语法迁移) · [前端与编辑器迁移清单](Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单)
-
-发布版从[用户手册](Manual/html/index.html)开始，安装与操作步骤见[快速开始](Manual/README.md)。开发版保留[完整设计手册](Design/html/index.html#design-0)。
-
-[前端注册与加载](Implementation/03-project-module-detail-design.md#33-文件前端) · [跨格式导入规则](Design/03-configuration.md#文件导入与可见性)
-
-[零基础 00](Manual/html/index.html#lab-sword)从修改一把铁剑开始。[入门篇 01～06](Manual/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Manual/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。[存储篇 13～14](Manual/html/index.html#lab-dense)演示跨度与抽取成本，配套[选型与排错](Manual/index-operations.md)。[建模篇 15～17](Manual/tutorial/modeling.md)从[任务枚举](Manual/html/index.html#lab-enums)开始，练习结构列表和多态片段。各篇均可离线操作，支持逐课重置。另见[入门讲义](Manual/tutorial/README.md)、[进阶讲义](Manual/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Manual/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
 
 | 读者 | 从这里开始 | 深入阅读 |
 | --- | --- | --- |
@@ -23,6 +15,20 @@
 | QA | [验收与断言](Design/12-qa.md) | [测试矩阵](Tech/test-ci-matrix.md)、[参考工程](../tests/fixtures/standard_project/) |
 | 工具开发者 | [模块与依赖](Implementation/01-module-outline.md) | [生成器源码索引](Implementation/10-build-module-detail-design.md#内置生成器索引)、[代码规范](code-style.md) |
 | AI Agent | [工作规则和任务路由](../AGENTS.md) | [实现状态](Design/README.md#当前实现状态矩阵)、[术语表](glossary.md) |
+
+## 参考与教程
+
+[错误码字典](Manual/errors.md) · [配置参数速查](Manual/parameters.md) · 发布时从项目 Schema 生成参数表。
+
+[标准工程导出示例](Manual/catalog.zh-CN.md) · [Validator and export examples](Manual/catalog.en.md) · 根据现有配方和客户端目标生成。
+
+[DSL 语法参考](Manual/dsl.md) · [English field guide](Manual/english.md) · 本地构建时从手册和标准工程插入示例。
+
+[CFS 语法迁移](Design/03-configuration.md#cfs-语法迁移) · [前端与编辑器迁移清单](Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单)
+
+[前端注册与加载](Implementation/03-project-module-detail-design.md#33-文件前端) · [跨格式导入规则](Design/03-configuration.md#文件导入与可见性)
+
+[零基础 00](Manual/html/index.html#lab-sword)从修改一把铁剑开始。[入门篇 01～06](Manual/html/index.html#lab-bare)从药剂共享额度讲到配套发布。[进阶篇 07～12](Manual/html/index.html#lab-lookup)用标准工程演练道具查询、经验门槛、抽奖和来源反查。[存储篇 13～14](Manual/html/index.html#lab-dense)演示跨度与抽取成本，配套[选型与排错](Manual/index-operations.md)。[建模篇 15～17](Manual/tutorial/modeling.md)从[任务枚举](Manual/html/index.html#lab-enums)开始，练习结构列表和多态片段。各篇均可离线操作，支持逐课重置。另见[入门讲义](Manual/tutorial/README.md)、[进阶讲义](Manual/tutorial/indexes.md)、[索引设计](Design/04a-index.md)、[Index Cookbook](Manual/index-cookbook.md)和[设计手册](Design/html/index.html#design-0)。
 
 ## 权威说明放在哪里
 
@@ -47,6 +53,6 @@
 
 ## 工程实践
 
-[文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 开发计划](Tech/go-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
+[品牌图标与横幅](brand/README.md) · [文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 开发计划](Tech/go-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
 
 维护时以源码、测试和可运行示例核实现状。更新对应专题和状态矩阵，术语变化同步[术语表](glossary.md)。文档检查与 HTML 刷新见[维护流程](Tech/documentation-maintenance.md)。

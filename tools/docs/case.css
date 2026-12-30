@@ -27,9 +27,20 @@
 .demo[data-lesson] legend{font-weight:700;margin-bottom:12px}
 .demo[data-lesson] input:not([type=checkbox]){box-sizing:border-box;width:9em;max-width:100%;padding:7px;border-radius:5px;border:1px solid #83b5bd;background:#fff;color:#102d45;font:inherit}
 .demo[data-lesson] output{display:block;overflow-wrap:anywhere;margin-top:14px}
+.support{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;color:#40596c;font:15px/1.7 system-ui,sans-serif;margin:20px 0 26px;border:0;padding:0}
+.support dt{font-weight:650;color:#102d45}
+.support dd{margin:0;text-align:left;font-weight:400;color:inherit;text-wrap:pretty}
+.support .languages{display:flex;flex-wrap:wrap;gap:2px 10px;color:#102d45}
+.languages span{font-weight:600;white-space:nowrap}
+@media(max-width:600px){
+  .support{grid-template-columns:1fr;gap:2px}
+  .support dt{font-size:13px;color:#087470}
+  .support dd+dt{margin-top:8px}
+}
 .demo.swordDemo{min-width:0;box-shadow:0 14px 36px #102d451a}
 .swordDemo legend{width:100%;font-size:18px}
 .swordDemo legend span{float:right;color:#b2c6d4;font:13px/2 system-ui}
+@media(max-width:480px){.swordDemo:lang(en) legend span{float:none;display:block}}
 .swordRule,.swordDemo output{font:14px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
 .swordRule{color:#b2c6d4;margin-bottom:14px}
 .swordRule b{color:#aef1df;display:block}

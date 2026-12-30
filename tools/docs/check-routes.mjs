@@ -9,6 +9,7 @@ import { inventory } from './reference.mjs';
 import { chapters } from './manual.mjs';
 import { commands } from './cli-commands.mjs';
 import { repo } from './downloads.mjs';
+import { runtimeLanguages } from './journey.mjs';
 
 const wiki = process.argv[2];
 const markdown = new Marked();
@@ -51,10 +52,20 @@ for (const en of [false,true]) {
   const rules = en?'built-in-validators':'内置校验器';
   const exports = en?'export-types':'导出类型';
   const intro = readFileSync(readme,'utf8').split(/^## /m)[0];
+  const features = en?'features':'核心能力';
+  const home = readFileSync(join(wiki,en?'Home-en.md':'Home.md'),'utf8').split(/^## /m)[0];
+  const runtime = readFileSync(file('Runtime'),'utf8');
+  for (const {label,anchors} of runtimeLanguages) {
+    for (const top of [intro,home]) assert(top.includes(label) && !top.includes('['+label+']'),readme+' '+label);
+    assert(runtime.includes('['+label+']('+wikiUrl('Runtime',anchors[Number(en)])+')'),'Runtime '+label);
+  }
   for (const [count,label,anchor] of [
     [inventory.rules.length,en?'built-in validators':'个内置校验器',rules],
     [inventory.generators,en?'export types':'种导出类型',exports]
-  ]) assert(intro.includes(`[${count} ${label}](#${anchor})`),readme+'#'+anchor);
+  ]) {
+    assert(!intro.includes(`[${count} ${label}]`),readme+' leads with the catalog');
+    links(readme,features,'#'+anchor);
+  }
   links(readme,rules,catalog+'#'+(en?'diagnostics-by-rule':'按错误码查规则'));
   for (const r of ruleRoutes) {
     const key = en?'Validation-Recipes':r.key;

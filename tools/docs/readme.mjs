@@ -1,12 +1,13 @@
 import { recipeIndex } from './diagnostics.mjs';
 import { exportExamples } from './catalog-examples.mjs';
 import { englishRecipes, catalogRows } from './catalog.mjs';
-import { readers } from './journey.mjs';
+import { overview, readers, supportMarkdown } from './journey.mjs';
 import { result as review } from './review.mjs';
 import { ci } from './downloads.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { landingCfs, swordCsv, swordCommand, swordRead, sourceFile, trialCommand } from './game-cases.mjs';
 import { inventory, measurements } from './reference.mjs';
+import { benchmarkMarkdown } from './measurements.mjs';
 
 const start = '<!-- generated:sword · npm run docs:build --prefix tools/docs -->';
 const end = '<!-- /generated:sword -->';
@@ -23,10 +24,9 @@ function showcase(en) {
   const query = sourceFile('read_sword.lua').match(/^local sword = .+$/m)[0];
   if (!query.endsWith('get_by_id('+id+')') || !landingCfs.includes('export lua_table') ||
       !landingCfs.includes('export json')) throw Error('Check README against the sword project');
-  const lookup = code(query);
-  const result = code('sword.attack') + ' → **' + attack + '**';
   const error = code('CF_VALIDATION_RANGE_VIOLATION');
-  const {headers,rows,intro,method,setup,archive,game,micro,paired,sampleLabel,rowCount,excelTime,parallel} = measurements(en);
+  const report = measurements(en);
+  const {headers,rows,method,archive,game,micro,paired,sampleLabel} = report;
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');
   const commands = [swordCommand, swordRead('py')].join('\n');
@@ -34,17 +34,17 @@ function showcase(en) {
     if (!swordRead(ext).endsWith(' '+attack)) throw Error('Wrong example attack in '+ext+' command');
   }
   return [
-    '**['+exports+']('+t('#导出类型','#export-types')+')** · **['+checks+']('+t('#内置校验器','#built-in-validators')+')**' +
-      ' · **['+rowCount.toLocaleString('en-US')+t(' 行 Excel 首次导出 → 三种格式',' Excel rows → 3 formats on first export')+
-      ' · '+excelTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
+    supportMarkdown(en),
+    overview(en).example,
+    t('**[从源码试用]('+source+')**　[下载 CLI 和示例](#下载-cli-和示例)　[English](README.md)',
+      '**[Try from source]('+source+')**　[Download CLI and examples](#download-the-cli-and-examples)　[简体中文](README.zh-CN.md)'),
     '## ' + t('一把铁剑，从表格到游戏','One iron sword, from spreadsheet to game'),
-    table([t('步骤','Step'), t('道具','Item')+' '+id+' · '+name],[
-      [t('定义 DSL','Define the DSL'), code(field)+' · '+code(landingCfs.match(/primary unique index [^;]+;/)[0])],
-      [t('校验 CSV','Validate CSV'),t('第 2 行将攻击力填为 150，触发 '+error+'，改回 **'+attack+'** 后通过',
-        'Setting attack to 150 on row 2 triggers '+error+'. Set attack to **'+attack+'** to pass.')],
-      [t('生成数据与代码','Generate data and code'),code('items.json')+' + '+code('game/items.lua')+' · '+t('含主键查询','includes a primary-key lookup')],
-      [t('游戏读取','Read in Lua'),lookup+' → '+result]
-    ]),
+    t('铁剑的 CSV 记录是 '+code([id,name,attack].join(','))+'。用 ConfigForge DSL（`.cfs`）限制攻击力范围，并按道具 ID 建索引。',
+      'Start with the CSV row '+code([id,name,attack].join(','))+'. Use ConfigForge DSL (`.cfs`) to set the attack range and index items by ID.'),
+    '```cfs\n'+field+'\n'+landingCfs.match(/primary unique index [^;]+;/)[0]+'\n```',
+    t('把 '+name+' 的攻击力填成 **150**，校验会定位到 CSV 第 2 行并报 '+error+'。改回 **'+attack+'**，即可导出 `items.json` 和 Lua 模块。',
+      'Set the attack of '+name+' to **150** and validation flags CSV row 2 with '+error+'. Restore **'+attack+'** to export `items.json` and a Lua module.'),
+    '```lua\n'+query+'\nprint(sword.attack)  -- '+attack+'\n```',
     '### '+t('从源码试用铁剑','Try the sword from source'),
     t('用 Rust 和 Python 3.9+ 在[源码](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip)根目录运行，无需登录。',
       'Run at the root of the [source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) with Rust and Python 3.9+. No sign-in required.'),
@@ -68,17 +68,8 @@ function showcase(en) {
     '### '+t('查错和下一步','Troubleshooting and next steps'),
     t('下载 '+manual+' 原文件，按 `Ctrl/⌘ + K` 搜索 '+error+' 或 `refs`。编辑 `.cfs` 可使用 [VS Code](editors/vscode/README.md) 或 [Zed](editors/zed/INSTALL.md)。',
       'Download the raw '+manual+', open it and select English. Press `Ctrl/⌘ + K` to find '+error+' or `refs`. Edit `.cfs` in [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md).'),
-    '## '+t('核心能力','Features'),
-    t('按目标筛选客户端与服务端数据，在导出前检查引用、资源和跨表规则。[生成代码能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)',
-      'Filter client and server data by target. Check references, assets and cross-table rules before export. [Code generation matrix](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)'),
-    '## '+t('内置校验器','Built-in validators'),
-    t('按任务选择规则，点击规则名查看配置示例。','Choose a rule by task. Each rule links to a configuration example, a failing input and a fix.'),
-    table([t('检查内容','What to check'),checks],catalogRows(en,'validators',inventory.rules,true)),
-    t('[按错误码查规则与修复方法](docs/Manual/catalog.zh-CN.md#按错误码查规则)','[Find a rule and fix by error code](docs/Manual/catalog.en.md#diagnostics-by-rule)'),
-    '## '+t('导出类型','Export types'),
-    table([t('用途','Use'),exports],catalogRows(en,'exports',inventory.generatorNames,true)),
     '## '+t('构建性能','Build performance'),
-    intro+' '+setup,
+    benchmarkMarkdown(report),
     '<details>\n<summary>'+t('Excel 明细、真实工程与 Criterion 微基准','Excel results, game project and Criterion benchmarks')+'</summary>',
     table(headers,rows),
     '<sub>'+method+' ['+sampleLabel+']('+archive+') · ['+
@@ -87,7 +78,25 @@ function showcase(en) {
     table(game.headers,game.rows),
     '<sub>'+game.note+' ['+sampleLabel+']('+paired+')</sub>',
     '### '+micro.title+'\n\n'+micro.note+'\n\n'+table(micro.headers,micro.rows)+
-      '\n\n['+t('微基准方案与命令','Benchmark setup and commands')+'](docs/Tech/build-benchmarks.md#criterion-微基准)\n\n</details>'
+      '\n\n['+t('微基准方案与命令','Benchmark setup and commands')+'](docs/Tech/build-benchmarks.md#criterion-微基准)\n\n</details>',
+    '## '+t('核心能力','Features'),
+    table([t('任务','Task'),t('示例与参考','Examples and reference')],[
+      [t('创建第一张表','Create a table'),t('[快速开始](docs/Manual/README.md)','[Sword project](tools/distribution/cases/README.md#sword--铁剑)')],
+      [t('删除道具前查引用','Check references before deleting an item'),t('[策划改表](docs/Manual/editing.md#策划改表)','[Quest 5001](tools/distribution/cases/README.md#quest-5001--任务改表)')],
+      [t('检查取值、权重和任务依赖','Check values, loot weights and quest dependencies'),'['+checks+']('+t('#内置校验器','#built-in-validators')+')'],
+      [t('选择数据格式与生成代码','Choose data formats and generated code'),'['+exports+']('+t('#导出类型','#export-types')+')'],
+      [t('按语言接入游戏','Integrate with a game'),t('[运行时示例](docs/Manual/runtime-integration.md)','[Runtime examples](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包)')+
+        ' · ['+t('查询能力矩阵','Query support')+'](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)']
+    ]),
+    '## '+t('内置校验器','Built-in validators'),
+    '<details>\n<summary>'+t('按任务查看校验规则与修复示例','Browse validation rules and fixes by task')+'</summary>',
+    table([t('检查内容','What to check'),checks],catalogRows(en,'validators',inventory.rules,true)),
+    t('[按错误码查规则与修复方法](docs/Manual/catalog.zh-CN.md#按错误码查规则)','[Find a rule and fix by error code](docs/Manual/catalog.en.md#diagnostics-by-rule)'),
+    '</details>',
+    '## '+t('导出类型','Export types'),
+    '<details>\n<summary>'+t('按用途查看导出配置与读取示例','Browse export and loading examples by task')+'</summary>',
+    table([t('用途','Use'),exports],catalogRows(en,'exports',inventory.generatorNames,true)),
+    '</details>'
   ].join('\n\n');
 }
 

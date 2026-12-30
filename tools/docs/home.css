@@ -9,7 +9,7 @@
 .intro,.splitDemo{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(46px,6vw,90px) 0}
 .pitch h1{font-size:clamp(36px,4.65vw,64px);letter-spacing:-.055em;line-height:1.22;margin:20px 0}
 .pitch h1 span{color:var(--teal)}
-.pitch p{font-size:18px;max-width:27em;color:var(--muted);margin:0 0 32px}
+.pitch p{font-size:18px;color:var(--muted);margin:0 0 20px;text-wrap:pretty}
 .actions,.item,.switcher,.terminal>div,.topics,#home footer{display:flex;align-items:center;gap:12px}
 .actions a{padding:11px 22px;border-radius:9px;background:white;border:1px solid var(--rule);font-weight:650;color:var(--ink)}
 .actions a:first-child{background:var(--teal);color:white;border-color:var(--teal)}
@@ -41,7 +41,7 @@
 .courses b{display:block;color:var(--teal);font:600 13px var(--mono);margin-bottom:10px}
 .courses b:after{content:'↗';float:right}
 .manualLinks a{padding:10px 0;border-bottom:1px solid var(--rule)}
-#home footer{padding:24px 0 36px;font-size:14px}
+#home footer{padding:24px 0 36px;font-size:14px;flex-wrap:wrap}
 #home footer strong{margin-right:auto}
 @media(max-width:920px){
   .intro,.splitDemo{grid-template-columns:1fr;gap:32px}

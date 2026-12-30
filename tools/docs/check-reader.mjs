@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { renderCode, indexArticle } from './reader.mjs';
 import { inventory, measurements, validatorCatalog } from './reference.mjs';
 import { diagnostics, dictionary } from './diagnostics.mjs';
+import { supportMarkdown } from './journey.mjs';
 
 const excel = measurements(false);
 const englishExcel = measurements(true);
@@ -20,9 +21,15 @@ assert.deepEqual(excel.game.rows.map(row=>row.slice(2)), englishExcel.game.rows.
 assert.equal(excel.micro.rows.length,18);
 assert.deepEqual(excel.micro.rows.map(row=>row[2]),englishExcel.micro.rows.map(row=>row[2]));
 const catalog = validatorCatalog();
+const quick = readFileSync(new URL('../../docs/Manual/README.md',import.meta.url),'utf8').replaceAll('\r\n','\n');
+assert(quick.includes(supportMarkdown(false)), 'Sync the quick start and landing page overview');
 for (const [file,heading,slug] of [['README.md','Built-in validators','built-in-validators'],['README.zh-CN.md','内置校验器','内置校验器']]) {
   const source = readFileSync(new URL('../../'+file,import.meta.url),'utf8').replaceAll('\r\n','\n');
   const visible = source.replace(/<details>[^]*?<\/details>/g,'');
+  const intro = visible.split(/^## /m)[0];
+  assert.match(intro,/^\*\*ConfigForge [^*]*Excel[^*]*CSV[^*]*(game data|游戏导表工具)[^*]*\*\*/m);
+  assert(intro.split('](').length<=4 && !intro.includes('schema_doc'), file+' first screen');
+  for (const row of excel.rows) assert(visible.includes('**'+row[2]+'**'), file+' '+row[2]);
   for (const command of ['review','csharp','cpp'])
     assert(visible.includes('python3 cases/run.py '+command+' --output '),file+' '+command);
   assert(visible.includes(excel.excelTime) && !visible.includes('encoding/resolve_distinct'));

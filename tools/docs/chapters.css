@@ -3,6 +3,7 @@ body{margin:0;font:16px/1.75 system-ui,sans-serif;color:#102d45;background:linea
 header,.frame{width:min(1150px,92%);margin:auto;display:flex;gap:24px}
 header{align-items:center;padding:20px 0;border-bottom:1px solid #c3ded9}
 .brand{display:flex;align-items:center;gap:6px;font-size:21px;font-weight:850;letter-spacing:-.7px;margin-right:auto;color:#102d45}
+@media(max-width:540px){header:has(.findDocs){padding:12px 0}header .brand{font-size:16px}header .brand img{width:28px;height:28px}}
 a{color:#066e69;text-underline-offset:4px}
 a:hover{color:#01403d}
 header a,nav a,.buttons a{text-decoration:none}
@@ -12,6 +13,8 @@ h1,h2,h3{line-height:1.25;letter-spacing:-.025em}
 h1{font-size:clamp(32px,4vw,52px);margin:16px 0 32px}
 h2{margin-top:36px}
 main>p:first-of-type{font-size:18px}
+main:only-child h1{margin-bottom:18px;text-wrap:balance}
+main:only-child>p:first-of-type{text-wrap:pretty}
 nav{order:-1;flex:0 0 235px;margin:46px 26px 0 0;font-size:14px}
 nav a,nav b{display:block;padding:6px 12px;border-radius:7px}
 nav b{margin-top:12px}
