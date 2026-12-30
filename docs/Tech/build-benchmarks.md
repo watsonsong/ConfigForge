@@ -406,7 +406,7 @@ done
 python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jsonl > reference.json
 ```
 
-后续使用新的日志，在最后一条命令中加 `--reference reference.json`，输出另存。也可指定[归档基线](../Archive/2026-12-30-platform-publication.json)，其中 `macos-arm64-apfs`、`parallels-arm64-ntfs`、`vfkit-arm64-ext4` 仅标识本次测试环境。迁移机器或存储、更换虚拟机配置时请另取标识。工具核对系统、发行版本、架构、核心数、时钟、内存口径、脚本摘要、工程输入和各阶段产物。每轮用同一对不同的二进制，跨版本允许更换二进制。脚本或工程变化时需重新校准。
+后续使用新的日志，在最后一条命令中加 `--reference reference.json`，输出另存。可指定[第十九阶段的 macOS 和 Windows 基线](../Archive/2026-12-30-paired-publication.json)。[第十八阶段的三平台基线](../Archive/2026-12-30-platform-publication.json)使用旧测量脚本，不能直接与新版日志混用。两份归档中的 `macos-arm64-apfs`、`parallels-arm64-ntfs`、`vfkit-arm64-ext4` 仅标识本次测试环境。迁移机器或存储、更换虚拟机配置时请另取标识。工具核对系统、发行版本、架构、核心数、时钟、内存口径、脚本摘要、工程输入和各阶段产物。每轮用同一对不同的二进制，跨版本允许更换二进制。脚本或工程变化时需重新校准。
 
 `batches` 保留每轮旧版与候选的中位数、P90 和告警。检查多峰分布时应先看分轮数据。同机配对的 `baseline_metrics` 和 `metrics` 分别汇总预热后的旧版与候选样本。首次、零变更和单字段修改分别判断，只有候选的中位数与 P90 都严格降低，`faster_on_both` 的对应项才为 true。另需检查两版峰值内存。没有触发回归告警也可能没有达到提速目标。
 
@@ -414,7 +414,7 @@ python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jso
 
 ## 跨平台与长期趋势
 
-[第十八阶段三平台对照](../Archive/2026-12-30-platform-publication.md) · [第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
+[第十九阶段中位数与 P90 联合验收](../Archive/2026-12-30-paired-publication.md) · [第十八阶段三平台对照](../Archive/2026-12-30-platform-publication.md) · [第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
 
 - CLI trace 先按整数微秒累计同名步骤，再转换到毫秒。基线和候选均需提供整数微秒 trace，只有毫秒记录的历史数据留在归档中。阶段摘要列出样本数和微秒中位数 / P90，缺失与零用时分开。读取行属于共享加载，发布子项属于完成阶段。端到端计时继续从启动子进程到回收，包含 CLI 启动与退出。RSS 的阶段定位依赖 trace 写入时间和采样间隔，不能推断微秒级内存峰值。
 - 实测前核对输入摘要、每个阶段的产物摘要及工作线程数。文件路径按区分大小写的路径分量排序，在 Windows 和 Unix 上使用同一顺序。只复制配置和输入文件的内容，避免将原文件的只读属性带到要修改的副本。虚拟机在本地临时盘完成计时，不用共享目录做输出。分平台记录基线、候选、计时器、架构和内存指标。两轮样本只用于校准本机，不据此调整其他运行器的阈值。

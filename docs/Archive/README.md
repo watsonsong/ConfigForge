@@ -34,6 +34,7 @@
 
 ## 性能测量
 
+- [第十九阶段发布与零变更联合验收](2026-12-30-paired-publication.md) · [配对记录与平台基线](2026-12-30-paired-publication.json)
 - [三平台首次发布、差异检查与片段依赖复用](2026-12-30-platform-publication.md) · [配对记录和分平台基线](2026-12-30-platform-publication.json)
 - [片段复用、单字段发布和跨平台实测](2026-12-30-fragment-publication.md) · [配对记录](2026-12-30-fragment-publication.json)
 - [工作簿依赖复用、变化输入和跨平台趋势](2026-12-30-workbook-reuse.md) · [逐轮记录](2026-12-30-workbook-reuse.json)
