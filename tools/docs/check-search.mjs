@@ -1,3 +1,4 @@
+import { commands } from './cli-commands.mjs';
 import { buildFlags } from './cli-reference.mjs';
 import assert from 'node:assert/strict';
 import { diagnostics } from './diagnostics.mjs';
@@ -32,6 +33,22 @@ export function checkSearch(rows,lang) {
     ['如何隔离输入','Isolate inputs',/^--isolate-inputs$/],
     ['只校验不写文件','Validate without writing files',/^--dry-run$/]
   ]) for (const q of [cn,en]) assert(find(q).slice(0,3).some(hit=>part.test(hit.row[2])),lang+' '+q);
+  const commandPath = name => lang+'/cli/#config-forge-'+name;
+  for (const {name,examples,flags} of commands) {
+    for (const q of [name,'config-forge '+name+' --help', 'cargo run -- '+name+' --help',
+      ...examples.filter(e=>e.args[0]===name).map(e=>e.args.join(' ')), ...flags.map(f=>name+' '+f)]) {
+      assert.equal(find(q)[0]?.row[0],commandPath(name),lang+' '+q);
+    }
+  }
+  for (const flag of new Set(commands.flatMap(c=>c.flags))) {
+    const paths = commands.filter(c=>c.flags.includes(flag)).map(c=>commandPath(c.name));
+    const offset = Number(buildFlags.some(f=>f.flag===flag));
+    const matches = find(flag).slice(offset,offset+paths.length).map(hit=>hit.row[0]);
+    assert.deepEqual(matches.sort(),paths.sort(),lang+' '+flag);
+  }
+  assert.equal(find('config-forge refs --table items CF_VALIDATION_FOREIGN_KEY')[0]?.row[2],'CF_VALIDATION_FOREIGN_KEY');
+  assert.equal(find('如何比较两个版本')[0]?.row[0],commandPath('diff'));
+  assert.equal(find('compare snapshots')[0]?.row[0],commandPath('diff'));
   const tasks = [
     ['删道具影响哪些表','editing'],['Which tables reference an item?', 'editing'],
     ['空池漏检','group-coverage'],['Why was an empty pool missed?', 'group-coverage'],

@@ -1,6 +1,6 @@
 # ConfigForge 快速开始
 
-第一次使用，先[把铁剑攻击力从 10 改成 15](html/index.html#lab-sword)，再[用两份文件导出同一把剑](#用-cfs-导出一把铁剑)。已有项目请沿用团队的入口和目标，直接查[改表排错](editing.md)、[运行时接入](runtime-integration.md)或[配置兼容性](first-project.md#从下载包开始)。
+第一次使用，直接[用两份文件导出铁剑](#用-cfs-导出一把铁剑)，或[在手册里练习改表](html/index.html#lab-sword)（仓库内请下载 HTML 原文件后打开）。已有项目请沿用团队的入口和目标，直接查[改表排错](editing.md)、[运行时接入](runtime-integration.md)或[配置兼容性](first-project.md#从下载包开始)。
 
 ## 选择下载与安装
 
@@ -18,9 +18,11 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 
 ### 选对示例包
 
-**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。若附件过期，可在源码仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。脚本在临时目录验证下方的铁剑工程。
+**从源码试用**　在含 `Cargo.toml` 的仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。脚本在临时目录验证下方的铁剑工程，无需下载示例包。
 
-[下载入门与运行时示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)即可从铁剑学到读取游戏数据。[完整发行版](https://github.com/watsonsong/ConfigForge/releases/latest)的 `examples.zip` 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
+**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。若附件过期，请使用上方源码步骤。
+
+[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)即可从铁剑学到读取游戏数据。[完整示例包](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
 
 ## 用 CFS 导出一把铁剑
 

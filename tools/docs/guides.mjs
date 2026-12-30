@@ -1,3 +1,4 @@
+import { commandReference } from './cli-commands.mjs';
 import { optionReference } from './cli-reference.mjs';
 import { cfsExample } from './cfs.mjs';
 import { landingCfs, swordCsv, swordCommand, swordRead, scenarios, sourceFile, pageName } from './game-cases.mjs';
@@ -40,7 +41,7 @@ export function guides(pages, labData, site) {
     return fence('toml', text.slice(a,b).replace(/^desc = .*\n/gm,'').trim());
   }
   const snippets = {
-    buildOptions: optionReference(true),
+    commands: commandReference(true), buildOptions: optionReference(true),
     workbook: fence('toml',code('First-Project','toml','game.xlsx')),
     questKind: excerpt(gameplay, '[[enums]]', '[[enums]]'),
     questCost: excerpt(gameplay, '[[structs]]', '[[structs.fields]]\nname = "scope"'),

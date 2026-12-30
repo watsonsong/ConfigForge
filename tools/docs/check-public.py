@@ -109,7 +109,16 @@ def check_site(folder, version):
             assert "lua cases/read_sword.lua 15" in intro
             for attack in ("15", "16"):
                 assert "python3 cases/read_sword.py " + attack in intro
-            assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in intro
+            package = f"/releases/download/v{version}/config-forge-{version}-examples.zip"
+            assert package in intro
+            cli = (wiki / (prefix+"CLI.md")).read_text(encoding="utf8")
+            assert package in cli and "game-systems.zip" not in cli
+            commands = re.findall(r"^### config-forge ([a-z]+)$", cli, re.M)
+            assert len(set(commands)) == 8
+            for name in commands:
+                anchor = "config-forge-" + name
+                assert anchor in pages[site + lang + "/cli/"].ids
+                assert f"config-forge {name} --help" in cli
         for chapter in ("Tutorial", "Index-Tutorial", "Modeling"):
             lesson = (wiki / ("EN-" + chapter + ".md")).read_text(encoding="utf8")
             assert "Try the interactive lesson" in lesson and "<!-- preview" not in lesson
@@ -169,6 +178,13 @@ def check_site(folder, version):
 with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     tmp = Path(work)
     version = "1.2.3"
+    for name in ("README.md", "README.zh-CN.md", "docs/Manual/README.md", "docs/Manual/runtime-integration.md"):
+        text = Path(name).read_text(encoding="utf8")
+        assert "/actions/workflows/ci.yml" in text and "examples.json" in text, name
+        assert "github.io/ConfigForge/game-systems.zip" not in text and "/releases/latest" not in text, name
+        if name.startswith("README"):
+            assert "tools/distribution/try_sword.py" in text and "docs/Manual/html/index.html" in text
+            assert "field.range_violation" in text and "Ctrl/⌘ + K" in text
     bundle_docs(tmp, "dev-123456789abc")
     dev = (tmp / "index.html").read_text(encoding="utf8")
     assert "/actions/" in dev and "/blob/123456789abc/" in dev

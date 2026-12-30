@@ -1055,6 +1055,38 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li><strong>验收</strong>　从任一语言的 Wiki 首页两次导航内到达常用任务，长页目录能定位具体小节。从离线复制出的链接在对应公开页面落到同一内容。发布后按相同任务复测，保留已有站点地图、版本一致性与重复同步检查。</li>
 </ul>
 <p>本地实现保留 Wiki 页名和分章规范地址。两个首页和共享侧栏均可一步打开四项常用任务。长页沿用分章标题，参数目录每十二项折叠为一组。章节页脚按语言引导到目录、实验或同一游戏案例，公共页脚统一展示版本。分享卡片沿用章节标题、摘要和品牌横幅。离线复制仍指向对应 Pages 小节。生成规则和本地验收见<a href="../../Tech/documentation-maintenance.md#wiki-导航与分享预览">维护说明</a>。线上锚点和第三方分享卡片需在部署后复测。</p>
+<h3 id="design-0-第八阶段--从拿到项目到安全改表">第八阶段 · 从拿到项目到安全改表</h3>
+<p><strong>状态</strong>　基于 <code>b343270</code> 的本地复查，8.1、8.2 已在本地实施，公开部署待验证。8.3、8.4 为建议。继续保留四个入口和现有地址。第七阶段已打通铁剑、五个游戏案例、参数定位和分享。下一步按读者能否独立完成一次操作验收，沿用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成与发布流程</a>。</p>
+<h4 id="design-0-81--p0-让仓库访客直接用得上">8.1 · P0 让仓库访客直接用得上</h4>
+<p>改进前匿名检查时，<a href="https://github.com/watsonsong/ConfigForge">仓库</a>可打开，<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a>回到仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新发行版</a>回到发布列表，<a href="https://watsonsong.github.io/ConfigForge/">Pages</a> 和<a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">入门包</a>返回 404。该结果仅代表抽查时的公开状态。中文快速开始仍直接链接入门包。英文 README 的查错入口打开 Rust 注册表，中文打开<a href="../../Manual/errors.md">字典源稿</a>，其中完整条目要到生成时才展开。两种 README 的游戏案例入口都打开按下载包目录编写的说明，在源码目录直接复制命令容易失败。</p>
+<ul>
+<li><a href="../../../tools/docs/readme.mjs">README 生成器</a>共用一组任务链接。首屏保留铁剑、导出与校验数量和一条可复现实测。把源码试用、已解压示例和只读手册分清，代码块前给出工作目录和辨认文件。编辑器长篇操作迁回手册，README 保留最短步骤及链接。性能表折叠时仍保留负载、线程、测量范围和复测入口。</li>
+<li>首发前用本地手册的实际检索步骤承接查错，示例包指向同次 CI 和源码备选。将仓库源稿中的下载意图与最终 URL 分开。正式入口经<a href="../../../tools/docs/verify_publication.py">发布检查</a>验证后再切换，保留稳定版标签和旧包说明。普通文档构建无需访问网络。</li>
+<li><strong>验收</strong>　中英文读者从 README 都能在不登录 GitHub 的情况下完成源码试用，并在下载的手册中查到 <code>field.range_violation</code> 的原因和修复步骤。复用<a href="../../../tools/distribution/try_sword.py">源码试用脚本</a>和<a href="../../../tools/docs/check-public.py">打包测试</a>，覆盖开发包、正式包、缺少读取器的旧包和重定向到错误落点的情形。正式发布和仓库设置单独执行。</li>
+</ul>
+<p>本地实现由同一段生成逻辑提供铁剑、试用命令、查错、案例和基准数据。两种 README 指向已有扩展说明与离线手册。仓库源稿可从 CI 获取开发包，Pages 分章使用同批次示例 ZIP，正式 Wiki 和手册固定到对应发行版。源码试用覆盖 15 → 150 越界 → 16 → 恢复 15。</p>
+<h4 id="design-0-82--p0-查命令时直接抵达可执行步骤">8.2 · P0 查命令时直接抵达可执行步骤</h4>
+<p><a href="../../../tools/docs/check-search.mjs">检索测试</a>已覆盖 15 个构建参数和 109 个诊断码。改进前用同一检索器查询 Pages 索引，英文 <code>impact</code>、<code>snapshot</code>、<code>lsp</code> 无结果，<code>diff</code> 首项是建模教程，双语 <code>doctor</code> 首项是错误码。两种语言输入 <code>config-forge refs --help</code> 均无结果。当前<a href="../../../tools/docs/check-cli.mjs">CLI 测试</a>会检查子命令帮助能否执行，还需验证读者能从搜索找到相同操作。</p>
+<ul>
+<li>在现有 CLI 章内提供八个子命令的双语入口。复用<a href="../../../src/cli.rs">命令定义</a>、<a href="#design-6-66-cli-总体形式">已有说明</a>、标准工程和 CLI 测试。每项给出适用场景、前置文件、最小命令、输出位置或退出状态、下一步。长驻语言服务单列编辑器启动与单次检查的区别。</li>
+<li>搜索识别带程序名的命令、子命令与局部参数组合。单独搜重名参数时列出适用命令，粘贴完整诊断仍先找错误码。Wiki 目录和中英文切换沿用同一小节标识。</li>
+<li><strong>验收</strong>　Pages 和单文件按两种语言测试全部八个命令名及带 <code>--help</code> 的完整写法，首项为可操作小节。增加 <code>refs --table</code>、<code>validators list</code> 和 <code>schema project</code> 等组合查询。命令示例由实际 CLI 或现有 LSP 测试验证，保留既有查询集。</li>
+</ul>
+<p><a href="../../../tools/docs/cli-commands.mjs">子命令生成器</a>从 clap 定义提取说明与参数。<code>doctor</code> 和 <code>refs</code> 使用标准工程，<code>snapshot</code>、<code>diff</code>、<code>impact</code> 和 <code>lsp</code> 使用铁剑。<code>schema</code> 和 <code>validators</code> 可独立运行。选用铁剑的原因是标准工程 client 目标中的 <code>character_male_given_names</code> 缺少可见主索引，不能直接生成该目标快照。追加 DSL 教程的掉落定义后，<code>impact</code> 可定位 <code>drops.csv</code> 第 2 行。后续若需将标准工程用于快照，先解决主索引前提，保留现有数据模型和校验规则。</p>
+<h4 id="design-0-83--p1-用一次真实改表串起排错与交付">8.3 · P1 用一次真实改表串起排错与交付</h4>
+<p><a href="../../../tests/fixtures/standard_project">标准工程</a>已有铁矿石 2001 的引用和多目标数据。首页演示、改表指南、错误字典及运行时各自可用，适合增加一条贯穿路径。Wiki 的错误页有 109 个条目，页内目录仅列八类。8.2 已支持“如何比较两个版本”，引擎读取类问法仍待补充。</p>
+<ul>
+<li>从标准工程副本建立基线，查道具引用和间接影响，刻意破坏一条引用，定位来源并修复，比较前后快照，最后用生成代码读回。先用<a href="../../../tools/distribution/cases/README.md">现有案例</a>和集成测试证实每一步的输入输出与适用范围。区分原始表变更、目标可见性和实际导出结果。</li>
+<li>首页只呈现影响和修复结果。Wiki 在错误分类下增加紧凑码表，链接定义、可复现案例和复检命令。手册补充细节，离线链接留在文件内。新增“版本比较”“Unity 读取”等双语问法，指向实际支持的快照比较、引擎映射与读取器，标注还需在引擎内完成的步骤。</li>
+<li><strong>验收</strong>　沿用案例清单和标准工程，临时目录独立执行，断言引用来源、预期失败码、修复后的差异和读回值。新问法前三项命中对应任务。中途进入任一步都有前置条件或重建基线的命令，无需先读完其他教程。</li>
+</ul>
+<h4 id="design-0-84--p1-保持双语和离线阅读位置">8.4 · P1 保持双语和离线阅读位置</h4>
+<p>本地 30 对分章中有 14 对未输出小节配对，包含仅有概述的页面。已有 274 对配对中 202 对来自错误码和参数页。三组教程都缺少小节配对。离线英文案例的返回链接指向中文演示区。现有单文件约 1.4 MiB，可继续保留单文件交付。</p>
+<ul>
+<li>优先按任务补齐教程、关联查询、校验器和引擎接入的对应步骤。复用<a href="../../../tools/docs/reading.mjs">语言映射</a>及现有讲义，避免按标题顺序强行配对。没有等价步骤时提示回到章首。英文案例提供同语言返回路径，中文互动实验单独标注。</li>
+<li>区分文件内跳转、复制在线链接和联网下载。增加断网打开、搜索、返回、刷新和语言切换的回归测试。记录单文件体积、首次搜索耗时和窄屏表现，再决定是否需要性能优化。</li>
+<li><strong>验收</strong>　<a href="../../../tools/docs/check-index-labs.mjs">浏览器测试</a>在 390 和 1280 像素宽度覆盖两种语言。五个案例可同语言往返，已配对步骤双向切换后仍在同一步。断网仍可查错、读代码与手动复制。联网分享链接与相同版本的 Pages 锚点一致。</li>
+</ul>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -11177,7 +11209,7 @@ window.addEventListener('hashchange', () => route());
 route();
 </script>
 <script>(() => {
-  function finder(rows, glossary) {
+  function finder(rows, glossary, commandFlags) {
   const normalize = text => text.normalize('NFKC').trim().toLowerCase();
   const entries = rows.map(row => {
     const [href,title,part,text] = row;
@@ -11188,7 +11220,14 @@ route();
   const codes = new Set(entries.filter(e=>e.page==='errors').map(e=>e.part)
     .filter(p=>/^(cf_|[a-z_]+\.)/.test(p)));
   const flags = new Set(entries.filter(e=>e.page==='cli' && /^--[\w-]+$/.test(e.part)).map(e=>e.part));
+  // Both page indexes and the offline DOM carry the same command headings.
+  const commands = new Map(entries.filter(e=>e.page==='cli' && /^config-forge [a-z]+$/.test(e.part))
+    .map(e=>[e.part.split(' ')[1],e.part]));
+  const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
+    [/比较|对比|差异|compare|changes?/, /版本|快照|versions?|snapshots?/, 'cli', /^config-forge diff$/],
+    [/多跳|间接引用|传递依赖|indirect references?|transitive/, /./, 'cli', /^config-forge impact$/],
+    [/环境|工具链|toolchain/, /检查|诊断|check|missing/, 'cli', /^config-forge doctor$/],
     [/vs\s*code|vsix/, /安装|扩展|插件|跳转|补全|高亮|install|extension|go to definition/, 'first-project', /在 vs code 中修复|install the vs code/],
     [/excel|xlsx|工作簿/, /公式|没更新|未更新|旧|缓存|重算|formula|cache|stale|recalculat/, 'first-project', /使用 xlsx|read an xlsx/],
     [/并发|线程|并行|workers?|threads?|parallelism/, /调|设置|几|多少|how|limit|set/, 'cli', /^--jobs$/],
@@ -11216,8 +11255,10 @@ route();
     const q = normalize(raw);
     if (!q) return [];
     const pasted = new Set((q.match(/\b(?:cf_[a-z\d_]+|[a-z_]+\.[a-z\d_]+)\b/g)||[]).filter(code=>codes.has(code)));
+    const command = commands.get(q.match(/^(?:(?:cargo run --|(?:\S*[\/\\])?config-forge(?:\.exe)?)\s+)?([a-z]+)(?:\s|$)/)?.[1]);
     const requested = new Set([...q.matchAll(/(?:^|[^\w-])(--[a-z][a-z0-9-]*)/g)]
-      .map(match=>match[1]).filter(flag=>flags.has(flag)));
+      .map(match=>match[1]));
+    const localOption = q.match(/^(--[a-z][a-z0-9-]*)(?:[=\s]|$)/)?.[1];
     const task = tasks.find(([a,b]) => a.test(q) && b.test(q));
     const language = q.match(/c\+\+|c#|csharp|\bcpp\b|typescript|\bts\b|\blua\b|\bjava\b|\brust\b/)?.[0];
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
@@ -11226,9 +11267,11 @@ route();
     const hits = [];
     for (const {row,page,part,title,heading,body} of entries) {
       let rank;
-      if (page==='errors' && pasted.has(part)) rank = -4;
+      if (page==='errors' && pasted.has(part)) rank = -5;
       else if (pasted.size) continue;
-      else if (page==='cli' && requested.has(part)) rank = -3;
+      else if (page==='cli' && command && part===command) rank = -4;
+      else if (page==='cli' && flags.has(part) && requested.has(part)) rank = -3;
+      else if (page==='cli' && localOption && options.get(part)?.has(localOption)) rank = -2;
       else if (part === q || title === q && !part) rank = -3;
       else if (lang && page==='runtime' && (part===lang || part.startsWith(lang+' ') || lang==='c++' && part.startsWith('c++17'))) rank = -2;
       else if (task && page===task[2]) rank = task[3].test(part) ? -2 : !part ? -1 : undefined;
@@ -11245,6 +11288,7 @@ route();
     return hits.sort((a,b)=>a.rank-b.rank);
   };
 }
+  const commandFlags = {"doctor":["--project","--target","--all-targets","--tag","--scope","--diagnostic-format","--restrict-imports","--isolate-inputs"],"refs":["--project","--target","--tag","--table","--key","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"snapshot":["--project","--target","--tag","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"diff":["--baseline","--current","--depth","--fail-on-change","--diagnostic-format"],"impact":["--current","--table","--key","--depth","--diagnostic-format"],"validators":["--format","--diagnostic-format","--scope"],"schema":[],"lsp":["--stdio","--check-project","--index-data"]};
   const glossary = [["工程","project","projectconfig"],["配置文件 schema","configuration schema","config_schema"],["工程配置","project config","projectconfig"],["版权信息","copyright"],["meta / 元定义","meta"],["meta 文件","meta file","metafile"],["meta 文档","meta document","metadocument"],["meta 模型","meta model","metamodel"],["配置导入","config import"],["描述","description","desc"],["table","tablemeta"],["表类型","table kind","tablekind"],["对象表","object table","objecttable"],["集合表","collection table","collectiontable"],["字段","field","fieldmeta"],["字段名","field name","fieldname","name"],["字段路径","field path","fieldpath","field_path"],["字段类型","field type","fieldtype"],["字段默认值","default value","default"],["必填","required"],["导出字段","runtime field","runtimefield"],["基础类型","primitive type","primitivefieldtype"],["整数","integer","int"],["浮点数","float"],["布尔值","boolean","bool"],["普通文本","string"],["国际化文本","text"],["资源引用","asset reference","assetref","asset"],["内置值类型","builtin value type","builtinvaluetype"],["颜色","color"],["颜色通道策略","color channel policy","colorchannelpolicy","color_channel"],["颜色空间","color space","colorspace","color_space"],["二维向量","vector2"],["三维向量","vector3"],["四维向量","vector4"],["整数二维向量","vector2int"],["整数三维向量","vector3int"],["整数四维向量","vector4int"],["枚举","enum","enumdef"],["枚举值","enum value","enumvalue","enumvariant"],["命名结构体","named struct","namedstruct","structdef"],["结构体字段","struct field","structfield","fieldmeta"],["列表","list","read_list_len","readlistlength"],["数组 / payload array","array / payload array","enter_index","enterindex","max_array_length"],["结构体列表","struct list"],["结构体依赖图","struct dependency graph","structdependencygraph"],["数据源","source","sourceref"],["二维 sheet","source sheet","sourcesheet"],["sheet 行","sheet row","sheetrow"],["sheet 列","sheet column","sheetcolumn"],["sheet 单元格","sheet cell","sheetcell"],["source 位置","source location","rowsource","rowsourcemetadata","rowsourceinfo","cellsourceinfo","diagnosticlocation"],["工作表","worksheet","sheet","source_sheet"],["原始数据","raw source data","rawsourcedata"],["解析值","resolved value","resolvedtable","resolvedvalue"],["未映射行/列","unmapped row / column","unmappedrow","unmappedcolumn"],["表头","header","sheetheader"],["表头映射","header mapping","headermapping"],["复合值书写方式","value layout","valuelayout","layout"],["标量单元格","scalar cell","scalar_cell"],["json 单元格","json cell","json_cell"],["展开值","expanded value","expanded_value"],["数据值","data value","datavalue"],["数据集","data set","dataset"],["全量校验范围","full dataset"],["表数据","table data","tabledata"],["对象数据","object data","objectdata"],["集合数据","collection data","collectiondata"],["记录","record","recorddata"],["常量对象","constant object","objectdata"],["缺失","missing"],["空值","empty"],["导出视图","export view"],["类型化导出视图","typed export view","typedexportview"],["已校验导出视图","validated export view","validatedexportview"],["导出上下文","export context","exportcontext"],["导出 tag","export tag","exporttag"],["导出过滤","export filter","exportfilter"],["源顺序集合","source-ordered collection","sourceorderedcollection"],["保留源顺序","preserve source order","preserve_source_order"],["索引","index","indexmeta"],["主索引","primary index","primaryindex","primary_index"],["唯一索引","unique index","uniqueindex"],["非唯一索引","non-unique index","nonuniqueindex"],["单字段索引","single-field index","singlefieldindex"],["复合索引","composite index","compositeindex"],["有序索引","ordered index","ordered"],["组内排序","group ordering","order_by"],["加权索引","weighted index"],["互斥组","exclusion group","distinct_by"],["区间索引","interval index"],["倒排索引","inverted index"],["条件索引","partial index","where"],["稠密索引","dense index"],["权重前缀和","weight prefix sum"],["反向关联","reverse relation","reverse_field"],["外键","foreign key","foreignkey","foreign_key"],["外键目标","foreign key target","foreignkeytarget"],["多数据源","multi-source","sources","override_sources"],["基础 source","base source","sources"],["覆盖 source","override source","override_sources"],["拆分合并","split merge","splitmerge"],["覆盖应用","override apply","overrideapply"],["行级覆盖","row-level override","rowoverride"],["字段级覆盖","field-level override","fieldoverride"],["source 冲突","source conflict","sourceconflict"],["多态记录","polymorphic record","polymorphicrecord"],["多态集合表","polymorphic collection table","polymorphiccollectiontable"],["公共字段","common field","commonfield"],["fragment / 片段","fragment","fragmentmeta"],["fragment 查询","fragment query","has_fragment","get_fragment"],["校验","validation","validate"],["校验器","validator"],["内置校验器","built-in validator","builtinvalidator"],["配置校验器","configured validator","configuredvalidator"],["校验作用域","validation scope","validationscope"],["字段级校验","field validation","fieldvalidator"],["记录级校验","record validation","recordvalidator"],["集合级校验","collection validation","collectionvalidator"],["多集合校验","multi-collection validation","multicollectionvalidator"],["导出级校验","export validation","exportvalidator"],["校验视图","validation view"],["诊断","diagnostic"],["诊断码","diagnostic code","diagnosticcode"],["诊断严重级别","diagnostic severity","diagnosticseverity"],["诊断收集器","diagnostic collector","diagnosticcollector"],["诊断报告器","diagnostic reporter","diagnosticreporter"],["相关位置","related location","relatedlocation"],["导出","export"],["导出目标","export target","exporttarget"],["导出任务实例","export task instance","normalizedexporttask"],["生成器类型标识","generator type id","type_id"],["生成器别名","generator alias","aliases"],["生成器描述符","generator descriptor","generatordescriptor"],["artifact 生成器","artifact generator","artifactgenerator"],["生成器输入需求","generator requirements","generatorrequirements"],["生成器能力 facet","generator facet","codeartifactoptions"],["运行时表格式","runtime table format","runtimetableformat"],["运行时数据格式","runtime data format"],["json 导出","json export","jsondataexporter"],["lua 内嵌数据生成器","lua embedded data generator","luatableexporter"],["messagepack 导出","messagepack export","messagepackdataexporter"],["聚合数据生成器","aggregate data generator","artifactgenerator"],["pot 导出器","gettext pot exporter","gettextpotexporter"],["翻译注释","translator comment","translatorcomment"],["资源清单导出器","asset manifest exporter","assetmanifestexporter"],["代码生成器","code generator","codegenerator"],["类型映射","type mapping","typemapping"],["目标类型","target type","targettypename"],["导出产物","export artifact","exportartifact"],["产物清单","artifact manifest","artifactmanifest"],["产物写入器","artifact writer","artifactwriter"],["产物写入策略","artifact write mode","artifactwritemode"],["临时提交写入","temp commit write"],["直接写入","direct write","direct"],["cli 构建","cli build"],["产物预览","dry run"],["附加报告路径","report output"],["插件","plugin"],["生成器注册表","generator registry","generatorregistry"],["任务执行器","task executor","taskexecutor"],["执行计划","execution plan","executionplan"],["导出计划","export plan","exportplan"],["计算任务","cpu-bound task","cpuboundtask"],["i/o 任务","i/o-bound task","ioboundtask"]];
   const english = () => document.documentElement.lang === 'en';
   const local = document.querySelector('#contents');
@@ -11372,7 +11416,7 @@ route();
       if (!pinned &&
           (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
            url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
-        a.href = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+        a.href = "https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush";
       const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
       const chapter = chapters.get(route);
       if (chapter) a.href = '#'+chapter.id;
@@ -11584,13 +11628,13 @@ route();
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (local && !rankRows) rankRows = finder(embedded(),glossary);
+    if (local && !rankRows) rankRows = finder(embedded(),glossary,commandFlags);
     search();
     if (loading || local) return;
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rankRows = finder(window.configForgeSearch,glossary);
+      rankRows = finder(window.configForgeSearch,glossary,commandFlags);
       search();
     };
     script.onerror = () => {

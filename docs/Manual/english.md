@@ -340,6 +340,8 @@ To write the standard client artifacts, run the following command. Check the exi
 
 Use `config-forge --help` for the options of your installed version. A project environment check with `doctor` does not replace row validation.
 
+{{commands}}
+
 {{buildOptions}}
 
 ### Exit codes

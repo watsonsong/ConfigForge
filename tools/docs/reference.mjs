@@ -1,3 +1,5 @@
+import { commandReference } from './cli-commands.mjs';
+import { manualDownloads } from './downloads.mjs';
 import { expandOptions } from './cli-reference.mjs';
 import { dictionary } from './diagnostics.mjs';
 import { readFileSync } from 'node:fs';
@@ -111,6 +113,7 @@ function readerExample(lang, file, starts) {
 }
 
 export function userSource(name, source) {
+  source = manualDownloads(source);
   if (name.endsWith('/runtime-integration.md')) return source
     .replace('<!-- csharp-reader -->', () => readerExample('csharp', 'csharp/Program.cs', [
       'var data = GameData.Load(loader)', 'Check(ReferenceEquals(data.Quests', 'Check(data.Items.GetById(2001)?.Name ==', 'Check(data.Items.GetById(2001)?.Rarity('
@@ -149,6 +152,7 @@ export function userSource(name, source) {
     .replace(/### 6\.2\.2 [^]*?(?=## 6\.3 )/, '')
     .replace(/### 验收场景[^]*?(?=## 6\.9 )/, '');
   if (name.startsWith('09-')) body = '先用 `config-forge validators list` 查可用规则。查看[按游戏场景选规则](09b-validator-recipes.md)、[列表和跨表规则](09a-validator-extensions.md)、[组合覆盖](09c-expected-groups.md)和[参数表](../Manual/parameters.md)。\n\n' + body;
+  if (name.startsWith('06-')) body = commandReference(false)+'\n\n'+body;
   return '# ' + title + '\n\n' + body + '\n';
 }
 

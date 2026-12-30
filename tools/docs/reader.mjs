@@ -1,3 +1,5 @@
+import { commands } from './cli-commands.mjs';
+import { ci } from './downloads.mjs';
 import { swordCommand, swordRead } from './game-cases.mjs';
 import { finder } from './search.mjs';
 import hljs from 'highlight.js';
@@ -12,11 +14,14 @@ const glossary = asset('../../docs/glossary.md').split('\n').filter(line=>line.s
   return [[...new Set([cn,us,...Array.from(symbols.matchAll(/`([a-z_]+)`/ig),m=>m[1])]
     .map(term=>term.toLowerCase()).filter(term=>term.length>=2))]];
 });
+const commandFlags = Object.fromEntries(commands.map(({name,flags})=>[name,flags]));
 export const readerScript = asset('reader.js')
+  .replace('/* commandFlags */{}', () => JSON.stringify(commandFlags))
+  .replace('/* ci */null', () => JSON.stringify(ci))
   .replace('/* swordCommands */[]', () => JSON.stringify([swordCommand,swordRead('lua'),swordRead('py')]).replaceAll('<','\\u003c'))
   .replace('/* finder */', () => finder.toString())
   .replace('/* glossary */[]', () => JSON.stringify(glossary).replaceAll('<','\\u003c'));
-export const searchIndex = rows => finder(rows,glossary);
+export const searchIndex = rows => finder(rows,glossary,commandFlags);
 // Shell built-ins alone do not color project commands or their options.
 hljs.registerLanguage('forge-shell', h => {
   const shell = h.getLanguage('bash');

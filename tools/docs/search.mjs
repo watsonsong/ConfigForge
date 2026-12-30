@@ -1,6 +1,6 @@
 // Compiled into reader.js and the standalone manual. No network or tokenizer
 // service is needed. Each result still points to a real indexed heading.
-export function finder(rows, glossary) {
+export function finder(rows, glossary, commandFlags) {
   const normalize = text => text.normalize('NFKC').trim().toLowerCase();
   const entries = rows.map(row => {
     const [href,title,part,text] = row;
@@ -11,7 +11,14 @@ export function finder(rows, glossary) {
   const codes = new Set(entries.filter(e=>e.page==='errors').map(e=>e.part)
     .filter(p=>/^(cf_|[a-z_]+\.)/.test(p)));
   const flags = new Set(entries.filter(e=>e.page==='cli' && /^--[\w-]+$/.test(e.part)).map(e=>e.part));
+  // Both page indexes and the offline DOM carry the same command headings.
+  const commands = new Map(entries.filter(e=>e.page==='cli' && /^config-forge [a-z]+$/.test(e.part))
+    .map(e=>[e.part.split(' ')[1],e.part]));
+  const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
+    [/比较|对比|差异|compare|changes?/, /版本|快照|versions?|snapshots?/, 'cli', /^config-forge diff$/],
+    [/多跳|间接引用|传递依赖|indirect references?|transitive/, /./, 'cli', /^config-forge impact$/],
+    [/环境|工具链|toolchain/, /检查|诊断|check|missing/, 'cli', /^config-forge doctor$/],
     [/vs\s*code|vsix/, /安装|扩展|插件|跳转|补全|高亮|install|extension|go to definition/, 'first-project', /在 vs code 中修复|install the vs code/],
     [/excel|xlsx|工作簿/, /公式|没更新|未更新|旧|缓存|重算|formula|cache|stale|recalculat/, 'first-project', /使用 xlsx|read an xlsx/],
     [/并发|线程|并行|workers?|threads?|parallelism/, /调|设置|几|多少|how|limit|set/, 'cli', /^--jobs$/],
@@ -39,8 +46,10 @@ export function finder(rows, glossary) {
     const q = normalize(raw);
     if (!q) return [];
     const pasted = new Set((q.match(/\b(?:cf_[a-z\d_]+|[a-z_]+\.[a-z\d_]+)\b/g)||[]).filter(code=>codes.has(code)));
+    const command = commands.get(q.match(/^(?:(?:cargo run --|(?:\S*[\/\\])?config-forge(?:\.exe)?)\s+)?([a-z]+)(?:\s|$)/)?.[1]);
     const requested = new Set([...q.matchAll(/(?:^|[^\w-])(--[a-z][a-z0-9-]*)/g)]
-      .map(match=>match[1]).filter(flag=>flags.has(flag)));
+      .map(match=>match[1]));
+    const localOption = q.match(/^(--[a-z][a-z0-9-]*)(?:[=\s]|$)/)?.[1];
     const task = tasks.find(([a,b]) => a.test(q) && b.test(q));
     const language = q.match(/c\+\+|c#|csharp|\bcpp\b|typescript|\bts\b|\blua\b|\bjava\b|\brust\b/)?.[0];
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
@@ -49,9 +58,11 @@ export function finder(rows, glossary) {
     const hits = [];
     for (const {row,page,part,title,heading,body} of entries) {
       let rank;
-      if (page==='errors' && pasted.has(part)) rank = -4;
+      if (page==='errors' && pasted.has(part)) rank = -5;
       else if (pasted.size) continue;
-      else if (page==='cli' && requested.has(part)) rank = -3;
+      else if (page==='cli' && command && part===command) rank = -4;
+      else if (page==='cli' && flags.has(part) && requested.has(part)) rank = -3;
+      else if (page==='cli' && localOption && options.get(part)?.has(localOption)) rank = -2;
       else if (part === q || title === q && !part) rank = -3;
       else if (lang && page==='runtime' && (part===lang || part.startsWith(lang+' ') || lang==='c++' && part.startsWith('c++17'))) rank = -2;
       else if (task && page===task[2]) rank = task[3].test(part) ? -2 : !part ? -1 : undefined;

@@ -1,3 +1,5 @@
+import { sourceCommands } from './cli-commands.mjs';
+import { ci } from './downloads.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { landingCfs, swordCsv, swordCommand, swordRead, sourceFile } from './game-cases.mjs';
 import { inventory, measurements } from './reference.mjs';
@@ -10,7 +12,7 @@ const table = (header, rows) => [header, header.map(()=>'---'), ...rows]
 
 function showcase(en) {
   const t = (zh,us) => en ? us : zh;
-  const ci = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+  const manual = '[index.html](docs/Manual/html/index.html)';
   const source = t('#从源码试用铁剑','#try-the-sword-from-source');
   const [id,name,attack] = swordCsv.split('\n')[1].split(',');
   const field = landingCfs.match(/attack: [^;]+;/)[0];
@@ -28,7 +30,7 @@ function showcase(en) {
     if (!swordRead(ext).endsWith(' '+attack)) throw Error('Wrong example attack in '+ext+' command');
   }
   return [
-    '**['+exports+']('+t('#核心能力','#features')+')** · **['+checks+']('+t('#查询内置校验器','#browse-built-in-validators')+')**' +
+    '**['+exports+']('+t('#核心能力','#features')+')** · **['+checks+']('+t('#核心能力','#features')+')**' +
       ' · **['+rowCount.toLocaleString('en-US')+t(' 行校验与 JSON 导出实测',' rows validated and exported to JSON')+
       ' · '+heavyTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
     '## ' + t('一把铁剑，从表格到游戏','One iron sword, from spreadsheet to game'),
@@ -39,21 +41,34 @@ function showcase(en) {
       [t('生成数据与代码','Generate data and code'),code('items.json')+' + '+code('game/items.lua')+' · '+t('含主键查询','includes a primary-key lookup')],
       [t('游戏读取','Read in Lua'),lookup+' → '+result]
     ]),
-    t('**下载试用**　登录 GitHub，打开 [main 的 CI 构建]('+ci+')。选一次成功运行，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。附件过期或没有账号时可[直接从源码试用]('+source+')。',
-      '**Download a build.** Sign in to GitHub and pick a successful [main CI run]('+ci+'). Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. For expired artifacts or access without an account, [try the source checkout]('+source+').'),
-    t('解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。正式版可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。',
-      'Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).'),
+    '### '+t('从源码试用铁剑','Try the sword from source'),
+    t('准备 Rust 和 Python 3.9+，在含 `Cargo.toml` 的仓库根目录运行。脚本从手册提取 DSL 与 CSV，在临时目录验证导出、越界和恢复。有 Lua 时还会运行[生成代码的查询示例](tools/distribution/cases/read_sword.lua)。',
+      'With Rust and Python 3.9+, run these commands beside `Cargo.toml` in the repository root. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).'),
+    '```sh\ncargo build --locked\npython3 tools/distribution/try_sword.py\n```',
+    t('预期看到 `PASS Iron Sword 1001`。没有账号也可以[下载源码](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip)后解压试用。',
+      'Look for `PASS Iron Sword 1001`. You can also [download the source ZIP](https://github.com/watsonsong/ConfigForge/archive/refs/heads/main.zip) without signing in and extract it first.'),
+    '### '+t('下载 CLI 和示例','Download the CLI and examples'),
+    t('登录 GitHub，打开 [main 的 CI 构建]('+ci+')。选一次成功运行，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。附件过期或没有账号时可[直接从源码试用]('+source+')。',
+      'Sign in to GitHub and pick a successful [main CI run]('+ci+'). Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. For expired artifacts or access without an account, [try the source checkout]('+source+').'),
+    t('按操作系统和 CPU 选择平台包，解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。正式版可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。',
+      'Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).'),
     t('先导出。退出成功后，若清单 `readers` 含 `cases/read_sword.lua` 且已安装 Lua 5.3+，再执行第二行。','Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.'),
     '```sh\n'+commands+'\n```',
     t('没有 Lua 或旧包不含 Lua 脚本时，若清单含 `cases/read_sword.py`，用 ','Without Lua or its script, if `cases/read_sword.py` is listed, run ')+code(swordRead('py'))+
       t(' 验证 JSON。更早版本请按随包手册操作。',' to verify JSON. For older packages follow the bundled manual.'),
-    '### '+t('从源码试用铁剑','Try the sword from source'),
-    t('在源码仓库根目录用 Rust 和 Python 3.9+ 运行。脚本从手册提取 DSL 与 CSV，在临时目录验证导出、越界和恢复。有 Lua 时还会运行[生成代码的查询示例](tools/distribution/cases/read_sword.lua)。',
-      'From the repository root with Rust and Python 3.9+, run the following. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).'),
-    '```sh\ncargo build --locked\npython3 tools/distribution/try_sword.py\n```',
+    '### '+t('查错和下一步','Troubleshooting and next steps'),
+    table([t('任务','Task'),t('入口','Start here')],[
+      [t('查错误码','Look up an error'), t('下载 '+manual+' 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 '+error+'。修复后重新预检。','Download the raw '+manual+', open it and select English. Press `Ctrl/⌘ + K` and paste '+error+'. Fix the value and preview again.')],
+      [t('查引用','Find references'),t('在手册搜索 `refs`，查看哪些表引用铁矿石 2001。','Search the manual for `refs` to find uses of Iron Ore 2001.')],
+      [t('运行游戏案例','Run game examples'),t('在含 `examples.json` 的解压目录按[案例说明](tools/distribution/cases/README.md)运行。','Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`.')],
+      [t('编辑 .cfs','Edit .cfs files'),t('从同一次 CI 安装 [VS Code 插件](editors/vscode/README.md)，在手册搜索 `VSIX`。','Install the [VS Code extension](editors/vscode/README.md) from the same CI run. Search the manual for `VSIX`.')]
+    ]),
+    '<details>\n<summary>'+t('源码用户：预检标准工程并反查铁矿石','Source checkout · preview the standard project and find uses of Iron Ore')+'</summary>\n\n'+
+      t('在含 `Cargo.toml` 的仓库根目录运行。去掉第一行的 `--dry-run` 可生成客户端文件。','Run at the repository root containing `Cargo.toml`. Remove `--dry-run` from the first line to write client files.')+
+      '\n\n```sh\n'+sourceCommands.join('\n')+'\n```\n\n</details>',
     '## '+t('构建性能','Build performance'),
     intro,
-    table(headers,rows),
+    '<details>\n<summary>'+t('展开各组负载、内存和吞吐量','Compare workloads, memory and throughput')+'</summary>\n\n'+table(headers,rows)+'\n\n</details>',
     '<sub>'+setup+' · '+method+' ['+sampleLabel+'](tools/docs/benchmark.json) · ['+
       t('复测方法','Method')+'](docs/Tech/build-benchmarks.md) · ['+t('阶段分析','Stage breakdown')+'](docs/Archive/2026-12-30-export.md)</sub>'
   ].join('\n\n');

@@ -1,5 +1,6 @@
 (() => {
   /* finder */
+  const commandFlags = /* commandFlags */{};
   const glossary = /* glossary */[];
   const english = () => document.documentElement.lang === 'en';
   const local = document.querySelector('#contents');
@@ -127,7 +128,7 @@
       if (!pinned &&
           (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
            url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
-        a.href = 'https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush';
+        a.href = /* ci */null;
       const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
       const chapter = chapters.get(route);
       if (chapter) a.href = '#'+chapter.id;
@@ -339,13 +340,13 @@
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (local && !rankRows) rankRows = finder(embedded(),glossary);
+    if (local && !rankRows) rankRows = finder(embedded(),glossary,commandFlags);
     search();
     if (loading || local) return;
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rankRows = finder(window.configForgeSearch,glossary);
+      rankRows = finder(window.configForgeSearch,glossary,commandFlags);
       search();
     };
     script.onerror = () => {

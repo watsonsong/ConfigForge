@@ -1,3 +1,4 @@
+import { commands as guides, drops as dropTable, dropCsv } from './cli-commands.mjs';
 import { buildFlags, examples } from './cli-reference.mjs';
 import { landingCfs, swordCsv, swordCommand } from './game-cases.mjs';
 // Copyright (c) 2026 ConfigForge contributors
@@ -33,9 +34,16 @@ for (const block of cli.filter(token => token.type === 'code')) {
     subcommands.add(match[1]);
   }
 }
-const expected = ['diff', 'doctor', 'impact', 'lsp', 'refs', 'schema', 'snapshot', 'validators'];
+const expected = guides.map(c=>c.name).sort();
 assert.deepEqual([...subcommands].sort(), expected, 'Design 06: unexpected or missing subcommand example');
-for (const command of expected) run([command, '--help']);
+for (const {name,about,flags,options} of guides) {
+  const help = run([name,'--help']);
+  assert(help.replace(/\s+/g,' ').includes(about),name+' description');
+  const all = name==='validators' ? help+'\n'+run([name,'list','--help']) : help;
+  const actual = [...new Set([...all.matchAll(/^[ \t]+(--[\w-]+)/gm)].map(m=>m[1]))];
+  for (const {usage} of options) assert(all.includes(usage),name+' '+usage);
+  assert.deepEqual(actual.sort(),[...flags].sort(),name+' flags differ from --help');
+}
 
 const build = tokens('10-build-module-detail-design.md', 'Implementation');
 const generators = build.find(token => token.type === 'table' && token.header[0].text === '配置标识');
@@ -108,13 +116,51 @@ try {
     assert.equal(result.status,0,flag+' '+result.stderr);
     if (flag==='--diagnostic-format') assert.equal(JSON.parse(result.stderr).status,'success');
   }
+  const standard = path.join(temp, 'standard');
+  cpSync(path.join(root, 'tests/fixtures/standard_project'), standard, {
+    recursive: true, filter: file => !['out','harness'].includes(path.basename(file))
+  });
+  // Run the exact argument arrays rendered in both languages. Keep shell
+  // redirection inside the disposable fixture and never execute Markdown.
+  const execute = ({args,file}) => {
+    const output = run(args,temp);
+    if (file) writeFileSync(path.join(temp,file),output);
+    return output;
+  };
+  const results = new Map(guides.map(({name,examples})=>[name,examples.map(execute)]));
+  assert.match(results.get('doctor')[0], /\[PASS\]/);
+  assert.match(results.get('refs')[0], /4 incoming references[^]*quests.csv:3/);
+  assert.equal(JSON.parse(results.get('snapshot')[0]).tables.items.rows[0].values.attack,'15');
+  assert.equal(JSON.parse(results.get('diff').at(-1)).changed,false);
+  assert.deepEqual(JSON.parse(results.get('impact').at(-1)).impact.references,[]);
+  assert.match(results.get('validators')[0],/^range\b/m);
+  assert.match(results.get('validators')[1],/^range \(field\)/);
+  assert.deepEqual(JSON.parse(results.get('schema')[0]),schema);
+  assert.deepEqual(JSON.parse(results.get('lsp')[0]).diagnostics,[]);
+  const steps = key => guides.find(c=>c.name===key).examples;
+  const [before,current,compare] = steps('diff');
+  execute(before);
+  writeFileSync(path.join(landing,'items.csv'), swordCsv.replace(',15',',16')+'\n');
+  execute(current);
+  const delta = JSON.parse(execute(compare));
+  assert(delta.changed && JSON.stringify(delta.changes).includes('attack'));
+  const gate = spawnSync(binary,[...compare.args,'--fail-on-change'],{cwd:temp,encoding:'utf8'});
+  assert.equal(gate.status,1);
+  assert.deepEqual(JSON.parse(gate.stdout),delta);
+  writeFileSync(path.join(landing,'items.csv'),swordCsv+'\n');
+  writeFileSync(path.join(landing,'ConfigForge.cfs'),landingCfs+'\n'+dropTable);
+  writeFileSync(path.join(landing,'drops.csv'),dropCsv);
+  const incoming = JSON.parse(steps('impact').map(execute).at(-1)).impact.references;
+  assert.equal(incoming.length,1);
+  assert.equal(incoming[0].record.table,'drops');
+  assert.equal(incoming[0].source.row,2);
   const blocks = tokens('dsl.md','Manual').filter(t => t.type === 'code' && t.lang === 'cfs');
   const snippet = prefix => blocks.find(t => t.text.startsWith(prefix)).text;
   const dropsProject = landingCfs.replace(/defaults \{[^}]+\}/,snippet('defaults'))
     .replace(/target client[^]*?\n\}/,snippet('target client')) +
     '\n' + snippet('enum Rarity') + '\n' + snippet('collection drops');
   writeFileSync(path.join(landing,'ConfigForge.cfs'),dropsProject);
-  writeFileSync(path.join(landing,'drops.csv'),'pool_id,entry_id,item_id,weight\n1,1,1001,100\n');
+  writeFileSync(path.join(landing,'drops.csv'),dropCsv);
   run(args,temp);
   assert.equal(JSON.parse(readFileSync(path.join(landing,'out/client/drops.json'),'utf8')).rows[0].item_id,'1001');
   for (const name of ['Data/items.csv', 'Meta/items.toml', 'ConfigForge.toml']) {
@@ -131,10 +177,6 @@ try {
   example('config-forge', ['doctor', ...target, '--scope', 'export'], temp);
   example('config-forge', [...target, '--dry-run'], temp);
   // Exercise the public walkthroughs on a clean copy, never on a developer's exports.
-  const standard = path.join(temp, 'standard');
-  cpSync(path.join(root, 'tests/fixtures/standard_project'), standard, {
-    recursive: true, filter: file => !['out','harness'].includes(path.basename(file))
-  });
   const build = ['--project','ConfigForge.toml','--target','client'];
   run([...build,'--report','html','--report-output','client-report.html'], standard);
   assert.ok(readFileSync(path.join(standard,'client-report.html'),'utf8').length);

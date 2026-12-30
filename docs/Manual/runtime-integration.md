@@ -1,6 +1,6 @@
 # 客户端与服务端接入
 
-[下载入门与运行时示例](https://watsonsong.github.io/ConfigForge/game-systems.zip)，或使用发行版 examples。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
+[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件，解压到含 `examples.json` 的目录。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
 
 ### 从单表到关联查询
 

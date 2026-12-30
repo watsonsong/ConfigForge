@@ -1,3 +1,4 @@
+import { commands } from './cli-commands.mjs';
 import { scenarios } from './game-cases.mjs';
 import { buildFlags } from './cli-reference.mjs';
 // Exercise the generated offline page with real form, navigation and reset events.
@@ -358,7 +359,7 @@ function exerciseCase() {
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-async function exerciseReader(edition, flags) {
+async function exerciseReader(edition, flags, commands) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
   if (['Manual','en','zh-CN'].includes(edition)) {
@@ -462,7 +463,16 @@ async function exerciseReader(edition, flags) {
   if (document.activeElement!==input) throw Error('Return to search input');
   if (!query('@range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
   if (query('no_such_code_6578')) throw Error('Stale hits');
+  function checkCommands(prefix) {
+    for (const name of commands) {
+      for (const phrase of [name,'config-forge '+name+' --help']) {
+        if (query(phrase)?.hash !== '#'+prefix+'config-forge-'+name) throw Error('Command lookup '+prefix+phrase);
+      }
+    }
+    if (query('refs --table items')?.hash !== '#'+prefix+'config-forge-refs') throw Error('Scoped flag');
+  }
   if (edition !== 'Design') {
+    checkCommands(local?'design-6-':'');
     for (const flag of flags) {
       const expected = local ? '#design-6-'+flag : '#'+flag;
       if (query(flag)?.hash !== expected) throw Error('Option lookup '+flag+' '+query(flag)?.hash);
@@ -498,6 +508,7 @@ async function exerciseReader(edition, flags) {
     window.dispatchEvent(new Event('hashchange'));
     if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-fieldrange_violation') throw Error('Language switch');
     pick('.findDocs').click();
+    checkCommands('en-cli-');
     if (query('Which tables reference an item?')?.hash !== '#en-editing') throw Error('English search');
     for (const flag of flags) {
       if (query(flag)?.hash !== '#en-cli-'+flag) throw Error('English option lookup '+flag);
@@ -512,6 +523,11 @@ async function exerciseReader(edition, flags) {
     if (!dialog.open || dialog.querySelector('input').value !== 'item' || !oldTop || list.scrollTop !== oldTop)
       throw Error('Search history '+dialog.open+' '+oldTop+' '+list.scrollTop);
     dialog.close();
+    for (const name of commands) {
+      location.hash = 'design-6-config-forge-'+name;
+      window.dispatchEvent(new Event('hashchange'));
+      if (peer.hash !== '#en-cli-config-forge-'+name) throw Error('Missing command peer '+name);
+    }
     for (const id of ['design-6---jobs','en-cli---jobs']) {
       location.hash = id;
       window.dispatchEvent(new Event('hashchange'));
@@ -585,7 +601,7 @@ for (const edition of selected) {
       await (${exerciseLesson})();
       if (${games.includes(edition)}) (${exerciseCase})();
     } else (${exercise})();
-    await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))});
+    await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))},${JSON.stringify(commands.map(c=>c.name))});
     if (${edition.endsWith('/parameters') || edition.endsWith('/cli')}) {
       const style = document.createElement('style');
       style.textContent = ${JSON.stringify(printCSS)};
