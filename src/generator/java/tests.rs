@@ -1,12 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CodeExportTarget, CodeGenerator, CodegenOptions, CodegenTaskConfig, RuntimeInterfaceEmit,
         RuntimeInterfaceMode,
@@ -105,7 +100,7 @@ fn java_reference_runtime_emit_reports_unsupported() {
         .expect("toml value"),
     );
 
-    let error = JavaCodeGenerator.generate(&input).unwrap_err();
+    let error = JavaCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("not supported for Java"),
@@ -140,7 +135,7 @@ fn rejects_invalid_java_options() {
             toml::from_str(&toml).expect("toml value"),
         );
 
-        let error = JavaCodeGenerator.generate(&input).unwrap_err();
+        let error = JavaCodeGenerator.test_files(&input).unwrap_err();
         let diagnostic = expect_single_diagnostic(error);
         assert!(
             diagnostic.message.contains(expected),
@@ -195,7 +190,7 @@ fn java_type_mappings_override_builtin_value_types() {
         .expect("toml value"),
     );
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("private final com.badlogic.gdx.graphics.Color tint;"));
@@ -218,7 +213,7 @@ fn rejects_java_file_name_root_class_mismatch() {
         toml::from_str("root_class_name = \"ReferenceGameConfig\"").expect("toml value"),
     );
 
-    let error = JavaCodeGenerator.generate(&input).unwrap_err();
+    let error = JavaCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("must match root_class_name"),
@@ -236,7 +231,7 @@ fn emits_java_standard_runtime_adapters_when_requested() {
         toml::from_str("emit_runtime_adapters = true").expect("toml value"),
     );
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public static final class ConfigForgeJsonRuntimeDataLoaderAdapter implements ConfigForgeRuntimeDataLoader"));
@@ -257,7 +252,7 @@ fn generate_returns_single_java_file() {
     input.target.file_name = Some("ReferenceGameConfig.java".to_owned());
     input.target.namespace = Some("referencegame.config".to_owned());
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     assert_eq!(files.len(), 1);
     assert_eq!(
         files[0].path,
@@ -398,7 +393,7 @@ fn emits_java_types_and_optional_field_mapping() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public enum ItemRarity"));
@@ -416,7 +411,7 @@ fn emits_runtime_reader_contract_and_game_data_load() {
     let meta = linked_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface ConfigForgeRuntimeDataReader"));
@@ -471,7 +466,7 @@ fn emits_object_table_loader_without_repository() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public static final class GameConfigRow"));
@@ -537,7 +532,7 @@ fn emits_hash_indexes_and_compound_key() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("private final Map<Long, Integer> byIdIndex;"));
@@ -607,7 +602,7 @@ fn emits_ordered_index_storage_and_range_api() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("private static final class ItemsByLevelEntry"));
@@ -676,7 +671,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface GameDataAccess"));
@@ -731,7 +726,7 @@ fn emits_lazy_game_data_cache_retry_and_preload() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public static final class LazyGameData implements GameDataAccess"));
@@ -781,7 +776,7 @@ fn emits_generic_translator_text_helpers() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface TextTranslator"));
@@ -823,7 +818,7 @@ fn emits_global_function_text_helpers() {
     input.target.options.i18n.returns = crate::code_artifact::I18nFunctionReturn::Optional;
     input.target.options.i18n.java_import = Some("game.runtime.i18n.GameI18n".to_owned());
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("import game.runtime.i18n.GameI18n;"));
@@ -863,7 +858,7 @@ fn rejects_text_helper_name_collisions() {
     let input = input_for(&meta, LANGUAGE);
 
     assert_duplicate_generated_identifier(
-        JavaCodeGenerator.generate(&input),
+        JavaCodeGenerator.test_files(&input),
         LANGUAGE,
         "duplicate generated identifier `nameText`",
         "table `items` row members",
@@ -883,7 +878,7 @@ fn rejects_lazy_game_data_member_collisions() {
     let input = input_for(&meta, LANGUAGE);
 
     assert_duplicate_generated_identifier(
-        JavaCodeGenerator.generate(&input),
+        JavaCodeGenerator.test_files(&input),
         LANGUAGE,
         "duplicate generated identifier `loader`",
         "LazyGameData members",
@@ -919,7 +914,7 @@ fn suffixes_java_keywords_by_default() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
+    let files = JavaCodeGenerator.test_files(&input).expect("java code");
     let content = &files[0].content;
 
     assert!(content.contains("public static final class ClassRow"));
@@ -962,7 +957,7 @@ fn rejects_duplicate_generated_java_member_names() {
     let input = input_for(&meta, LANGUAGE);
 
     assert_duplicate_generated_identifier(
-        JavaCodeGenerator.generate(&input),
+        JavaCodeGenerator.test_files(&input),
         LANGUAGE,
         "duplicate generated identifier `displayName`",
         "table `items` row members",
@@ -970,23 +965,24 @@ fn rejects_duplicate_generated_java_member_names() {
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("java_out");
-    let files = JavaCodeGenerator.generate(&input).expect("java code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-
-    JavaCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("sink generation");
-    let result = sink.finish().expect("finish sink");
-
-    assert_eq!(files.len(), 1);
-    assert_eq!(result.entries.len(), 1);
-    assert_eq!(result.entries[0].path, files[0].path);
-    assert_eq!(result.entries[0].bytes, files[0].content.len());
-    let written = fs::read_to_string(&files[0].path).expect("written java");
-    assert_eq!(written, files[0].content);
+    let files = JavaCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [(
+        "GeneratedGameConfig.java",
+        "b5ac31131eaf58c4e0eab30b851b9c014796b672879609e8e19e3f31e9a94c58",
+    )];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
+    }
 }

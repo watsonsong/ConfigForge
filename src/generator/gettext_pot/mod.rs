@@ -71,10 +71,6 @@ impl ArtifactGenerator for GettextPotExporter {
         FORMAT
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["pot"]
-    }
-
     fn requirements(&self) -> GeneratorRequirements {
         GeneratorRequirements::meta_and_data()
     }

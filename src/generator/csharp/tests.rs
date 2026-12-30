@@ -1,12 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CodeExportTarget, CodeGenerator, CodegenOptions, CodegenTaskConfig, I18nFunctionReturn,
         I18nMode, RuntimeInterfaceEmit, RuntimeInterfaceMode,
@@ -89,7 +84,7 @@ fn csharp_reference_runtime_emit_reports_unsupported() {
         .expect("toml value"),
     );
 
-    let error = CSharpCodeGenerator.generate(&input).unwrap_err();
+    let error = CSharpCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("not supported for C#"),
@@ -103,7 +98,7 @@ fn emits_builtin_value_types_and_dotnet_profile_mappings() {
     let meta = builtin_value_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public readonly struct ConfigForgeColor"));
@@ -125,7 +120,7 @@ fn emits_unity_and_godot_profile_builtin_mappings() {
     );
 
     let unity = CSharpCodeGenerator
-        .generate(&unity_input)
+        .test_files(&unity_input)
         .expect("unity csharp code");
     let unity_content = &unity[0].content;
     assert!(unity_content.contains("public UnityEngine.Color Tint { get; init; }"));
@@ -142,7 +137,7 @@ fn emits_unity_and_godot_profile_builtin_mappings() {
     );
 
     let godot = CSharpCodeGenerator
-        .generate(&godot_input)
+        .test_files(&godot_input)
         .expect("godot csharp code");
     let godot_content = &godot[0].content;
     assert!(godot_content.contains("public Godot.Color Tint { get; init; }"));
@@ -170,7 +165,7 @@ fn csharp_type_mappings_and_usings_override_builtin_profiles() {
         .expect("toml value"),
     );
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("using Game.Math;"));
@@ -206,7 +201,7 @@ fn csharp_unity_profile_normalizes_byte_color_channels() {
         toml::from_str("profile = \"unity\"").expect("toml value"),
     );
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains(
@@ -238,7 +233,7 @@ fn rejects_invalid_csharp_options() {
             toml::from_str(&toml).expect("toml value"),
         );
 
-        let error = CSharpCodeGenerator.generate(&input).unwrap_err();
+        let error = CSharpCodeGenerator.test_files(&input).unwrap_err();
         let diagnostic = expect_single_diagnostic(error);
         assert!(
             diagnostic.message.contains(expected),
@@ -257,7 +252,7 @@ fn emits_csharp_standard_runtime_adapters_when_requested() {
         toml::from_str("emit_runtime_adapters = true").expect("toml value"),
     );
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public sealed class ConfigForgeJsonRuntimeDataLoaderAdapter : IConfigForgeRuntimeDataLoader"));
@@ -282,7 +277,7 @@ fn generate_returns_single_csharp_file() {
     input.target.file_name = Some("ReferenceGameConfig.cs".to_owned());
     input.target.namespace = Some("ReferenceGame.Config".to_owned());
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     assert_eq!(files.len(), 1);
     assert_eq!(
         files[0].path,
@@ -308,7 +303,7 @@ fn emits_runtime_reader_contract_and_game_data_load() {
     let meta = linked_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface IConfigForgeRuntimeDataReader"));
@@ -385,7 +380,7 @@ fn emits_hash_indexes_and_compound_key() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("private readonly Dictionary<long, int> _byIdIndex;"));
@@ -443,7 +438,7 @@ fn emits_ordered_index_storage_and_range_api() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public static int LowerBound<TKey>"));
@@ -507,7 +502,7 @@ fn emits_relation_helpers_and_game_data_access_interface() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface IGameDataAccess"));
@@ -546,7 +541,7 @@ fn emits_generic_translator_text_helpers() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public interface ITextTranslator"));
@@ -579,7 +574,7 @@ fn emits_global_function_text_helpers() {
     input.target.options.i18n.returns = I18nFunctionReturn::Optional;
     input.target.options.i18n.csharp_using = Some("Demo.Localization".to_owned());
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("using Demo.Localization;"));
@@ -667,7 +662,7 @@ fn rejects_text_helper_name_collisions() {
         let meta = MetaModel::from_toml_str(toml).expect("meta should parse");
         let input = input_for(&meta, LANGUAGE);
 
-        let error = CSharpCodeGenerator.generate(&input).unwrap_err();
+        let error = CSharpCodeGenerator.test_files(&input).unwrap_err();
         let diagnostic = expect_single_diagnostic(error);
         assert!(
             diagnostic
@@ -717,7 +712,7 @@ fn emits_lazy_game_data_with_retry_and_preload() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public partial class LazyGameData : IGameDataAccess"));
@@ -753,7 +748,7 @@ fn emits_object_table_as_loaded_property_without_repository() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public partial class GameConfigRow"));
@@ -767,7 +762,7 @@ fn emits_csharp_types_and_nullable_field_mapping() {
     let meta = csharp_type_mapping_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     let content = &files[0].content;
 
     assert!(content.contains("public enum ItemRarity"));
@@ -821,7 +816,7 @@ fn rejects_duplicate_generated_csharp_field_names() {
     .expect("meta should parse");
 
     assert_duplicate_generated_identifier(
-        CSharpCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        CSharpCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `DisplayName`",
         "table `items` row properties",
@@ -857,7 +852,7 @@ fn suffixes_csharp_keywords_by_default() {
     .expect("meta should parse");
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CSharpCodeGenerator.generate(&input).expect("csharp code");
+    let files = CSharpCodeGenerator.test_files(&input).expect("csharp code");
     assert!(
         files[0]
             .content
@@ -866,29 +861,26 @@ fn suffixes_csharp_keywords_by_default() {
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("csharp_out");
-
-    let legacy = CSharpCodeGenerator
-        .generate(&input)
-        .expect("legacy csharp code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    CSharpCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("streamed csharp code");
-    let result = sink.finish().expect("sink should finish");
-
-    assert_eq!(legacy.len(), 1);
-    assert_eq!(result.entries.len(), 1);
-    assert_eq!(result.entries[0].path, legacy[0].path);
-    assert_eq!(result.entries[0].bytes, legacy[0].content.len());
-    assert_eq!(
-        fs::read_to_string(&legacy[0].path).expect("streamed csharp file"),
-        legacy[0].content
-    );
+    let files = CSharpCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [(
+        "generated.cs",
+        "9432d8cc5b9b7923fae76dd022d752177fd2df3ed3a1d5502bc752b7796fdaaf",
+    )];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
+    }
 }
 
 fn builtin_value_fixture() -> MetaModel {

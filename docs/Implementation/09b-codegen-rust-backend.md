@@ -10,7 +10,7 @@
 
 ## 当前状态
 
-Rust backend 已实现 MVP：生成 enum、struct、row/object、repository、`GameData`、`LazyGameData`、index lookup、`linked_field` relation helper、`link_all` 与 `text` translation helper。Build-facing `generate_to_sink()` 使用 `StreamingCodeWriter<ArtifactWriteStream>` 直接写入 shared `ArtifactSink`；`generate()` 仅在 `#[cfg(test)]` 下保留并复用同一渲染路径生成 `GeneratedFile`，用于 String-backed 快照和 streaming equivalence 校验。
+Rust backend 已实现 MVP：生成 enum、struct、row/object、repository、`GameData`、`LazyGameData`、index lookup、`linked_field` relation helper、`link_all` 与 `text` translation helper。Build-facing `generate_to_sink()` 使用 `StreamingCodeWriter<ArtifactWriteStream>` 直接写入 shared `ArtifactSink`。测试通过同一写出路径读取生成文件。
 
 Runtime interface 当前默认实现为 inline、自包含 contract；可通过 `runtime_interface = "external"` opt-in 绑定共享 core crate 或业务指定 re-export path。`runtime_core_path` 可覆盖 external 模式的 re-export 路径，默认指向 `config_forge_runtime_reader_core`。inline 模式在 generated code 中声明下述最小 contract，external 模式则 `pub use` 对应 core path 中的 `RuntimeDataLoader`、`RuntimeDataReader`、`RuntimeDataError`、`RuntimeDataResult` 等符号。`runtime_interface_emit = "reference"` 要求 external interface，并额外输出 `config_forge_runtime_interface.json`，记录 `contract_version = "1.0"`、`required_contract = "^1.0"` 与 runtime core path；默认 `copy` / `none` 不生成依赖 manifest。
 

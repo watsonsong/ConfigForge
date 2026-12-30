@@ -19,7 +19,7 @@
 注册表职责：
 
 - `CodeGenerator::language()` 返回规范语言名，例如 `rust`、`cpp`、`typescript`。
-- alias 是 build-facing `ArtifactGenerator` descriptor 的职责，例如 C++ 支持 `c++`，TypeScript 支持 `ts`；`CodeGenerator` 不再承载 alias / requirements。
+- 导出类型只按 `ArtifactGenerator::type_id()` 注册，选项表使用对应的语言 ID。
 - 每个语言模块维护自己的 `LANGUAGE` 常量，例如 `src/generator/rust/mod.rs` 中的 `LANGUAGE = "rust"`。核心 `src/code_artifact/mod.rs` 不定义 `pub mod languages`，避免新增语言时回到核心模块增加常量。
 - `CodeExportTarget::from_task` 接收已查找到的 `&dyn CodeGenerator`，由 generator 提供默认模块名和默认命名规则。共用选项消费后，只接受该 generator 的 canonical language key；剩余未知键按稳定顺序报 `CF_GENERATOR_UNSUPPORTED_OPTION`。语言 options、type mappings、naming / formatting / i18n 都使用封闭 serde schema 拒绝未知子键，避免配置不生效却构建成功。
 - `src/build/` 只通过 `GeneratorRegistry` 查找 build-facing artifact generator；找不到时报告“未注册生成器”，不感知具体语言集合。
@@ -104,7 +104,7 @@ derive_serde = true
 - `finish()` 是唯一做文件尾规范化的位置：当 `trailing_blank_line = true` 时文件内容以 `\n\n` 结束；否则当 `trailing_newline = true` 时以单个 `\n` 结束；当 `trailing_newline = false` 且未要求 trailing blank line 时移除末尾换行。
 - `StreamingCodeWriter` 的方法返回 `std::io::Result<()>` 并把错误原样交给调用方；当底层 writer 是 `ArtifactWriteStream` 时，由 artifact 边界统一映射为 `ConfigForgeError::WriteFile`。streaming writer 只缓存尾部换行数量，用于在 `finish()` 时实现 `trailing_newline = false` / `trailing_blank_line = true`，不缓存完整文件内容。
 - 表达式层仍可返回 `String`，例如目标语言类型表达式、reader helper 表达式和 index key 表达式；语句/块/文件层应使用 `CodeWriter`，避免在高层继续扩散 `push_str(&format!(...))`。
-- 生产生成入口是 sink-first `generate_to_sink()`，应使用 `StreamingCodeWriter<ArtifactWriteStream>` / `CheckedStreamingCodeWriter` 直接写入 shared `ArtifactSink`；`generate()` 仅在 `#[cfg(test)]` 下保留，可继续使用 `CodeWriter` 做 String-backed snapshot，并与 sink-backed 输出做等价性校验。
+- 生产生成入口是 sink-first `generate_to_sink()`，应使用 `StreamingCodeWriter<ArtifactWriteStream>` / `CheckedStreamingCodeWriter` 直接写入 shared `ArtifactSink`。测试使用相同的写出路径，并核对固定样例的内容摘要。
 
 ### 9.4.2.4 文件头模板
 

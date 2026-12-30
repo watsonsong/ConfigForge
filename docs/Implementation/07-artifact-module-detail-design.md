@@ -166,7 +166,7 @@ let stream = writer.finish()?;
 stream.finish()?;
 ```
 
-`GeneratedFile` / `CodeGenerator::generate()` 只在 `#[cfg(test)]` 下保留，用于 String-backed snapshot 和 streaming equivalence 测试；Build 不再持有或排序 generated content。小型表达式片段仍可局部返回 `String`，但文件级 / 语句级写出应走 streaming writer。
+测试夹具通过生产 sink 生成文件后读取内容。构建过程不保留完整文件字符串。
 
 ## 7.7 与 Build / CLI 的关系
 

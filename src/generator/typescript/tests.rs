@@ -1,12 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CodeExportInput, CodeGenerator, RuntimeInterfaceEmit,
         tests::{
@@ -36,7 +31,7 @@ fn emits_async_loader_and_maps() {
     );
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -105,7 +100,7 @@ fn reference_runtime_emit_reports_unsupported() {
         .expect("toml value"),
     );
 
-    let error = TypeScriptCodeGenerator.generate(&input).unwrap_err();
+    let error = TypeScriptCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("not supported yet"),
@@ -115,29 +110,26 @@ fn reference_runtime_emit_reports_unsupported() {
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("typescript_out");
-
-    let legacy = TypeScriptCodeGenerator
-        .generate(&input)
-        .expect("legacy typescript code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    TypeScriptCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("streamed typescript code");
-    let result = sink.finish().expect("sink should finish");
-
-    assert_eq!(legacy.len(), 1);
-    assert_eq!(result.entries.len(), 1);
-    assert_eq!(result.entries[0].path, legacy[0].path);
-    assert_eq!(result.entries[0].bytes, legacy[0].content.len());
-    assert_eq!(
-        fs::read_to_string(&legacy[0].path).expect("streamed typescript file"),
-        legacy[0].content
-    );
+    let files = TypeScriptCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [(
+        "generated.ts",
+        "0d90b71509f5ffe60dd6d1d5dd30c3f12b259eb358b22392c3c6150f28afce1f",
+    )];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
+    }
 }
 
 #[test]
@@ -146,7 +138,7 @@ fn source_order_apis_are_opt_in() {
     let input = input_for(&meta, LANGUAGE);
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -165,7 +157,7 @@ fn indexed_source_order_table_emits_indexes_and_ordinal_apis() {
     let input = input_for(&meta, LANGUAGE);
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -186,7 +178,7 @@ fn rejects_source_order_member_collisions() {
         let meta = source_order_relation_conflict_fixture(field_name, linked_field_name);
 
         assert_duplicate_generated_identifier(
-            TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+            TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
             LANGUAGE,
             &format!("duplicate generated identifier `{identifier}`"),
             "table `items` row fields",
@@ -199,7 +191,7 @@ fn emits_fragment_structs_and_optional_row_members() {
     let meta = fragment_fixture();
 
     let typescript = TypeScriptCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("typescript code");
     let ts_content = &typescript[0].content;
     assert!(ts_content.contains("export interface ItemsWeaponFragment"));
@@ -208,7 +200,7 @@ fn emits_fragment_structs_and_optional_row_members() {
     assert!(ts_content.contains("attributes?: AttributeSet;"));
 
     let client_typescript = TypeScriptCodeGenerator
-        .generate(&CodeExportInput {
+        .test_files(&CodeExportInput {
             target_tags: TargetTags::new(["client"]),
             ..input_for(&meta, LANGUAGE)
         })
@@ -230,7 +222,7 @@ fn emits_optional_scalar_and_struct_field_types() {
     }];
 
     let typescript = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &typescript[0].content;
 
@@ -249,7 +241,7 @@ fn emits_builtin_value_types_and_cocos_profile_mappings() {
     let meta = builtin_value_fixture();
 
     let standard = TypeScriptCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("standard typescript code");
     let standard_content = &standard[0].content;
     assert!(standard_content.contains("export interface ConfigForgeColor"));
@@ -269,7 +261,7 @@ fn emits_builtin_value_types_and_cocos_profile_mappings() {
     );
 
     let cocos = TypeScriptCodeGenerator
-        .generate(&cocos_input)
+        .test_files(&cocos_input)
         .expect("cocos typescript code");
     let cocos_content = &cocos[0].content;
     assert!(cocos_content.contains("import { Color, Vec2, Vec3, Vec4 } from \"cc\";"));
@@ -287,7 +279,7 @@ fn emits_builtin_value_types_and_cocos_profile_mappings() {
     );
 
     let custom_cocos = TypeScriptCodeGenerator
-        .generate(&custom_cocos_input)
+        .test_files(&custom_cocos_input)
         .expect("custom cocos typescript code");
     let custom_cocos_content = &custom_cocos[0].content;
     assert!(
@@ -327,7 +319,7 @@ fn reads_optional_fragment_once() {
     .expect("meta should load");
 
     let files = TypeScriptCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -343,7 +335,7 @@ fn emits_object_table_as_typed_object_not_repository() {
     let input = input_for(&meta, LANGUAGE);
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -375,7 +367,7 @@ fn emits_linked_field_relation_api() {
     let input = input_for(&meta, LANGUAGE);
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code");
     let content = &files[0].content;
 
@@ -411,7 +403,7 @@ fn rejects_duplicate_generated_field_names() {
     let meta = duplicate_field_fixture();
 
     assert_duplicate_generated_identifier(
-        TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "typescript codegen",
         "duplicate generated identifier `fooBar`",
         "table `items` row fields",
@@ -433,7 +425,7 @@ fn rejects_lazy_game_data_top_level_name_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "typescript codegen",
         "duplicate generated identifier `LazyGameData`",
         "top-level exports",
@@ -456,7 +448,7 @@ fn rejects_game_data_sync_loader_member_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `loadSync`",
         "GameData class members",
@@ -479,7 +471,7 @@ fn rejects_lazy_game_data_preload_all_sync_member_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `preloadAllSync`",
         "LazyGameData class members",
@@ -531,7 +523,7 @@ fn rejects_duplicate_top_level_generated_types() {
     let meta = duplicate_top_level_fixture();
 
     assert_duplicate_generated_identifier(
-        TypeScriptCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        TypeScriptCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `ItemsRow`",
         "top-level exports",

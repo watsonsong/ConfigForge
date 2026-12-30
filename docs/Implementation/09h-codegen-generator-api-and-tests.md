@@ -15,13 +15,11 @@ pub(crate) trait CodeGenerator: Send + Sync {
     fn language(&self) -> &'static str;
     fn default_module_name(&self) -> &'static str;
     fn default_naming(&self) -> NamingConfig;
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<GeneratedFile>>;
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()>;
 }
 ```
 
-`generate_to_sink()` 是 code artifact renderer facet 的 sink-first 标准入口，也是生产代码必须实现的写出接口。Build 只传入 shared `ArtifactSink` 给 build-facing `ArtifactGenerator`；language module 先由 `GeneratorCommonInput::code_export_input()` 派生 `CodeExportInput`，再调用自身的 `CodeGenerator::generate_to_sink()`，由 renderer 负责 `sink.create(path)`、通过 streaming writer 渲染内容并 `finish()` stream；trait 不再提供 production `generate()` fallback，避免 production path materialize 完整 `String` / `Vec<GeneratedFile>`。`CodeGenerator` 当前是 crate 内部扩展点，不作为稳定外部 generator plugin API 暴露，因此 crate root 不 re-export trait、builtin registry 或具体 generator 类型。`generate()` 与 `GeneratedFile` 仅在 `#[cfg(test)]` 下保留，用于单元测试中的 String-backed snapshot 和 streaming equivalence 校验。alias 与 requirements 属于各 concrete language `ArtifactGenerator` 实现，不属于 `CodeGenerator`。
+`CodeGenerator::generate_to_sink()` 是唯一文件生成路径。测试通过 `test_files()` 把输出写入隔离临时目录，核对文件名、字节数和固定样例摘要。
 
 内置生成器：
 
@@ -61,7 +59,7 @@ CodegenTaskConfig.language
 
 扩展新语言的步骤：
 
-1. 新增 `src/generator/<language>/mod.rs`，在模块内定义 `LANGUAGE`、语言专属 options，并同时实现 `CodeGenerator`（renderer facet）与 build-facing `ArtifactGenerator`（type id、可选 alias、requirements、common input 转换）。
+1. 新增 `src/generator/<language>/mod.rs`，在模块内定义 `LANGUAGE`、语言专属 options，并同时实现 `CodeGenerator`（renderer facet）与 build-facing `ArtifactGenerator`（type id、requirements、common input 转换）。
 2. 新增 `src/generator/<language>/tests.rs`，覆盖该语言的 loader/reader contract、row/object/parser、index 和命名冲突行为。
 3. 如有语言专属配置，新增 option struct，并通过 `CodegenOptions::language_options<T>("<language>")` 解析。
 4. 将 generator 加入 crate 内部 `GeneratorRegistry::with_builtin_generators()`；如果未来要支持外部插件 registry，应另行设计不暴露 concrete `ArtifactSink` 的稳定 public writer context trait，而不是直接公开当前内部 `CodeGenerator`。
@@ -223,5 +221,5 @@ pub struct CodegenDiagnostic {
 - 内置 backend 的输出形态、核心能力和 runtime harness 状态见 [`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
 - format-agnostic backend 都使用 Meta-agnostic reader loader contract，不直接绑定 JSON / MessagePack / bin exporter 结果。
 - runtime data 与 generated code 都以 artifact 形态参与统一写出；Artifact Writer 负责路径冲突检查、dry-run、direct write、`temp-commit` 与 bounded write queue。
-- `CodeGenerator::generate_to_sink()` 是 codegen 的唯一 production 写出入口；`GeneratedFile` / `generate()` 只在测试构建中存在，用于快照与 streaming equivalence 测试。
+- 测试覆盖六个语言后端的固定样例、内容断言和运行时验证。
 - 标准工程 fixture 覆盖 runtime data + generated code 的端到端输出和代表性运行时加载；各 backend 的回归方式见 [`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。

@@ -61,21 +61,6 @@ impl CodeGenerator for JavaCodeGenerator {
         CodeWriterConfig::default().with_indent_width(4)
     }
 
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let options = input
-            .target
-            .options
-            .language_options::<JavaCodegenOptions>(LANGUAGE)?;
-        let output_path = java_output_path(input, &options)?;
-        let mut content = super::CodeWriter::new(input.target.options.formatting);
-        render_java_code(self, &mut content, input, &options)?;
-        Ok(vec![super::GeneratedFile {
-            path: output_path,
-            content: content.finish(),
-        }])
-    }
-
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
         let options = input
             .target
@@ -97,10 +82,6 @@ impl CodeGenerator for JavaCodeGenerator {
 impl ArtifactGenerator for JavaCodeGenerator {
     fn type_id(&self) -> &'static str {
         LANGUAGE
-    }
-
-    fn aliases(&self) -> &'static [&'static str] {
-        &["jvm"]
     }
 
     fn requirements(&self) -> GeneratorRequirements {

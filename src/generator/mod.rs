@@ -78,6 +78,3 @@ pub use schema_doc::{SchemaDoc, SchemaDocExportConfig, SchemaDocFormat, SchemaDo
 #[cfg(test)]
 pub(crate) use typescript::TypeScriptCodeGenerator;
 pub use typescript::TypeScriptCodegenOptions;
-
-#[cfg(test)]
-pub(crate) use crate::code_artifact::{CodeWriter, GeneratedFile};

@@ -1,9 +1,6 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-#[cfg(test)]
-use std::collections::BTreeMap;
-
 use crate::{
     ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity, Result,
     diagnostic::code::{CF_GENERATOR_AMBIGUOUS_TYPE, CF_GENERATOR_UNKNOWN_TYPE},
@@ -46,15 +43,12 @@ impl GeneratorRegistry {
         ])
     }
 
-    /// Export identifiers accepted by this registry, including compatibility aliases.
+    /// Export identifiers accepted by this registry.
     pub(crate) fn type_names(&self) -> Vec<&'static str> {
         let mut names = self
             .generators
             .iter()
-            .flat_map(|generator| {
-                let descriptor = generator.descriptor();
-                std::iter::once(descriptor.type_id).chain(descriptor.aliases.iter().copied())
-            })
+            .map(|generator| generator.type_id())
             .collect::<Vec<_>>();
         names.sort_unstable();
         names.dedup();
@@ -82,28 +76,10 @@ impl GeneratorRegistry {
 
     #[cfg(test)]
     pub(crate) fn validate_health(&self) -> Result<()> {
-        let mut owners = BTreeMap::<&'static str, &'static str>::new();
+        let mut ids = std::collections::BTreeSet::new();
         for generator in &self.generators {
-            let descriptor = generator.descriptor();
-            for name in
-                std::iter::once(descriptor.type_id).chain(descriptor.aliases.iter().copied())
-            {
-                if let Some(previous) = owners.insert(name, descriptor.type_id) {
-                    return Err(ConfigForgeError::from_diagnostic(
-                        Diagnostic::new(
-                            CF_GENERATOR_AMBIGUOUS_TYPE,
-                            DiagnosticSeverity::Error,
-                            format!(
-                                "artifact generator name `{name}` is registered by both `{previous}` and `{}`",
-                                descriptor.type_id
-                            ),
-                            DiagnosticLocation::default(),
-                        )
-                        .with_source("generator.registry")
-                        .with_current_value(name)
-                        .with_expected("globally unique generator type_id and alias"),
-                    ));
-                }
+            if !ids.insert(generator.type_id()) {
+                return Err(ambiguous_generator_error(generator.type_id()));
             }
         }
         Ok(())
@@ -140,7 +116,7 @@ fn unknown_generator_error(type_id: &str, target_name: Option<&str>) -> ConfigFo
     )
     .with_source("generator.registry")
     .with_current_value(type_id)
-    .with_expected("registered generator type_id or alias");
+    .with_expected("registered generator type_id");
     if let Some(target_name) = target_name {
         diagnostic = diagnostic.with_target(target_name);
     }
@@ -157,13 +133,14 @@ fn ambiguous_generator_error(type_id: &str) -> ConfigForgeError {
         )
         .with_source("generator.registry")
         .with_current_value(type_id)
-        .with_expected("exactly one matching generator type_id or alias"),
+        .with_expected("exactly one matching generator type_id"),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use crate::generator::{GeneratorDescriptor, GeneratorRequirements};
+    use std::collections::BTreeMap;
 
     use super::*;
 
@@ -320,10 +297,6 @@ mod tests {
             self.descriptor.type_id
         }
 
-        fn aliases(&self) -> &'static [&'static str] {
-            self.descriptor.aliases
-        }
-
         fn requirements(&self) -> GeneratorRequirements {
             self.descriptor.requirements
         }
@@ -356,8 +329,8 @@ mod tests {
         );
         assert!(
             !registry
-                .requirements("client", "ts")
-                .expect("ts requirements")
+                .requirements("client", "typescript")
+                .expect("typescript requirements")
                 .needs_data
         );
         assert!(
@@ -386,8 +359,8 @@ mod tests {
         );
         assert!(
             registry
-                .requirements("client", "lua")
-                .expect("lua requirements")
+                .requirements("client", "lua_table")
+                .expect("lua_table requirements")
                 .needs_data
         );
         assert!(
@@ -396,6 +369,17 @@ mod tests {
                 .expect("validation_report requirements")
                 .needs_data
         );
+    }
+
+    #[test]
+    fn only_registered_ids_are_export_types() {
+        let registry = GeneratorRegistry::with_builtin_generators();
+        let names = registry.type_names();
+        assert_eq!(names.len(), 14);
+        for id in ["ts", "cs", "jvm", "lua", "pot", "assets", "c++"] {
+            assert!(!names.contains(&id));
+            assert!(registry.require_generator(id).is_err());
+        }
     }
 
     #[test]
@@ -418,18 +402,10 @@ mod tests {
     fn registry_reports_ambiguous_generator_registration() {
         let registry = GeneratorRegistry::new(vec![
             Box::new(StubGenerator {
-                descriptor: GeneratorDescriptor::new(
-                    "custom",
-                    &[],
-                    GeneratorRequirements::meta_only(),
-                ),
+                descriptor: GeneratorDescriptor::new("custom", GeneratorRequirements::meta_only()),
             }),
             Box::new(StubGenerator {
-                descriptor: GeneratorDescriptor::new(
-                    "other",
-                    &["custom"],
-                    GeneratorRequirements::meta_only(),
-                ),
+                descriptor: GeneratorDescriptor::new("custom", GeneratorRequirements::meta_only()),
             }),
         ]);
 

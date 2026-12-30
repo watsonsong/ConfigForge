@@ -181,10 +181,6 @@ impl RuntimeTableFormat for CustomDataExporter {
         "custom"
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["custom_alias"]
-    }
-
     fn extension(&self) -> &'static str {
         "custom"
     }
@@ -209,17 +205,6 @@ impl RuntimeTableFormat for CustomDataExporter {
             .push(table.meta.meta.name.clone());
         stream.write_all_artifact(table.meta.meta.name.as_bytes())
     }
-}
-
-#[test]
-fn data_exporter_matches_name_and_alias() {
-    let exporter = CustomDataExporter {
-        seen_tables: Mutex::new(Vec::new()),
-    };
-
-    assert!(exporter.matches("custom"));
-    assert!(exporter.matches("custom_alias"));
-    assert!(!exporter.matches("unknown"));
 }
 
 #[test]

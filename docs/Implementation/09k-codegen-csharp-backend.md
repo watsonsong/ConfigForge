@@ -13,7 +13,7 @@
 
 ## 当前状态
 
-C# backend 已实现为独立 codegen type：`csharp`（alias：`cs`），内部生成器命名为 `CSharpCodeGenerator`，输出 `.cs` 源码文件，可被普通 .NET SDK / C# compiler 编译，不绑定 Unity 或特定游戏引擎。Unity / Godot / 自研引擎接入通过业务侧 runtime loader adapter 完成；生成核心代码只依赖 .NET BCL。
+C# backend 已实现为独立 codegen type：`csharp`，内部生成器命名为 `CSharpCodeGenerator`，输出 `.cs` 源码文件，可被普通 .NET SDK / C# compiler 编译，不绑定 Unity 或特定游戏引擎。Unity / Godot / 自研引擎接入通过业务侧 runtime loader adapter 完成；生成核心代码只依赖 .NET BCL。
 
 第一阶段采用单文件输出 `generated.cs`，覆盖和 Rust / C++ / TypeScript 同等的核心能力：enum、class / row class、ObjectTable、CollectionTable repository、eager `GameData`、`LazyGameData`、unique / non-unique / ordered index、compound key、`linked_field` relation helper、`text` helper，以及 format-agnostic runtime reader contract。
 

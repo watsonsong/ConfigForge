@@ -2112,7 +2112,7 @@ data/
 <p>拆分时使用 Project Config 顶层 <code>imports</code> 统一导入其他工程配置片段。被导入的文件与根配置使用同一套格式：可以直接声明 <code>[[enums]]</code>、<code>[[structs]]</code>、<code>[[tables]]</code>、<code>[[asset_kinds]]</code>、<code>[[targets]]</code>，也可以继续声明 <code>imports</code>。不再需要单独的 <code>meta = [...]</code> 列表；所有导入片段中的 Meta 定义和 target 定义最终合并为一次构建使用的工程配置。标准参考游戏 fixture 采用 <code>ConfigForge.toml</code> 作为总控入口，按 <code>meta/common.toml</code>、<code>meta/characters.toml</code>、<code>meta/items.toml</code>、<code>meta/misc.toml</code> 拆分公共规则、角色、道具、杂项定义，并在总控文件中声明 client/server 构建 target。</p>
 <h2 id="design-3-32-project-config">3.2 Project Config</h2>
 <p>Project Config 定义工程元信息、Meta 定义和可构建的 targets。CLI 只接收 Project Config 路径和 target 名称；Data 输入、runtime data 输出、代码生成语言和代码输出目录都由 target 配置决定。</p>
-<p>Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。<code>requird = true</code> 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 <code>type = &quot;ts&quot;</code> 配 <code>typescript = {...}</code>），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 <code>params</code> 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。已有合法字段和 generator type alias 保持兼容，过去被忽略的无效配置需要移除或改正。</p>
+<p>Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。<code>requird = true</code> 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 <code>type = &quot;typescript&quot;</code> 配 <code>typescript = {...}</code>），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 <code>params</code> 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。导出类型只接受注册表中的正式 ID。</p>
 <p>示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-attr">imports</span> = [
   <span class="hljs-string">&quot;meta/common.toml&quot;</span>,
@@ -2519,7 +2519,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <tr>
 <td><code>type</code></td>
 <td>必填</td>
-<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code> / <code>pot</code>、<code>lua_table</code> / <code>lua</code>、<code>asset_manifest</code> / <code>assets</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code> / <code>c++</code>、<code>cpp_unreal</code>、<code>typescript</code> / <code>ts</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
+<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code>、<code>lua_table</code>、<code>asset_manifest</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code>、<code>cpp_unreal</code>、<code>typescript</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
 </tr>
 <tr>
 <td><code>output</code></td>
@@ -2748,7 +2748,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <li>若配置中的命名策略导致同一作用域生成名冲突，必须在写文件前报错。</li>
 <li>同一 target 下多个 export task 的输出路径不能互相覆盖。</li>
 </ul>
-<p>已注册的类型和别名见<a href="#design-6">导出类型</a>。扩展格式必须声明明确的生成器类型标识。</p>
+<p>已注册的类型见<a href="#design-6">导出类型</a>。扩展格式必须声明明确的生成器类型标识。</p>
 <p>表、字段、enum、struct 等定义依赖稳定字符串 <code>name</code> 作为长期身份。</p>
 <h3 id="design-3-353-builtin-value-type-与引擎类型映射当前能力与扩展方向">3.5.3 Builtin value type 与引擎类型映射（当前能力与扩展方向）</h3>
 <p>见<a href="#design-13">内置值类型与引擎映射</a>，包括 Unity、Godot、Unreal、Cocos Creator 与 .NET 的配置片段和构造要求。</p>
@@ -7788,7 +7788,7 @@ Generated at: 2026-06-07T12:34:56Z</code></pre>
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>generator 类型 ID。运行时格式支持 <code>json</code>、<code>messagepack</code> 和 <code>bin</code>；聚合/内嵌数据格式支持 <code>gettext_pot</code> / alias <code>pot</code>、<code>lua_table</code> / alias <code>lua</code>；文档生成支持 <code>schema_doc</code>；代码生成支持的内置 backend、type id、alias 和输出形态见 <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix</code></a>。</td>
+<td>generator 类型 ID。运行时格式支持 <code>json</code>、<code>messagepack</code> 和 <code>bin</code>；聚合/内嵌数据格式支持 <code>gettext_pot</code>、<code>lua_table</code>；文档生成支持 <code>schema_doc</code>；代码生成支持的内置 backend、type id 和输出形态见 <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix</code></a>。</td>
 </tr>
 <tr>
 <td>generator 专属字段</td>
@@ -7975,8 +7975,9 @@ Generated at: 2026-06-07T12:34:56Z</code></pre>
 <td>ConfigForge 私有紧密二进制格式；使用 positional typed layout、<code>.bin</code> 后缀、最小 magic/version header 和 generated code 的 expected schema revision，不改变 JSON / MessagePack named payload contract。</td>
 </tr>
 </tbody></table>
-<p>格式实现采用注册工厂模式：核心导出流程只根据 <code>[[targets.exports]].type</code> 从 build-facing <code>GeneratorRegistry</code> 中查找 artifact generator，不在流程中通过枚举 <code>match</code> 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 <code>GeneratorRegistry</code>：包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code> / alias <code>pot</code>、<code>lua_table</code> / alias <code>lua</code>、<code>asset_manifest</code> / alias <code>assets</code>；旧 <code>DataFormatRegistry</code> 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 <code>RuntimeTableFormat</code>；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 <code>ArtifactGenerator</code> 接口。<code>asset_manifest</code> 可通过专属选项 <code>format = &quot;json&quot;</code> 或 <code>format = &quot;csv&quot;</code> 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 <code>csv_mode = &quot;simple&quot;</code> 只输出去重后的资源引用。<code>bin</code> 的具体 wire format 见 <code>../Implementation/13-runtime-binary-format-detail-design.md</code>。</p>
-<p>别名策略：</p>
+<p>格式实现采用注册工厂模式：核心导出流程只根据 <code>[[targets.exports]].type</code> 从 build-facing <code>GeneratorRegistry</code> 中查找 artifact generator，不在流程中通过枚举 <code>match</code> 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 <code>GeneratorRegistry</code>：包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code>、<code>lua_table</code>、<code>asset_manifest</code>；旧 <code>DataFormatRegistry</code> 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 <code>RuntimeTableFormat</code>；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 <code>ArtifactGenerator</code> 接口。<code>asset_manifest</code> 可通过专属选项 <code>format = &quot;json&quot;</code> 或 <code>format = &quot;csv&quot;</code> 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 <code>csv_mode = &quot;simple&quot;</code> 只输出去重后的资源引用。<code>bin</code> 的具体 wire format 见 <code>../Implementation/13-runtime-binary-format-detail-design.md</code>。</p>
+<p>导出配置、CLI、CFS 语言服务的 <code>target</code> 块内 <code>export</code> 补全以及 TOML 和 YAML 的项目 Schema 共用<a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Implementation/10-build-module-detail-design.md#内置生成器索引">生成器注册表</a>。只接受表中列出的 14 个类型 ID。未注册的类型在写出文件前报错。</p>
+<p>格式标识规则：</p>
 <ul>
 <li>配置中使用规范名 <code>messagepack</code>。</li>
 <li>CLI 诊断使用 export type ID；生成代码不再包含格式枚举。</li>
@@ -7991,11 +7992,11 @@ Generated at: 2026-06-07T12:34:56Z</code></pre>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>gettext_pot</code> / <code>pot</code></td>
+<td><code>gettext_pot</code></td>
 <td>Gettext POT 聚合 data-backed generator；从当前 target 可见 <code>text</code> 字段抽取待翻译模板。</td>
 </tr>
 <tr>
-<td><code>lua_table</code> / <code>lua</code></td>
+<td><code>lua_table</code></td>
 <td>Lua 内嵌数据 generator；代码和数据合一，作为 MetaAndData export task 读取 source data，并生成 root facade + 每表一个 <code>.lua</code> 文件。</td>
 </tr>
 </tbody></table>
@@ -10751,70 +10752,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <li>校验规则中 <code>field</code> 级规则放在字段下，记录和整表规则放在表下。用 <code>config-forge validators describe range</code> 查看单个规则。对实际数据执行 <code>--dry-run</code> 检查条件组合。</li>
 </ul>
 <h2 id="parameters-导出类型">导出类型</h2>
-<table>
-<thead>
-<tr>
-<th>标识</th>
-<th>别名</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>rust</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>cpp</code></td>
-<td><code>c++</code></td>
-</tr>
-<tr>
-<td><code>cpp_unreal</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>csharp</code></td>
-<td><code>cs</code></td>
-</tr>
-<tr>
-<td><code>java</code></td>
-<td><code>jvm</code></td>
-</tr>
-<tr>
-<td><code>typescript</code></td>
-<td><code>ts</code></td>
-</tr>
-<tr>
-<td><code>json</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>messagepack</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>bin</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>gettext_pot</code></td>
-<td><code>pot</code></td>
-</tr>
-<tr>
-<td><code>lua_table</code></td>
-<td><code>lua</code></td>
-</tr>
-<tr>
-<td><code>asset_manifest</code></td>
-<td><code>assets</code></td>
-</tr>
-<tr>
-<td><code>schema_doc</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>validation_report</code></td>
-<td>—</td>
-</tr>
-</tbody></table>
+<p><code>rust</code>, <code>cpp</code>, <code>cpp_unreal</code>, <code>csharp</code>, <code>java</code>, <code>typescript</code>, <code>json</code>, <code>messagepack</code>, <code>bin</code>, <code>gettext_pot</code>, <code>lua_table</code>, <code>asset_manifest</code>, <code>schema_doc</code>, <code>validation_report</code></p>
 <h2 id="parameters-校验器声明位置">校验器声明位置</h2>
 <p><strong>fieldValidator</strong> — color, foreign_key, list_length, range, regex, string_length, unique_within_list, vector</p>
 <p><strong>tableValidator</strong> — arithmetic, at_least_one, compare, continuous, cross_table_compare, date_range, exactly_one, fragment_presence, group_count, interval_coverage, list_contains, max_depth, monotonic, mutually_exclusive, no_cycle, no_gap, no_isolated, no_overlap, placeholder, reachable, required_when, same_length, sum, symmetric_relation, unique_across_lists, weighted_sum</p>
@@ -12172,7 +12110,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>asset_manifest / assets / bin / c++ / cpp / cpp_unreal / cs / csharp / gettext_pot / java / json / jvm / lua / lua_table / messagepack / pot / rust / schema_doc / ts / typescript / validation_report</td>
+<td>asset_manifest / bin / cpp / cpp_unreal / csharp / gettext_pot / java / json / lua_table / messagepack / rust / schema_doc / typescript / validation_report</td>
 <td>是</td>
 <td>—</td>
 </tr>
@@ -17181,70 +17119,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <h3 id="en-index-operations-estimate-weighted-draw-costs">Estimate weighted draw costs</h3><p>A prefix sum pays a preparation cost to reduce repeated draw work. Benchmark with representative pool sizes and update rates.</p>
 </article>
 <article id="en-parameters" lang="en" data-page="en/parameters/" hidden><h1>Project and validator parameter reference</h1><p>Read the TOML project schema from the root down. Use the type column to find the next block. Required means statically required by that object. Conditional checks and generator options still apply. A dash in the default column means the schema does not declare a default.</p>
-<h2 id="en-parameters-export-types">Export types</h2><table>
-<thead>
-<tr>
-<th>Type</th>
-<th>Alias</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>rust</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>cpp</code></td>
-<td><code>c++</code></td>
-</tr>
-<tr>
-<td><code>cpp_unreal</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>csharp</code></td>
-<td><code>cs</code></td>
-</tr>
-<tr>
-<td><code>java</code></td>
-<td><code>jvm</code></td>
-</tr>
-<tr>
-<td><code>typescript</code></td>
-<td><code>ts</code></td>
-</tr>
-<tr>
-<td><code>json</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>messagepack</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>bin</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>gettext_pot</code></td>
-<td><code>pot</code></td>
-</tr>
-<tr>
-<td><code>lua_table</code></td>
-<td><code>lua</code></td>
-</tr>
-<tr>
-<td><code>asset_manifest</code></td>
-<td><code>assets</code></td>
-</tr>
-<tr>
-<td><code>schema_doc</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>validation_report</code></td>
-<td>—</td>
-</tr>
-</tbody></table>
+<h2 id="en-parameters-export-types">Export types</h2><p><code>rust</code>, <code>cpp</code>, <code>cpp_unreal</code>, <code>csharp</code>, <code>java</code>, <code>typescript</code>, <code>json</code>, <code>messagepack</code>, <code>bin</code>, <code>gettext_pot</code>, <code>lua_table</code>, <code>asset_manifest</code>, <code>schema_doc</code>, <code>validation_report</code></p>
 <h2 id="en-parameters-validator-placement">Validator placement</h2><p><strong>fieldValidator</strong> — color, foreign_key, list_length, range, regex, string_length, unique_within_list, vector</p>
 <p><strong>tableValidator</strong> — arithmetic, at_least_one, compare, continuous, cross_table_compare, date_range, exactly_one, fragment_presence, group_count, interval_coverage, list_contains, max_depth, monotonic, mutually_exclusive, no_cycle, no_gap, no_isolated, no_overlap, placeholder, reachable, required_when, same_length, sum, symmetric_relation, unique_across_lists, weighted_sum</p>
 <h2 id="en-parameters-root">root</h2><table>
@@ -18576,7 +18451,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>asset_manifest / assets / bin / c++ / cpp / cpp_unreal / cs / csharp / gettext_pot / java / json / jvm / lua / lua_table / messagepack / pot / rust / schema_doc / ts / typescript / validation_report</td>
+<td>asset_manifest / bin / cpp / cpp_unreal / csharp / gettext_pot / java / json / lua_table / messagepack / rust / schema_doc / typescript / validation_report</td>
 <td>Yes</td>
 <td>—</td>
 </tr>

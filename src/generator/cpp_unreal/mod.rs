@@ -84,40 +84,6 @@ impl CodeGenerator for CppUnrealCodeGenerator {
         CodeWriterConfig::default().with_indent_width(4)
     }
 
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let model = unreal_model(input)?;
-        require_non_empty_index_fields(&model)?;
-        let options = cpp_unreal_options(input)?;
-        let names = CppUnrealNames::new(&input.target.options, &options);
-        validate_generated_symbols(&model, &names)?;
-
-        let header_file_name = input.target.single_file_name("generated", "h");
-        let source_file_name = format!("{}.cpp", input.target.file_stem("generated"));
-        let mut header = super::CodeWriter::new(input.target.options.formatting);
-        render_header_file(self, &mut header, input, &model, &options)?;
-        let mut source = super::CodeWriter::new(input.target.options.formatting);
-        render_source_file(
-            self,
-            &mut source,
-            input,
-            &header_file_name,
-            &options,
-            &model,
-        )?;
-
-        Ok(vec![
-            super::GeneratedFile {
-                path: input.target.out_dir.join(header_file_name),
-                content: header.finish(),
-            },
-            super::GeneratedFile {
-                path: input.target.out_dir.join(source_file_name),
-                content: source.finish(),
-            },
-        ])
-    }
-
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
         let model = unreal_model(input)?;
         require_non_empty_index_fields(&model)?;

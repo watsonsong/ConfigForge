@@ -193,7 +193,7 @@ data/
 
 Project Config 定义工程元信息、Meta 定义和可构建的 targets。CLI 只接收 Project Config 路径和 target 名称；Data 输入、runtime data 输出、代码生成语言和代码输出目录都由 target 配置决定。
 
-Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。`requird = true` 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 `type = "ts"` 配 `typescript = {...}`），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 `params` 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。已有合法字段和 generator type alias 保持兼容，过去被忽略的无效配置需要移除或改正。
+Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。`requird = true` 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 `type = "typescript"` 配 `typescript = {...}`），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 `params` 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。导出类型只接受注册表中的正式 ID。
 
 示例：
 
@@ -604,7 +604,7 @@ readonly_fields = true
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `name` | 单任务省略时为 `default`，多任务省略时取声明的 `type`；多 task 省略时默认使用 `type` | 当前 target 内稳定唯一的 export task 名称。 |
-| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack`、`bin`、`gettext_pot` / `pot`、`lua_table` / `lua`、`asset_manifest` / `assets`、`schema_doc`、`validation_report`、`rust`、`cpp` / `c++`、`cpp_unreal`、`typescript` / `ts`、`csharp`、`java`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
+| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack`、`bin`、`gettext_pot`、`lua_table`、`asset_manifest`、`schema_doc`、`validation_report`、`rust`、`cpp`、`cpp_unreal`、`typescript`、`csharp`、`java`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
 | `output` | 必填 | 产物输出目录。相对路径以 project root 或所在 import 片段目录为基准。 |
 | generator 专属字段 | 未设置 | 专属配置直接摊平在对应 `[[targets.exports]]` 下，例如 `type = "gettext_pot"` 可配置 `domain`、`file_name`；`type = "lua_table"` 可配置 `module_name`、`root_file`、`row_layout`、`lazy_require`；code-like generator 可配置 `file_name`、`module_name`、`namespace`、`i18n`、`naming`、`formatting` 等。 |
 
@@ -689,7 +689,7 @@ Lua table 必须读取 `project.input` 中的数据，基于 Meta 与 target-awa
 - 若配置中的命名策略导致同一作用域生成名冲突，必须在写文件前报错。
 - 同一 target 下多个 export task 的输出路径不能互相覆盖。
 
-已注册的类型和别名见[导出类型](06-export-cli.md)。扩展格式必须声明明确的生成器类型标识。
+已注册的类型见[导出类型](06-export-cli.md)。扩展格式必须声明明确的生成器类型标识。
 
 表、字段、enum、struct 等定义依赖稳定字符串 `name` 作为长期身份。
 

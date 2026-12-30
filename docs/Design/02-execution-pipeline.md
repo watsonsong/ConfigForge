@@ -28,7 +28,7 @@
 
 ## 2.3 内置能力注册与扩展边界
 
-当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id、aliases 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。
+当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。
 
 动态库插件、plugin manifest、CLI plugin search path、通用能力 override/版本协议尚未实现。它们属于未来扩展，不能出现在当前可运行配置或命令中。Data/Code Artifact Toolkit 是内部复用工具，不是另一套 build-facing registry。
 

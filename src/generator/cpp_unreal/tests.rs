@@ -1,12 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CodeExportTarget, CodeGenerator, CodegenOptions, CodegenTaskConfig, GeneratedFile,
         tests::{expect_single_diagnostic, input_for, linked_fixture},
@@ -83,7 +78,7 @@ fn rejects_invalid_support_option() {
     let meta = linked_fixture();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
-    let error = CppUnrealCodeGenerator.generate(&input).unwrap_err();
+    let error = CppUnrealCodeGenerator.test_files(&input).unwrap_err();
 
     assert!(format!("{error}").contains("failed to parse cpp_unreal codegen options"));
 }
@@ -104,7 +99,7 @@ fn rejects_invalid_api_macro() {
     let meta = linked_fixture();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
-    let error = CppUnrealCodeGenerator.generate(&input).unwrap_err();
+    let error = CppUnrealCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
 
     assert_eq!(diagnostic.code, CF_GENERATOR_INVALID_OPTION);
@@ -131,7 +126,7 @@ fn rejects_blueprint_support_without_api_macro() {
     let meta = linked_fixture();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
-    let error = CppUnrealCodeGenerator.generate(&input).unwrap_err();
+    let error = CppUnrealCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
 
     assert_eq!(diagnostic.code, CF_GENERATOR_INVALID_OPTION);
@@ -163,7 +158,7 @@ fn rejects_namespace_in_blueprint_support() {
     let meta = linked_fixture();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
-    let error = CppUnrealCodeGenerator.generate(&input).unwrap_err();
+    let error = CppUnrealCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
 
     assert_eq!(diagnostic.code, CF_GENERATOR_INVALID_OPTION);
@@ -193,7 +188,7 @@ fn rejects_invalid_type_name_prefix() {
     let meta = linked_fixture();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
-    let error = CppUnrealCodeGenerator.generate(&input).unwrap_err();
+    let error = CppUnrealCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
 
     assert_eq!(diagnostic.code, CF_GENERATOR_INVALID_OPTION);
@@ -224,7 +219,7 @@ fn emits_blueprint_reflection_type_markers() {
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
     let files = CppUnrealCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("cpp_unreal blueprint code");
     let header = generated_content(&files, "reference_game_config.h");
 
@@ -296,7 +291,7 @@ fn applies_type_name_prefix_to_generated_unreal_types() {
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
     let files = CppUnrealCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("cpp_unreal blueprint code");
     let header = generated_content(&files, "reference_game_config.h");
     let source = generated_content(&files, "reference_game_config.cpp");
@@ -373,7 +368,7 @@ fn skips_blueprint_property_for_optional_fields() {
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
     let files = CppUnrealCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("cpp_unreal blueprint code");
     let header = generated_content(&files, "generated.h");
 
@@ -433,7 +428,7 @@ fn emits_blueprint_facade_for_ordered_range_queries() {
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).expect("target");
     let files = CppUnrealCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("cpp_unreal blueprint code");
     let header = generated_content(&files, "reference_game_config.h");
     let source = generated_content(&files, "reference_game_config.cpp");
@@ -454,7 +449,7 @@ fn emits_header_and_source_skeleton() {
     input.target.namespace = Some("ReferenceGameConfig".to_owned());
 
     let files = CppUnrealCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("cpp_unreal code");
 
     assert_eq!(files.len(), 2);
@@ -550,7 +545,7 @@ fn emits_unreal_builtin_color_and_vector_mappings() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
     let source = generated_content(&files, "generated.cpp");
@@ -598,7 +593,7 @@ fn emits_compound_unordered_index_key_and_lookup() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
     let source = generated_content(&files, "generated.cpp");
@@ -648,7 +643,7 @@ fn emits_non_unique_unordered_index_lookup() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
     let source = generated_content(&files, "generated.cpp");
@@ -688,7 +683,7 @@ fn emits_ordered_index_storage_and_range_lookup() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
     let source = generated_content(&files, "generated.cpp");
@@ -756,7 +751,7 @@ fn emits_relation_text_and_lazy_helpers() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
     let source = generated_content(&files, "generated.cpp");
@@ -855,7 +850,7 @@ fn maps_unreal_container_and_optional_types() {
     .expect("meta should parse");
 
     let files = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp_unreal code");
     let header = generated_content(&files, "generated.h");
 
@@ -886,41 +881,38 @@ fn rejects_unreal_generated_field_collisions() {
     .expect("meta should parse");
 
     let error = CppUnrealCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .unwrap_err();
 
     assert!(format!("{error}").contains("duplicate generated identifier `bEnabled`"));
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("cpp_unreal_out");
-
-    let legacy = CppUnrealCodeGenerator
-        .generate(&input)
-        .expect("legacy cpp_unreal code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    CppUnrealCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("streamed cpp_unreal code");
-    let result = sink.finish().expect("sink should finish");
-
-    assert_eq!(legacy.len(), 2);
-    assert_eq!(result.entries.len(), 2);
-    for file in &legacy {
-        let entry = result
-            .entries
+    let files = CppUnrealCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [
+        (
+            "generated.cpp",
+            "132ec97776c7b0cdb3d016a5288e28cb43d190cf606445308b1e0f2e7b3ffccb",
+        ),
+        (
+            "generated.h",
+            "a5707a57a6d230275253d41ed2c55ef359c4a872ca8e7ae5a7a8240e2ef90f8e",
+        ),
+    ];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
             .iter()
-            .find(|entry| entry.path == file.path)
-            .expect("streamed entry should match legacy path");
-        assert_eq!(entry.bytes, file.content.len());
-        assert_eq!(
-            fs::read_to_string(&file.path).expect("streamed cpp_unreal file"),
-            file.content
-        );
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
     }
 }
 
@@ -973,7 +965,7 @@ type_name_prefix="Demo"
     .unwrap();
     let mut input = input_for(&meta, LANGUAGE);
     input.target = CodeExportTarget::from_task(config, &CppUnrealCodeGenerator).unwrap();
-    let files = CppUnrealCodeGenerator.generate(&input).unwrap();
+    let files = CppUnrealCodeGenerator.test_files(&input).unwrap();
     let header = generated_content(&files, "generated.h");
     assert!(header.contains("TOptional<FDemoStats> Equipment;"));
     assert!(header.contains("TOptional<FDemoItemsStackFragment> Stack;"));

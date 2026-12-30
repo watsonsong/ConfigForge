@@ -48,11 +48,10 @@ for (const {name,about,flags,options} of guides) {
 const build = tokens('10-build-module-detail-design.md', 'Implementation');
 const generators = build.find(token => token.type === 'table' && token.header[0].text === '配置标识');
 assert(generators, 'Implementation 10: missing generator index');
-const ids = generators.rows.flatMap(row => row.slice(0, 2).flatMap(cell =>
-  cell.tokens.filter(token => token.type === 'codespan').map(token => token.text)));
+const ids = generators.rows.map(row => row[0].tokens.find(token => token.type === 'codespan').text);
 const schema = JSON.parse(run(['schema', 'project']));
 assert.deepEqual(ids.sort(), schema.definitions.export.properties.type.enum.slice().sort(),
-  'Implementation 10: generator identifiers and aliases differ from project schema');
+  'Implementation 10: generator identifiers differ from project schema');
 
 assert.deepEqual(references(binary), JSON.parse(readFileSync(new URL('references.json', import.meta.url))),
   'Stale client references. Run node tools/docs/references.mjs');

@@ -15,7 +15,7 @@ use std::{
 fn compile(root: &Path, schema: &str, program: &str, optimize: bool) -> PathBuf {
     let meta = MetaModel::from_toml_str(schema).unwrap();
     let generated = RustCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .unwrap();
     fs::write(root.join("tables.rs"), &generated[0].content).unwrap();
     fs::write(

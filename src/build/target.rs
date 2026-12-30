@@ -400,8 +400,8 @@ mod tests {
         );
         assert!(
             !registry
-                .requirements("client", "ts")
-                .expect("ts requirements")
+                .requirements("client", "typescript")
+                .expect("typescript requirements")
                 .needs_data
         );
         assert!(
@@ -412,8 +412,8 @@ mod tests {
         );
         assert!(
             registry
-                .requirements("client", "lua")
-                .expect("lua requirements")
+                .requirements("client", "lua_table")
+                .expect("lua_table requirements")
                 .needs_data
         );
         let error = registry.requirements("client", "unknown").unwrap_err();

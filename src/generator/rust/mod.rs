@@ -85,30 +85,6 @@ impl CodeGenerator for RustCodeGenerator {
         CodeWriterConfig::default().with_indent_width(4)
     }
 
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let mut content = super::CodeWriter::new(input.target.options.formatting);
-        render_rust_code(self, &mut content, input)?;
-        let rust_options = input
-            .target
-            .options
-            .language_options::<RustCodegenOptions>(LANGUAGE)?;
-        let mut files = vec![super::GeneratedFile {
-            path: rust_output_path(input),
-            content: content.finish(),
-        }];
-        if matches!(
-            rust_options.runtime_interface_emit,
-            RuntimeInterfaceEmit::Reference
-        ) {
-            files.push(super::GeneratedFile {
-                path: runtime_interface_manifest_path(input),
-                content: rust_runtime_interface_manifest(input, &rust_options)?,
-            });
-        }
-        Ok(files)
-    }
-
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
         let output_path = rust_output_path(input);
         super::write_code_to_sink(

@@ -105,67 +105,6 @@ impl CodeGenerator for CppCodeGenerator {
         CodeWriterConfig::default().with_indent_width(4)
     }
 
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
-        require_non_empty_index_fields(&model)?;
-        let cpp_options = input
-            .target
-            .options
-            .language_options::<CppCodegenOptions>(LANGUAGE)?;
-        validate_runtime_interface_options(&cpp_options)?;
-        let names = CppNames::new(&input.target.options, &cpp_options);
-        validate_generated_symbols(&model, &names)?;
-        let mut header = super::CodeWriter::new(input.target.options.formatting);
-        let namespace = cpp_options
-            .namespace
-            .as_ref()
-            .or(input.target.namespace.as_ref());
-        let namespace = namespace.map(String::as_str);
-        let header_file_name = input.target.single_file_name("generated", "hpp");
-        let source_file_name = format!("{}.cpp", input.target.file_stem("generated"));
-        render_header_file(
-            self,
-            &mut header,
-            input,
-            &model,
-            namespace,
-            &names,
-            &cpp_options,
-        )?;
-        let mut source = super::CodeWriter::new(input.target.options.formatting);
-        render_source_file(
-            self,
-            &mut source,
-            input,
-            &model,
-            namespace,
-            &names,
-            &header_file_name,
-        )?;
-
-        let mut files = vec![
-            super::GeneratedFile {
-                path: input.target.out_dir.join(header_file_name),
-                content: header.finish(),
-            },
-            super::GeneratedFile {
-                path: input.target.out_dir.join(source_file_name),
-                content: source.finish(),
-            },
-        ];
-        if matches!(
-            cpp_options.runtime_interface_emit,
-            RuntimeInterfaceEmit::Reference
-        ) {
-            files.push(super::GeneratedFile {
-                path: runtime_interface_manifest_path(input),
-                content: cpp_runtime_interface_manifest(input, &cpp_options)?,
-            });
-        }
-        Ok(files)
-    }
-
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
         let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
         require_non_empty_index_fields(&model)?;
@@ -238,10 +177,6 @@ impl CodeGenerator for CppCodeGenerator {
 impl ArtifactGenerator for CppCodeGenerator {
     fn type_id(&self) -> &'static str {
         LANGUAGE
-    }
-
-    fn aliases(&self) -> &'static [&'static str] {
-        &["c++"]
     }
 
     fn requirements(&self) -> GeneratorRequirements {

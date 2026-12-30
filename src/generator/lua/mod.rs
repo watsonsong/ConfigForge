@@ -117,10 +117,6 @@ impl ArtifactGenerator for LuaTableExporter {
         FORMAT
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["lua"]
-    }
-
     fn requirements(&self) -> GeneratorRequirements {
         GeneratorRequirements::meta_and_data()
     }

@@ -6,7 +6,6 @@ use std::fs;
 use tempfile::tempdir;
 
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CaseStyle, CodeExportInput, CodeGenerator, RuntimeInterfaceEmit, RuntimeInterfaceMode,
         tests::{
@@ -34,7 +33,7 @@ fn emits_loader_table_and_index_helpers() {
         .expect("rust options"),
     );
 
-    let files = RustCodeGenerator.generate(&input).expect("rust code");
+    let files = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &files[0].content;
 
     assert!(!content.contains("pub use config_forge_runtime_reader_core"));
@@ -100,25 +99,23 @@ fn parses_and_validates_rust_runtime_interface_options() {
     );
     assert_eq!(options.runtime_core_path.as_deref(), Some("crate::runtime"));
 
-    RustCodeGenerator
-        .generate(&input)
-        .expect("external runtime options should generate");
     let external_files = RustCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("external runtime options should generate");
     assert_eq!(external_files.len(), 2);
-    let external_content = &external_files[0].content;
+    let external_content = &external_files
+        .iter()
+        .find(|file| file.path.extension().unwrap() == "rs")
+        .unwrap()
+        .content;
     assert!(external_content.contains("pub use crate::runtime::{"));
     assert!(!external_content.contains("pub trait RuntimeDataReader"));
-    assert_eq!(
-        external_files[1]
-            .path
-            .file_name()
-            .and_then(|name| name.to_str()),
-        Some("config_forge_runtime_interface.json")
-    );
+    let manifest = external_files
+        .iter()
+        .find(|file| file.path.ends_with("config_forge_runtime_interface.json"))
+        .unwrap();
     assert_runtime_manifest(
-        &external_files[1].content,
+        &manifest.content,
         "rust",
         &[("runtime_core_path", "crate::runtime")],
         &[(
@@ -138,7 +135,7 @@ fn parses_and_validates_rust_runtime_interface_options() {
         )
         .expect("toml value"),
     );
-    let error = RustCodeGenerator.generate(&input).unwrap_err();
+    let error = RustCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic
@@ -158,7 +155,7 @@ fn parses_and_validates_rust_runtime_interface_options() {
         )
         .expect("toml value"),
     );
-    let error = RustCodeGenerator.generate(&input).unwrap_err();
+    let error = RustCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("runtime_core_path"),
@@ -207,29 +204,26 @@ fn assert_runtime_manifest(
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("rust_out");
-
-    let legacy = RustCodeGenerator
-        .generate(&input)
-        .expect("legacy rust code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    RustCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("streamed rust code");
-    let result = sink.finish().expect("sink should finish");
-
-    assert_eq!(legacy.len(), 1);
-    assert_eq!(result.entries.len(), 1);
-    assert_eq!(result.entries[0].path, legacy[0].path);
-    assert_eq!(result.entries[0].bytes, legacy[0].content.len());
-    assert_eq!(
-        fs::read_to_string(&legacy[0].path).expect("streamed rust file"),
-        legacy[0].content
-    );
+    let files = RustCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [(
+        "generated.rs",
+        "6446c72e83655c879737fd00d9d22e99c888b2594200eaa7b14a469bc4a8842d",
+    )];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
+    }
 }
 
 #[test]
@@ -237,7 +231,7 @@ fn source_order_apis_are_opt_in() {
     let meta = source_order_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = RustCodeGenerator.generate(&input).expect("rust code");
+    let files = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &files[0].content;
 
     assert!(content.contains("pub struct ItemsTable"));
@@ -256,7 +250,7 @@ fn indexed_source_order_table_emits_indexes_and_ordinal_apis() {
     let meta = indexed_source_order_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = RustCodeGenerator.generate(&input).expect("rust code");
+    let files = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &files[0].content;
 
     assert!(content.contains("pub fn len(&self) -> usize { self.rows.len() }"));
@@ -272,7 +266,7 @@ fn rejects_source_order_index_collisions() {
     let meta = source_order_index_conflict_fixture("rows");
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `rows`",
         "table `items` repository fields",
@@ -284,7 +278,7 @@ fn rejects_source_order_relation_and_helper_collisions() {
     let meta = source_order_relation_conflict_fixture("rows_link", "rows");
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `rows_link`",
         "table `items` row fields",
@@ -296,7 +290,7 @@ fn emits_fragment_structs_and_optional_row_members() {
     let meta = fragment_fixture();
 
     let rust = RustCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("rust code");
     let rust_content = &rust[0].content;
     assert!(rust_content.contains("pub struct ItemsWeaponFragment"));
@@ -306,7 +300,7 @@ fn emits_fragment_structs_and_optional_row_members() {
     assert!(rust_content.contains("pub fn has_weapon(&self) -> bool"));
 
     let client_rust = RustCodeGenerator
-        .generate(&CodeExportInput {
+        .test_files(&CodeExportInput {
             target_tags: TargetTags::new(["client"]),
             ..input_for(&meta, LANGUAGE)
         })
@@ -328,7 +322,7 @@ fn emits_optional_scalar_and_struct_field_types() {
         format: "bin".to_owned(),
     }];
 
-    let rust = RustCodeGenerator.generate(&input).expect("rust code");
+    let rust = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &rust[0].content;
 
     assert!(content.contains("pub bonus: Option<i64>,"));
@@ -395,7 +389,7 @@ fn sanitizes_gen_keyword_across_api_surface() {
         format: "json".to_owned(),
     }];
 
-    let files = RustCodeGenerator.generate(&input).expect("rust code");
+    let files = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &files[0].content;
 
     assert!(content.contains("pub enum GenEnum"));
@@ -418,7 +412,7 @@ fn emits_object_table_as_typed_object_not_repository() {
     let meta = object_table_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = RustCodeGenerator.generate(&input).expect("rust code");
+    let files = RustCodeGenerator.test_files(&input).expect("rust code");
     let content = &files[0].content;
 
     assert!(content.contains("pub trait RuntimeDataReader"));
@@ -438,7 +432,7 @@ fn rejects_duplicate_generated_field_names() {
     let meta = duplicate_field_fixture();
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "rust codegen",
         "duplicate generated identifier `foo_bar`",
         "table `items` row fields",
@@ -450,7 +444,7 @@ fn rejects_duplicate_top_level_generated_types() {
     let meta = duplicate_top_level_fixture();
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `ItemsRow`",
         "top-level types",
@@ -472,7 +466,7 @@ fn rejects_runtime_reader_trait_name_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "rust codegen",
         "duplicate generated identifier `RuntimeDataReader`",
         "top-level types",
@@ -494,7 +488,7 @@ fn rejects_lazy_game_data_top_level_name_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        RustCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        RustCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "rust codegen",
         "duplicate generated identifier `LazyGameData`",
         "top-level types",
@@ -707,7 +701,7 @@ fn duplicate_top_level_fixture() -> MetaModel {
 fn rust_embedding_is_opt_in_and_rejects_paths_outside_the_output() {
     let meta = indexed_source_order_fixture();
     let mut input = input_for(&meta, LANGUAGE);
-    let source = RustCodeGenerator.generate(&input).unwrap();
+    let source = RustCodeGenerator.test_files(&input).unwrap();
     assert!(!source[0].content.contains("EMBEDDED_JSON"));
     assert!(!source[0].content.contains("include_str!"));
     for path in [
@@ -729,7 +723,7 @@ fn rust_embedding_is_opt_in_and_rejects_paths_outside_the_output() {
             })
             .unwrap(),
         );
-        assert!(RustCodeGenerator.generate(&input).is_err(), "{path:?}");
+        assert!(RustCodeGenerator.test_files(&input).is_err(), "{path:?}");
     }
 }
 
@@ -806,7 +800,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
     .unwrap();
     let mut input = input_for(&meta, LANGUAGE);
     input.target_tags = TargetTags::new(["client"]);
-    let client = RustCodeGenerator.generate(&input).unwrap();
+    let client = RustCodeGenerator.test_files(&input).unwrap();
     assert!(!client[0].content.contains("by_pool"));
     input.target_tags = TargetTags::new(["server"]);
     input.target.options.language_options.insert(
@@ -817,7 +811,7 @@ fn compiled_embedded_catalog_and_borrowed_indexes_follow_the_target() {
         })
         .unwrap(),
     );
-    let source = RustCodeGenerator.generate(&input).unwrap();
+    let source = RustCodeGenerator.test_files(&input).unwrap();
     let dir = tempdir().unwrap();
     let root = dir.path();
     fs::create_dir_all(root.join("server/data")).unwrap();
@@ -952,13 +946,13 @@ fn hidden_weight_omits_the_secondary_index() {
     .unwrap();
     let mut input = input_for(&meta, LANGUAGE);
     input.target_tags = TargetTags::new(["client"]);
-    let code = RustCodeGenerator.generate(&input).unwrap();
+    let code = RustCodeGenerator.test_files(&input).unwrap();
     assert!(!code[0].content.contains("by_pool"));
     assert!(!code[0].content.contains("by_rank"));
     assert!(!code[0].content.contains("by_available"));
     assert!(!code[0].content.contains("by_exclusive"));
     input.target_tags = TargetTags::new(["server"]);
-    let code = RustCodeGenerator.generate(&input).unwrap();
+    let code = RustCodeGenerator.test_files(&input).unwrap();
     assert!(code[0].content.contains("choose_by_pool"));
     assert!(code[0].content.contains("first_by_rank"));
     assert!(code[0].content.contains("find_by_available"));
@@ -1001,7 +995,7 @@ indexes=[
     )
     .unwrap();
     let input = input_for(&meta, LANGUAGE);
-    let code = RustCodeGenerator.generate(&input).unwrap();
+    let code = RustCodeGenerator.test_files(&input).unwrap();
     let dir = tempdir().unwrap();
     let root = dir.path();
     fs::write(root.join("tables.rs"), &code[0].content).unwrap();

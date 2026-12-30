@@ -80,10 +80,6 @@ impl ArtifactGenerator for AssetManifestExporter {
         FORMAT
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["assets"]
-    }
-
     fn requirements(&self) -> GeneratorRequirements {
         GeneratorRequirements::meta_and_data()
     }

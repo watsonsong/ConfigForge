@@ -35,7 +35,7 @@ output="docs"
 [[targets]]
 name="game"
 [[targets.exports]]
-type="lua"
+type="lua_table"
 output="lua_out"
 "#,
     )

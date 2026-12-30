@@ -49,25 +49,19 @@ impl GeneratorRequirements {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GeneratorDescriptor {
     pub(crate) type_id: &'static str,
-    pub(crate) aliases: &'static [&'static str],
     pub(crate) requirements: GeneratorRequirements,
 }
 
 impl GeneratorDescriptor {
-    pub(crate) const fn new(
-        type_id: &'static str,
-        aliases: &'static [&'static str],
-        requirements: GeneratorRequirements,
-    ) -> Self {
+    pub(crate) const fn new(type_id: &'static str, requirements: GeneratorRequirements) -> Self {
         Self {
             type_id,
-            aliases,
             requirements,
         }
     }
 
     pub(crate) fn matches(&self, type_id: &str) -> bool {
-        self.type_id == type_id || self.aliases.contains(&type_id)
+        self.type_id == type_id
     }
 }
 
@@ -98,16 +92,12 @@ mod tests {
     }
 
     #[test]
-    fn descriptor_matches_type_id_and_aliases() {
-        let descriptor = GeneratorDescriptor::new(
-            "custom",
-            &["short", "other"],
-            GeneratorRequirements::meta_and_data(),
-        );
+    fn descriptor_matches_only_type_id() {
+        let descriptor = GeneratorDescriptor::new("custom", GeneratorRequirements::meta_and_data());
 
         assert!(descriptor.matches("custom"));
-        assert!(descriptor.matches("short"));
-        assert!(descriptor.matches("other"));
+        assert!(!descriptor.matches("short"));
+        assert!(!descriptor.matches("other"));
         assert!(!descriptor.matches("json"));
         assert!(descriptor.requirements.needs_data);
     }

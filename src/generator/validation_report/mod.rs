@@ -54,7 +54,7 @@ impl ArtifactGenerator for ValidationReportGenerator {
     }
 
     fn descriptor(&self) -> GeneratorDescriptor {
-        GeneratorDescriptor::new(self.type_id(), self.aliases(), self.requirements())
+        GeneratorDescriptor::new(self.type_id(), self.requirements())
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<PathBuf>> {

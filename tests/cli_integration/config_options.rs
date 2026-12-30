@@ -147,12 +147,12 @@ fn unknown_generator_options_are_rejected_at_every_configuration_level() {
         ("json", "prettyy = true", "prettyy"),
         ("messagepack", "prettyy = true", "prettyy"),
         ("bin", "prettyy = true", "prettyy"),
-        ("lua", "lazy_requre = true", "lazy_requre"),
-        ("lua", "lua = { lazy_requre = true }", "lazy_requre"),
-        ("lua", "lua = {}\nlazy_requre = true", "lazy_requre"),
-        ("pot", "deduplcate = true", "deduplcate"),
+        ("lua_table", "lazy_requre = true", "lazy_requre"),
+        ("lua_table", "lua = { lazy_requre = true }", "lazy_requre"),
+        ("lua_table", "lua = {}\nlazy_requre = true", "lazy_requre"),
+        ("gettext_pot", "deduplcate = true", "deduplcate"),
         (
-            "assets",
+            "asset_manifest",
             "include_referened_by = true",
             "include_referened_by",
         ),
@@ -179,21 +179,21 @@ fn unknown_generator_options_are_rejected_at_every_configuration_level() {
 }
 
 #[test]
-fn strict_options_preserve_generator_aliases_nested_options_and_validator_params() {
+fn registered_generators_accept_nested_options_and_validator_params() {
     for (generator, options) in [
         ("rust", "rust = { derive_serde = true }"),
-        ("c++", "cpp = { namespace = 'game' }"),
-        ("ts", "typescript = { readonly_fields = true }"),
-        ("cs", "csharp = { namespace = 'Game' }"),
+        ("cpp", "cpp = { namespace = 'game' }"),
+        ("typescript", "typescript = { readonly_fields = true }"),
+        ("csharp", "csharp = { namespace = 'Game' }"),
         ("java", "java = { package = 'game' }"),
         ("cpp_unreal", "cpp_unreal = { support = 'containers' }"),
         ("messagepack", ""),
         ("bin", ""),
-        ("lua", "lua = { lazy_require = true }"),
+        ("lua_table", "lua = { lazy_require = true }"),
         ("lua_table", "lazy_require = true"),
-        ("pot", "gettext_pot = { domain = 'game' }"),
+        ("gettext_pot", "gettext_pot = { domain = 'game' }"),
         (
-            "assets",
+            "asset_manifest",
             "asset_manifest = { include_referenced_by = true }",
         ),
         ("json", ""),
@@ -224,6 +224,13 @@ fn rejects_retired_types_and_export_formats_before_publication() {
         (SCHEMA.replace("\"int\"", "\"f64\""), "json", "f64"),
         (SCHEMA.to_owned(), "msgpack", "msgpack"),
         (SCHEMA.to_owned(), "binary", "binary"),
+        (SCHEMA.to_owned(), "c++", "c++"),
+        (SCHEMA.to_owned(), "cs", "cs"),
+        (SCHEMA.to_owned(), "jvm", "jvm"),
+        (SCHEMA.to_owned(), "ts", "ts"),
+        (SCHEMA.to_owned(), "pot", "pot"),
+        (SCHEMA.to_owned(), "lua", "lua"),
+        (SCHEMA.to_owned(), "assets", "assets"),
     ] {
         let temp = tempfile::tempdir().unwrap();
         project(temp.path(), &schema, generator, "");

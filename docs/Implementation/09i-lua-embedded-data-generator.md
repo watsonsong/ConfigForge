@@ -32,7 +32,7 @@
 
 ## 9i.2 模块归属与依赖边界
 
-当前 Lua 支持实现为 `type = "lua_table"` / alias `lua` 的 MetaAndData concrete generator，并直接注册到 `GeneratorRegistry`，而不是普通 codegen backend：
+当前 Lua 支持实现为 `type = "lua_table"` 的 MetaAndData concrete generator，并直接注册到 `GeneratorRegistry`，而不是普通 codegen backend：
 
 ```text
 src/generator/lua/
@@ -90,7 +90,7 @@ lazy_require = true
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `type` | 必填 | 规范名 `lua_table`；可接受 alias `lua`，诊断和文档统一使用 `lua_table`。 |
+| `type` | 必填 | 规范名 `lua_table`，诊断和文档统一使用 `lua_table`。 |
 | `module_name` | `config` | Lua require 前缀，例如 `game.config`。root 文件与 table 文件内部使用该前缀拼接 require path。 |
 | `root_file` | `init.lua` | root facade 文件名。若项目不使用目录模块，可设为 `config.lua`。 |
 | `table_file_naming` | `snake_case` | table 文件名派生策略，默认使用 canonical table name 的 snake_case。 |
@@ -356,10 +356,10 @@ Lua 关键字冲突策略应复用 Project Config 的 `keyword_conflict` 概念�
 
 ## 9i.12 当前实现状态
 
-当前 `lua_table` / alias `lua` 已作为内置 aggregate / embedded data generator 落地，主要实现点包括：
+当前 `lua_table` 已作为内置 aggregate / embedded data generator 落地，主要实现点包括：
 
 1. **配置与注册**
-   - 已迁入 `src/generator/lua/`，并在 `GeneratorRegistry` 注册 `lua_table` / alias `lua`。
+   - 已迁入 `src/generator/lua/`，并在 `GeneratorRegistry` 注册 `lua_table`。
    - 已定义 `LuaTableOptions`，从统一 export task 的 flattened options 解析配置。
 2. **命名与符号检查**
    - 在 `src/generator/lua/` 内部实现 Lua naming / keyword helper；generator 只复用 code artifact options / writer helper，不依赖 language codegen backend。

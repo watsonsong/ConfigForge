@@ -13,7 +13,7 @@
 
 ## 当前状态
 
-Java backend 已实现为独立 codegen type：`java`（alias：`jvm`），内部生成器命名为 `JavaCodeGenerator`，输出 JDK-only `.java` 源码文件，可被普通 `javac` / Maven / Gradle 工程编译，不绑定 Android、Spring、libGDX 或特定游戏引擎。Android / 服务器 / 自研引擎接入通过业务侧 runtime loader adapter 完成；生成核心代码只依赖 JDK 标准库。
+Java backend 已实现为独立 codegen type：`java`，内部生成器命名为 `JavaCodeGenerator`，输出 JDK-only `.java` 源码文件，可被普通 `javac` / Maven / Gradle 工程编译，不绑定 Android、Spring、libGDX 或特定游戏引擎。Android / 服务器 / 自研引擎接入通过业务侧 runtime loader adapter 完成；生成核心代码只依赖 JDK 标准库。
 
 第一阶段采用单文件输出 `GeneratedGameConfig.java`。由于 Java 每个文件只能有一个 public top-level type，生成代码采用 **public root class + nested public static types** 形态：root class 承载 runtime contract、enum、row/value type、table repository、`GameData`、`LazyGameData`、compound key 和 helper。业务侧可通过 `GeneratedGameConfig.GameData.load(loader)`、`GeneratedGameConfig.ItemsRow` 等访问生成 API。
 

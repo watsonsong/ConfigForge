@@ -677,7 +677,7 @@ fn rust_codegen_emits_linked_field_relation_api() {
     let input = input_for(&meta, RustCodeGenerator.language());
 
     let files = RustCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("rust should generate");
     let content = &files
         .iter()
@@ -1384,7 +1384,9 @@ fn global_i18n_function_changes_text_helper_signatures() {
         returns: I18nFunctionReturn::Optional,
         ..Default::default()
     };
-    let rust = RustCodeGenerator.generate(&rust_input).expect("rust code")[0]
+    let rust = RustCodeGenerator
+        .test_files(&rust_input)
+        .expect("rust code")[0]
         .content
         .clone();
     assert!(!rust.contains("pub trait TextTranslator"));
@@ -1400,9 +1402,13 @@ fn global_i18n_function_changes_text_helper_signatures() {
         cpp_include: Some("\"i18n.hpp\"".to_owned()),
         ..Default::default()
     };
-    let cpp = CppCodeGenerator.generate(&cpp_input).expect("cpp code")[0]
-        .content
-        .clone();
+    let cpp = CppCodeGenerator
+        .test_files(&cpp_input)
+        .expect("cpp code")
+        .into_iter()
+        .find(|f| f.path.ends_with("generated.hpp"))
+        .unwrap()
+        .content;
     assert!(cpp.contains("#include \"i18n.hpp\""));
     assert!(!cpp.contains("using TextTranslator"));
     assert!(cpp.contains("std::string NameText() const"));
@@ -1417,7 +1423,7 @@ fn global_i18n_function_changes_text_helper_signatures() {
         ..Default::default()
     };
     let ts = TypeScriptCodeGenerator
-        .generate(&ts_input)
+        .test_files(&ts_input)
         .expect("typescript code")[0]
         .content
         .clone();
@@ -1567,7 +1573,7 @@ fn generated_content_respects_trailing_blank_line_option() {
     input.target.options.formatting.trailing_blank_line = true;
 
     let files = TypeScriptCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("typescript code should generate");
 
     assert!(files[0].content.ends_with("\n\n"));
@@ -1610,10 +1616,6 @@ fn default_file_header_uses_generator_comment_prefix() {
 
         fn line_comment_prefix(&self) -> &'static str {
             "#"
-        }
-
-        fn generate(&self, _input: &CodeExportInput<'_>) -> crate::Result<Vec<GeneratedFile>> {
-            Ok(Vec::new())
         }
 
         fn generate_to_sink(

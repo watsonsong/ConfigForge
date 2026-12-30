@@ -526,11 +526,11 @@ pub(crate) fn default_module_name(language: &str) -> Option<&'static str> {
 fn language_defaults(language: &str) -> Option<(&'static str, NamingConfig, CodeWriterConfig)> {
     let canonical = match language {
         "rust" => "rust",
-        "cpp" | "c++" => "cpp",
+        "cpp" => "cpp",
         "cpp_unreal" => "cpp_unreal",
-        "typescript" | "ts" => "typescript",
-        "csharp" | "cs" => "csharp",
-        "java" | "jvm" => "java",
+        "typescript" => "typescript",
+        "csharp" => "csharp",
+        "java" => "java",
         _ => return None,
     };
     let naming = match canonical {
@@ -578,6 +578,7 @@ fn language_defaults(language: &str) -> Option<(&'static str, NamingConfig, Code
     Some((canonical, naming, formatting))
 }
 
+#[derive(Clone)]
 pub(crate) struct CodeExportInput<'meta> {
     pub(crate) meta: &'meta LinkedMetaModel<'meta>,
     pub(crate) target_tags: TargetTags,
@@ -589,7 +590,7 @@ pub(crate) struct CodeExportInput<'meta> {
 
 /// Target-language code generator.
 ///
-/// Generators may be shared across worker threads and `generate` may be called
+/// Generators may be shared across worker threads and `generate_to_sink` may be called
 /// concurrently for different codegen tasks. Implementations must therefore be
 /// thread-safe and reentrant; plugins with mutable caches must synchronize them
 /// internally or use a future factory-style registry to create per-task instances.
@@ -610,7 +611,28 @@ pub(crate) trait CodeGenerator: Send + Sync {
         write_file_header(self, writer, input);
     }
     #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<GeneratedFile>>;
+    fn test_files(&self, input: &CodeExportInput<'_>) -> Result<Vec<GeneratedFile>> {
+        use crate::artifact::{ArtifactWriteMode, ArtifactWriter};
+        let dir = tempfile::tempdir().unwrap();
+        let mut local = input.clone();
+        local.target.out_dir = dir.path().to_owned();
+        let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
+        self.generate_to_sink(&local, &sink)?;
+        Ok(sink
+            .finish()?
+            .entries
+            .into_iter()
+            .map(|entry| {
+                let relative = entry.path.strip_prefix(dir.path()).unwrap();
+                let content = std::fs::read_to_string(&entry.path).unwrap();
+                assert_eq!(entry.bytes, content.len());
+                GeneratedFile {
+                    path: input.target.out_dir.join(relative),
+                    content,
+                }
+            })
+            .collect())
+    }
 
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()>;
 }

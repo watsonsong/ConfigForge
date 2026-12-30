@@ -15,8 +15,8 @@ const ref = node => node.$ref?.split('/').at(-1);
 const rules = ['fieldValidator','tableValidator'].flatMap(k => defs[k].oneOf.map(ref));
 const registry = md.lexer(read('docs/Implementation/10-build-module-detail-design.md'))
   .find(t => t.type === 'table' && t.header[0].text === '配置标识');
-const generators = registry.rows.map(row => row.slice(0,2).map(c => c.text));
-const ids = generators.flat().flatMap(cell => [...cell.matchAll(/`([^`]+)`/g)].map(m=>m[1]));
+const generators = registry.rows.map(row => row[0].text);
+const ids = generators.flatMap(cell => [...cell.matchAll(/`([^`]+)`/g)].map(m=>m[1]));
 if (ids.sort().join() !== [...defs.export.properties.type.enum].sort().join()) throw Error('Generator catalog differs from Schema');
 
 function type(node) {
@@ -51,8 +51,7 @@ function descriptionFor(name, node, en) {
 }
 
 export function reference(en) {
-  const lines = [en ? '## Export types' : '## 导出类型', '', en ? 'Type | Alias' : '标识 | 别名', '--- | ---',
-    ...generators.map(row => row.join(' | ')), '', en ? '## Validator placement' : '## 校验器声明位置'];
+  const lines = [en ? '## Export types' : '## 导出类型', '', generators.join(', '), '', en ? '## Validator placement' : '## 校验器声明位置'];
   for (const key of ['fieldValidator','tableValidator'])
     lines.push('', '**' + key + '** — ' + defs[key].oneOf.map(ref).join(', '));
   for (const [name, node] of blocks) {

@@ -57,7 +57,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
         let lang = generator.language();
         let input = input_for(&meta, lang);
         let files = generator
-            .generate(&input)
+            .test_files(&input)
             .unwrap_or_else(|e| panic!("{lang}: {e:?}"));
         let source = files
             .iter()

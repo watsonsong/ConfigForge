@@ -68,7 +68,7 @@ deduplicate = true
 | --- | --- |
 | `name` | 当前 target 内唯一的 export task 名称。单 export task 可省略并由实现填入默认名；多 export task 省略时默认使用 `type`。 |
 | `output` | 产物输出目录。运行时表数据会在该目录下按表名生成文件；POT / manifest 这类聚合格式会在该目录下按格式选项规划一个或多个文件；code-like generator 会在该目录生成语言文件。 |
-| `type` | generator 类型 ID。运行时格式支持 `json`、`messagepack` 和 `bin`；聚合/内嵌数据格式支持 `gettext_pot` / alias `pot`、`lua_table` / alias `lua`；文档生成支持 `schema_doc`；代码生成支持的内置 backend、type id、alias 和输出形态见 [`09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix`](../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。 |
+| `type` | generator 类型 ID。运行时格式支持 `json`、`messagepack` 和 `bin`；聚合/内嵌数据格式支持 `gettext_pot`、`lua_table`；文档生成支持 `schema_doc`；代码生成支持的内置 backend、type id 和输出形态见 [`09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix`](../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。 |
 | generator 专属字段 | 可选。格式专属选项直接摊平在对应 `[[targets.exports]]` 下，例如 `type = "gettext_pot"` 的 `domain`、`file_name`、`source_reference`、`include_translator_comments`、`deduplicate`。 |
 
 导出规则：
@@ -180,9 +180,11 @@ Unreal C++ 不作为 `[targets.exports.cpp]` 的一个开关，而是独立 `typ
 | `messagepack` | 紧凑二进制格式，用于包体和加载性能更敏感的 runtime。 |
 | `bin` | ConfigForge 私有紧密二进制格式；使用 positional typed layout、`.bin` 后缀、最小 magic/version header 和 generated code 的 expected schema revision，不改变 JSON / MessagePack named payload contract。 |
 
-格式实现采用注册工厂模式：核心导出流程只根据 `[[targets.exports]].type` 从 build-facing `GeneratorRegistry` 中查找 artifact generator，不在流程中通过枚举 `match` 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 `GeneratorRegistry`：包括 `json`、`messagepack`、`bin`、`gettext_pot` / alias `pot`、`lua_table` / alias `lua`、`asset_manifest` / alias `assets`；旧 `DataFormatRegistry` 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 `RuntimeTableFormat`；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 `ArtifactGenerator` 接口。`asset_manifest` 可通过专属选项 `format = "json"` 或 `format = "csv"` 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 `csv_mode = "simple"` 只输出去重后的资源引用。`bin` 的具体 wire format 见 `../Implementation/13-runtime-binary-format-detail-design.md`。
+格式实现采用注册工厂模式：核心导出流程只根据 `[[targets.exports]].type` 从 build-facing `GeneratorRegistry` 中查找 artifact generator，不在流程中通过枚举 `match` 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 `GeneratorRegistry`：包括 `json`、`messagepack`、`bin`、`gettext_pot`、`lua_table`、`asset_manifest`；旧 `DataFormatRegistry` 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 `RuntimeTableFormat`；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 `ArtifactGenerator` 接口。`asset_manifest` 可通过专属选项 `format = "json"` 或 `format = "csv"` 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 `csv_mode = "simple"` 只输出去重后的资源引用。`bin` 的具体 wire format 见 `../Implementation/13-runtime-binary-format-detail-design.md`。
 
-别名策略：
+导出配置、CLI、CFS 语言服务的 `target` 块内 `export` 补全以及 TOML 和 YAML 的项目 Schema 共用[生成器注册表](../Implementation/10-build-module-detail-design.md#内置生成器索引)。只接受表中列出的 14 个类型 ID。未注册的类型在写出文件前报错。
+
+格式标识规则：
 
 - 配置中使用规范名 `messagepack`。
 - CLI 诊断使用 export type ID；生成代码不再包含格式枚举。
@@ -192,8 +194,8 @@ Unreal C++ 不作为 `[targets.exports.cpp]` 的一个开关，而是独立 `typ
 
 | Type | 说明 |
 | --- | --- |
-| `gettext_pot` / `pot` | Gettext POT 聚合 data-backed generator；从当前 target 可见 `text` 字段抽取待翻译模板。 |
-| `lua_table` / `lua` | Lua 内嵌数据 generator；代码和数据合一，作为 MetaAndData export task 读取 source data，并生成 root facade + 每表一个 `.lua` 文件。 |
+| `gettext_pot` | Gettext POT 聚合 data-backed generator；从当前 target 可见 `text` 字段抽取待翻译模板。 |
+| `lua_table` | Lua 内嵌数据 generator；代码和数据合一，作为 MetaAndData export task 读取 source data，并生成 root facade + 每表一个 `.lua` 文件。 |
 
 不使用 `custom` 作为模糊格式。自定义格式必须声明明确 ID，例如 `studio_binary_v1`。
 

@@ -21,11 +21,6 @@ use super::RuntimeArtifactPlan;
 pub trait RuntimeTableFormat: Send + Sync {
     fn name(&self) -> &'static str;
 
-    #[allow(dead_code)]
-    fn aliases(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     fn extension(&self) -> &'static str;
 
     fn plan_table_artifact(&self, table_meta: &LinkedTableMeta<'_>) -> Result<RuntimeArtifactPlan> {
@@ -56,10 +51,5 @@ pub trait RuntimeTableFormat: Send + Sync {
         stream.finish()?;
         sink.finish()?;
         Ok(std::fs::read(path).unwrap())
-    }
-
-    #[allow(dead_code)]
-    fn matches(&self, format: &str) -> bool {
-        self.name() == format || self.aliases().contains(&format)
     }
 }

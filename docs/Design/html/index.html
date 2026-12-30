@@ -1282,7 +1282,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p>输入为 CLI --project / --target、Project 顶层 imports、target 配置和本次 --tag。可重复指定 --target 或使用 --all-targets；工程输入与各 export task output 来自配置，CLI --report-output 仅影响附加报告。</p>
 <p>相对 imports 以声明文件目录解析；Project input / output 等路径语义见 <a href="#design-3">配置设计</a>。配置错误使用现有诊断返回，不承诺所有解析错误都能批量报告。</p>
 <h2 id="design-2-23-内置能力注册与扩展边界">2.3 内置能力注册与扩展边界</h2>
-<p>当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id、aliases 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。</p>
+<p>当前 build 使用 GeneratorRegistry 查询 artifact generator 的 type id 和 input requirements；ValidatorRegistry 编译显式 validator。Source provider 当前在 CSV/XLSX 枚举分发，不存在生产 SourceProviderRegistry 或 BuiltinTypeRegistry。</p>
 <p>动态库插件、plugin manifest、CLI plugin search path、通用能力 override/版本协议尚未实现。它们属于未来扩展，不能出现在当前可运行配置或命令中。Data/Code Artifact Toolkit 是内部复用工具，不是另一套 build-facing registry。</p>
 <h2 id="design-2-24-project-imports-与-meta-加载">2.4 Project imports 与 Meta 加载</h2>
 <p>Project 与 Meta 文件均可显式导入。模块图允许互引，按声明所在文件检查直接可见性，按<a href="#design-3-文件导入与可见性">入口清单</a>合并 Meta。Link 解析类型、index、FK 等引用并返回 linked view，raw MetaModel 保留 owned 声明。</p>
@@ -1595,7 +1595,7 @@ data/
 <p>拆分时使用 Project Config 顶层 <code>imports</code> 统一导入其他工程配置片段。被导入的文件与根配置使用同一套格式：可以直接声明 <code>[[enums]]</code>、<code>[[structs]]</code>、<code>[[tables]]</code>、<code>[[asset_kinds]]</code>、<code>[[targets]]</code>，也可以继续声明 <code>imports</code>。不再需要单独的 <code>meta = [...]</code> 列表；所有导入片段中的 Meta 定义和 target 定义最终合并为一次构建使用的工程配置。标准参考游戏 fixture 采用 <code>ConfigForge.toml</code> 作为总控入口，按 <code>meta/common.toml</code>、<code>meta/characters.toml</code>、<code>meta/items.toml</code>、<code>meta/misc.toml</code> 拆分公共规则、角色、道具、杂项定义，并在总控文件中声明 client/server 构建 target。</p>
 <h2 id="design-3-32-project-config">3.2 Project Config</h2>
 <p>Project Config 定义工程元信息、Meta 定义和可构建的 targets。CLI 只接收 Project Config 路径和 target 名称；Data 输入、runtime data 输出、代码生成语言和代码输出目录都由 target 配置决定。</p>
-<p>Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。<code>requird = true</code> 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 <code>type = &quot;ts&quot;</code> 配 <code>typescript = {...}</code>），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 <code>params</code> 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。已有合法字段和 generator type alias 保持兼容，过去被忽略的无效配置需要移除或改正。</p>
+<p>Project / Meta 的封闭配置结构严格拒绝未知字段，包括导入片段、source、field、index、foreign key、asset policy 与 target 条件。<code>requird = true</code> 等拼写错误会产生带文件 / 行列的解析诊断。export task 的动态选项由当前 generator 解释：codegen 只接受共用选项及当前语言的 canonical 配置表（例如 <code>type = &quot;typescript&quot;</code> 配 <code>typescript = {...}</code>），未知外层键和语言子键均报错；JSON / MessagePack / bin 当前没有专属 option，额外键会报错。POT / Lua / Asset Manifest 支持原有 flat 或 nested options，但不能混用两种形式而静默忽略其中一部分。validator 的 <code>params</code> 保留动态扩展，由注册 factory 检查；不把扩展参数当作 Project 未知字段。导出类型只接受注册表中的正式 ID。</p>
 <p>示例：</p>
 <pre class="syntax"><code class="language-toml"><span class="hljs-attr">imports</span> = [
   <span class="hljs-string">&quot;meta/common.toml&quot;</span>,
@@ -2002,7 +2002,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <tr>
 <td><code>type</code></td>
 <td>必填</td>
-<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code> / <code>pot</code>、<code>lua_table</code> / <code>lua</code>、<code>asset_manifest</code> / <code>assets</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code> / <code>c++</code>、<code>cpp_unreal</code>、<code>typescript</code> / <code>ts</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
+<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code>、<code>lua_table</code>、<code>asset_manifest</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code>、<code>cpp_unreal</code>、<code>typescript</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
 </tr>
 <tr>
 <td><code>output</code></td>
@@ -2231,7 +2231,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <li>若配置中的命名策略导致同一作用域生成名冲突，必须在写文件前报错。</li>
 <li>同一 target 下多个 export task 的输出路径不能互相覆盖。</li>
 </ul>
-<p>已注册的类型和别名见<a href="#design-6">导出类型</a>。扩展格式必须声明明确的生成器类型标识。</p>
+<p>已注册的类型见<a href="#design-6">导出类型</a>。扩展格式必须声明明确的生成器类型标识。</p>
 <p>表、字段、enum、struct 等定义依赖稳定字符串 <code>name</code> 作为长期身份。</p>
 <h3 id="design-3-353-builtin-value-type-与引擎类型映射当前能力与扩展方向">3.5.3 Builtin value type 与引擎类型映射（当前能力与扩展方向）</h3>
 <p>见<a href="#design-13">内置值类型与引擎映射</a>，包括 Unity、Godot、Unreal、Cocos Creator 与 .NET 的配置片段和构造要求。</p>
@@ -4754,7 +4754,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>generator 类型 ID。运行时格式支持 <code>json</code>、<code>messagepack</code> 和 <code>bin</code>；聚合/内嵌数据格式支持 <code>gettext_pot</code> / alias <code>pot</code>、<code>lua_table</code> / alias <code>lua</code>；文档生成支持 <code>schema_doc</code>；代码生成支持的内置 backend、type id、alias 和输出形态见 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix</code></a>。</td>
+<td>generator 类型 ID。运行时格式支持 <code>json</code>、<code>messagepack</code> 和 <code>bin</code>；聚合/内嵌数据格式支持 <code>gettext_pot</code>、<code>lua_table</code>；文档生成支持 <code>schema_doc</code>；代码生成支持的内置 backend、type id 和输出形态见 <a href="../../Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix"><code>09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix</code></a>。</td>
 </tr>
 <tr>
 <td>generator 专属字段</td>
@@ -4941,8 +4941,9 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>ConfigForge 私有紧密二进制格式；使用 positional typed layout、<code>.bin</code> 后缀、最小 magic/version header 和 generated code 的 expected schema revision，不改变 JSON / MessagePack named payload contract。</td>
 </tr>
 </tbody></table>
-<p>格式实现采用注册工厂模式：核心导出流程只根据 <code>[[targets.exports]].type</code> 从 build-facing <code>GeneratorRegistry</code> 中查找 artifact generator，不在流程中通过枚举 <code>match</code> 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 <code>GeneratorRegistry</code>：包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code> / alias <code>pot</code>、<code>lua_table</code> / alias <code>lua</code>、<code>asset_manifest</code> / alias <code>assets</code>；旧 <code>DataFormatRegistry</code> 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 <code>RuntimeTableFormat</code>；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 <code>ArtifactGenerator</code> 接口。<code>asset_manifest</code> 可通过专属选项 <code>format = &quot;json&quot;</code> 或 <code>format = &quot;csv&quot;</code> 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 <code>csv_mode = &quot;simple&quot;</code> 只输出去重后的资源引用。<code>bin</code> 的具体 wire format 见 <code>../Implementation/13-runtime-binary-format-detail-design.md</code>。</p>
-<p>别名策略：</p>
+<p>格式实现采用注册工厂模式：核心导出流程只根据 <code>[[targets.exports]].type</code> 从 build-facing <code>GeneratorRegistry</code> 中查找 artifact generator，不在流程中通过枚举 <code>match</code> 分发。新增导出格式应通过注册新的 generator 实现扩展，避免修改核心导出编排逻辑。当前内置 runtime table / aggregate / mixed generators 已直接注册到 <code>GeneratorRegistry</code>：包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code>、<code>lua_table</code>、<code>asset_manifest</code>；旧 <code>DataFormatRegistry</code> 和迁移期 adapter 已移除。runtime payload / serialization 逻辑沉淀为 data artifact toolkit；per-table runtime 格式复用 <code>RuntimeTableFormat</code>；聚合 generator 在各自模块内维护路径、提取与渲染 helper，直接实现统一的 <code>ArtifactGenerator</code> 接口。<code>asset_manifest</code> 可通过专属选项 <code>format = &quot;json&quot;</code> 或 <code>format = &quot;csv&quot;</code> 输出 deterministic JSON 或 CSV，CSV 默认是 Unreal DataTable 兼容列，也可通过 <code>csv_mode = &quot;simple&quot;</code> 只输出去重后的资源引用。<code>bin</code> 的具体 wire format 见 <code>../Implementation/13-runtime-binary-format-detail-design.md</code>。</p>
+<p>导出配置、CLI、CFS 语言服务的 <code>target</code> 块内 <code>export</code> 补全以及 TOML 和 YAML 的项目 Schema 共用<a href="../../Implementation/10-build-module-detail-design.md#内置生成器索引">生成器注册表</a>。只接受表中列出的 14 个类型 ID。未注册的类型在写出文件前报错。</p>
+<p>格式标识规则：</p>
 <ul>
 <li>配置中使用规范名 <code>messagepack</code>。</li>
 <li>CLI 诊断使用 export type ID；生成代码不再包含格式枚举。</li>
@@ -4957,11 +4958,11 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>gettext_pot</code> / <code>pot</code></td>
+<td><code>gettext_pot</code></td>
 <td>Gettext POT 聚合 data-backed generator；从当前 target 可见 <code>text</code> 字段抽取待翻译模板。</td>
 </tr>
 <tr>
-<td><code>lua_table</code> / <code>lua</code></td>
+<td><code>lua_table</code></td>
 <td>Lua 内嵌数据 generator；代码和数据合一，作为 MetaAndData export task 读取 source data，并生成 root facade + 每表一个 <code>.lua</code> 文件。</td>
 </tr>
 </tbody></table>

@@ -19,12 +19,9 @@ pub(crate) fn generate_code_artifact_to_sink(
 
 pub(crate) trait ArtifactGenerator: Send + Sync {
     fn type_id(&self) -> &'static str;
-    fn aliases(&self) -> &'static [&'static str] {
-        &[]
-    }
     fn requirements(&self) -> GeneratorRequirements;
     fn descriptor(&self) -> GeneratorDescriptor {
-        GeneratorDescriptor::new(self.type_id(), self.aliases(), self.requirements())
+        GeneratorDescriptor::new(self.type_id(), self.requirements())
     }
     /// Declares all paths from schema, tags and options before generation starts.
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<PathBuf>>;

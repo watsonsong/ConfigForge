@@ -52,16 +52,6 @@ impl CodeGenerator for CSharpCodeGenerator {
         CodeWriterConfig::default().with_indent_width(4)
     }
 
-    #[cfg(test)]
-    fn generate(&self, input: &CodeExportInput<'_>) -> Result<Vec<super::GeneratedFile>> {
-        let mut content = super::CodeWriter::new(input.target.options.formatting);
-        render_csharp_code(self, &mut content, input)?;
-        Ok(vec![super::GeneratedFile {
-            path: csharp_output_path(input),
-            content: content.finish(),
-        }])
-    }
-
     fn generate_to_sink(&self, input: &CodeExportInput<'_>, sink: &ArtifactSink) -> Result<()> {
         let output_path = csharp_output_path(input);
         super::write_code_to_sink(
@@ -79,10 +69,6 @@ impl CodeGenerator for CSharpCodeGenerator {
 impl ArtifactGenerator for CSharpCodeGenerator {
     fn type_id(&self) -> &'static str {
         LANGUAGE
-    }
-
-    fn aliases(&self) -> &'static [&'static str] {
-        &["cs"]
     }
 
     fn requirements(&self) -> GeneratorRequirements {

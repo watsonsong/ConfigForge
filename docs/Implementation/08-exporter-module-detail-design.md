@@ -43,12 +43,12 @@ src/generator/
   json/               # type = "json"
   messagepack/        # type = "messagepack"
   binary/             # type = "bin"
-  gettext_pot/        # type = "gettext_pot" / alias "pot"
-  lua/                # type = "lua_table" / alias "lua"
-  asset_manifest/     # type = "asset_manifest" / alias "assets"
+  gettext_pot/        # type = "gettext_pot"
+  lua/                # type = "lua_table"
+  asset_manifest/     # type = "asset_manifest"
 ```
 
-`mod.rs` 仅保留模块声明和公共 re-export，确保既有消费者仍可通过 `crate::data_artifact::*` 访问稳定的 toolkit API。新增具体 export type 不应继续扩大 `src/data_artifact/`，而应优先新增 `src/generator/<type_id 或稳定 alias>/` 并依赖这里的 payload / runtime table helper；核心 runtime / payload 不内联具体格式逻辑。
+`mod.rs` 仅保留模块声明和公共 re-export，确保既有消费者仍可通过 `crate::data_artifact::*` 访问稳定的 toolkit API。新增具体 export type 不应继续扩大 `src/data_artifact/`，而应优先新增 `src/generator/<type_id>/` 并依赖这里的 payload / runtime table helper；核心 runtime / payload 不内联具体格式逻辑。
 
 `TargetDataConfig.format` 是 data artifact toolkit 内部使用的规范 export type，来自 Project TOML 的 `[[targets.exports]].type`。运行时表数据 export type（JSON、MessagePack、`bin`）通常是“一张 table 一个 artifact”；聚合 export type（POT、Lua、asset manifest、summary manifest）可能跨所有 table 汇总成一个或多个文件、读取非 runtime 辅助字段，artifact path 规划也不是 `table -> extension` 的简单映射。具体 export type 不再归属于 data artifact registry，而是平级注册到 build-facing `GeneratorRegistry`，运行时表格式按需复用 `RuntimeTableFormat`，聚合产物在具体 generator 模块内实现。
 
@@ -69,13 +69,12 @@ pub struct TargetDataConfig {
 
 - `name`：可选 export task 名称。单个未命名 task 由 build 归一化为 `default`；多个未命名 task 默认使用 `type`。
 - `output`：数据产物输出目录。运行时表数据按 table 规划文件；POT / manifest 等聚合格式按格式选项规划文件。
-- `format`：toolkit 内部字段，由 `[[targets.exports]].type` 归一化而来；当前内置支持 runtime data 的 `json`、`messagepack`、`bin`；当前内置聚合 export type 支持 `gettext_pot` / alias `pot`、`lua_table` / alias `lua`、`asset_manifest` / alias `assets`。Asset Manifest 的 `format = "csv"` 是其专属选项，不拆分为 `asset_manifest_csv` export type；`bin` 紧密二进制格式详见 `13-runtime-binary-format-detail-design.md`。
+- `format`：toolkit 内部字段，由 `[[targets.exports]].type` 归一化而来；当前内置支持 runtime data 的 `json`、`messagepack`、`bin`；当前内置聚合 export type 支持 `gettext_pot`、`lua_table`、`asset_manifest`。Asset Manifest 的 `format = "csv"` 是其专属选项，不拆分为 `asset_manifest_csv` export type；`bin` 紧密二进制格式详见 `13-runtime-binary-format-detail-design.md`。
 - `options`：export type 专属配置，由 `[[targets.exports]]` 下除通用字段外的 flattened 字段归一化得到，例如 `type = "gettext_pot"` 下的 `domain`、`file_name`、`source_reference`，或 `type = "lua_table"` 下的 `module_name`、`root_file`、`row_layout`。
 
 ```rust
 pub trait RuntimeTableFormat: Send + Sync {
     fn name(&self) -> &'static str;
-    fn aliases(&self) -> &'static [&'static str];
     fn extension(&self) -> &'static str;
     fn plan_table_artifact(&self, table_meta: &LinkedTableMeta<'_>) -> Result<RuntimeArtifactPlan>;
     fn serialize_table_to_stream(..., stream: &mut ArtifactWriteStream) -> Result<()>;
@@ -84,7 +83,7 @@ pub trait RuntimeTableFormat: Send + Sync {
 
 Build-facing 查询和执行通过统一 `GeneratorRegistry` facade 完成：内置 data-backed generators 作为 concrete `ArtifactGenerator` 直接注册，production registry 构造只面向 `Vec<Box<dyn ArtifactGenerator>>`。`RuntimeTableFormat` 只提供逐表序列化能力，不参与 registry 构造。当前 data-backed generator 均进入 `MetaAndData` 分支；没有单独的 `DataOnly` 模式，因为缺少 Meta 时无法可靠完成类型解释、target 过滤、索引语义和 validation。这里的 `MetaAndData` 是 Build 对 `GeneratorRequirements::needs_data` 的执行分组，不是 trait 继承分类。Runtime table format implementation 必须是 thread-safe 和 reentrant，因为 `build` 会在 CPU worker pool 中并行规划多个 export task、并行序列化多个 table artifact，并在 validation gate 通过后并行执行多个 data-backed generator；aggregate exporter 也不得在实例内保存本次 build 的可变状态。table format 必须实现 serialize_table_to_stream()。聚合 generator 直接实现 ArtifactGenerator，通过私有 path/render/sink helpers 写出；不再定义重复的 aggregate trait。仅 Lua 的内存产物 helper 在测试中保留，POT / Asset Manifest 不保留无消费者的 materialized export。新增 data-backed generator 应优先实现 streaming writer / sink writer，并作为 concrete `ArtifactGenerator` 注册。
 
-内置 runtime table export type 已由 `GeneratorRegistry` 直接注册，runtime table generators 包括 `JsonDataExporter`、`MessagePackDataExporter` 和 `BinaryDataExporter`。`JsonDataExporter`、`MessagePackDataExporter`、`BinaryDataExporter`、`GettextPotExporter`、`LuaTableExporter` 与 `AssetManifestExporter` 已分别迁入 `src/generator/json/`、`src/generator/messagepack/`、`src/generator/binary/`、`src/generator/gettext_pot/`、`src/generator/lua/` 和 `src/generator/asset_manifest/`。格式名、alias、扩展名和序列化逻辑由 generator 自己维护；data artifact toolkit 只负责共享 payload、runtime table iteration / path planning、binary layout 和 streaming helper。JSON 使用 `serde_json::to_writer_pretty()`，MessagePack 使用 `rmp_serde::encode::write_named()`，`bin` 的 encoder 可直接写 `ArtifactWriteStream`，不再为最终 artifact 先构建完整 `Vec<u8>`；POT、Lua 和 Asset Manifest 也直接写入 shared sink，不再经 `Vec<Artifact>` 回到 build。`bin` 属于私有 positional wire layout，不直接 serde 序列化 `ExportedTablePayload`，而是与 JSON / MessagePack 共享 target-aware resolved export view 后渲染为 positional layout。
+内置 runtime table export type 已由 `GeneratorRegistry` 直接注册，runtime table generators 包括 `JsonDataExporter`、`MessagePackDataExporter` 和 `BinaryDataExporter`。`JsonDataExporter`、`MessagePackDataExporter`、`BinaryDataExporter`、`GettextPotExporter`、`LuaTableExporter` 与 `AssetManifestExporter` 已分别迁入 `src/generator/json/`、`src/generator/messagepack/`、`src/generator/binary/`、`src/generator/gettext_pot/`、`src/generator/lua/` 和 `src/generator/asset_manifest/`。格式名、扩展名和序列化逻辑由 generator 自己维护；data artifact toolkit 只负责共享 payload、runtime table iteration / path planning、binary layout 和 streaming helper。JSON 使用 `serde_json::to_writer_pretty()`，MessagePack 使用 `rmp_serde::encode::write_named()`，`bin` 的 encoder 可直接写 `ArtifactWriteStream`，不再为最终 artifact 先构建完整 `Vec<u8>`；POT、Lua 和 Asset Manifest 也直接写入 shared sink，不再经 `Vec<Artifact>` 回到 build。`bin` 属于私有 positional wire layout，不直接 serde 序列化 `ExportedTablePayload`，而是与 JSON / MessagePack 共享 target-aware resolved export view 后渲染为 positional layout。
 
 当前内置 runtime data、aggregate、language codegen、schema doc、validation report 均由 `GeneratorRegistry` 直接注册 concrete generator，已不保留 registry adapter。Build 只按照 export task 声明的 type id 查询 generator requirements，并把 common input 或 data input 传给匹配的 generator 执行。
 
@@ -194,7 +193,7 @@ POT 这类单文件聚合 data-backed generator 的 artifact key 建议使用 `(
 
 ### 8.7.1 GettextPotExporter (`type = "gettext_pot"`)
 
-`GettextPotExporter` 当前模块为 `src/generator/gettext_pot/`，目录名与 `[[targets.exports]] type = "gettext_pot"` 保持一致，也可通过 alias `pot` 启用。它直接作为 data-backed artifact generator 注册，并继续复用 data artifact toolkit 的 text extraction / payload helper。
+`GettextPotExporter` 当前模块为 `src/generator/gettext_pot/`，目录名与 `[[targets.exports]] type = "gettext_pot"` 保持一致，按该 ID 注册。它直接作为 data-backed artifact generator 注册，并继续复用 data artifact toolkit 的 text extraction / payload helper。
 
 输入模型建议：
 
@@ -250,7 +249,7 @@ POT 渲染要求：
 
 ### 8.7.2 AssetManifestExporter (`type = "asset_manifest"`)
 
-`AssetManifestExporter` 当前模块为 `src/generator/asset_manifest/`，通过 `[[targets.exports]] type = "asset_manifest"` 或 alias `assets` 启用。它是与 JSON、MessagePack、`bin`、POT、Lua 平级的 data-backed artifact generator；它读取 校验和补齐后的共享视图，只抽取当前 target ExportView 中可见且非空的 primitive `asset` 字段。
+`AssetManifestExporter` 当前模块为 `src/generator/asset_manifest/`，通过 `[[targets.exports]] type = "asset_manifest"` 启用。它是与 JSON、MessagePack、`bin`、POT、Lua 平级的 data-backed artifact generator；它读取 校验和补齐后的共享视图，只抽取当前 target ExportView 中可见且非空的 primitive `asset` 字段。
 
 配置选项：
 
@@ -276,7 +275,7 @@ POT 渲染要求：
 
 Data artifact toolkit 与 data-backed generator 测试应覆盖：
 
-- `GeneratorRegistry` 能解析内置 data-backed generator 和 alias。
+- `GeneratorRegistry` 能解析内置 data-backed generator 的正式 ID。
 - 自定义 data-backed `ArtifactGenerator` 可以注册和执行。
 - runtime data artifact path 冲突在写文件前失败。
 - CollectionTable 输出 rows envelope。
@@ -286,4 +285,4 @@ Data artifact toolkit 与 data-backed generator 测试应覆盖：
 - runtime table export 直接通过 `sink.create(path)` + `serialize_table_to_stream()` + `stream.finish()` 写出。
 - aggregate export 直接通过 required `export_to_sink()` 写出；custom aggregate facet 测试覆盖 legacy `export() -> Vec<Artifact>` fallback 不参与主路径，POT / Lua / Asset Manifest 测试覆盖直接落盘内容。
 - struct expanded value 和 JSON cell 都能导出为 nested object。
-- 聚合 data-backed generator 测试覆盖 POT 抽取、去重、context、source reference、translator comment、target filter、ObjectTable、artifact path conflict；Asset Manifest 测试覆盖 JSON deterministic output、Unreal DataTable CSV header / row name、simple CSV 资源去重清单、默认文件名、target-aware row filter 和 registry alias；fragment/struct child text 深度抽取仍属于后续扩展测试。
+- 聚合 data-backed generator 测试覆盖 POT 抽取、去重、context、source reference、translator comment、target filter、ObjectTable、artifact path conflict；Asset Manifest 测试覆盖 JSON deterministic output、Unreal DataTable CSV header / row name、simple CSV 资源去重清单、默认文件名、target-aware row filter 和类型 ID 校验；fragment/struct child text 深度抽取仍属于后续扩展测试。

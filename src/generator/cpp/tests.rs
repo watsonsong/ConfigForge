@@ -1,12 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use crate::{
-    artifact::{ArtifactWriteMode, ArtifactWriter},
     code_artifact::{
         CodeExportInput, CodeGenerator, GeneratedFile, RuntimeInterfaceEmit, RuntimeInterfaceMode,
         tests::{
@@ -34,7 +29,7 @@ fn emits_loader_and_repository_declarations() {
         .expect("cpp options"),
     );
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     assert_eq!(files.len(), 2);
     let content = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
@@ -135,10 +130,10 @@ fn parses_and_validates_cpp_runtime_interface_options() {
     );
 
     CppCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("external runtime options should generate");
     let files = CppCodeGenerator
-        .generate(&input)
+        .test_files(&input)
         .expect("external runtime options should generate");
     assert_eq!(files.len(), 3);
     let content = generated_content(&files, "generated.hpp");
@@ -170,7 +165,7 @@ fn parses_and_validates_cpp_runtime_interface_options() {
         )
         .expect("toml value"),
     );
-    let error = CppCodeGenerator.generate(&input).unwrap_err();
+    let error = CppCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic
@@ -190,7 +185,7 @@ fn parses_and_validates_cpp_runtime_interface_options() {
         )
         .expect("toml value"),
     );
-    let error = CppCodeGenerator.generate(&input).unwrap_err();
+    let error = CppCodeGenerator.test_files(&input).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
     assert!(
         diagnostic.message.contains("runtime_core_header"),
@@ -283,7 +278,7 @@ fn cpp_type_mappings_override_builtin_value_types() {
         .expect("toml value"),
     );
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     let header = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
 
@@ -298,32 +293,31 @@ fn cpp_type_mappings_override_builtin_value_types() {
 }
 
 #[test]
-fn generate_to_sink_matches_legacy_generate_output() {
+fn sink_matches_reference_files() {
+    use sha2::{Digest, Sha256};
     let meta = linked_fixture();
-    let temp_dir = tempdir().expect("temp dir");
-    let mut input = input_for(&meta, LANGUAGE);
-    input.target.out_dir = temp_dir.path().join("cpp_out");
-
-    let legacy = CppCodeGenerator.generate(&input).expect("legacy cpp code");
-    let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    CppCodeGenerator
-        .generate_to_sink(&input, &sink)
-        .expect("streamed cpp code");
-    let result = sink.finish().expect("sink should finish");
-
-    assert_eq!(legacy.len(), 2);
-    assert_eq!(result.entries.len(), 2);
-    for file in &legacy {
-        let entry = result
-            .entries
+    let files = CppCodeGenerator
+        .test_files(&input_for(&meta, LANGUAGE))
+        .unwrap();
+    let expected = [
+        (
+            "generated.cpp",
+            "ae5af412656d17c252642b65704e7a96530aaa821ff14a5d6049be94d51f7f69",
+        ),
+        (
+            "generated.hpp",
+            "0cfcb025dca8bf2480cc31d666c0566de8857d31069c737f1e84bf78f2b92090",
+        ),
+    ];
+    assert_eq!(files.len(), expected.len());
+    for (name, hash) in expected {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap();
+        let digest = Sha256::digest(file.content.as_bytes());
+        let actual = digest
             .iter()
-            .find(|entry| entry.path == file.path)
-            .expect("streamed entry should match legacy path");
-        assert_eq!(entry.bytes, file.content.len());
-        assert_eq!(
-            fs::read_to_string(&file.path).expect("streamed cpp file"),
-            file.content
-        );
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(actual, hash, "{name}");
     }
 }
 
@@ -332,7 +326,7 @@ fn source_order_apis_are_opt_in() {
     let meta = source_order_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     let content = generated_content(&files, "generated.hpp");
 
     assert!(content.contains("class ItemsTable"));
@@ -349,7 +343,7 @@ fn indexed_source_order_table_emits_indexes_and_ordinal_apis() {
     let meta = indexed_source_order_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     let header = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
 
@@ -391,7 +385,7 @@ fn unordered_compound_index_uses_hash_map_and_generated_hash() {
     .expect("meta should load");
 
     let files = CppCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp code");
     let header = generated_content(&files, "generated.hpp");
 
@@ -432,7 +426,7 @@ fn ordered_index_uses_sorted_vector_and_emits_range_api() {
     .expect("meta should load");
 
     let files = CppCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp code");
     let header = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
@@ -456,7 +450,7 @@ fn rejects_source_order_method_collisions() {
     let meta = source_order_index_conflict_fixture("rows");
 
     assert_duplicate_generated_identifier(
-        CppCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        CppCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `rows_`",
         "table `items` private members",
@@ -468,21 +462,21 @@ fn emits_fragment_structs_and_optional_row_members() {
     let meta = fragment_fixture();
 
     let cpp = CppCodeGenerator
-        .generate(&input_for(&meta, LANGUAGE))
+        .test_files(&input_for(&meta, LANGUAGE))
         .expect("cpp code");
-    let cpp_content = &cpp[0].content;
+    let cpp_content = generated_content(&cpp, "generated.hpp");
     assert!(cpp_content.contains("struct ItemsWeaponFragment"));
     assert!(cpp_content.contains("std::optional<ItemsWeaponFragment> weapon"));
     assert!(!cpp_content.contains("struct ItemsAttributesFragment"));
     assert!(cpp_content.contains("std::optional<AttributeSet> attributes"));
 
     let client_cpp = CppCodeGenerator
-        .generate(&CodeExportInput {
+        .test_files(&CodeExportInput {
             target_tags: TargetTags::new(["client"]),
             ..input_for(&meta, LANGUAGE)
         })
         .expect("client cpp code");
-    let client_cpp_content = &client_cpp[0].content;
+    let client_cpp_content = generated_content(&client_cpp, "generated.hpp");
     assert!(client_cpp_content.contains("struct ItemsClientMarkerFragment"));
     assert!(client_cpp_content.contains("std::optional<ItemsClientMarkerFragment> client_marker"));
     assert!(!client_cpp_content.contains("server_marker"));
@@ -498,7 +492,7 @@ fn emits_optional_scalar_and_struct_field_types() {
         format: "bin".to_owned(),
     }];
 
-    let cpp = CppCodeGenerator.generate(&input).expect("cpp code");
+    let cpp = CppCodeGenerator.test_files(&input).expect("cpp code");
     let header = generated_content(&cpp, "generated.hpp");
     let source = generated_content(&cpp, "generated.cpp");
 
@@ -516,7 +510,7 @@ fn emits_object_table_as_typed_object_not_repository() {
     let meta = object_table_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     let content = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
 
@@ -540,7 +534,7 @@ fn emits_linked_field_relation_api() {
     let meta = linked_field_fixture();
     let input = input_for(&meta, LANGUAGE);
 
-    let files = CppCodeGenerator.generate(&input).expect("cpp code");
+    let files = CppCodeGenerator.test_files(&input).expect("cpp code");
     let header = generated_content(&files, "generated.hpp");
     let source = generated_content(&files, "generated.cpp");
 
@@ -585,7 +579,7 @@ fn rejects_lazy_game_data_top_level_name_conflicts() {
     .expect("meta should load");
 
     assert_duplicate_generated_identifier(
-        CppCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        CppCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `LazyGameData`",
         "top-level types",
@@ -597,7 +591,7 @@ fn rejects_duplicate_generated_field_names() {
     let meta = duplicate_field_fixture();
 
     assert_duplicate_generated_identifier(
-        CppCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        CppCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         "cpp codegen",
         "duplicate generated identifier `foo_bar`",
         "table `items` row fields",
@@ -609,7 +603,7 @@ fn rejects_duplicate_top_level_generated_types() {
     let meta = duplicate_top_level_fixture();
 
     assert_duplicate_generated_identifier(
-        CppCodeGenerator.generate(&input_for(&meta, LANGUAGE)),
+        CppCodeGenerator.test_files(&input_for(&meta, LANGUAGE)),
         LANGUAGE,
         "duplicate generated identifier `ItemsRow`",
         "top-level types",

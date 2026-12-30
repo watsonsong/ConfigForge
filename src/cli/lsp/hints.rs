@@ -104,6 +104,16 @@ pub(super) fn complete(prefix: &str, names: &[String]) -> Value {
         [.., "@"] if field && !statement.contains(&":") => ANNOTATIONS,
         [.., "required", "="] | [.., "required", "("] => &["true", "false"],
         ["source" | "override_source"] => &["csv", "xlsx"],
+        ["export"] if scope == Some("target") => {
+            let registry = crate::generator::GeneratorRegistry::with_builtin_generators();
+            return Value::Array(
+                registry
+                    .type_names()
+                    .into_iter()
+                    .map(|id| json!({"label":id,"kind":20}))
+                    .collect(),
+            );
+        }
         ["primary"] => &["unique", "index"],
         [.., "unique"] => &["index"],
         ["polymorphic"] => &["collection"],
@@ -200,4 +210,23 @@ pub(super) fn types(names: &[String], cfs: bool, allow_list: bool) -> Value {
             )
             .collect(),
     )
+}
+
+#[test]
+fn export_completions_use_the_project_schema_ids() {
+    use crate::config_schema::{Document, generate};
+    let suggestions = complete("target client { export t", &[]);
+    let ids: Vec<_> = suggestions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["label"].clone())
+        .collect();
+    assert_eq!(ids.len(), 14);
+    for kind in [Document::Project, Document::YamlProject] {
+        assert_eq!(
+            generate(kind)["definitions"]["export"]["properties"]["type"]["enum"],
+            json!(ids)
+        );
+    }
 }

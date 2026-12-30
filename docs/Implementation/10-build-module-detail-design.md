@@ -73,7 +73,7 @@ pub(crate) struct NormalizedExportTask {
 }
 ```
 
-`requirements` 不应由用户手写，而应来自 artifact generator registry。Build normalization 阶段会按 `type_id` / alias 查询已注册 generator 的 input requirements，并写入 `NormalizedExportTask.requirements`。当前实现通过统一 `GeneratorRegistry` facade 查询 build-facing `ArtifactGenerator`；language code generator、data-backed generator 和 direct artifact generator 都直接实现同一种调度接口。所有具体 export type 位于 `src/generator/` 并直接注册，`code_artifact` / `data_artifact` 仅作为 toolkit：
+`requirements` 不应由用户手写，而应来自 artifact generator registry。Build normalization 阶段会按 `type_id` 查询已注册 generator 的 input requirements，并写入 `NormalizedExportTask.requirements`。当前实现通过统一 `GeneratorRegistry` facade 查询 build-facing `ArtifactGenerator`；language code generator、data-backed generator 和 direct artifact generator 都直接实现同一种调度接口。所有具体 export type 位于 `src/generator/` 并直接注册，`code_artifact` / `data_artifact` 仅作为 toolkit：
 
 - [`Codegen backend capability matrix`](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) 中的内置 code-like generator：`MetaOnly`。
 - JSON / MessagePack / bin runtime data exporter：`MetaAndData`。
@@ -111,24 +111,24 @@ pub(crate) struct NormalizedExportTask {
 
 ### 内置生成器索引
 
-[注册表](../../src/generator/registry.rs) 按配置标识和别名查找生成器。目录名以实现为准，尤其注意 `bin` 和 `lua_table`。语言能力和运行时支持见[后端矩阵](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
+[注册表](../../src/generator/registry.rs) 按唯一配置标识查找生成器。目录名以实现为准，尤其注意 `bin` 和 `lua_table`。语言能力和运行时支持见[后端矩阵](09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)。
 
-| 配置标识 | 别名 | 实现模块 |
-| --- | --- | --- |
-| `rust` | — | [rust](../../src/generator/rust/mod.rs) |
-| `cpp` | `c++` | [cpp](../../src/generator/cpp/mod.rs) |
-| `cpp_unreal` | — | [cpp_unreal](../../src/generator/cpp_unreal/mod.rs) |
-| `csharp` | `cs` | [csharp](../../src/generator/csharp/mod.rs) |
-| `java` | `jvm` | [java](../../src/generator/java/mod.rs) |
-| `typescript` | `ts` | [typescript](../../src/generator/typescript/mod.rs) |
-| `json` | — | [json](../../src/generator/json/mod.rs) |
-| `messagepack` | — | [messagepack](../../src/generator/messagepack/mod.rs) |
-| `bin` | — | [binary](../../src/generator/binary/mod.rs) |
-| `gettext_pot` | `pot` | [gettext_pot](../../src/generator/gettext_pot/mod.rs) |
-| `lua_table` | `lua` | [lua](../../src/generator/lua/mod.rs) |
-| `asset_manifest` | `assets` | [asset_manifest](../../src/generator/asset_manifest/mod.rs) |
-| `schema_doc` | — | [schema_doc](../../src/generator/schema_doc/mod.rs) |
-| `validation_report` | — | [validation_report](../../src/generator/validation_report/mod.rs) |
+| 配置标识 | 实现模块 |
+| --- | --- |
+| `rust` | [rust](../../src/generator/rust/mod.rs) |
+| `cpp` | [cpp](../../src/generator/cpp/mod.rs) |
+| `cpp_unreal` | [cpp_unreal](../../src/generator/cpp_unreal/mod.rs) |
+| `csharp` | [csharp](../../src/generator/csharp/mod.rs) |
+| `java` | [java](../../src/generator/java/mod.rs) |
+| `typescript` | [typescript](../../src/generator/typescript/mod.rs) |
+| `json` | [json](../../src/generator/json/mod.rs) |
+| `messagepack` | [messagepack](../../src/generator/messagepack/mod.rs) |
+| `bin` | [binary](../../src/generator/binary/mod.rs) |
+| `gettext_pot` | [gettext_pot](../../src/generator/gettext_pot/mod.rs) |
+| `lua_table` | [lua](../../src/generator/lua/mod.rs) |
+| `asset_manifest` | [asset_manifest](../../src/generator/asset_manifest/mod.rs) |
+| `schema_doc` | [schema_doc](../../src/generator/schema_doc/mod.rs) |
+| `validation_report` | [validation_report](../../src/generator/validation_report/mod.rs) |
 
 ## 10.3 Target normalization
 
@@ -299,14 +299,13 @@ pub(crate) struct GeneratorRequirements {
 
 pub(crate) trait ArtifactGenerator: Send + Sync {
     fn type_id(&self) -> &'static str;
-    fn aliases(&self) -> &'static [&'static str] { &[] }
     fn requirements(&self) -> GeneratorRequirements;
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<PathBuf>>;
     fn generate(&self, input: &GeneratorTaskInput<'_, '_>, sink: &ArtifactSink) -> Result<()>;
 }
 ```
 
-构建通过 `requirements` 查询输入需求，通过 `require_generator` 定位任务实现。配置 Schema 使用 `type_names` 枚举标识与别名。模块位置见[内置生成器索引](#内置生成器索引)。
+构建通过 `requirements` 查询输入需求，通过 `require_generator` 定位任务实现。配置 Schema 使用 `type_names` 枚举标识。模块位置见[内置生成器索引](#内置生成器索引)。
 
 - `CodeArtifactOptions` / `CodeWriter` / naming / formatting / keyword conflict：供 Rust/C++/TypeScript/Java/C# 和 Lua 这类 code-like generator 复用。
 - `RuntimeTableFormat` 与 runtime table / payload helpers：供 JSON / MessagePack / bin 复用逐表导出算法。
