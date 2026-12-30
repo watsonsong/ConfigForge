@@ -23,7 +23,7 @@
     { "name": "constant.language.boolean.cfs", "match": "\\b(true|false)\\b" },
     { "name": "constant.numeric.cfs", "match": "(?<!\\w)-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b" },
     { "name": "support.function.cfs", "match": "\\b[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()" },
-    { "name": "support.type.cfs", "match": "\\b(u?int(?:32|64)?|i64|bool|string|text|asset|float|color|vector[234](?:_int)?)\\b" },
+    { "name": "support.type.cfs", "match": "\\b(u?int(?:32|64)?|bool|string|text|asset|float|color|vector[234](?:_int)?)\\b" },
     { "name": "keyword.operator.cfs", "match": "[<>!=]=?|[+*]" }
   ]
 }

@@ -100,14 +100,14 @@ mod tests {
     #[test]
     fn descriptor_matches_type_id_and_aliases() {
         let descriptor = GeneratorDescriptor::new(
-            "messagepack",
-            &["msgpack", "mpack"],
+            "custom",
+            &["short", "other"],
             GeneratorRequirements::meta_and_data(),
         );
 
-        assert!(descriptor.matches("messagepack"));
-        assert!(descriptor.matches("msgpack"));
-        assert!(descriptor.matches("mpack"));
+        assert!(descriptor.matches("custom"));
+        assert!(descriptor.matches("short"));
+        assert!(descriptor.matches("other"));
         assert!(!descriptor.matches("json"));
         assert!(descriptor.requirements.needs_data);
     }

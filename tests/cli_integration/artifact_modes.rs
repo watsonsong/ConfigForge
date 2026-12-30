@@ -632,7 +632,7 @@ fn large_batched_exports_match_full_target_and_preserve_files_on_late_error() {
     );
     for target in ["batched", "full"] {
         writeln!(config, "[[targets]]\nname = \"{target}\"").unwrap();
-        for format in ["json", "msgpack", "bin"] {
+        for format in ["json", "messagepack", "bin"] {
             writeln!(
                 config,
                 r#"

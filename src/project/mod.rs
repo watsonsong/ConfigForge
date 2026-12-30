@@ -419,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_messagepack_export_type_and_alias() {
+    fn parses_messagepack_export_type() {
         let config: TargetExportConfig = toml::from_str(
             r#"
                 output = "Generated/Data"
@@ -428,15 +428,6 @@ mod tests {
         )
         .expect("messagepack export should parse");
         assert_eq!(config.type_id, "messagepack");
-
-        let alias_config: TargetExportConfig = toml::from_str(
-            r#"
-                output = "Generated/Data"
-                type = "msgpack"
-            "#,
-        )
-        .expect("msgpack alias should parse");
-        assert_eq!(alias_config.type_id, "msgpack");
     }
 
     #[test]

@@ -29,10 +29,6 @@ impl RuntimeTableFormat for BinaryDataExporter {
         FORMAT
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["binary"]
-    }
-
     fn extension(&self) -> &'static str {
         "bin"
     }
@@ -51,10 +47,6 @@ impl RuntimeTableFormat for BinaryDataExporter {
 impl ArtifactGenerator for BinaryDataExporter {
     fn type_id(&self) -> &'static str {
         FORMAT
-    }
-
-    fn aliases(&self) -> &'static [&'static str] {
-        &["binary"]
     }
 
     fn requirements(&self) -> GeneratorRequirements {

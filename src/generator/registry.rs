@@ -374,14 +374,14 @@ mod tests {
         );
         assert!(
             registry
-                .requirements("client", "msgpack")
-                .expect("msgpack alias requirements")
+                .requirements("client", "messagepack")
+                .expect("messagepack requirements")
                 .needs_data
         );
         assert!(
             registry
-                .requirements("client", "binary")
-                .expect("binary alias requirements")
+                .requirements("client", "bin")
+                .expect("bin requirements")
                 .needs_data
         );
         assert!(

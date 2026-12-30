@@ -256,7 +256,6 @@ pub struct BinaryDataExporter;
 
 impl RuntimeTableFormat for BinaryDataExporter {
     fn name(&self) -> &'static str { FORMAT }
-    fn aliases(&self) -> &'static [&'static str] { &["binary"] }
     fn extension(&self) -> &'static str { "bin" }
     fn serialize_table_to_stream(..., stream: &mut ArtifactWriteStream) -> Result<()>;
 }
@@ -394,7 +393,7 @@ JSON / MessagePack adapter 复用同一套 limits，而不仅限于 `.bin`，因
 
 Exporter 单元测试：
 
-1. `GeneratorRegistry::with_builtin_generators()` 能解析 `bin` 和 `binary` alias。
+1. `GeneratorRegistry::with_builtin_generators()` 接受 `bin` 并拒绝将 `binary` 用作导出类型。
 2. `BinaryDataExporter.extension() == "bin"`，artifact path 为 `<table>.bin`。
 3. 同一 Meta + target tags 重复导出得到相同 revision 和 bytes。
 4. 字段顺序变化、字段类型变化、enum value 顺序变化会改变 revision。

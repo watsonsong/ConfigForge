@@ -22,10 +22,6 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         FORMAT
     }
 
-    fn aliases(&self) -> &'static [&'static str] {
-        &["msgpack"]
-    }
-
     fn extension(&self) -> &'static str {
         "msgpack"
     }
@@ -47,10 +43,6 @@ impl RuntimeTableFormat for MessagePackDataExporter {
 impl ArtifactGenerator for MessagePackDataExporter {
     fn type_id(&self) -> &'static str {
         FORMAT
-    }
-
-    fn aliases(&self) -> &'static [&'static str] {
-        &["msgpack"]
     }
 
     fn requirements(&self) -> GeneratorRequirements {

@@ -176,7 +176,7 @@ pub(super) fn validate_struct_keys(
                 for case in cases {
                     let value = match (tag.map(|f| f.field_type.as_str()), case.get("value")) {
                         (
-                            Some("int" | "uint" | "int32" | "uint32" | "int64" | "uint64" | "i64"),
+                            Some("int" | "uint" | "int32" | "uint32" | "int64" | "uint64"),
                             Some(crate::ConfigValue::Integer(n)),
                         ) => n.to_string(),
                         (Some("string"), Some(crate::ConfigValue::String(s))) => s.clone(),

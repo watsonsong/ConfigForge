@@ -604,7 +604,7 @@ readonly_fields = true
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `name` | 单任务省略时为 `default`，多任务省略时取声明的 `type`；多 task 省略时默认使用 `type` | 当前 target 内稳定唯一的 export task 名称。 |
-| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack` / `msgpack`、`bin` / `binary`、`gettext_pot` / `pot`、`lua_table` / `lua`、`asset_manifest` / `assets`、`schema_doc`、`validation_report`、`rust`、`cpp` / `c++`、`cpp_unreal`、`typescript` / `ts`、`csharp`、`java`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
+| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack`、`bin`、`gettext_pot` / `pot`、`lua_table` / `lua`、`asset_manifest` / `assets`、`schema_doc`、`validation_report`、`rust`、`cpp` / `c++`、`cpp_unreal`、`typescript` / `ts`、`csharp`、`java`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
 | `output` | 必填 | 产物输出目录。相对路径以 project root 或所在 import 片段目录为基准。 |
 | generator 专属字段 | 未设置 | 专属配置直接摊平在对应 `[[targets.exports]]` 下，例如 `type = "gettext_pot"` 可配置 `domain`、`file_name`；`type = "lua_table"` 可配置 `module_name`、`root_file`、`row_layout`、`lazy_require`；code-like generator 可配置 `file_name`、`module_name`、`namespace`、`i18n`、`naming`、`formatting` 等。 |
 

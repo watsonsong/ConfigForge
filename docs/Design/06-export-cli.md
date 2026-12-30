@@ -186,7 +186,7 @@ Unreal C++ 不作为 `[targets.exports.cpp]` 的一个开关，而是独立 `typ
 
 - 配置中使用规范名 `messagepack`。
 - CLI 诊断使用 export type ID；生成代码不再包含格式枚举。
-- 如需兼容 `msgpack` 简写，可作为解析别名，但文档和生成产物统一输出 `messagepack`。
+- 表数据导出类型只接受 `json`、`messagepack` 和 `bin`。`.msgpack` 是文件扩展名，运行时读取器中的 `binary` 是格式标识。
 
 当前内置聚合 / 内嵌数据 generator type：
 

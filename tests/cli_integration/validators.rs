@@ -105,7 +105,7 @@ fn unknown_kinds_and_invalid_scope_have_distinct_failures() {
 
 #[test]
 fn checked_in_schemas_match_offline_cli() {
-    for kind in ["project", "meta", "validator"] {
+    for kind in ["project", "meta", "validator", "yaml-project", "yaml-meta"] {
         let output = Command::cargo_bin("config-forge")
             .unwrap()
             .args(["schema", kind])

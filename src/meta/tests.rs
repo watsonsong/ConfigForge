@@ -228,7 +228,7 @@ fn parses_basic_object_table_without_index() {
 }
 
 #[test]
-fn parses_source_ref_row_layout_from_legacy_source_property() {
+fn parses_explicit_source_row_layout() {
     let meta = parse(
         r#"
             [[tables]]
@@ -889,7 +889,7 @@ fn link_rejects_semantically_invalid_foreign_keys() {
 }
 
 #[test]
-fn accepts_canonical_and_legacy_primitive_field_types() {
+fn accepts_primitive_field_types() {
     let meta = parse(
         r#"
             [[tables]]
@@ -901,16 +901,8 @@ fn accepts_canonical_and_legacy_primitive_field_types() {
             type = "int"
 
             [[tables.fields]]
-            name = "legacy_int_value"
-            type = "i64"
-
-            [[tables.fields]]
             name = "float_value"
             type = "float"
-
-            [[tables.fields]]
-            name = "legacy_float_value"
-            type = "f64"
 
             [[tables.fields]]
             name = "bool_value"
@@ -959,15 +951,7 @@ fn accepts_canonical_and_legacy_primitive_field_types() {
         Some(PrimitiveFieldType::Int)
     );
     assert_eq!(
-        table.field("legacy_int_value").unwrap().primitive_type(),
-        Some(PrimitiveFieldType::Int)
-    );
-    assert_eq!(
         table.field("float_value").unwrap().primitive_type(),
-        Some(PrimitiveFieldType::Float)
-    );
-    assert_eq!(
-        table.field("legacy_float_value").unwrap().primitive_type(),
         Some(PrimitiveFieldType::Float)
     );
     assert_eq!(

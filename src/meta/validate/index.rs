@@ -51,7 +51,7 @@ pub(super) fn validate_indexes<'a>(
                     if field.required
                         && matches!(
                             field.field_type.as_str(),
-                            "int" | "int32" | "int64" | "i64" | "uint" | "uint32" | "uint64"
+                            "int" | "int32" | "int64" | "uint" | "uint32" | "uint64"
                         ) =>
                 {
                     None

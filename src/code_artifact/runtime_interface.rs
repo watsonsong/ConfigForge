@@ -92,9 +92,7 @@ pub(crate) fn recommended_runtime_reader_adapters(
 
 fn canonical_runtime_format(format: &str) -> &str {
     match format {
-        "bin" | "binary" => "binary",
-        "msgpack" | "messagepack" => "messagepack",
-        "json" => "json",
+        "bin" => "binary",
         other => other,
     }
 }

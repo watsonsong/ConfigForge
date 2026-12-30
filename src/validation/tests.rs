@@ -780,7 +780,7 @@ fn validates_builtin_values_through_resolver_and_report_trace() {
 }
 
 #[test]
-fn validation_views_preserve_resolution_diagnostics_and_legacy_fallback() {
+fn validation_views_preserve_resolution_diagnostics_with_unlinked_views() {
     let meta = MetaModel::from_toml_str(
         r#"
             [[tables]]
@@ -836,7 +836,7 @@ fn validation_views_preserve_resolution_diagnostics_and_legacy_fallback() {
             ),
         ] {
             let table = view.table("effects").unwrap();
-            let legacy = ExportTableView::new(
+            let unlinked = ExportTableView::new(
                 table.meta,
                 table.table,
                 table.visible_fields.clone(),
@@ -844,9 +844,9 @@ fn validation_views_preserve_resolution_diagnostics_and_legacy_fallback() {
                 None,
             );
             let report = super::table::validate_normalized_table_view_with_report(table, scope);
-            let legacy_report =
-                super::table::validate_normalized_table_view_with_report(&legacy, scope);
-            assert_eq!(report, legacy_report);
+            let reference_report =
+                super::table::validate_normalized_table_view_with_report(&unlinked, scope);
+            assert_eq!(report, reference_report);
             assert_eq!(report.issues.len(), usize::from(raw == "invalid"));
             if raw == "invalid" {
                 assert!(table.resolved_table().is_none());
@@ -3169,7 +3169,7 @@ fn target_validation_outcome_matches_report_backed_error_gate() {
         .expect("pool should build");
     let target_tags = TargetTags::new(["client"]);
 
-    let legacy_report = validation_report_error(
+    let reference_report = validation_report_error(
         validate_normalized_data_set_for_target_with_assets_report_and_pool(
             &linked_meta,
             &AssetsConfig::default(),
@@ -3188,7 +3188,7 @@ fn target_validation_outcome_matches_report_backed_error_gate() {
     .expect("outcome should preserve validation report");
 
     assert!(outcome.is_blocking());
-    assert_eq!(outcome.report().issues, legacy_report.issues);
+    assert_eq!(outcome.report().issues, reference_report.issues);
     assert_eq!(
         outcome
             .report()
@@ -3196,7 +3196,7 @@ fn target_validation_outcome_matches_report_backed_error_gate() {
             .iter()
             .map(|issue| (&issue.code, issue.location.table.as_deref()))
             .collect::<Vec<_>>(),
-        legacy_report
+        reference_report
             .issues
             .iter()
             .map(|issue| (&issue.code, issue.location.table.as_deref()))

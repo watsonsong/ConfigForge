@@ -1996,7 +1996,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <tr>
 <td><code>type</code></td>
 <td>必填</td>
-<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code> / <code>msgpack</code>、<code>bin</code> / <code>binary</code>、<code>gettext_pot</code> / <code>pot</code>、<code>lua_table</code> / <code>lua</code>、<code>asset_manifest</code> / <code>assets</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code> / <code>c++</code>、<code>cpp_unreal</code>、<code>typescript</code> / <code>ts</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
+<td>generator type ID。当前内置 type 包括 <code>json</code>、<code>messagepack</code>、<code>bin</code>、<code>gettext_pot</code> / <code>pot</code>、<code>lua_table</code> / <code>lua</code>、<code>asset_manifest</code> / <code>assets</code>、<code>schema_doc</code>、<code>validation_report</code>、<code>rust</code>、<code>cpp</code> / <code>c++</code>、<code>cpp_unreal</code>、<code>typescript</code> / <code>ts</code>、<code>csharp</code>、<code>java</code>。当前权威注册清单以 <code>GeneratorRegistry::with_builtin_generators()</code> 为准。</td>
 </tr>
 <tr>
 <td><code>output</code></td>
@@ -3029,7 +3029,7 @@ start_item<span class="hljs-punctuation">,</span>初始物品<span class="hljs-p
 </thead>
 <tbody><tr>
 <td><code>int</code></td>
-<td>默认有符号自然整数。原有 <code>i64</code> 拼写保留原行为。</td>
+<td>默认有符号自然整数。</td>
 </tr>
 <tr>
 <td><code>uint</code></td>
@@ -3645,7 +3645,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <p>上述多个 source 按同一 ID 拼成一条 record 的能力不在本阶段范围内。variant source mode 要求每个 source 自己提供一条完整 record 所需的 common fields 和声明 fragments 的字段。这能降低 merge、诊断和代码生成复杂度，也更适合先服务“不同物品类型拆不同 CSV 文件”的需求。</p>
 <h2 id="design-4-整数选型与跨端精度">整数选型与跨端精度</h2>
 <p>普通数值默认声明 <code>int</code>，用 <code>range</code> 等校验器表达数量下限和上限。只有无符号属于数据契约时才用 <code>uint</code>。协议编号、位域等有明确位宽的字段可直接选固定位宽类型。零属于无符号类型的合法值。固定选项用枚举，跨表业务身份用外键，不新增 <code>semantic_type</code>。</p>
-<p>自然整数和固定位宽整数分开建模。TypeScript 的自然整数必须落在安全整数范围内，需要精确传递 64 位值时显式写 <code>int64</code> 或 <code>uint64</code>。旧 <code>i64</code> 是 <code>int</code> 的兼容别名。见<a href="#design-13">语言映射</a>。字段、列表元素、默认值和索引使用相同类型约束。修改主键类型时同步更新引用字段并重新生成数据和代码。</p>
+<p>自然整数和固定位宽整数分开建模。TypeScript 的自然整数必须落在安全整数范围内，需要精确传递 64 位值时显式写 <code>int64</code> 或 <code>uint64</code>。见<a href="#design-13">语言映射</a>。字段、列表元素、默认值和索引使用相同类型约束。修改主键类型时同步更新引用字段并重新生成数据和代码。</p>
 <p>Excel 中长整数应在录入前将单元格设为文本。已由工作簿舍入的数字无法还原。TOML 整数字面量最大为 2⁶³−1，超过它的无符号默认值使用十进制字符串，例如 <code>default = &quot;18446744073709551615&quot;</code>。字段可存储的范围与各校验器的算术范围分别定义，原有 i64 加权求和等规则仍检查溢出。</p>
 </article>
 <article id="design-4a"><p class="source"><a href="../04a-index.md">Markdown 源文档：04a-index.md</a></p><h1 id="design-4a-04a-index-索引设计">04a. Index 索引设计</h1>
@@ -4911,7 +4911,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <ul>
 <li>配置中使用规范名 <code>messagepack</code>。</li>
 <li>CLI 诊断使用 export type ID；生成代码不再包含格式枚举。</li>
-<li>如需兼容 <code>msgpack</code> 简写，可作为解析别名，但文档和生成产物统一输出 <code>messagepack</code>。</li>
+<li>表数据导出类型只接受 <code>json</code>、<code>messagepack</code> 和 <code>bin</code>。<code>.msgpack</code> 是文件扩展名，运行时读取器中的 <code>binary</code> 是格式标识。</li>
 </ul>
 <p>当前内置聚合 / 内嵌数据 generator type：</p>
 <table>

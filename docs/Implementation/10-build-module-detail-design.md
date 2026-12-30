@@ -122,8 +122,8 @@ pub(crate) struct NormalizedExportTask {
 | `java` | `jvm` | [java](../../src/generator/java/mod.rs) |
 | `typescript` | `ts` | [typescript](../../src/generator/typescript/mod.rs) |
 | `json` | — | [json](../../src/generator/json/mod.rs) |
-| `messagepack` | `msgpack` | [messagepack](../../src/generator/messagepack/mod.rs) |
-| `bin` | `binary` | [binary](../../src/generator/binary/mod.rs) |
+| `messagepack` | — | [messagepack](../../src/generator/messagepack/mod.rs) |
+| `bin` | — | [binary](../../src/generator/binary/mod.rs) |
 | `gettext_pot` | `pot` | [gettext_pot](../../src/generator/gettext_pot/mod.rs) |
 | `lua_table` | `lua` | [lua](../../src/generator/lua/mod.rs) |
 | `asset_manifest` | `assets` | [asset_manifest](../../src/generator/asset_manifest/mod.rs) |

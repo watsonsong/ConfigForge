@@ -41,8 +41,8 @@ src/data_artifact/
 
 src/generator/
   json/               # type = "json"
-  messagepack/        # type = "messagepack" / alias "msgpack"
-  binary/             # type = "bin" / alias "binary"
+  messagepack/        # type = "messagepack"
+  binary/             # type = "bin"
   gettext_pot/        # type = "gettext_pot" / alias "pot"
   lua/                # type = "lua_table" / alias "lua"
   asset_manifest/     # type = "asset_manifest" / alias "assets"
@@ -69,7 +69,7 @@ pub struct TargetDataConfig {
 
 - `name`：可选 export task 名称。单个未命名 task 由 build 归一化为 `default`；多个未命名 task 默认使用 `type`。
 - `output`：数据产物输出目录。运行时表数据按 table 规划文件；POT / manifest 等聚合格式按格式选项规划文件。
-- `format`：toolkit 内部字段，由 `[[targets.exports]].type` 归一化而来；当前内置支持 runtime data 的 `json`、`messagepack`、`bin`，并接受 `msgpack` 与 `binary` alias；当前内置聚合 export type 支持 `gettext_pot` / alias `pot`、`lua_table` / alias `lua`、`asset_manifest` / alias `assets`。Asset Manifest 的 `format = "csv"` 是其专属选项，不拆分为 `asset_manifest_csv` export type；`bin` 紧密二进制格式详见 `13-runtime-binary-format-detail-design.md`。
+- `format`：toolkit 内部字段，由 `[[targets.exports]].type` 归一化而来；当前内置支持 runtime data 的 `json`、`messagepack`、`bin`；当前内置聚合 export type 支持 `gettext_pot` / alias `pot`、`lua_table` / alias `lua`、`asset_manifest` / alias `assets`。Asset Manifest 的 `format = "csv"` 是其专属选项，不拆分为 `asset_manifest_csv` export type；`bin` 紧密二进制格式详见 `13-runtime-binary-format-detail-design.md`。
 - `options`：export type 专属配置，由 `[[targets.exports]]` 下除通用字段外的 flattened 字段归一化得到，例如 `type = "gettext_pot"` 下的 `domain`、`file_name`、`source_reference`，或 `type = "lua_table"` 下的 `module_name`、`root_file`、`row_layout`。
 
 ```rust

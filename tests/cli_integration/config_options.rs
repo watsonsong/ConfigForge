@@ -145,8 +145,8 @@ fn unknown_generator_options_are_rejected_at_every_configuration_level() {
         ("csharp", "csharp = { nullabble = true }", "nullabble"),
         ("java", "java = { packge = 'game' }", "packge"),
         ("json", "prettyy = true", "prettyy"),
-        ("msgpack", "prettyy = true", "prettyy"),
-        ("binary", "prettyy = true", "prettyy"),
+        ("messagepack", "prettyy = true", "prettyy"),
+        ("bin", "prettyy = true", "prettyy"),
         ("lua", "lazy_requre = true", "lazy_requre"),
         ("lua", "lua = { lazy_requre = true }", "lazy_requre"),
         ("lua", "lua = {}\nlazy_requre = true", "lazy_requre"),
@@ -187,8 +187,8 @@ fn strict_options_preserve_generator_aliases_nested_options_and_validator_params
         ("cs", "csharp = { namespace = 'Game' }"),
         ("java", "java = { package = 'game' }"),
         ("cpp_unreal", "cpp_unreal = { support = 'containers' }"),
-        ("msgpack", ""),
-        ("binary", ""),
+        ("messagepack", ""),
+        ("bin", ""),
         ("lua", "lua = { lazy_require = true }"),
         ("lua_table", "lazy_require = true"),
         ("pot", "gettext_pot = { domain = 'game' }"),
@@ -215,4 +215,26 @@ fn dynamic_validator_params_remain_owned_by_the_validator_parser() {
     let text = result.to_string();
     assert!(text.contains("minn"));
     assert!(!text.contains("CF_PROJECT_PARSE_FAILED"));
+}
+
+#[test]
+fn rejects_retired_types_and_export_formats_before_publication() {
+    for (schema, generator, rejected) in [
+        (SCHEMA.replace("\"int\"", "\"i64\""), "json", "i64"),
+        (SCHEMA.replace("\"int\"", "\"f64\""), "json", "f64"),
+        (SCHEMA.to_owned(), "msgpack", "msgpack"),
+        (SCHEMA.to_owned(), "binary", "binary"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        project(temp.path(), &schema, generator, "");
+        let result = run(temp.path(), false);
+        assert!(
+            result["diagnostics"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(rejected),
+            "{result}"
+        );
+        assert!(!temp.path().join("out").exists());
+    }
 }

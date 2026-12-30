@@ -248,7 +248,7 @@ Table::load(loader)
 
 数据格式与生成代码加载接口相关测试应覆盖：
 
-1. `TargetDataFormat` / registry 解析：`json`、`messagepack`、可选别名 `msgpack`，以及未知格式报错。
+1. `TargetDataFormat` / registry 解析：`json`、`messagepack`、`bin`，以及未知格式报错。
 2. Runtime data 写出：
    - JSON target 生成 `<table>.json`，内容可用 `serde_json` 读取；
    - MessagePack target 生成 `<table>.msgpack`，内容可用 `rmp-serde` 读取为同一 payload；
