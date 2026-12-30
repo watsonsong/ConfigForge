@@ -99,12 +99,17 @@ fn separate_sync(cloned: &[Option<u64>]) -> bool {
 }
 
 impl Journal {
+    fn backup(&self, root: &Path, index: usize) -> PathBuf {
+        let mut path = root.join(&self.changes[index].path);
+        path.set_file_name(format!(".configforge-{}-{index}.old", self.id));
+        path
+    }
+
     fn paths(&self, root: &Path, index: usize) -> Paths {
         let dest = root.join(&self.changes[index].path);
-        let prefix = format!(".configforge-{}-{index}", self.id);
         Paths {
-            old: dest.with_file_name(format!("{prefix}.old")),
-            new: dest.with_file_name(format!("{prefix}.new")),
+            old: self.backup(root, index),
+            new: dest.with_file_name(format!(".configforge-{}-{index}.new", self.id)),
             dest,
         }
     }
@@ -431,17 +436,22 @@ impl Journal {
     fn clean(&self, root: &Path) -> Result<()> {
         // The commit decision is final. Backups are independent, and recovery
         // can retry any remaining files if a sibling fails verification.
-        let clean_one = |index: usize, change: &Change| {
-            let paths = self.paths(root, index);
-            if let Some(hash) = checksum(&paths.old)? {
-                if Some(&hash) != change.before.as_ref() {
-                    return Err(conflict(&paths.old, "refusing to delete modified backup"));
+        let check = |index: usize, change: &Change| {
+            let old = self.backup(root, index);
+            if let Some(before) = &change.before {
+                if let Some(hash) = checksum(&old)? {
+                    if &hash != before {
+                        return Err(conflict(&old, "refusing to delete modified backup"));
+                    }
+                    fs::remove_file(&old).map_err(io_error(&old))?;
                 }
-                fs::remove_file(&paths.old).map_err(io_error(&paths.old))?;
+            } else if regular(&old)? {
+                // No backup is legitimate for an addition, irrespective of
+                // its contents. Never read or remove an unexpected file.
+                return Err(conflict(&old, "refusing to delete modified backup"));
             }
             Ok(())
         };
-        // Fresh publications only check for unexpected backup paths.
         if self
             .changes
             .iter()
@@ -449,10 +459,10 @@ impl Journal {
             .nth(1)
             .is_some()
         {
-            super::ordered_results(&self.changes, clean_one)?;
+            super::ordered_results(&self.changes, check)?;
         } else {
-            for (index, change) in self.changes.iter().enumerate() {
-                clean_one(index, change)?;
+            for (i, change) in self.changes.iter().enumerate() {
+                check(i, change)?;
             }
         }
         remove_journal(root, COMMITTED)

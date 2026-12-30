@@ -1886,7 +1886,7 @@ fn writes_markdown_artifacts_to_sink() {
         include_i18n: true,
     };
     let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
-    write_schema_doc_to_sink(&doc, &config, &sink).expect("write docs");
+    write_schema_doc_to_sink(doc, &config, &sink).expect("write docs");
     sink.finish().expect("finish sink");
     assert!(temp_dir.path().join("docs/index.md").exists());
     assert!(temp_dir.path().join("docs/items.md").exists());

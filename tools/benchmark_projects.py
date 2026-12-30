@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from benchmark import data_digest, generate, measure
@@ -150,6 +151,19 @@ indexes = [{name = "by_id", fields = ["id"], unique = true}]
     project.write_text(project_config + "".join(targets) + "[[structs]]" + tables)
 
 
+def input_digest(root):
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(root).as_posix().encode())
+        digest.update(b"\0")
+        with path.open("rb") as stream:
+            content = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(128 * 1024), b""):
+                content.update(chunk)
+            digest.update(content.digest())
+    return digest.hexdigest()
+
+
 def copy_inputs(project, root):
     shutil.copyfile(project / "ConfigForge.toml", root / "ConfigForge.toml")
     for name in ("Meta", "Data"):
@@ -172,6 +186,25 @@ def update_game_copy(root):
     path.with_suffix(".tmp").replace(path)
 
 
+DOC_INDEXES = ("Docs/server/index.html", "Docs/client/index.html")
+
+
+def make_docs(root):
+    """Exercise the same two HTML metadata bars without private project inputs."""
+    project = ['[project]', 'name = "docs"']
+    for target in ("server", "client"):
+        project.extend(["[[targets]]", f'name = "{target}"', "[[targets.exports]]",
+                        'type = "schema_doc"', 'format = "html"', f'output = "Out/Docs/{target}"'])
+    project.extend(["[[tables]]", 'name = "items"', 'sources = [{path = "items.csv"}]',
+                    'fields = [{name = "id", type = "int"}]'])
+    (root / "ConfigForge.toml").write_text("\n".join(project) + "\n")
+
+
+def document_snapshot(root):
+    return {name: (hashlib.sha256((root / "Out" / name).read_bytes()).hexdigest(),
+                   (root / "Out" / name).stat().st_mtime_ns) for name in DOC_INDEXES}
+
+
 def project_snapshot(root):
     files = {}
     for path in sorted((root / "Out").rglob("*")):
@@ -179,7 +212,7 @@ def project_snapshot(root):
             continue
         name = path.relative_to(root / "Out").as_posix()
         data = path.read_bytes()
-        if name in ("Docs/server/index.html", "Docs/client/index.html"):
+        if name in DOC_INDEXES:
             # Ignore only the generation time on these two metadata bars.
             data, count = re.subn(rb'(>Generated</span>: <span class="meta-value">)'
                                   rb'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(?=</span>)', rb'\1', data)
@@ -193,12 +226,15 @@ def run(args):
     binaries = [args.baseline_binary.resolve(), args.binary.resolve()]
     hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries]
     real = args.game_config is not None
-    multi = real or bool(args.targets)
+    multi = real or args.docs or bool(args.targets)
     reference = {}
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory).resolve()
         if real:
             copy_inputs(args.game_config, source)
+            original_digest = input_digest(source)
+        elif args.docs:
+            make_docs(source)
         elif args.targets:
             make_targets(source, args.rows, args.targets, args.target_update, args.linked, args.catalog_update, args.secondary_update)
         elif args.two_sheets:
@@ -212,7 +248,8 @@ def run(args):
                     root = Path(tmp).resolve() / "project"
                     shutil.copytree(source, root)
                     previous = {}
-                    for iteration in range(3 if args.game_update or args.target_update else 2 if real or args.rebuild else 1):
+                    documents = {}
+                    for iteration in range(3 if args.game_update or args.target_update else 2 if real or args.docs or args.rebuild else 1):
                         if iteration == 2:
                             if args.catalog_update:
                                 path = root / "data/catalog.csv"
@@ -223,16 +260,38 @@ def run(args):
                             else:
                                 update_game_copy(root)
                         case = "game-config" if real else (f"targets-{args.targets}" if args.targets else "xlsx")
+                        if args.docs:
+                            case = "docs"
                         if args.two_sheets:
                             case = "two-sheets"
                         if args.linked:
                             case += "-secondary" if args.secondary_update else "-catalog" if args.catalog_update else "-linked"
                         if args.mixed_xlsx:
                             case = "mixed-xlsx"
+                        if iteration == 1 and args.cross_second:
+                            # Keep the delay outside the measured CLI process.
+                            now = time.time()
+                            time.sleep(int(now) + 1.01 - now)
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
                                          iteration, 0, all_targets=multi)
                         if multi:
                             files = project_snapshot(root)
+                            if args.docs and set(files) != {
+                                f"Docs/{target}/{page}.html" for target in ("server", "client")
+                                for page in ("index", "items")
+                            }:
+                                raise SystemExit("Unexpected schema document output set")
+                            if real:
+                                result["input_sha256"] = original_digest
+                            if real or args.docs:
+                                current = document_snapshot(root)
+                                rewrites = sum(current[k] != v for k, v in documents.items())
+                                if previous and any(files[k][0] != previous[k][0] for k in DOC_INDEXES):
+                                    raise SystemExit("Document contents changed after a data-only edit")
+                                if args.stable_docs and index and rewrites:
+                                    raise SystemExit("Unchanged documentation was rewritten")
+                                documents = current
+                                result.update(document_rewrites=rewrites, cross_second=args.cross_second)
                             if args.targets:
                                 names = ("items", "other") if args.target_update else ("items",)
                                 if args.linked:
@@ -244,7 +303,7 @@ def run(args):
                                     raise SystemExit("Target field projection mismatch")
                                 result.update(tables=len(names), rows=args.rows, width=13, output_format="json")
                             changed = {k for k, v in files.items() if previous.get(k, v) != v
-                                       and k not in ("Docs/server/index.html", "Docs/client/index.html")}
+                                       and k not in DOC_INDEXES}
                             expected = {"client/Content/items.json"} if iteration == 2 else set()
                             if iteration == 2 and args.target_update:
                                 table = "catalog" if args.catalog_update else "items"
@@ -280,6 +339,7 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--docs", action="store_true", help="Two synthetic HTML documentation targets")
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
     inputs.add_argument("--targets", choices=["same", "split"], help="Two targets with identical or distinct tags")
     inputs.add_argument("--two-sheets", action="store_true", help="Two mixed sheets sharing one workbook")
@@ -289,6 +349,8 @@ if __name__ == "__main__":
     parser.add_argument("--secondary-update", action="store_true", help="Change an unused unique index in the referenced catalog")
     parser.add_argument("--catalog-update", action="store_true", help="Edit only a non-key catalog field in the linked pair")
     parser.add_argument("--target-update", action="store_true", help="Edit a nested field in one of two shared tables")
+    parser.add_argument("--cross-second", action="store_true", help="Start GameConfig rebuild in a later second")
+    parser.add_argument("--stable-docs", action="store_true", help="Check candidate GameConfig index bytes and mtimes")
     parser.add_argument("--game-update", action="store_true", help="Also edit a client field in the copied GameConfig")
     parser.add_argument("--rebuild", action="store_true", help="Repeat synthetic exports and verify unchanged timestamps")
     parser.add_argument("--rows", type=int, default=200000)
@@ -309,6 +371,8 @@ if __name__ == "__main__":
         parser.error("--linked requires --targets")
     if options.target_update and not options.targets:
         parser.error("--target-update requires --targets")
+    if (options.cross_second or options.stable_docs) and not (options.game_config or options.docs):
+        parser.error("document checks require --game-config or --docs")
     if options.game_update and not options.game_config:
         parser.error("--game-update requires --game-config")
     if not 1 <= options.rows <= 1048575 or min(options.jobs, options.repeat) <= 0:

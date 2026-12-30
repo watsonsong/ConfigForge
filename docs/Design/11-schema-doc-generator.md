@@ -523,7 +523,7 @@ Schema Doc 只输出字段级 schema 信息，不输出聚合数据清单：
 - table 顺序默认为 MetaModel linked table 顺序；
 - fields / indexes / foreign keys 默认为声明顺序；
 - relation overview 如跨表聚合，应按 source table、source field、target table、target field 稳定排序；
-- generated_at 是唯一允许随时间变化的字段；如未来需要 snapshot 测试，可支持 fixed timestamp 注入。
+- 在工程级 `temp-commit` 中，HTML 和 Markdown 索引的 `generated_at` 表示本版文档的生成时间。只改数据或重复构建时，若整套渲染内容与路径不变且复用记录有效，索引保留原时间和文件修改时间。正文、目录或路径变化时重新生成。初次使用、提示缺失或索引缺失时也会重新生成。直接写入、预演和独立 writer 仍使用本次构建时间。
 
 ## 11.9 示例
 

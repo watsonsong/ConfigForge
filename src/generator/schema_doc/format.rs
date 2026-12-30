@@ -77,15 +77,56 @@ pub struct SchemaDocExportConfig {
 }
 
 pub fn write_schema_doc_to_sink(
-    doc: &SchemaDoc,
+    mut doc: SchemaDoc,
     config: &SchemaDocExportConfig,
     sink: &ArtifactSink,
 ) -> Result<()> {
-    let artifacts = render_schema_doc_artifacts(doc, config)?;
-    for artifact in artifacts {
-        sink.write_text(artifact.path, artifact.content)?;
+    // Only the index exposes the generation time. Fingerprint the actual
+    // rendered edition (including every table), leaving that field blank.
+    // Never search/replace timestamps in user-supplied prose.
+    let target = doc
+        .metadata
+        .target
+        .as_deref()
+        .filter(|t| sink.enable_reuse(t));
+    let time = target.map(|_| std::mem::take(&mut doc.metadata.generated_at));
+    let mut pages = render_schema_doc_artifacts(&doc, config)?.into_iter();
+    if let (Some(target), Some(time)) = (target, time) {
+        let recipe = edition_digest(pages.as_slice());
+        let index = pages.next().expect("documents always start with an index");
+        if sink.probe_reuse(target, std::slice::from_ref(&index.path), &recipe) {
+            sink.create(index.path)?.finish()?;
+        } else {
+            doc.metadata.generated_at = time;
+            let content = match config.format {
+                SchemaDocFormat::Markdown => render_schema_doc_index_markdown(&doc),
+                SchemaDocFormat::Html => render_schema_doc_index_html(
+                    &doc,
+                    &schema_doc_output_paths(&doc, config)?.table_file_names,
+                ),
+            };
+            sink.write_text(index.path, content)?;
+        }
+    }
+    for page in pages {
+        sink.write_text(page.path, page.content)?;
     }
     Ok(())
+}
+
+fn edition_digest(pages: &[SchemaDocRenderedArtifact]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new().chain_update(b"schema-doc-edition-v1");
+    for page in pages {
+        for bytes in [
+            page.path.as_os_str().as_encoded_bytes(),
+            page.content.as_bytes(),
+        ] {
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        }
+    }
+    hash.finalize().into()
 }
 
 pub fn render_schema_doc_artifacts(

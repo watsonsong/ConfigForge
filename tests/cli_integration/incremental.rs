@@ -747,3 +747,63 @@ fields=[{name="code",type="int",foreign_key={target_table="catalog",target_index
     write("1,10\n3,21");
     assert_eq!(build(root, &[]), 3);
 }
+
+#[test]
+fn document_editions_refresh_on_table_changes_and_protect_external_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let project = root.join("project.toml");
+    let config = r#"[project]
+name = "sample"
+[[targets]]
+name = "client"
+[[targets.exports]]
+type = "schema_doc"
+format = "html"
+output = "html"
+[[targets.exports]]
+type = "schema_doc"
+name = "markdown_docs"
+format = "markdown"
+output = "md"
+[[tables]]
+name = "items"
+sources = [{path = "items.csv"}]
+fields = [{name = "id", type = "int", desc = "2026-12-30T00:00:00Z"}]
+"#;
+    fs::write(&project, config).unwrap();
+    let run = |args: &[&str]| {
+        command(root).args(args).assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        let stages = trace["stages"].as_array().unwrap();
+        (
+            stages.last().unwrap()["detail"].as_str().map(str::to_owned),
+            stages.iter().any(|s| s["name"] == "publication_journal"),
+        )
+    };
+    assert_eq!(run(&[]), (None, true));
+    let index = root.join("html/index.html");
+    let initial = fs::read(&index).unwrap();
+    assert_eq!(run(&[]), (Some("reused_files=2".into()), false));
+    assert_eq!(fs::read(&index).unwrap(), initial);
+    assert_eq!(run(&["--dry-run"]), (None, false));
+    fs::write(
+        &project,
+        config.replace("2026-12-30T00:00:00Z", "updated description"),
+    )
+    .unwrap();
+    assert_eq!(run(&[]), (None, true));
+    for path in ["md/items.md", "html/items.html"] {
+        assert!(
+            fs::read_to_string(root.join(path))
+                .unwrap()
+                .contains("updated description")
+        );
+    }
+    fs::remove_file(&index).unwrap();
+    assert_eq!(run(&[]), (Some("reused_files=1".into()), true));
+    fs::write(&index, b"external").unwrap();
+    command(root).assert().failure();
+    assert_eq!(fs::read(&index).unwrap(), b"external");
+}

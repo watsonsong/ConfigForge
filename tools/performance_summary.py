@@ -55,4 +55,17 @@ def write_summary(report, output, history):
             flag = " *" if noisy else ""
             lines.append(f"| {prefix}{key}{flag} | {unit} | {a:.2f} | {b:.2f} "
                          f"| {ratio - 1:+.1%} | {past} |")
+    lines.extend(["", "### Publication", "",
+                  "Totals cover five measured builds. Times are median / maximum in ms.",
+                  "Preparation includes cloning, writes, sync and verification.", "",
+                  "| Case | Version | Journals | Index rewrites | Preparation | Cleanup |",
+                  "|---|---|---:|---:|---:|---:|"])
+    for prefix, run in (("", report), ("Recheck ", report["recheck"])):
+        for case, series in run["cli"].items():
+            for key, sample in series.items():
+                for version, stats in sample.get("publication", {}).items():
+                    lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
+                                 f"| {stats['journals']} | {stats['document_rewrites']} "
+                                 f"| {stats['prepare_ms']} / {stats['max_prepare_ms']} "
+                                 f"| {stats['cleanup_ms']} / {stats['max_cleanup_ms']} |")
     (output / "summary.md").write_text("\n".join(lines) + "\n")

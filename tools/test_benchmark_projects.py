@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from benchmark import generate
-from benchmark_projects import copy_inputs, make_targets, make_two_sheets, make_workbook, project_snapshot
+from benchmark_projects import document_snapshot, input_digest, copy_inputs, make_targets, make_two_sheets, make_workbook, project_snapshot
 
 
 class ProjectBenchmarkTests(unittest.TestCase):
@@ -109,6 +109,21 @@ class ProjectBenchmarkTests(unittest.TestCase):
                 self.assertEqual(stats["base"]["id"], int(key))
                 self.assertEqual(len(stats["extras"]), 3)
                 self.assertEqual(stats["weights"], [1, 2, 3, 4])
+
+    def test_input_identity_and_raw_doc_rewrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("server", "client"):
+                folder = root / "Out/Docs" / name
+                folder.mkdir(parents=True)
+                (folder / "index.html").write_text("first")
+            docs = document_snapshot(root)
+            digest = input_digest(root)
+            (root / "Out/Docs/client/index.html").write_text("other")
+            self.assertNotEqual(digest, input_digest(root))
+            self.assertNotEqual(document_snapshot(root), docs)
+            self.assertEqual(document_snapshot(root)["Docs/server/index.html"],
+                             docs["Docs/server/index.html"])
 
     def test_only_copy_inputs_and_only_ignore_document_generation_time(self):
         with tempfile.TemporaryDirectory() as tmp:

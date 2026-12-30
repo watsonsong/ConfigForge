@@ -16,7 +16,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 
 当前仓库配置的 workflow：
 
-- [性能对照](../../.github/workflows/performance.yml)在涉及 Rust、性能脚本或基准的 main 分支 PR 上运行，也可手动指定基线。独立构建两版 CLI，使用相同的 Criterion 夹具。正确性或测量失败会报错。性能告警按用例或工程自动复测一次，保留两次结果并写入任务摘要。参见[复测与判定](build-benchmarks.md#第十二阶段与回归检查)。
+- [性能对照](../../.github/workflows/performance.yml)在涉及 Rust、性能脚本或基准的 main 分支 PR 上运行，也可手动指定基线。独立构建两版 CLI，使用相同的 Criterion 夹具。正确性或测量失败会报错。性能告警或 CLI 极端波动按用例或工程自动复测一次，保留两次结果并写入任务摘要。合成双目标文档每次跨秒重建，检查索引原始内容和修改时间。可在本地追加 [GameConfig 端到端对照](build-benchmarks.md#第十四阶段真实项目与文档回归)。参见[复测与判定](build-benchmarks.md#第十二阶段与回归检查)。
 - [CI](../../.github/workflows/ci.yml)：在 `main` 的 push / pull request 上运行 Ubuntu 格式检查、Clippy 和 `cargo test --locked`，通过后构建 Linux x64 GNU、Windows x64 和 macOS 26 ARM64、macOS 15 Intel 的 release binary，并运行各平台的核心测试。
 - [Release](../../.github/workflows/release.yml) 在指定提交复用以上 CI，额外构建 Linux x64 musl 并解压验证。musl 不重复运行跨平台集成套件。质量检查使用相同 quick profile，独立运行时测试范围见上文。
 

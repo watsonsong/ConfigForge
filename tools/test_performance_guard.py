@@ -69,6 +69,43 @@ class PerformanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cli_series([dict(rows[0], **bad), *rows[1:]], (None,))
 
+    def test_cross_second_docs_publication_excludes_warmup_and_parent(self):
+        pair = ("baseline", "candidate")
+        rows = [dict(case="docs", phase="rebuild", sample=i, variant=v, cross_second=True,
+                     document_rewrites=2 if v == "baseline" else 0,
+                     input_bytes=344, artifacts=4, artifact_bytes=90,
+                     artifacts_sha256="a" * 64, peak_rss_bytes=200, seconds=1,
+                     trace=dict(stages=[dict(name=name, duration_ms=t, status="succeeded")
+                                        for name,t in (("publication_journal", 2),
+                                                       ("publication_write", 3),
+                                                       ("publication_sync", 5),
+                                                       ("publication_prepare", 7 if i else 100),
+                                                       ("publication_cleanup", 4),
+                                                       ("finish_artifacts", 30))]))
+                for i in range(6) for v in (pair if i % 2 == 0 else pair[::-1])]
+        stats = cli_series(rows, ("rebuild",))["rebuild/seconds"]["publication"]
+        self.assertEqual(stats["baseline"]["document_rewrites"], 10)
+        self.assertEqual(stats["candidate"]["journals"], 5)
+        self.assertEqual(stats["baseline"]["max_prepare_ms"], 15)
+        self.assertEqual(stats["candidate"]["cleanup_ms"], 4)
+        for change in (dict(document_rewrites=1), dict(cross_second=False)):
+            with self.assertRaises(ValueError):
+                cli_series([rows[0], dict(rows[1], **change), *rows[2:]], ("rebuild",))
+
+    def test_tail_spike_rechecks_without_forcing_a_warning(self):
+        noisy = {"game": {"new/seconds": {"alert": False, "noisy": True}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            binary = {"cli": dest / "exe"}
+            binary["cli"].write_bytes(b"bin")
+            with patch("performance_guard.cpu", return_value={}), \
+                    patch("performance_guard.cli", return_value=noisy) as run:
+                report = compare(binary, binary, dest, [], dest / "fixture")
+            self.assertEqual(run.call_args.args[-1], {"game"})
+            self.assertEqual(run.call_args.kwargs["game_config"], dest / "fixture")
+            self.assertEqual(report["noisy_projects"], ["game"])
+            self.assertFalse(report["cli_warnings"])
+
     def test_only_repeated_alerts_are_confirmed(self):
         slow = [dict(ratio=1.3, lower=0.1)] * 2
         flat = [dict(ratio=1, lower=-0.1)] * 2

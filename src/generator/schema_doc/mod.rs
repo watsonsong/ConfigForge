@@ -47,7 +47,7 @@ impl ArtifactGenerator for SchemaDocGenerator {
         let config =
             schema_doc_export_config_from_options(input.output.clone(), input.options.clone())?;
         let doc = schema_doc_from_input(input, &config);
-        write_schema_doc_to_sink(&doc, &config, sink)
+        write_schema_doc_to_sink(doc, &config, sink)
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<PathBuf>> {

@@ -112,6 +112,24 @@ def cpu(before, after, output, selected=None):
     return results
 
 
+def publication_stats(group, variant):
+    rows = [r for r in group if r["variant"] == variant and r["sample"]]
+    stages = [r["trace"]["stages"] for r in rows]
+
+    def durations(*names):
+        return [sum(s["duration_ms"] for s in trace if s.get("name") in names)
+                for trace in stages]
+
+    # Some paths include write, sync or clone in prepare. Add only siblings,
+    # never the inclusive finish_artifacts parent.
+    prep = durations("publication_clone", "publication_write", "publication_sync", "publication_prepare")
+    cleanup = durations("publication_cleanup")
+    return dict(journals=sum(any(s.get("name") == "publication_journal" for s in t) for t in stages),
+                document_rewrites=sum(r.get("document_rewrites", 0) for r in rows),
+                prepare_ms=statistics.median(prep), max_prepare_ms=max(prep),
+                cleanup_ms=statistics.median(cleanup), max_cleanup_ms=max(cleanup))
+
+
 def cli_series(records, phases, hashes=None):
     if hashes is not None and any(r["binary_sha256"] != hashes[r["variant"]] or r["jobs"] != 4
                                   for r in records):
@@ -125,12 +143,21 @@ def cli_series(records, phases, hashes=None):
         if [(r["sample"], r["variant"]) for r in group] != [
                 (i, v) for i in range(6) for v in (variants if i % 2 == 0 else variants[::-1])]:
             raise ValueError("unpaired CLI samples")
-        for field in ("case", "input_bytes", "artifacts", "artifact_bytes", "artifacts_sha256"):
+        fields = ("case", "input_bytes", "artifacts", "artifact_bytes", "artifacts_sha256")
+        if group[0]["case"] == "game-config":
+            fields += ("input_sha256",)
+        for field in fields:
             if not group[0][field] or any(r[field] != group[0][field] for r in group):
                 raise ValueError(f"inconsistent {field}")
         for r in group:
             if not r["trace"]["stages"] or any(s["status"] != "succeeded" for s in r["trace"]["stages"]):
                 raise ValueError("failed build stage")
+        if group[0]["case"] in ("docs", "game-config"):
+            for r in group:
+                if not r["cross_second"] or not 0 <= r["document_rewrites"] <= 2:
+                    raise ValueError("invalid cross-second documentation sample")
+                if r["variant"] == "candidate" and r["document_rewrites"]:
+                    raise ValueError("unexpected document rewrite")
         for field in ("seconds", "peak_rss_bytes"):
             if any(not math.isfinite(r[field]) or r[field] <= 0 for r in group):
                 raise ValueError("invalid CLI measurement")
@@ -142,11 +169,16 @@ def cli_series(records, phases, hashes=None):
                 before=a, after=b, ratio=b / a, slower=slower,
                 max_before=max(old), max_after=max(new), noisy=max(old) > 3*a or max(new) > 3*b,
                 alert=b > 1.2 * a and slower >= 4)
+        results[f"{phase or 'full'}/seconds"]["publication"] = {
+            v: publication_stats(group, v) for v in variants
+        }
     return results
 
 
-def cli(before, after, output, hashes, selected=None):
+def cli(before, after, output, hashes, selected=None, *, game_config=None):
     cases = (
+        ("docs", ["benchmark_projects.py", "--docs", "--cross-second", "--stable-docs"],
+         ("new", "rebuild")),
         ("catalog", ["benchmark_projects.py", "--targets", "split", "--catalog-update",
                      "--rows", "20000"], ("new", "rebuild", "updated")),
         ("secondary", ["benchmark_projects.py", "--targets", "split", "--secondary-update",
@@ -155,6 +187,10 @@ def cli(before, after, output, hashes, selected=None):
         ("publication", ["benchmark.py", "publication", "--publication-updates", "32"],
          ("new", "unchanged", "updated")),
     )
+    if game_config is not None:
+        cases += (("game", ["benchmark_projects.py", "--game-config", game_config,
+                            "--game-update", "--cross-second", "--stable-docs"],
+                   ("new", "rebuild", "updated")),)
     results = {}
     for name, (script, *args), phases in cases:
         if selected is not None and name not in selected:
@@ -174,26 +210,29 @@ def alerts(cpu_results, projects):
              for key, sample in metrics.items() if sample["alert"]])
 
 
-def compare(before, after, output, recheck):
+def compare(before, after, output, recheck, game_config=None):
     hashes = {name: hashlib.sha256(binary["cli"].read_bytes()).hexdigest()
               for name, binary in (("baseline", before), ("candidate", after))}
     timings = cpu(before, after, output)
-    projects = cli(before, after, output, hashes)
+    projects = cli(before, after, output, hashes, game_config=game_config)
     first_cpu, first_cli = alerts(timings, projects)
     # Never discard the initial pair or use a retry to hide a correctness error.
     cpu_keys = set(first_cpu) | set(recheck)
-    cli_cases = {key.split("/")[0] for key in first_cli}
+    noisy = sorted(case for case, metrics in projects.items()
+                   if any(item.get("noisy") for item in metrics.values()))
+    cli_cases = {key.split("/")[0] for key in first_cli} | set(noisy)
     retry = output / "recheck"
     retry.mkdir()
     checked_cpu = cpu(before, after, retry, cpu_keys) if cpu_keys else {}
-    checked_cli = cli(before, after, retry, hashes, cli_cases) if cli_cases else {}
+    checked_cli = (cli(before, after, retry, hashes, cli_cases, game_config=game_config)
+                   if cli_cases else {})
     second_cpu, second_cli = alerts(checked_cpu, checked_cli)
     failures = sorted(set(first_cpu) & set(second_cpu))
     warnings = sorted(set(first_cli) & set(second_cli))
     unstable = sorted((set(first_cpu) ^ set(second_cpu)) | (set(first_cli) ^ set(second_cli)))
     return dict(cpu=timings, cli=projects, cli_sha256=hashes,
                 recheck=dict(cpu=checked_cpu, cli=checked_cli),
-                initial_cpu=first_cpu, initial_cli=first_cli,
+                initial_cpu=first_cpu, initial_cli=first_cli, noisy_projects=noisy,
                 cpu_regressions=failures, cli_warnings=warnings, unconfirmed=unstable)
 
 
@@ -209,11 +248,16 @@ def environment():
                 fixture_sha256=fixture.hexdigest())
 
 
+def game_identity(log):
+    return next(json.loads(line)["input_sha256"] for line in log.read_text().splitlines())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path, help="directory containing the baseline source")
     parser.add_argument("output", type=Path, help="new directory for raw samples and report")
     parser.add_argument("--strict", action="store_true", help="fail on a confirmed CPU regression")
+    parser.add_argument("--game-config", type=Path, help="include a copied local GameConfig project")
     parser.add_argument("--history", type=Path, help="directory of previous run directories")
     parser.add_argument("--recheck", action="append", default=[],
                         choices=[f"{s}/{k}" for s, cases in SUITES.items() for k in cases],
@@ -228,8 +272,15 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         before, after = (build(root, Path(tmp) / label)
                          for root, label in ((base, "before"), (ROOT, "after")))
-        report = compare(before, after, output, args.recheck)
+        report = compare(before, after, output, args.recheck, args.game_config)
     report["environment"] = environment()
+    if args.game_config:
+        # Bind history to the measured input bytes. No private
+        # paths or project data need to be copied into the summary.
+        report["environment"]["game_sha256"] = game_identity(output / "game.jsonl")
+        retry = output / "recheck/game.jsonl"
+        if retry.exists() and game_identity(retry) != report["environment"]["game_sha256"]:
+            raise ValueError("GameConfig changed between passes")
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     from performance_summary import write_summary
     write_summary(report, output, args.history)

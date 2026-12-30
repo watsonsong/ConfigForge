@@ -338,7 +338,7 @@ fn build_target_inner(
 
     let reused = sink.reused_count();
     let detail = (reused > 0).then(|| {
-        if targets.len() == 1 {
+        if targets.len() == 1 && !targets[0].exports.iter().any(|e| e.type_id == "schema_doc") {
             format!("reused_runtime_files={reused}")
         } else {
             format!("reused_files={reused}")

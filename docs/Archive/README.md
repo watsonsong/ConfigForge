@@ -30,6 +30,7 @@
 
 ## 性能测量
 
+- [动态文档、发布清理与零变更构建](2026-12-30-document-reuse.md) · [逐轮记录](2026-12-30-document-reuse.json)
 - [发布准备、JSON 编码和增量固定开销](2026-12-30-publication-sync.md) · [逐轮记录](2026-12-30-publication-sync.json)
 - [覆盖发布、分索引复用与解析回归检查](2026-12-30-parsing.md) · [逐轮记录](2026-12-30-parsing.json)
 - [发布预检、索引列依赖与复杂结构体生成](2026-12-30-encoding.md) · [逐轮记录](2026-12-30-encoding.json)

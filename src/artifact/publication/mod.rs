@@ -147,13 +147,17 @@ fn is_link(meta: &fs::Metadata) -> bool {
 }
 
 fn regular(path: &Path) -> Result<bool> {
+    Ok(regular_metadata(path)?.is_some())
+}
+
+fn regular_metadata(path: &Path) -> Result<Option<fs::Metadata>> {
     let Some(meta) = metadata(path)? else {
-        return Ok(false);
+        return Ok(None);
     };
     if !meta.is_file() || is_link(&meta) {
         return Err(conflict(path, "expected a regular file without aliases"));
     }
-    Ok(true)
+    Ok(Some(meta))
 }
 
 const CHECKSUM_BUFFER: usize = 32 * 1024;
@@ -215,15 +219,36 @@ fn check_relative(path: &Path) -> Result<()> {
 
 // Validate each component before reading, backing up or deleting a recorded path.
 // Canonicalizing a stale path could silently redirect deletion into another tree.
-fn check_output(root: &Path, path: &Path) -> Result<()> {
+fn check_output(root: &Path, path: &Path) -> Result<Option<fs::Metadata>> {
     check_relative(path)?;
     let mut parent = root.to_owned();
     for part in path.parent().into_iter().flat_map(Path::components) {
         parent.push(part);
         directory(&parent, false)?;
     }
-    regular(&root.join(path))?;
-    Ok(())
+    regular_metadata(&root.join(path))
+}
+
+// The project root is canonical. check_output rejects non-relative paths,
+// symlinks at every level and non-files, so a verified Unix file already
+// has the exact identity used by batch_conflict_key, including hard links.
+// Do not cache this across phases or reuse it for an unverified spelling.
+fn checked_output_key(
+    boundary: &ConflictRoot<'_>,
+    root: &Path,
+    relative: &Path,
+    dest: &Path,
+) -> Result<PathBuf> {
+    let meta = check_output(root, relative)?;
+    #[cfg(unix)]
+    if let Some(meta) = meta
+        && dest.strip_prefix(root).ok() == Some(relative)
+    {
+        return Ok(super::path::file_identity_key(&meta));
+    }
+    #[cfg(not(unix))]
+    let _ = meta;
+    batch_conflict_key(Some(boundary), dest)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -232,7 +257,9 @@ fn valid_id(id: &str) -> bool {
     })
 }
 
-fn stage(root: &Path) -> Result<TempDir> {
+// Reclaim abandoned owned directories under the publication lock even
+// on cache hits. A clean build does not need a new directory or marker.
+fn prepare_stage(root: &Path) -> Result<Stage> {
     let base = root.join(STATE).join("staging");
     directory(&base, true)?;
     for entry in fs::read_dir(&base).map_err(io_error(&base))? {
@@ -250,11 +277,36 @@ fn stage(root: &Path) -> Result<TempDir> {
             fs::remove_dir_all(&path).map_err(io_error(&path))?;
         }
     }
+    Ok(Stage { base, dir: None })
+}
+
+#[derive(Debug)]
+struct Stage {
+    base: PathBuf,
+    dir: Option<TempDir>,
+}
+
+impl Stage {
+    fn dir(&mut self) -> Result<&TempDir> {
+        if self.dir.is_none() {
+            directory(&self.base, false)?;
+            self.dir = Some(create_stage(&self.base)?);
+        }
+        Ok(self.dir.as_ref().unwrap())
+    }
+}
+
+#[cfg(test)]
+fn stage(root: &Path) -> Result<TempDir> {
+    create_stage(&prepare_stage(root)?.base)
+}
+
+fn create_stage(base: &Path) -> Result<TempDir> {
     let dir = tempfile::Builder::new()
         .prefix("build-")
         .rand_bytes(16)
-        .tempdir_in(&base)
-        .map_err(io_error(&base))?;
+        .tempdir_in(base)
+        .map_err(io_error(base))?;
     fs::write(dir.path().join(".owner"), MARKER).map_err(io_error(dir.path()))?;
     Ok(dir)
 }
@@ -262,7 +314,7 @@ fn stage(root: &Path) -> Result<TempDir> {
 #[derive(Debug)]
 pub(crate) struct Publication {
     root: PathBuf,
-    stage: Option<TempDir>,
+    stage: Option<Stage>,
     inline: BTreeMap<PathBuf, Box<[u8]>>,
     inline_bytes: usize,
     reuse: BTreeMap<String, reuse::Reuse>,
@@ -371,12 +423,15 @@ impl Publication {
                 let files = manifest.files.iter().collect::<Vec<_>>();
                 // Fold in manifest order, including ownership errors.
                 let keys = ordered_results(&files, |_, &(relative, record)| {
-                    Ok(check_output(&root, relative).and_then(|()| {
-                        if !valid_digest(&record.sha256) {
-                            return Err(conflict(&path, "invalid manifest checksum"));
-                        }
-                        batch_conflict_key(Some(&boundary), &root.join(relative))
-                    }))
+                    Ok(
+                        checked_output_key(&boundary, &root, relative, &root.join(relative))
+                            .and_then(|key| {
+                                if !valid_digest(&record.sha256) {
+                                    return Err(conflict(&path, "invalid manifest checksum"));
+                                }
+                                Ok(key)
+                            }),
+                    )
                 })?;
                 for ((relative, _), key) in files.into_iter().zip(keys) {
                     let key = key?;
@@ -403,7 +458,7 @@ impl Publication {
         }
 
         let stage = (mode == ArtifactWriteMode::TempCommit)
-            .then(|| stage(&root))
+            .then(|| prepare_stage(&root))
             .transpose()?;
         Ok(Self {
             root,
@@ -486,14 +541,16 @@ impl Publication {
         true
     }
 
-    pub(super) fn staged_path(&self, path: &Path) -> Result<PathBuf> {
+    pub(super) fn staged_path(&mut self, path: &Path) -> Result<PathBuf> {
+        let relative = self.relative(path)?;
         Ok(self
             .stage
-            .as_ref()
+            .as_mut()
             .expect("temp-commit stage")
+            .dir()?
             .path()
             .join("files")
-            .join(self.relative(path)?))
+            .join(relative))
     }
 
     pub(super) fn finish(
@@ -525,10 +582,9 @@ impl Publication {
             let Some((target, task)) = &tasks[&entry.path] else {
                 return Ok(None);
             };
-            let key = batch_conflict_key(Some(&boundary), &entry.path)?;
-            self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
             let path = self.relative(&entry.path)?;
-            check_output(&self.root, &path)?;
+            let key = checked_output_key(&boundary, &self.root, &path, &entry.path)?;
+            self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
             let dest = self.root.join(&path);
             check_protected(&dest, &protected)?;
             let reused = self.reused_size(&entry.path).is_some();
@@ -640,8 +696,9 @@ impl Publication {
                     } else {
                         let path = self
                             .stage
-                            .as_ref()
+                            .as_mut()
                             .unwrap()
+                            .dir()?
                             .path()
                             .join(&manifest)
                             .with_extension("staged");
@@ -658,9 +715,18 @@ impl Publication {
             }
         }
         changes.extend(manifests);
-        if let Some(stage) = self.stage {
+        if let Some(mut stage) = self.stage {
             mark("publication_diff");
-            transaction::commit(&self.root, &stage, changes, &sources, &self.protected, mark)?;
+            if !changes.is_empty() {
+                transaction::commit(
+                    &self.root,
+                    stage.dir()?,
+                    changes,
+                    &sources,
+                    &self.protected,
+                    mark,
+                )?;
+            }
             for (hints, records) in reuse_records {
                 hints.save(&records);
             }
@@ -963,7 +1029,14 @@ mod tests {
         assert!(publication.buffer_stage("client"));
         // Leave four retained bytes for this test, then exercise disk fallback.
         publication.inline_bytes = INLINE_BUDGET - 4;
-        let stage = publication.stage.as_ref().unwrap().path().join("files");
+        let stage = publication
+            .stage
+            .as_mut()
+            .unwrap()
+            .dir()
+            .unwrap()
+            .path()
+            .join("files");
         sink.set_publication(publication);
         let names = ["empty", "flushed", "big", "kept", "spill"];
         sink.reserve_task_paths(
@@ -1093,7 +1166,11 @@ mod tests {
         ));
         assert!(!abandoned.exists());
         assert!(foreign.join("keep").exists());
-        let active = publication.stage.as_ref().unwrap().path().to_owned();
+        let mut publication = publication;
+        let stage = publication.stage.as_mut().unwrap();
+        assert!(stage.dir.is_none());
+        assert_eq!(fs::read_dir(&stage.base).unwrap().count(), 1);
+        let active = stage.dir().unwrap().path().to_owned();
         assert!(active.exists());
         drop(publication);
         assert!(!active.exists());

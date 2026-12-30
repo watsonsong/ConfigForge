@@ -612,3 +612,73 @@ fn inline_batch_joins_sync_before_checking_and_never_applies_bad_bytes() {
         assert_eq!(checksum(&journal.paths(root, i).new).unwrap(), change.after);
     }
 }
+
+#[test]
+fn fresh_cleanup_preserves_unexpected_backups_and_committed_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut journal = replacements(root, 4);
+    for change in &mut journal.changes {
+        change.before = None;
+    }
+    let marker = root.join(COMMITTED);
+    fs::write(&marker, b"committed").unwrap();
+    let old = journal.paths(root, 2).old;
+    fs::write(&old, b"external").unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    assert!(pool.install(|| journal.clean(root)).is_err());
+    assert_eq!(fs::read(&old).unwrap(), b"external");
+    assert!(marker.exists());
+    fs::remove_file(&old).unwrap();
+    pool.install(|| journal.clean(root)).unwrap();
+    assert!(!marker.exists());
+}
+
+#[test]
+#[ignore = "release comparison of fresh backup checks"]
+fn benchmark_fresh_cleanup() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut journal = replacements(root, 92);
+    for change in &mut journal.changes {
+        change.before = None;
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let sample = |optimized| {
+        let marker = root.join(COMMITTED);
+        fs::write(&marker, b"committed").unwrap();
+        let elapsed = pool.install(|| {
+            let start = std::time::Instant::now();
+            if optimized {
+                journal.clean(root).unwrap();
+            } else {
+                for i in 0..journal.changes.len() {
+                    let dest = root.join(&journal.changes[i].path);
+                    let prefix = format!(".configforge-{}-{i}", journal.id);
+                    let old = dest.with_file_name(format!("{prefix}.old"));
+                    let _new = dest.with_file_name(format!("{prefix}.new"));
+                    assert!(checksum(&old).unwrap().is_none());
+                }
+                remove_journal(root, COMMITTED).unwrap();
+            }
+            start.elapsed().as_nanos()
+        });
+        assert!(!marker.exists());
+        elapsed
+    };
+    for i in 0..51 {
+        let (a, b) = if i % 2 == 0 {
+            (sample(false), sample(true))
+        } else {
+            let b = sample(true);
+            (sample(false), b)
+        };
+        println!("cleanup {i} {a} {b}");
+    }
+}

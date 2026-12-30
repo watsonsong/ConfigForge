@@ -377,15 +377,6 @@ impl ArtifactSink {
             state
                 .conflict_keys
                 .insert(conflict_key, normalized_path.clone());
-            let temp_path = match (&state.publication, self.mode, report) {
-                (Some(publication), ArtifactWriteMode::TempCommit, false) => {
-                    Some(publication.staged_path(&normalized_path)?)
-                }
-                (None, ArtifactWriteMode::TempCommit, false) => {
-                    Some(temp_path_for(&normalized_path, index))
-                }
-                _ => None,
-            };
             let buffer_stage = state.publication.as_ref().is_some_and(|publication| {
                 state
                     .tasks
@@ -397,6 +388,20 @@ impl ArtifactSink {
                 .publication
                 .as_ref()
                 .and_then(|p| p.reused_size(&normalized_path));
+            let temp_path = match (&mut state.publication, self.mode, report) {
+                (Some(_), ArtifactWriteMode::TempCommit, false)
+                    if buffer_stage || reused.is_some() =>
+                {
+                    None
+                }
+                (Some(publication), ArtifactWriteMode::TempCommit, false) => {
+                    Some(publication.staged_path(&normalized_path)?)
+                }
+                (None, ArtifactWriteMode::TempCommit, false) => {
+                    Some(temp_path_for(&normalized_path, index))
+                }
+                _ => None,
+            };
             (index, temp_path, report, buffer_stage, reused)
         };
 
@@ -430,10 +435,13 @@ impl ArtifactSink {
                 }
             },
             ArtifactWriteMode::TempCommit if buffer_stage => {
-                let path = temp_path.clone().expect("managed staging path");
                 ArtifactWriteTarget::Staging(BufWriter::with_capacity(
                     STAGING_BUFFER_BYTES,
-                    StagingFile { path, file: None },
+                    StagingFile {
+                        sink: self.inner.clone(),
+                        destination: normalized_path.clone(),
+                        file: None,
+                    },
                 ))
             }
             ArtifactWriteMode::TempCommit => {
@@ -636,6 +644,9 @@ impl ArtifactWriteStream {
             return Err(ConfigForgeError::WriteFile { path, source });
         }
 
+        if let ArtifactWriteTarget::Staging(writer) = &self.target {
+            self.temp_path = writer.get_ref().file.as_ref().map(|(_, path)| path.clone());
+        }
         // Close staged files before publication (including on Windows).
         if let ArtifactWriteTarget::Report(file) =
             std::mem::replace(&mut self.target, ArtifactWriteTarget::Count)
@@ -711,9 +722,7 @@ impl Drop for ArtifactWriteStream {
             {
                 // Discard incomplete bytes without opening a new file on drop.
                 let (stage, _) = writer.into_parts();
-                if stage.file.is_none() {
-                    return;
-                }
+                self.temp_path = stage.file.map(|(_, path)| path);
             }
             if let Some(temp_path) = &self.temp_path {
                 let _ = fs::remove_file(temp_path);
@@ -726,22 +735,33 @@ impl Drop for ArtifactWriteStream {
 // file only on overflow, explicit flush, or exhaustion of its byte budget.
 #[derive(Debug)]
 pub(super) struct StagingFile {
-    path: PathBuf,
-    file: Option<File>,
+    sink: Arc<ArtifactSinkInner>,
+    destination: PathBuf,
+    file: Option<(File, PathBuf)>,
 }
 
 impl Write for StagingFile {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.file.is_none() {
-            fs::create_dir_all(self.path.parent().expect("private staging directory"))?;
-            self.file = Some(File::create_new(&self.path)?);
+            // Resolve once on spill. The lock protects lazy stage creation,
+            // and is released before opening or writing the file.
+            let path = self
+                .sink
+                .lock_state()
+                .publication
+                .as_mut()
+                .ok_or_else(|| io::Error::other("publication already closed"))?
+                .staged_path(&self.destination)
+                .map_err(io::Error::other)?;
+            fs::create_dir_all(path.parent().expect("private staging directory"))?;
+            self.file = Some((File::create_new(&path)?, path));
         }
-        self.file.as_mut().unwrap().write(buf)
+        self.file.as_mut().unwrap().0.write(buf)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.file {
-            Some(file) => file.flush(),
+            Some((file, _)) => file.flush(),
             None => Ok(()),
         }
     }

@@ -219,16 +219,18 @@ pub(super) fn artifact_state_error(
 
 #[cfg(unix)]
 pub(super) fn existing_file_identity_key(path: &Path) -> Option<PathBuf> {
-    use std::os::unix::fs::MetadataExt;
-
     let metadata = fs::metadata(path).ok()?;
-    metadata.is_file().then(|| {
-        PathBuf::from(format!(
-            "configforge-inode-key/{}/{}",
-            metadata.dev(),
-            metadata.ino()
-        ))
-    })
+    metadata.is_file().then(|| file_identity_key(&metadata))
+}
+
+#[cfg(unix)]
+pub(super) fn file_identity_key(metadata: &fs::Metadata) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    PathBuf::from(format!(
+        "configforge-inode-key/{}/{}",
+        metadata.dev(),
+        metadata.ino()
+    ))
 }
 
 #[cfg(not(unix))]
