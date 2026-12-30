@@ -93,7 +93,7 @@ public class MessagePackRuntimeDataReader
     public const string DistributionMode = "copyable-template";
     public const string ParserBackend = "configforge-dependency-free-messagepack-subset";
     public const string ParserBackendVersion = "0.1";
-    public const string AdapterSupportLevel = "legacy-bootstrap";
+    public const string AdapterSupportLevel = "limited";
 
     private readonly Stack<object?> _stack = new();
 

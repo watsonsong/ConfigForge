@@ -104,7 +104,7 @@ pub(super) fn validate_runtime_interface_options(options: &CSharpCodegenOptions)
         RuntimeInterfaceEmit::Reference
     ) {
         return Err(validation_error(
-            "runtime_interface_emit=reference is not supported for C# yet; use copy or none. C# JSON copy adapters target System.Text.Json; MessagePack copy adapters are legacy-bootstrap until runtime/csharp/messagepack_csharp_reader lands.",
+            "runtime_interface_emit=reference is not supported for C# yet; use copy or none. C# JSON copy adapters target System.Text.Json; MessagePack copy adapters support a limited subset without external dependencies.",
         ));
     }
     if matches!(options.runtime_interface, RuntimeInterfaceMode::External)

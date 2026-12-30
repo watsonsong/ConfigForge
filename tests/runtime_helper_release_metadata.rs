@@ -255,7 +255,7 @@ fn runtime_reader_parser_backend_metadata_stays_in_sync() {
         "runtime/csharp/messagepack_reader/MessagePackRuntimeDataReader.cs",
         "configforge-dependency-free-messagepack-subset",
         "0.1",
-        "legacy-bootstrap",
+        "limited",
     );
     assert_csharp_parser_backend(
         "runtime/csharp/binary_reader/BinaryRuntimeDataReader.cs",
@@ -266,15 +266,15 @@ fn runtime_reader_parser_backend_metadata_stays_in_sync() {
 
     assert_java_parser_backend(
         "runtime/java/json_reader/src/configforge/runtime/json/ConfigForgeJsonRuntimeDataReader.java",
-        "configforge-jdk-json-bootstrap",
+        "configforge-jdk-json",
         "0.1",
-        "legacy-bootstrap",
+        "limited",
     );
     assert_java_parser_backend(
         "runtime/java/messagepack_reader/src/configforge/runtime/messagepack/ConfigForgeMessagePackRuntimeDataReader.java",
         "configforge-jdk-messagepack-subset",
         "0.1",
-        "legacy-bootstrap",
+        "limited",
     );
     assert_java_parser_backend(
         "runtime/java/binary_reader/src/configforge/runtime/binary/ConfigForgeBinaryRuntimeDataReader.java",

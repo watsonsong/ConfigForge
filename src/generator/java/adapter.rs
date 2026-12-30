@@ -9,8 +9,8 @@ pub(super) fn render_standard_runtime_adapters(content: &mut impl CodeWriterLike
         "Json",
         "configforge.runtime.json.ConfigForgeJsonRuntimeDataLoader",
         "configforge.runtime.json.ConfigForgeJsonRuntimeDataReader",
-        "configforge-jdk-json-bootstrap",
-        "legacy-bootstrap",
+        "configforge-jdk-json",
+        "limited",
     );
     render_java_standard_runtime_adapter(
         content,
@@ -18,7 +18,7 @@ pub(super) fn render_standard_runtime_adapters(content: &mut impl CodeWriterLike
         "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataLoader",
         "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataReader",
         "configforge-jdk-messagepack-subset",
-        "legacy-bootstrap",
+        "limited",
     );
     render_java_standard_runtime_adapter(
         content,

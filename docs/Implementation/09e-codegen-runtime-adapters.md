@@ -29,13 +29,15 @@
 | C++ JSON | `runtime/cpp/rapidjson_reader` | stable / CMake target | RapidJSON，显式启用。 |
 | C++ MessagePack | `runtime/cpp/msgpackc_reader` | stable / CMake target | msgpack-cxx，显式启用。 |
 | C# JSON | `runtime/csharp/json_reader`、`system_text_json_reader` | stable / copyable template | System.Text.Json；后者明确 backend identity。 |
-| C# MessagePack | `runtime/csharp/messagepack_reader` | legacy-bootstrap / copyable template | dependency-free subset parser。 |
+| C# MessagePack | `runtime/csharp/messagepack_reader` | limited / copyable template | dependency-free subset parser。 |
 | C# bin | `runtime/csharp/binary_reader` | stable / copyable template | ConfigForge binary。 |
-| Java JSON | `runtime/java/json_reader` | legacy-bootstrap / copyable template | JDK-only 手写 parser。 |
-| Java MessagePack | `runtime/java/messagepack_reader` | legacy-bootstrap / copyable template | JDK-only subset parser。 |
+| Java JSON | `runtime/java/json_reader` | limited / copyable template | JDK-only 手写 parser。 |
+| Java MessagePack | `runtime/java/messagepack_reader` | limited / copyable template | JDK-only subset parser。 |
 | Java bin | `runtime/java/binary_reader` | stable / copyable template | ConfigForge binary。 |
 
-目录与 metadata 以源码 package/template 为准；`legacy-bootstrap` 仍有测试覆盖，但不是 library-bound 标准 parser 的生产承诺。C# MessagePack-CSharp、Java Jackson JSON/MessagePack 为后续适配方向，当前不存在可直接依赖的对应 package。Fetch/browser loader 尚未提供，不应放进当前目录树。
+`limited` 表示模板只承诺读取 ConfigForge 导出器使用的格式子集，不承诺通用解析器的全部输入。Java JSON 的 backend 为 `configforge-jdk-json`。生成注释与模板常量须一致，更新时一起重新生成代码和复制模板。二进制格式及 reader contract 版本不变。支持级别和 backend 的回归见[发布元数据测试](../../tests/runtime_helper_release_metadata.rs)。
+
+Fetch/browser loader 尚未提供，不应放进当前目录树。
 
 ## Contract 与 metadata
 
@@ -95,6 +97,6 @@ target_link_libraries(game_config_runtime PRIVATE
 | [runtime_reader_compliance](../../tests/fixtures/runtime_reader_compliance/) | reader missing/null、scalar、container、path/index、decode limits、错误 kind/code 与格式非法 payload。 | 不依赖业务 generated API，不重复完整工程流水线。 |
 | [standard_project](../../tests/fixtures/standard_project/) | build/export/generated API、target filtering、index/relation、真实 runtime glue 与 package 接入。 | 少量真实端到端场景，不复制所有 reader 边界。 |
 
-JSON 提供可读 canonical payload；MessagePack/bin materialization 复用相同逻辑用例，格式独有 negative cases 单列。不能缺少某 backend 时静默用 JSON 或 bootstrap parser 代跑。Rust、TypeScript、C++、C#、Java runner 均覆盖 JSON/MessagePack/bin，必需工具、skip 与网络策略只在 [测试矩阵](../Tech/test-ci-matrix.md)维护。
+JSON 提供可读 canonical payload；MessagePack/bin materialization 复用相同逻辑用例，格式独有 negative cases 单列。不能缺少某 backend 时静默用 JSON 或其他解析器 代跑。Rust、TypeScript、C++、C#、Java runner 均覆盖 JSON/MessagePack/bin，必需工具、skip 与网络策略只在 [测试矩阵](../Tech/test-ci-matrix.md)维护。
 
 Release gate 包括 Rust core package verification 与 adapter package file-list、TypeScript npm pack dry-run、C++ install/find_package、metadata drift 和 compliance。Rust adapter 依赖尚未发布的 core 时，正式 registry verification 需按 core → adapters 发布顺序执行；仓库本地源码测试不等价于 registry 已发布。

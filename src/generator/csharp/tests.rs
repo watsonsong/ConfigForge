@@ -267,7 +267,7 @@ fn emits_csharp_standard_runtime_adapters_when_requested() {
     assert!(
         content.contains("Json runtime adapter backend: System.Text.Json; support level: stable.")
     );
-    assert!(content.contains("MessagePack runtime adapter backend: configforge-dependency-free-messagepack-subset; support level: legacy-bootstrap."));
+    assert!(content.contains("MessagePack runtime adapter backend: configforge-dependency-free-messagepack-subset; support level: limited."));
 }
 
 #[test]

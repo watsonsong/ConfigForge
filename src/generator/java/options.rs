@@ -85,7 +85,7 @@ pub(super) fn validate_runtime_interface_options(options: &JavaCodegenOptions) -
         RuntimeInterfaceEmit::Reference
     ) {
         return Err(validation_error(
-            "runtime_interface_emit=reference is not supported for Java yet; use copy or none. Java JSON and MessagePack copy adapters are legacy-bootstrap until runtime/java/jackson_reader and runtime/java/jackson_messagepack_reader land."
+            "runtime_interface_emit=reference is not supported for Java yet; use copy or none. Java JSON and MessagePack copy adapters use JDK-only parsers with limited format support."
                 .to_owned(),
         ));
     }

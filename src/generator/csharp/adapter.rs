@@ -18,7 +18,7 @@ pub(super) fn render_standard_runtime_adapters(content: &mut impl CodeWriterLike
         "ConfigForge.Runtime.MessagePackReader.MessagePackRuntimeDataFileLoader",
         "ConfigForge.Runtime.MessagePackReader.MessagePackRuntimeDataReader",
         "configforge-dependency-free-messagepack-subset",
-        "legacy-bootstrap",
+        "limited",
     );
     render_csharp_standard_runtime_adapter(
         content,
