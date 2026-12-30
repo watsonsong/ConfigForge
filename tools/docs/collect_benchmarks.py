@@ -16,8 +16,11 @@ from benchmark import unique_object, validate_trace
 def excel(path, case):
     runs = [json.loads(line, object_pairs_hook=unique_object) for line in path.read_text(encoding="utf-8").splitlines()]
     fields = ("case", "jobs", "binary_sha256", "rows", "width", "input_bytes", "artifact_bytes", "artifacts_sha256")
-    if not runs:
-        raise ValueError("empty export series")
+    columns = set(fields) | set("sample variant phase iteration tables artifacts output_format "
+                                "peak_rss_bytes seconds input_blocks output_blocks stderr_bytes "
+                                "report_bytes trace".split())
+    if not runs or any(not isinstance(r, dict) or set(r) != columns for r in runs):
+        raise ValueError("empty or invalid export series")
     meta = {k: runs[0][k] for k in fields}
     expected = {(i, v, p) for i in range(6) for v in ("baseline", "candidate") for p in ("new", "rebuild")}
     if meta["case"] != case or meta["width"] != 10 or len(runs) != len(expected):
@@ -26,6 +29,11 @@ def excel(path, case):
     for r in runs:
         key = r["sample"], r["variant"], r["phase"]
         if (key not in expected or type(r["sample"]) is not int
+                or type(r["iteration"]) is not int or r["iteration"] != int(r["phase"] == "rebuild")
+                or type(r["artifacts"]) is not int
+                or any(type(r[k]) is not int or r[k] < 0 for k in ("stderr_bytes", "report_bytes"))
+                or any(v is not None and (type(v) is not int or v < 0)
+                       for v in (r["input_blocks"], r["output_blocks"]))
                 or any(type(r[k]) is not int or r[k] <= 0 for k in
                        ("jobs", "rows", "width", "input_bytes", "artifact_bytes", "peak_rss_bytes"))
                 or any(not re.fullmatch("[0-9a-f]{64}", r[k]) for k in ("binary_sha256", "artifacts_sha256"))
@@ -70,6 +78,9 @@ def criterion(directory):
 
 
 def collect(args):
+    if any(not isinstance(v, str) or not v.strip()
+           for v in (args.revision, args.cpu, args.platform, args.paired)):
+        raise ValueError("Missing public benchmark metadata")
     books = [excel(args.input / f"public-{case}.jsonl", case) for case in ("xlsx", "mixed-xlsx")]
     if len({(b["binary_sha256"], b["jobs"]) for b in books}) != 1:
         raise ValueError("Use the same CLI and job count")

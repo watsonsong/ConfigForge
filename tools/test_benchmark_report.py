@@ -139,16 +139,20 @@ class BenchmarkReportTest(unittest.TestCase):
     def test_public_workbook(self):
         from docs.collect_benchmarks import excel
         rows = [dict(self.records[0], case="xlsx", output_format="mixed", tables=1,
-                     width=10, artifacts=3, sample=i, phase=phase, variant=variant)
+                     width=10, artifacts=3, sample=i, phase=phase, variant=variant, iteration=int(phase == "rebuild"))
                 for i in range(6) for phase in ("new", "rebuild") for variant in ("baseline", "candidate")]
         for r in rows:
+            r.pop("platform")
+            r.pop("heavy_rules", None)
             if r["phase"] == "rebuild":
                 stages = r["trace"]["stages"]
                 r["trace"] = dict(r["trace"], stages=[s for s in stages if s["name"] not in BUILD_STAGES[17:24]])
         self.records = rows
         self.save()
         self.assertEqual(len(excel(self.file, "xlsx")["samples"]), 24)
-        for change in (dict(seconds=float("nan")), dict(peak_rss_bytes=True),
+        for change in (dict(iteration=1), dict(iteration=False), dict(unexpected=True),
+                       dict(artifacts=3.0), dict(input_blocks=-1), dict(stderr_bytes=True),
+                       dict(seconds=float("nan")), dict(peak_rss_bytes=True),
                        dict(trace=dict(rows[0]["trace"], total_duration_us=1))):
             rows[0] = dict(rows[0], **change)
             self.save()
