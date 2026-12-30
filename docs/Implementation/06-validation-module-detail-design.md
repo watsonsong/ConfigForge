@@ -37,7 +37,7 @@ Target 主路径：
 
 `validate_target_for_export` 将结果分为 `TargetValidation::Valid(ValidatedExportView)` 和 `Rejected(ValidationReport)`。只有成功分支可以构造数据任务输入。对外的校验入口保持原有 Result 与报告契约。前置配置和 source 错误不保证形成完整报告。
 
-构建内部的 `validate_named_export` 可将前两步合并为[分批解析与校验](05-data-module-detail-design.md#标量大表的分批校验)。只有逐批通过相同行级校验、无诊断且导出文本已核对的表才可释放解析值。类型支持、唯一性和索引检查仍在完整的可见行范围执行。其他表继续保留完整视图。后续步骤和成功、失败分支共用同一入口。
+构建内部的 `validate_batched_export` 可将前两步合并为[分批解析与校验](05-data-module-detail-design.md#标量大表的分批校验)。只有逐批通过相同行级校验、无诊断且导出文本已核对的表才可释放解析值。类型支持、唯一性和索引检查仍在完整的可见行范围执行。其他表继续保留完整视图。后续步骤和成功、失败分支共用同一入口。
 
 Full 入口用于库调用的完整数据集校验；普通 CLI 按选定 target 构建，没有独立 validate 子命令。
 

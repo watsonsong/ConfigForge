@@ -18,6 +18,8 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | regular | 10 × 1,000 | 每行 30 个整数字段，检查常规列宽下的耗时和内存 |
 | text | 10 × 1,000 | 每行两个整数和十个 259 字节的 UTF-8 字符串，衡量原文与解析结果同时保留的成本 |
 | nested | 5 × 2,000 | id 和一个 JSON Struct，每个 Struct 含 11 个 53 字节 UTF-8 字符串子字段，检查重复路径及派生文本成本 |
+| nested-large | 4 × 25,000 | 与 nested 同构，用于对照多格式导出 |
+| lists | 4 × 25,000 | id、16 个整数及 4 个含整数和字符串的结构体，每行 25 个叶子值 |
 | short-default | 5 × 2,000 | id 和 11 个空列，整数默认值为 1 |
 | long-default | 5 × 2,000 | id 和 11 个空列，使用 53 字节 UTF-8 字符串默认值 |
 | medium | 100 × 1,000 | 常规 CSV 导出 |
@@ -72,6 +74,17 @@ done
 ```
 
 每个方向分别去掉 sample 0，再按场景和 jobs 合并。多峰内存分布应同时报告各档实测值及出现次数，避免把两档之间的中位数当作典型内存需求。阶段 RSS 另行采样，避免将采样开销混入性能对照。
+
+## 复杂字段与二进制导出
+
+[第三阶段实测](../Archive/2026-12-30-binary.md)对照内存和耗时。用 `--output-format` 指定 `json`、`messagepack`、`bin` 或 `mixed`。后者同时写三种格式。每次发布后脚本核对文件数量和扩展名，在 CLI 计时外按相对路径汇总所有格式的 SHA-256，比较不同版本、并发度和轮次。该选项与 `--verify-json`、multi、errors、publication 和发布更新测试互斥。单次构建可另加 `--dry-run` 排查发布开销，届时只验证未写正式文件。两种模式都不进入公开基线。
+
+```bash
+python3 tools/benchmark.py million --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py lists --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
+python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
+```
 
 ## 复杂表规模对照
 

@@ -84,7 +84,7 @@ diagnostic foundation 位于底层共享层；`diagnostic::error` 是 crate API 
 
 ## 1.4 执行流水线与模块边界
 
-[执行流程](../Design/02-execution-pipeline.md#21-总体流程)定义阶段，[Build](10-build-module-detail-design.md)说明实际并行、错误优先级和发布屏障。生成器借用 `ValidatedExportView`，不可自行重复解析、过滤或查找资源。
+[执行流程](../Design/02-execution-pipeline.md#21-总体流程)定义阶段，[Build](10-build-module-detail-design.md)说明实际并行、错误优先级和发布屏障。生成器借用 `ValidatedExportView`，不可重新构建目标解析视图、过滤行或查找资源。[二进制编码器](13-runtime-binary-format-detail-design.md#1321-collectiontable-payload)可以调用 Data 的标量转换函数，将视图已核对的文本转成对应的线格式数值。
 
 ## 1.5 当前 Implementation 文档目录
 

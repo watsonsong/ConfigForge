@@ -30,6 +30,7 @@
 
 ## 性能测量
 
+- [复杂字段与二进制导出实测](2026-12-30-binary.md) · [逐轮记录](2026-12-30-binary.json)
 - [复杂表内存与校验优化实测](2026-12-30-validation.md) · [逐轮记录](2026-12-30-validation.json)
 
 - [发布与大表内存优化实测](2026-12-30-optimization.md) · [逐次测量](2026-12-30-optimization.json)

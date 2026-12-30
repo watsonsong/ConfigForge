@@ -14,7 +14,9 @@ ExportView 表示一个目标的可见数据范围。加载阶段先按生效标
 
 需要数据的目标在归一化后建立[类型化导出视图 `TypedExportView`](../../src/data/export_view.rs)。每张可见表的 `VisibleRow` 把过滤后的行映射回归一化表，`ResolvedTable` 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。
 
-对[符合条件的标量大表](../Implementation/05-data-module-detail-design.md#标量大表的分批校验)，JSON 和 MessagePack 导出可以逐批释放已校验的解析值。唯一性检查、外键和分组求和仍覆盖所有可见行。即使两行分属不同批次，整数键 `01` 和 `1` 仍触发重复诊断，外键仍按原文匹配。求和保持组内输入顺序，失败或警告保留相关行和来源。
+对[符合条件的标量大表](../Implementation/05-data-module-detail-design.md#标量大表的分批校验)，JSON、MessagePack 和二进制导出可以逐批释放已校验的解析值。二进制继续按 Schema 声明顺序编码，沿用原有数值范围与可选字段检查。唯一性检查、外键和分组求和仍覆盖所有可见行。即使两行分属不同批次，整数键 `01` 和 `1` 仍触发重复诊断，外键仍按原文匹配。求和保持组内输入顺序，失败或警告保留相关行和来源。
+
+常规导出优先保证速度。结构体和结构体列表由校验与各格式生成器共用一次解析结果。[嵌套成员与路径存储](../Implementation/05-data-module-detail-design.md)只共享结构信息，各行实际值、空对象、缺失字段和诊断来源相互独立。
 
 顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 [已校验导出视图 `ValidatedExportView`](../Implementation/06-validation-module-detail-design.md)。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。
 

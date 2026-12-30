@@ -64,9 +64,9 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 Resolved 数据提供共享类型解释：
 
 - ResolvedTable 保存与可见行对齐的 structured rows。ExportTableView 通过可见行索引借用原表的行来源，field_source 同时提供行来源、单元格来源和解析记录。Collection 合并时原地更新 base 行来源，首个非空 base 直接移交 rows、row_sources 和 cell_sources 三组数组。后续 base 按声明顺序追加，主键索引使用追加前行数加源内下标。override 按全局索引替换并保存被覆盖来源。单元格保留物理位置，路径按计划更新。
-- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，只保存该行实际存在的值。活跃 Fragment 并入后重新排序，Struct 子字段仍使用独立的局部键。解析失败按 Meta 声明顺序交给诊断回调。
+- 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，只保存该行实际存在的值。活跃 Fragment 并入后重新排序，Struct 和 Fragment 的成员由 [ResolvedStruct](../../src/data/resolved.rs) 按完整路径排序并紧凑存储。兄弟成员的路径共享相同前缀，按父路径的 UTF-8 字节长度跳过前缀和点号即可查找局部键。未出现的成员不占槽位，显式空对象与缺失父字段仍可区分。解析失败按 Meta 声明顺序交给诊断回调。
 - Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行，键按 `&str` 借用。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
-- 每次 `resolve_table_rows` 调用在当前表和 target 内创建字段及可见 Fragment 的路径。Struct 和内联 Fragment 第一次展开时通过 `OnceCell` 保存可见子字段的声明下标和完整路径。缓存按字段出现位置组织，不同前缀下的相同 Struct 各有自己的子路径。行值、布局及活跃 Fragment 列表仍逐行决定。
+- 每次 `resolve_table_rows` 调用在当前表和 target 内创建字段及可见 Fragment 的路径。Struct 和内联 Fragment 第一次展开时通过 `OnceCell` 保存可见子字段的声明下标和完整路径。缓存按字段出现位置组织，不同前缀下的相同 Struct 各有自己的子路径。行值、布局及活跃 Fragment 列表仍逐行决定。[结构体列表](../../src/data/resolver/struct_list.rs)在同一次表解析中按需缓存下标 0 至 15 的元素路径和子路径。JSON 与展开列共用同一位置的路径，其他下标使用临时路径。缓存不限制列表长度，也不保存值。
 - `ValueSourceTrace.raw_field_path` 从 `Arc<str>` 改为 `Arc<String>`，将每个值内的路径引用缩为一个指针。路径的 String 和内容由同一位置的各行共享。显式标注旧类型的 Rust 调用方需更新类型，读取文本可用 `.as_str()`。行键迭代及查找继续使用 `&str`。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
@@ -79,11 +79,11 @@ Validation 和 generator 优先读 resolved values；FK、unique/index、record 
 
 ### 标量大表的分批校验
 
-[构建入口](10-build-module-detail-design.md#105-metaanddata-export-task-编排)选用命名字段输出时，[校验入口](../../src/validation/entry.rs)允许普通外键和内置表级 `sum`。模型中存在字段校验器或其他显式校验器时，保留完整视图供规则读取。其余情况按表判定。
+[构建入口](10-build-module-detail-design.md#105-metaanddata-export-task-编排)仅选用 JSON、MessagePack、二进制数据输出时，[校验入口](../../src/validation/entry.rs)允许普通外键和内置表级 `sum`。模型中存在字段校验器或其他显式校验器时，保留完整视图供规则读取。其余情况按表判定。
 
 1. [目标视图](../../src/data/export_view.rs)沿用可见行和字段过滤。至少 4,096 条可见行的 Collection 才尝试分批。允许普通索引和字段唯一约束。dense、区间索引、Fragment、默认值、资源或复杂字段仍需完整解析。
 2. 每批最多 2,048 行，保留原行下标，复用常规解析和行级检查。逐行核对字段数、字段名、顺序、标量类型和导出原文。任一不符、解析失败或校验出现诊断，丢弃试算结果，按原路径重新解析和校验整表，以保留错误分组和物理位置。
-3. 全部批次通过后，视图仅保留可见行索引、字段和原表引用。再对整张可见表执行唯一性与索引检查，随后执行跨表外键和求和。需使用类型化数字时按原字段声明重新解析该值，保留整数宽度、符号和浮点语义。[命名字段序列化](../../src/data_artifact/named.rs)按可见行顺序借用已核对的文本。原始数据、来源与可见行仍随数据量增长，回退时还需要完整解析表。公开的视图构造入口保持完整解析。
+3. 全部批次通过后，视图仅保留可见行索引、字段和原表引用。再对整张可见表执行唯一性与索引检查，随后执行跨表外键和求和。需使用类型化数字时按原字段声明重新解析该值，保留整数宽度、符号和浮点语义。[命名字段序列化](../../src/data_artifact/named.rs)按可见行顺序借用已核对的文本。[二进制编码](13-runtime-binary-format-detail-design.md#1321-collectiontable-payload)按 Schema 顺序逐字段解析和写入。原始数据、来源与可见行仍随数据量增长，回退时还需要完整解析表。公开的视图构造入口保持完整解析。
 
 ## 5.5 CSV/XLSX reader
 

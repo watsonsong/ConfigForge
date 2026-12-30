@@ -55,6 +55,8 @@ row_n
 
 行顺序与现有 exporter 相同：经过 target table visibility、row_export 和 validation/normalization 后，保留 source order。每行内部按 table schema layout 顺序写出字段和 fragment。
 
+[编码器](../../src/generator/binary/encoder.rs)对[已分批校验的标量大表](05-data-module-detail-design.md#标量大表的分批校验)只收集一次可见字段。按可见行原序计算可选位图，用相同的标量解析函数和编码函数逐字段写出，保留 JavaScript 安全整数检查。复杂表直接读取完整的解析值，按声明顺序遍历可见字段与 Fragment。两条路径的 [位图](../../src/generator/binary/wire.rs) 都只计入可选槽位，每 256 位写满 32 字节后清零复用，末块仅写有效字节。块间无长度头或填充。
+
 ### 13.2.2 ObjectTable payload
 
 ```text

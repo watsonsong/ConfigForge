@@ -18,7 +18,7 @@
   → 逐目标执行（合并来源 → MetaOnly 生成 → 按需执行数据分支）
   → 完成写出
 ```
-数据分支依次执行归一化、构建 `TypedExportView`、校验与资源补齐。成功后将 `ValidatedExportView` 交给依赖数据的生成器。仅由 JSON 或 MessagePack 消费的标量大表可[分批校验](../Implementation/05-data-module-detail-design.md#标量大表的分批校验)，减少同时驻留的解析值。任何一批不满足条件时，整表回到原校验流程。所有数据通过校验后才开始生成数据产物。校验报告和 trace 的独立写入规则见 [CLI](06-export-cli.md#66-cli-总体形式)。
+数据分支依次执行归一化、构建 `TypedExportView`、校验与资源补齐。成功后将 `ValidatedExportView` 交给依赖数据的生成器。仅由 JSON、MessagePack 或二进制生成器消费的标量大表可[分批校验](../Implementation/05-data-module-detail-design.md#标量大表的分批校验)，减少同时驻留的解析值。任何一批不满足条件时，整表回到原校验流程。所有数据通过校验后才开始生成数据产物。校验报告和 trace 的独立写入规则见 [CLI](06-export-cli.md#66-cli-总体形式)。
 
 ## 2.2 配置解析阶段
 
