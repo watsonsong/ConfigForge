@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { renderCode, indexArticle } from './reader.mjs';
 import { inventory, measurements, validatorCatalog } from './reference.mjs';
@@ -6,7 +7,7 @@ import { diagnostics, dictionary } from './diagnostics.mjs';
 const excel = measurements(false);
 const englishExcel = measurements(true);
 assert.deepEqual(excel.rows.map(row=>row.slice(2)), englishExcel.rows.map(row=>row.slice(2)));
-assert.equal(excel.rows.find(row=>row[0]===excel.rowCount.toLocaleString('en-US') && row[1]==='首次导出')[3], excel.excelTime);
+assert.equal(excel.rows.find(row=>row[0].startsWith(excel.rowCount.toLocaleString('en-US')) && row[1]==='首次导出')[2], excel.excelTime);
 for (const {intro, method, headers} of [excel, englishExcel]) {
   assert.match(headers[0], /Excel/);
   assert.match(intro, /Excel.*JSON.*MessagePack/);
@@ -14,7 +15,18 @@ for (const {intro, method, headers} of [excel, englishExcel]) {
   assert.doesNotMatch(intro + method, /CSV/i);
 }
 
+assert.equal(excel.game.rows.length, 6);
+assert.deepEqual(excel.game.rows.map(row=>row.slice(2)), englishExcel.game.rows.map(row=>row.slice(2)));
+assert.equal(excel.micro.rows.length,18);
+assert.deepEqual(excel.micro.rows.map(row=>row[2]),englishExcel.micro.rows.map(row=>row[2]));
 const catalog = validatorCatalog();
+for (const [file,heading,slug] of [['README.md','Built-in validators','built-in-validators'],['README.zh-CN.md','内置校验器','内置校验器']]) {
+  const source = readFileSync(new URL('../../'+file,import.meta.url),'utf8');
+  assert(source.includes('['+inventory.rules.length+(file==='README.md'?' ':' 个')+heading.toLowerCase()+'](#'+slug+')'));
+  const section = source.split('## '+heading+'\n')[1].split('\n## ')[0];
+  const links = [...section.matchAll(/\[`(\w+)`\]\(docs\/Design\/09[ab]-[\w-]+\.md#[^)]+\)/g)];
+  assert.deepEqual(links.map(m=>m[1]).sort(),[...inventory.rules].sort());
+}
 assert.doesNotMatch(catalog, /\p{Script=Han}/u);
 for (const rule of inventory.rules) assert(catalog.includes('| `' + rule + '` |'), rule);
 

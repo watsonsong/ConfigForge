@@ -937,6 +937,218 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <td><a href="#design-11">表文档</a>只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。</td>
 </tr>
 </tbody></table>
+<h2 id="design-0-性能测量与公开展示">性能测量与公开展示</h2>
+<p><a href="../../../tools/microbench/Cargo.toml">独立 Criterion 工程</a>已覆盖解析、编码、完整校验和规则组合。日常性能对照运行解析与编码，校验两组按需运行。微基准用来定位 CPU 热点。Excel 导出时间包含进程启动和写盘，真实游戏工程再按平台分别看首次构建、零变更和单字段修改。判定提速时同一场景的墙钟中位数与 P90 应同时下降。</p>
+<p><a href="../../Tech/build-benchmarks.md#criterion-微基准">微基准方案</a> · <a href="../../Tech/build-benchmarks.md#更新公开样本">本轮数据与复测命令</a></p>
+<h3 id="design-0-本轮公开测量">本轮公开测量</h3>
+<p>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程</p>
+<p>4 线程将 500,000 行整数 Excel 表首次导出为 JSON、二进制和 MessagePack，中位数 761.12 ms。输入不变时再次构建为 66.74 ms。</p>
+<table>
+<thead>
+<tr>
+<th>Excel 行数</th>
+<th>构建</th>
+<th>中位数</th>
+<th>P90</th>
+<th>峰值 RSS</th>
+<th>行/秒</th>
+<th>产物大小</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>500,000 · 整数</td>
+<td>首次导出</td>
+<td>761.12 ms</td>
+<td>1104.45 ms</td>
+<td>289.4 MiB</td>
+<td>656,927</td>
+<td>206.2 MiB</td>
+</tr>
+<tr>
+<td>500,000 · 整数</td>
+<td>无改动重建</td>
+<td>66.74 ms</td>
+<td>129.45 ms</td>
+<td>23.9 MiB</td>
+<td>—</td>
+<td>206.2 MiB</td>
+</tr>
+<tr>
+<td>200,000 · 混合</td>
+<td>首次导出</td>
+<td>397.33 ms</td>
+<td>402.10 ms</td>
+<td>134.0 MiB</td>
+<td>503,358</td>
+<td>92.5 MiB</td>
+</tr>
+<tr>
+<td>200,000 · 混合</td>
+<td>无改动重建</td>
+<td>33.18 ms</td>
+<td>34.16 ms</td>
+<td>18.4 MiB</td>
+<td>—</td>
+<td>92.5 MiB</td>
+</tr>
+</tbody></table>
+<p>单张 XLSX，每行 10 列。混合表含中文、布尔值、小数与公式缓存。每组预热两次后计 10 次独立 Release CLI 运行，含启动与写盘。表中峰值内存取中位数。</p>
+<h3 id="design-0-真实游戏工程--首次重建与改字段">真实游戏工程 · 首次、重建与改字段</h3>
+<p>GameConfig c6d9253 · CLI 4b39abd · 每种操作 40 次，4 线程。Windows 11 在 Parallels 中运行。重建跨秒并重启 CLI。平台环境不同，仅在同一平台内比较。</p>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>操作</th>
+<th>中位数</th>
+<th>P90</th>
+<th>峰值内存</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS ARM64</td>
+<td>首次构建</td>
+<td>329.32 ms</td>
+<td>750.53 ms</td>
+<td>14.8 MiB</td>
+</tr>
+<tr>
+<td>macOS ARM64</td>
+<td>无改动重建</td>
+<td>36.17 ms</td>
+<td>63.93 ms</td>
+<td>13.5 MiB</td>
+</tr>
+<tr>
+<td>macOS ARM64</td>
+<td>改一个字段</td>
+<td>73.66 ms</td>
+<td>141.62 ms</td>
+<td>13.9 MiB</td>
+</tr>
+<tr>
+<td>Windows ARM64 VM</td>
+<td>首次构建</td>
+<td>293.87 ms</td>
+<td>484.47 ms</td>
+<td>17.0 MiB</td>
+</tr>
+<tr>
+<td>Windows ARM64 VM</td>
+<td>无改动重建</td>
+<td>86.09 ms</td>
+<td>109.10 ms</td>
+<td>15.2 MiB</td>
+</tr>
+<tr>
+<td>Windows ARM64 VM</td>
+<td>改一个字段</td>
+<td>72.78 ms</td>
+<td>119.47 ms</td>
+<td>15.8 MiB</td>
+</tr>
+</tbody></table>
+<h3 id="design-0-criterion-微基准--解析校验与编码">Criterion 微基准 · 解析、校验与编码</h3>
+<p>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本按迭代次数折算后取均值。编码使用内存计数流。各组输入不同，不能相加推算 CLI 时间。</p>
+<table>
+<thead>
+<tr>
+<th>用例</th>
+<th>每轮输入</th>
+<th>平均耗时</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>encoding/bin</td>
+<td>8,192 行</td>
+<td>2.33 ms</td>
+</tr>
+<tr>
+<td>encoding/json</td>
+<td>8,192 行</td>
+<td>753.37 µs</td>
+</tr>
+<tr>
+<td>encoding/messagepack</td>
+<td>8,192 行</td>
+<td>446.36 µs</td>
+</tr>
+<tr>
+<td>encoding/resolve</td>
+<td>8,192 行</td>
+<td>2.54 ms</td>
+</tr>
+<tr>
+<td>encoding/resolve_distinct</td>
+<td>8,192 行</td>
+<td>6.88 ms</td>
+</tr>
+<tr>
+<td>encoding/resolve_varied</td>
+<td>8,192 行</td>
+<td>6.25 ms</td>
+</tr>
+<tr>
+<td>encoding/sha256_1mib</td>
+<td>1 MiB</td>
+<td>310.13 µs</td>
+</tr>
+<tr>
+<td>normalized/nested</td>
+<td>512 行</td>
+<td>296.73 µs</td>
+</tr>
+<tr>
+<td>normalized/scalar</td>
+<td>2,048 行</td>
+<td>174.00 µs</td>
+</tr>
+<tr>
+<td>parsing/ints_64</td>
+<td>2,048 行</td>
+<td>2.57 ms</td>
+</tr>
+<tr>
+<td>parsing/mixed</td>
+<td>2,048 行</td>
+<td>1.06 ms</td>
+</tr>
+<tr>
+<td>parsing/object_pair</td>
+<td>2,048 行</td>
+<td>574.56 µs</td>
+</tr>
+<tr>
+<td>parsing/objects_16</td>
+<td>2,048 行</td>
+<td>1.86 ms</td>
+</tr>
+<tr>
+<td>rules/combined</td>
+<td>4 × 16,384 行</td>
+<td>7.96 ms</td>
+</tr>
+<tr>
+<td>rules/dense_fk</td>
+<td>4 × 16,384 行</td>
+<td>6.07 ms</td>
+</tr>
+<tr>
+<td>rules/grouped_sum</td>
+<td>16,384 行</td>
+<td>1.90 ms</td>
+</tr>
+<tr>
+<td>rules/shuffled_index</td>
+<td>16,384 行</td>
+<td>1.37 ms</td>
+</tr>
+<tr>
+<td>rules/sparse_fk</td>
+<td>4 × 16,384 行</td>
+<td>8.84 ms</td>
+</tr>
+</tbody></table>
 <h2 id="design-0-用户文档的统一发布">用户文档的统一发布</h2>
 <p>用户手册按任务组织，Markdown、示例工程和课程各维护一份。独立编写 Wiki 会让参数、步骤与版本逐渐分叉，只给下载链接又使 GitHub 访客无法直接阅读。采用共享目录生成两种载体，三处发布。</p>
 <ul>
@@ -1125,7 +1337,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p>保留铁剑作为首个练习。中文根页已有引用分组和游戏案例，英文首页提供铁剑和双端任务预览。把任务 5001 的改表和导出结果作为两种语言共享的下一步，避免继续堆叠功能表。</p>
 <ul>
 <li>使用<a href="../../../tools/distribution/cases/review.py">改表案例</a>已验证的输入输出，展示客户端 4 处、服务端 3 处直接引用，修复前后的单字段差异和 Lua 读回。交互预览说明数据来源，真实执行留给同版 CLI。案例标题、字段和输出从公共数据提取，Wiki 与离线手册直接链接相同步骤。</li>
-<li><a href="../../../tools/docs/benchmark.json">公开样本</a>已改用<a href="../../Archive/2026-12-30-incremental.md">增量构建对照</a>中的 Excel 单工作表实测，三种格式一次导出。历史 CSV 样本与<a href="../../Archive/2026-12-30-throughput.md">宽表和多格式实测</a>保留在归档。用候选发布版本按<a href="../../Tech/build-benchmarks.md#更新公开样本">统一口径</a>复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。</li>
+<li><a href="../../../tools/docs/benchmark.json">公开样本</a>包含整数和混合 Excel 工作表，三种格式一次导出，并列展示<a href="../../Archive/2026-12-30-paired-publication.md">跨平台真实项目</a>的结果。历史 CSV 样本与<a href="../../Archive/2026-12-30-throughput.md">宽表和多格式实测</a>保留在归档。用候选发布版本按<a href="../../Tech/build-benchmarks.md#更新公开样本">统一口径</a>复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。</li>
 <li><strong>验收</strong>　390 和 1280 像素宽度都能从首页看到一次影响分析、定位故障、打开修复和读回步骤。预览与下载包的实际输出核对一致。首屏保留一个可复现样本，详情按需展开，发布构建不自动重跑性能测试。</li>
 </ul>
 <p><strong>本地进展</strong>　双语首页和单文件手册使用<a href="../../../tools/docs/review.mjs">同一组件</a>。用户可切换客户端和服务端，选择原值、失效 ID 或修复值，逐步查看外键错误、快照差异、写盘清单和 Lua 结果。错误码直达字典，复现入口直达任务 5001。浏览器只回放由 CLI 和 Lua 核验的有限状态，不执行本地命令。</p>

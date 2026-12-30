@@ -49,9 +49,89 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 
 ## 更新公开样本
 
-公开表格复用[逐轮采样记录](../Archive/2026-12-30-incremental.json)与[增量构建与首次发布](#增量构建和首次发布)的两组 Excel 对照。[样本选择](../../tools/docs/benchmark.json)只指定归档路径、实验名和两个版本的代号。更新时先按下方命令在同机交替复测，归档逐轮数据，再更新选择并运行 `npm run docs:build --prefix tools/docs` 和 `npm run docs:check --prefix tools/docs`。README、Pages 与离线手册共用同一份计算结果。
+[公开样本](../../tools/docs/benchmark.json)保存两种 Excel 输入的 CLI 逐次结果、四组 Criterion 原始采样及[第十九阶段实测](../Archive/2026-12-30-paired-publication.md)的归档路径。真实项目直接读取 `platforms` 的候选版本统计，保留操作系统、文件系统和虚拟机差异。首次、零变更和单字段修改独立展示。Windows 跨秒改字段中位数下降，P90 上升，不能据此宣称全面提速。
 
-每组使用一张自动生成的 XLSX，含十列整数，不含公式、样式或共享字符串。首次在新目录导出 JSON、bin、MessagePack，随即用相同输入重建。脚本检查三种产物的摘要与时间戳。各版本分别去掉第 0 轮预热，对剩余五轮取墙钟耗时和峰值 RSS 中位数。首屏使用首次导出时间。无改动重建的结果仅适用于可复用全部三个文件的情形。
+先编译 Release，再按下列顺序在 macOS 或 Linux 上运行。两个参数指向同一个 Release 文件，以复用现有配对脚本。每种负载、每个阶段分别剔除第 0 对的两个预热值，合并其余五对，取十次墙钟耗时的中位数和最近秩 P90（第九个值）。仅衡量当前版本，不据此计算加速比。重建检查文件摘要和时间戳。混合表读取已保存的公式结果，未计 Excel 重算时间。
+
+```bash
+cargo build --release --locked
+python3 tools/agent_work.py run -- sh -ec '
+  export TMPDIR="$AGENT_WORK"
+  for kind in xlsx mixed-xlsx; do
+    rows=500000
+    if [ "$kind" = mixed-xlsx ]; then rows=200000; fi
+    python3 tools/benchmark_projects.py --"$kind" --rows "$rows" --jobs 4 --repeat 6 --rebuild \
+      --baseline-binary target/release/config-forge > "$AGENT_WORK/public-$kind.jsonl"
+  done
+  export CRITERION_HOME="$AGENT_WORK/public-micro"
+  cargo bench --locked --manifest-path tools/microbench/Cargo.toml \
+    --bench parsing --bench encoding --bench validation --bench rules -- --noplot
+  python3 tools/docs/collect_benchmarks.py --input "$AGENT_WORK" --revision "$(git rev-parse --short HEAD)" \
+    --cpu "$(sysctl -n machdep.cpu.brand_string)" --platform "$(uname -srm)" \
+    --paired docs/Archive/2026-12-30-paired-publication.json
+'
+npm run docs:build --prefix tools/docs
+npm run docs:check --prefix tools/docs
+```
+
+示例用 macOS 的 `sysctl` 取 CPU 型号。Linux 可用 `lscpu` 核对后显式传入型号。运行前确认工作区的源码与提交一致。需要更新跨平台数值时先完成[同机配对](#分平台真实项目基线)，再更换 `--paired` 指向的归档。发布流程只校验与渲染记录，不重新计时。
+
+<!-- generated:measurements -->
+
+### 本轮公开测量
+
+Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程
+
+4 线程将 500,000 行整数 Excel 表首次导出为 JSON、二进制和 MessagePack，中位数 761.12 ms。输入不变时再次构建为 66.74 ms。
+
+| Excel 行数 | 构建 | 中位数 | P90 | 峰值 RSS | 行/秒 | 产物大小 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 500,000 · 整数 | 首次导出 | 761.12 ms | 1104.45 ms | 289.4 MiB | 656,927 | 206.2 MiB |
+| 500,000 · 整数 | 无改动重建 | 66.74 ms | 129.45 ms | 23.9 MiB | — | 206.2 MiB |
+| 200,000 · 混合 | 首次导出 | 397.33 ms | 402.10 ms | 134.0 MiB | 503,358 | 92.5 MiB |
+| 200,000 · 混合 | 无改动重建 | 33.18 ms | 34.16 ms | 18.4 MiB | — | 92.5 MiB |
+
+单张 XLSX，每行 10 列。混合表含中文、布尔值、小数与公式缓存。每组预热两次后计 10 次独立 Release CLI 运行，含启动与写盘。表中峰值内存取中位数。
+
+### 真实游戏工程 · 首次、重建与改字段
+
+GameConfig c6d9253 · CLI 4b39abd · 每种操作 40 次，4 线程。Windows 11 在 Parallels 中运行。重建跨秒并重启 CLI。平台环境不同，仅在同一平台内比较。
+
+| 平台 | 操作 | 中位数 | P90 | 峰值内存 |
+| --- | --- | --- | --- | --- |
+| macOS ARM64 | 首次构建 | 329.32 ms | 750.53 ms | 14.8 MiB |
+| macOS ARM64 | 无改动重建 | 36.17 ms | 63.93 ms | 13.5 MiB |
+| macOS ARM64 | 改一个字段 | 73.66 ms | 141.62 ms | 13.9 MiB |
+| Windows ARM64 VM | 首次构建 | 293.87 ms | 484.47 ms | 17.0 MiB |
+| Windows ARM64 VM | 无改动重建 | 86.09 ms | 109.10 ms | 15.2 MiB |
+| Windows ARM64 VM | 改一个字段 | 72.78 ms | 119.47 ms | 15.8 MiB |
+
+### Criterion 微基准 · 解析、校验与编码
+
+Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本按迭代次数折算后取均值。编码使用内存计数流。各组输入不同，不能相加推算 CLI 时间。
+
+| 用例 | 每轮输入 | 平均耗时 |
+| --- | --- | --- |
+| encoding/bin | 8,192 行 | 2.33 ms |
+| encoding/json | 8,192 行 | 753.37 µs |
+| encoding/messagepack | 8,192 行 | 446.36 µs |
+| encoding/resolve | 8,192 行 | 2.54 ms |
+| encoding/resolve_distinct | 8,192 行 | 6.88 ms |
+| encoding/resolve_varied | 8,192 行 | 6.25 ms |
+| encoding/sha256_1mib | 1 MiB | 310.13 µs |
+| normalized/nested | 512 行 | 296.73 µs |
+| normalized/scalar | 2,048 行 | 174.00 µs |
+| parsing/ints_64 | 2,048 行 | 2.57 ms |
+| parsing/mixed | 2,048 行 | 1.06 ms |
+| parsing/object_pair | 2,048 行 | 574.56 µs |
+| parsing/objects_16 | 2,048 行 | 1.86 ms |
+| rules/combined | 4 × 16,384 行 | 7.96 ms |
+| rules/dense_fk | 4 × 16,384 行 | 6.07 ms |
+| rules/grouped_sum | 16,384 行 | 1.90 ms |
+| rules/shuffled_index | 16,384 行 | 1.37 ms |
+| rules/sparse_fk | 4 × 16,384 行 | 8.84 ms |
+
+<!-- /generated:measurements -->
 
 ## 复查历史 CSV 样本
 
@@ -291,6 +371,19 @@ MessagePack 并行写入直接使用 rmp 0.8.15 编码标准容器头。它已�
 `--catalog-update` 修改目录表中一个非键字段并核对两份目录产物的内容。两张嵌套表的四个产物都应保持内容与时间戳不变。`--target-update` 改动引用方，覆盖另一种失效方向。
 
 Unix 可独立测量受保护路径检查，避免把同步时延计入算法开销。运行 `cargo test --release --locked --lib benchmark_protected_paths -- --ignored --nocapture --test-threads=1`。输出每行按是否覆盖、样本号、原通用分支纳秒、新文件身份分支纳秒排列。相同的 4 线程池依次检查 100 组路径，每组一个正式路径、两个事务临时路径。每次互换运行顺序，去掉第 0 对预热，保留其余 50 对。
+
+## Criterion 微基准
+
+**已实施**　Criterion 只负责进程内的 CPU 测量。下表区分常规回归对照与按需诊断。所有用例都要在计时前核对夹具或输出，完整的用户体验另用 CLI 复测。
+
+| 测量组 | 选择场景 | 实施方式 |
+| --- | --- | --- |
+| `parsing` | 解析内联对象、列表与混合输入 | 常规对照，4 项 |
+| `encoding` | 解析与建表、三种编码、内存哈希 | 常规对照，7 项 |
+| `validation`（结果名 `normalized`） | 完整标量与嵌套字段校验 | 专项运行，2 项 |
+| `rules` | 乱序索引、分组求和、稀疏和密集外键、组合校验 | 专项运行，5 项 |
+
+自动对照以 [SUITES](../../tools/performance_guard.py) 为准。保留双向配对和独立复测。专项组先积累稳定的同机结果，再决定是否加入自动对照。首要改进是把校验与解析成本分开观察，在新增热路径时补支持真实输入分布的夹具。启用严格模式前检查误报率与额外运行时间。详细门槛见[回归检查](#第十二阶段与回归检查)。
 
 ### Criterion 微基准试用
 

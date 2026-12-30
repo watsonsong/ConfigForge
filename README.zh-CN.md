@@ -11,7 +11,7 @@
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 种导出类型](#核心能力)** · **[34 个内置校验器](#核心能力)** · **[500,000 行 Excel 首次导出 → 三种格式 · 1.27 s (4 线程)](#构建性能)**
+**[14 种导出类型](#导出类型)** · **[34 个内置校验器](#内置校验器)** · **[500,000 行 Excel 首次导出 → 三种格式 · 761.12 ms (4 线程)](#构建性能)**
 
 ## 一把铁剑，从表格到游戏
 
@@ -71,23 +71,89 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 </details>
 
+## 内置校验器
+
+按任务选择规则，点击规则名查看配置示例。
+
+| 检查内容 | 34 个内置校验器 |
+| --- | --- |
+| 字段格式与取值 | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
+| 条件与互斥 | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
+| 列表与去重 | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
+| 比较与计算 | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
+| 分组与权重 | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
+| 顺序与区间 | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
+| 引用与关系图 | [`foreign_key`](docs/Design/09b-validator-recipes.md#上线道具引用--foreign_key) · [`max_depth`](docs/Design/09b-validator-recipes.md#合成依赖深度--max_depth) · [`no_cycle`](docs/Design/09b-validator-recipes.md#任务前置环--no_cycle) · [`no_isolated`](docs/Design/09b-validator-recipes.md#孤立天赋--no_isolated) · [`reachable`](docs/Design/09b-validator-recipes.md#关卡可达性--reachable) · [`symmetric_relation`](docs/Design/09a-validator-extensions.md#同场次事件互斥) |
+
+用 `config-forge validators list` 核对本机版本，用 `config-forge validators describe range` 查看一条规则的参数。
+
+## 导出类型
+
+| 用途 | 14 种导出类型 |
+| --- | --- |
+| 运行时数据 | `json` · `bin` · `messagepack` |
+| 访问代码 | `rust` · `cpp` · `cpp_unreal` · `csharp` · `java` · `typescript` |
+| 嵌入式数据与查询 | `lua_table` |
+| 本地化与资源 | `gettext_pot` · `asset_manifest` |
+| 表字典与校验报告 | `schema_doc` · `validation_report` |
+
+在 DSL 的 `target` 中使用这些标识，例如 `export json { output = "out"; }`。详见 [DSL 导出配置](docs/Manual/dsl.md#选择目标并导出)。
+
 ## 构建性能
 
-4 线程将 500,000 行 Excel 首次导出为 JSON、二进制和 MessagePack，耗时中位数 1.27 s，五轮范围 1.22 s–1.73 s。无改动重建复用全部三个文件。
+4 线程将 500,000 行整数 Excel 表首次导出为 JSON、二进制和 MessagePack，中位数 761.12 ms。输入不变时再次构建为 66.74 ms。
+
+| Excel 行数 | 构建 | 中位数 | P90 | 峰值 RSS | 行/秒 | 产物大小 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 500,000 · 整数 | 首次导出 | 761.12 ms | 1104.45 ms | 289.4 MiB | 656,927 | 206.2 MiB |
+| 500,000 · 整数 | 无改动重建 | 66.74 ms | 129.45 ms | 23.9 MiB | — | 206.2 MiB |
+| 200,000 · 混合 | 首次导出 | 397.33 ms | 402.10 ms | 134.0 MiB | 503,358 | 92.5 MiB |
+| 200,000 · 混合 | 无改动重建 | 33.18 ms | 34.16 ms | 18.4 MiB | — | 92.5 MiB |
+
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 线程 · 单张 XLSX，每行 10 列。混合表含中文、布尔值、小数与公式缓存。每组预热两次后计 10 次独立 Release CLI 运行，含启动与写盘。表中峰值内存取中位数。 [采样记录](tools/docs/benchmark.json) · [复测方法](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
+
+### 真实游戏工程 · 首次、重建与改字段
+
+| 平台 | 操作 | 中位数 | P90 | 峰值内存 |
+| --- | --- | --- | --- | --- |
+| macOS ARM64 | 首次构建 | 329.32 ms | 750.53 ms | 14.8 MiB |
+| macOS ARM64 | 无改动重建 | 36.17 ms | 63.93 ms | 13.5 MiB |
+| macOS ARM64 | 改一个字段 | 73.66 ms | 141.62 ms | 13.9 MiB |
+| Windows ARM64 VM | 首次构建 | 293.87 ms | 484.47 ms | 17.0 MiB |
+| Windows ARM64 VM | 无改动重建 | 86.09 ms | 109.10 ms | 15.2 MiB |
+| Windows ARM64 VM | 改一个字段 | 72.78 ms | 119.47 ms | 15.8 MiB |
+
+<sub>GameConfig c6d9253 · CLI 4b39abd · 每种操作 40 次，4 线程。Windows 11 在 Parallels 中运行。重建跨秒并重启 CLI。平台环境不同，仅在同一平台内比较。 [采样记录](docs/Archive/2026-12-30-paired-publication.json)</sub>
 
 <details>
-<summary>展开各组首次导出、无改动重建和内存对比</summary>
+<summary>Criterion 微基准 · 解析、校验与编码</summary>
 
-| Excel 行数 | 构建 | 优化前 | 优化后 | 原峰值 RSS | 现峰值 RSS | 产物大小 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 200,000 | 首次导出 | 0.57 s | 0.52 s | 263.4 MiB | 134.4 MiB | 81.2 MiB |
-| 200,000 | 无改动重建 | 0.55 s | 31.2 ms | 263.1 MiB | 13.7 MiB | 81.2 MiB |
-| 500,000 | 首次导出 | 1.44 s | 1.27 s | 633.4 MiB | 313.2 MiB | 206.2 MiB |
-| 500,000 | 无改动重建 | 1.39 s | 66.8 ms | 633.6 MiB | 23.7 MiB | 206.2 MiB |
+Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本按迭代次数折算后取均值。编码使用内存计数流。各组输入不同，不能相加推算 CLI 时间。
+
+| 用例 | 每轮输入 | 平均耗时 |
+| --- | --- | --- |
+| encoding/bin | 8,192 行 | 2.33 ms |
+| encoding/json | 8,192 行 | 753.37 µs |
+| encoding/messagepack | 8,192 行 | 446.36 µs |
+| encoding/resolve | 8,192 行 | 2.54 ms |
+| encoding/resolve_distinct | 8,192 行 | 6.88 ms |
+| encoding/resolve_varied | 8,192 行 | 6.25 ms |
+| encoding/sha256_1mib | 1 MiB | 310.13 µs |
+| normalized/nested | 512 行 | 296.73 µs |
+| normalized/scalar | 2,048 行 | 174.00 µs |
+| parsing/ints_64 | 2,048 行 | 2.57 ms |
+| parsing/mixed | 2,048 行 | 1.06 ms |
+| parsing/object_pair | 2,048 行 | 574.56 µs |
+| parsing/objects_16 | 2,048 行 | 1.86 ms |
+| rules/combined | 4 × 16,384 行 | 7.96 ms |
+| rules/dense_fk | 4 × 16,384 行 | 6.07 ms |
+| rules/grouped_sum | 16,384 行 | 1.90 ms |
+| rules/shuffled_index | 16,384 行 | 1.37 ms |
+| rules/sparse_fk | 4 × 16,384 行 | 8.84 ms |
+
+[微基准方案与命令](docs/Tech/build-benchmarks.md#criterion-微基准)
 
 </details>
-
-<sub>Apple M5 Pro · macOS 26.6.2 arm64 · b4f382e → 开发版 SHA-256 fbf0e6f127c7… · 生成的单工作表 XLSX，每行 10 列整数，无公式和样式。Release 版从 CLI 启动计至发布完成，预热一次后取五轮耗时和峰值 RSS 的中位数。三种产物跨版本摘要一致。 [采样记录](docs/Archive/2026-12-30-incremental.json) · [复测方法](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
 
 <!-- /generated:sword -->
 

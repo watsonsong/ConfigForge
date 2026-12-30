@@ -63,6 +63,10 @@ class Page(HTMLParser):
 
 
 def check_site(folder, version):
+    expected_commands = subprocess.check_output([
+        "node", "--input-type=module", "-e",
+        "import { commands } from './tools/docs/cli-commands.mjs'; console.log(commands.map(c=>c.name).join(' '))",
+    ], text=True).split()
     site = "https://watsonsong.github.io/ConfigForge/"
     pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
              for f in folder.rglob("index.html")}
@@ -117,7 +121,7 @@ def check_site(folder, version):
             cli = (wiki / (prefix+"CLI.md")).read_text(encoding="utf8")
             assert package in cli and "game-systems.zip" not in cli
             commands = re.findall(r"^### config-forge ([a-z]+)$", cli, re.M)
-            assert len(set(commands)) == 8
+            assert commands and sorted(commands) == sorted(expected_commands)
             for name in commands:
                 anchor = "config-forge-" + name
                 assert anchor in pages[site + lang + "/cli/"].ids

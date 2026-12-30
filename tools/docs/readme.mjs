@@ -1,3 +1,4 @@
+import { catalogRows } from './catalog.mjs';
 import { sourceCommands } from './cli-commands.mjs';
 import { ci } from './downloads.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ function showcase(en) {
   const lookup = code(query);
   const result = code('sword.attack') + ' → **' + attack + '**';
   const error = code('CF_VALIDATION_RANGE_VIOLATION');
-  const {headers,rows,intro,method,setup,archive,sampleLabel,rowCount,excelTime,parallel} = measurements(en);
+  const {headers,rows,intro,method,setup,archive,game,micro,paired,sampleLabel,rowCount,excelTime,parallel} = measurements(en);
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');
   const commands = [swordCommand, swordRead('lua')].join('\n');
@@ -30,7 +31,7 @@ function showcase(en) {
     if (!swordRead(ext).endsWith(' '+attack)) throw Error('Wrong example attack in '+ext+' command');
   }
   return [
-    '**['+exports+']('+t('#核心能力','#features')+')** · **['+checks+']('+t('#核心能力','#features')+')**' +
+    '**['+exports+']('+t('#导出类型','#export-types')+')** · **['+checks+']('+t('#内置校验器','#built-in-validators')+')**' +
       ' · **['+rowCount.toLocaleString('en-US')+t(' 行 Excel 首次导出 → 三种格式',' Excel rows → 3 formats on first export')+
       ' · '+excelTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
     '## ' + t('一把铁剑，从表格到游戏','One iron sword, from spreadsheet to game'),
@@ -68,16 +69,46 @@ function showcase(en) {
     '<details>\n<summary>'+t('源码用户：预检标准工程并反查铁矿石','Source checkout · preview the standard project and find uses of Iron Ore')+'</summary>\n\n'+
       t('在含 `Cargo.toml` 的仓库根目录运行。去掉第一行的 `--dry-run` 可生成客户端文件。','Run at the repository root containing `Cargo.toml`. Remove `--dry-run` from the first line to write client files.')+
       '\n\n```sh\n'+sourceCommands.join('\n')+'\n```\n\n</details>',
+    '## '+t('内置校验器','Built-in validators'),
+    t('按任务选择规则，点击规则名查看配置示例。','Choose a rule by task. Each name links to a configuration example with Chinese notes.'),
+    table([t('检查内容','What to check'),checks],catalogRows(en,'validators',inventory.rules,true)),
+    t('用 `config-forge validators list` 核对本机版本，用 `config-forge validators describe range` 查看一条规则的参数。',
+      'Run `config-forge validators list` to check your build or `config-forge validators describe range` for one rule’s parameters.'),
+    '## '+t('导出类型','Export types'),
+    table([t('用途','Use'),exports],catalogRows(en,'exports',inventory.generatorNames)),
+    t('在 DSL 的 `target` 中使用这些标识，例如 `export json { output = "out"; }`。详见 [DSL 导出配置](docs/Manual/dsl.md#选择目标并导出)。',
+      'Use these identifiers inside a DSL `target`, for example `export json { output = "out"; }`. See the [DSL export example](docs/Manual/dsl.md#选择目标并导出) (Chinese).'),
     '## '+t('构建性能','Build performance'),
     intro,
-    '<details>\n<summary>'+t('展开各组首次导出、无改动重建和内存对比','Compare first exports, unchanged builds and memory')+'</summary>\n\n'+table(headers,rows)+'\n\n</details>',
+    table(headers,rows),
     '<sub>'+setup+' · '+method+' ['+sampleLabel+']('+archive+') · ['+
-      t('复测方法','Method')+'](docs/Tech/build-benchmarks.md#更新公开样本)</sub>'
+      t('复测方法','Method')+'](docs/Tech/build-benchmarks.md#更新公开样本)</sub>',
+    '### '+game.title,
+    table(game.headers,game.rows),
+    '<sub>'+game.note+' ['+sampleLabel+']('+paired+')</sub>',
+    '<details>\n<summary>'+micro.title+'</summary>\n\n'+micro.note+'\n\n'+table(micro.headers,micro.rows)+
+      '\n\n['+t('微基准方案与命令','Benchmark setup and commands')+'](docs/Tech/build-benchmarks.md#criterion-微基准)\n\n</details>'
   ].join('\n\n');
+}
+
+export function technicalReport() {
+  const {intro, setup, method, headers, rows, game, micro} = measurements(false);
+  return ['### 本轮公开测量',setup,intro,table(headers,rows),method,
+    '### '+game.title,game.note,table(game.headers,game.rows),
+    '### '+micro.title,micro.note,table(micro.headers,micro.rows)].join('\n\n');
 }
 
 // Only the marked region belongs to the generator. Preserve all other edits.
 export function updateReadmes(check) {
+  const tech = new URL('../../docs/Tech/build-benchmarks.md',import.meta.url);
+  const body = readFileSync(tech,'utf8').replaceAll('\r\n','\n');
+  const region = /<!-- generated:measurements -->[\s\S]*?<!-- \/generated:measurements -->/g;
+  if (body.match(region)?.length!==1) throw Error('Missing or duplicate benchmark markers');
+  const updated = body.replace(region, ()=>'<!-- generated:measurements -->\n\n'+technicalReport()+'\n\n<!-- /generated:measurements -->');
+  if (body!==updated) {
+    if (check) throw Error('Stale '+tech.pathname);
+    writeFileSync(tech,updated);
+  }
   for (const en of [true,false]) {
     const file = new URL(en?'../../README.md':'../../README.zh-CN.md',import.meta.url);
     const source = readFileSync(file,'utf8').replaceAll('\r\n','\n');

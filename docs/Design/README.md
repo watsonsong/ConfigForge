@@ -44,6 +44,14 @@
 | designer validation report | Implemented MVP | [策划报告](10-designer-validation-report.md)支持 CLI 附加报告和工程任务，输出 HTML、Markdown、JSON 或 CSV。分组和统计能力见专题限制。 |
 | schema / table docs | Stable | [表文档](11-schema-doc-generator.md)只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。 |
 
+## 性能测量与公开展示
+
+[独立 Criterion 工程](../../tools/microbench/Cargo.toml)已覆盖解析、编码、完整校验和规则组合。日常性能对照运行解析与编码，校验两组按需运行。微基准用来定位 CPU 热点。Excel 导出时间包含进程启动和写盘，真实游戏工程再按平台分别看首次构建、零变更和单字段修改。判定提速时同一场景的墙钟中位数与 P90 应同时下降。
+
+[微基准方案](../Tech/build-benchmarks.md#criterion-微基准) · [本轮数据与复测命令](../Tech/build-benchmarks.md#更新公开样本)
+
+<!-- public-measurements -->
+
 ## 用户文档的统一发布
 
 用户手册按任务组织，Markdown、示例工程和课程各维护一份。独立编写 Wiki 会让参数、步骤与版本逐渐分叉，只给下载链接又使 GitHub 访客无法直接阅读。采用共享目录生成两种载体，三处发布。
@@ -278,7 +286,7 @@ README 面向首次访问者。中英文首屏共用快速开始的铁剑示例�
 保留铁剑作为首个练习。中文根页已有引用分组和游戏案例，英文首页提供铁剑和双端任务预览。把任务 5001 的改表和导出结果作为两种语言共享的下一步，避免继续堆叠功能表。
 
 - 使用[改表案例](../../tools/distribution/cases/review.py)已验证的输入输出，展示客户端 4 处、服务端 3 处直接引用，修复前后的单字段差异和 Lua 读回。交互预览说明数据来源，真实执行留给同版 CLI。案例标题、字段和输出从公共数据提取，Wiki 与离线手册直接链接相同步骤。
-- [公开样本](../../tools/docs/benchmark.json)已改用[增量构建对照](../Archive/2026-12-30-incremental.md)中的 Excel 单工作表实测，三种格式一次导出。历史 CSV 样本与[宽表和多格式实测](../Archive/2026-12-30-throughput.md)保留在归档。用候选发布版本按[统一口径](../Tech/build-benchmarks.md#更新公开样本)复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。
+- [公开样本](../../tools/docs/benchmark.json)包含整数和混合 Excel 工作表，三种格式一次导出，并列展示[跨平台真实项目](../Archive/2026-12-30-paired-publication.md)的结果。历史 CSV 样本与[宽表和多格式实测](../Archive/2026-12-30-throughput.md)保留在归档。用候选发布版本按[统一口径](../Tech/build-benchmarks.md#更新公开样本)复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。
 - **验收**　390 和 1280 像素宽度都能从首页看到一次影响分析、定位故障、打开修复和读回步骤。预览与下载包的实际输出核对一致。首屏保留一个可复现样本，详情按需展开，发布构建不自动重跑性能测试。
 
 **本地进展**　双语首页和单文件手册使用[同一组件](../../tools/docs/review.mjs)。用户可切换客户端和服务端，选择原值、失效 ID 或修复值，逐步查看外键错误、快照差异、写盘清单和 Lua 结果。错误码直达字典，复现入口直达任务 5001。浏览器只回放由 CLI 和 Lua 核验的有限状态，不执行本地命令。

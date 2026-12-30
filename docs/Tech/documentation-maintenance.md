@@ -17,7 +17,7 @@
 
 ## 中英文 README
 
-[首屏生成器](../../tools/docs/readme.mjs)只更新两个 README 的 `generated:sword` 区域。`docs:build` 刷新，`docs:check` 检查差异。入口命令与 DSL 来自快速开始，主键查询来自[示例包的 Lua 脚本](../../tools/distribution/cases/read_sword.lua)。[首页数据](../../tools/docs/reference.mjs)统一计算导出类型、校验器数量和[指定样本](../../tools/docs/benchmark.json)对应的[Excel 实测记录](../Archive/2026-12-30-incremental.json)中位数。性能数字属于该版本和测试环境。
+[首屏生成器](../../tools/docs/readme.mjs)更新两个 README 的 `generated:sword` 区域及基准文档的 `generated:measurements` 区域。`docs:build` 刷新，`docs:check` 检查差异。入口命令与 DSL 来自快速开始，主键查询来自[示例包的 Lua 脚本](../../tools/distribution/cases/read_sword.lua)。[首页数据](../../tools/docs/reference.mjs)统一计算导出类型、校验器数量和[实测统计](../../tools/docs/measurements.mjs)。[任务分组](../../tools/docs/catalog.mjs)按 Schema 和注册表核对完整性，规则名链接从配置示例标题提取。性能数字属于该版本和测试环境。
 
 `check-cases.py` 在解压的示例包中用 Python 检查 JSON，用 Lua 5.3+ 调用生成的模块。覆盖正常读取、预期值与旧数据不一致、越界输入、修复及还原。新增字段练习使用同一个 `read_sword.lua` 的可选价格参数，旧的一参数调用继续检查攻击力。英文版直接提取中文快速开始的命令块。
 

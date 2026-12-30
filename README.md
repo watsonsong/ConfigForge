@@ -11,7 +11,7 @@ Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and g
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 export types](#features)** · **[34 built-in validators](#features)** · **[500,000 Excel rows → 3 formats on first export · 1.27 s (4 workers)](#build-performance)**
+**[14 export types](#export-types)** · **[34 built-in validators](#built-in-validators)** · **[500,000 Excel rows → 3 formats on first export · 761.12 ms (4 workers)](#build-performance)**
 
 ## One iron sword, from spreadsheet to game
 
@@ -71,23 +71,89 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 </details>
 
+## Built-in validators
+
+Choose a rule by task. Each name links to a configuration example with Chinese notes.
+
+| What to check | 34 built-in validators |
+| --- | --- |
+| Field values and formats | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
+| Conditional fields | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
+| Lists and duplicates | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
+| Comparisons and arithmetic | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
+| Groups and weights | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
+| Sequences and intervals | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
+| References and graphs | [`foreign_key`](docs/Design/09b-validator-recipes.md#上线道具引用--foreign_key) · [`max_depth`](docs/Design/09b-validator-recipes.md#合成依赖深度--max_depth) · [`no_cycle`](docs/Design/09b-validator-recipes.md#任务前置环--no_cycle) · [`no_isolated`](docs/Design/09b-validator-recipes.md#孤立天赋--no_isolated) · [`reachable`](docs/Design/09b-validator-recipes.md#关卡可达性--reachable) · [`symmetric_relation`](docs/Design/09a-validator-extensions.md#同场次事件互斥) |
+
+Run `config-forge validators list` to check your build or `config-forge validators describe range` for one rule’s parameters.
+
+## Export types
+
+| Use | 14 export types |
+| --- | --- |
+| Runtime data | `json` · `bin` · `messagepack` |
+| Generated readers | `rust` · `cpp` · `cpp_unreal` · `csharp` · `java` · `typescript` |
+| Embedded data and lookups | `lua_table` |
+| Localization and assets | `gettext_pot` · `asset_manifest` |
+| Dictionaries and reports | `schema_doc` · `validation_report` |
+
+Use these identifiers inside a DSL `target`, for example `export json { output = "out"; }`. See the [DSL export example](docs/Manual/dsl.md#选择目标并导出) (Chinese).
+
 ## Build performance
 
-With 4 workers, the first export of 500,000 Excel rows to JSON, binary and MessagePack took a median of 1.27 s (range 1.22 s–1.73 s). Unchanged builds reuse all three files.
+With 4 workers, the first export of 500,000 Excel rows of integers to JSON, binary and MessagePack took a median of 761.12 ms. Rebuilding unchanged inputs took 66.74 ms.
+
+| Excel rows | Build | Median | P90 | Peak RSS | Rows/s | Output |
+| --- | --- | --- | --- | --- | --- | --- |
+| 500,000 · integers | First export | 761.12 ms | 1104.45 ms | 289.4 MiB | 656,927 | 206.2 MiB |
+| 500,000 · integers | Unchanged | 66.74 ms | 129.45 ms | 23.9 MiB | — | 206.2 MiB |
+| 200,000 · mixed | First export | 397.33 ms | 402.10 ms | 134.0 MiB | 503,358 | 92.5 MiB |
+| 200,000 · mixed | Unchanged | 33.18 ms | 34.16 ms | 18.4 MiB | — | 92.5 MiB |
+
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 4 workers · One XLSX sheet with 10 columns. Mixed rows include Chinese text, booleans, decimals and cached formula results. Each phase includes 10 Release CLI runs after two warm-ups, including startup and writes. Peak RSS is a median. [Samples](tools/docs/benchmark.json) · [Method](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
+
+### Game project · First build, rebuild and single-field edit
+
+| Platform | Action | Median | P90 | Peak memory |
+| --- | --- | --- | --- | --- |
+| macOS ARM64 | First build | 329.32 ms | 750.53 ms | 14.8 MiB |
+| macOS ARM64 | Unchanged | 36.17 ms | 63.93 ms | 13.5 MiB |
+| macOS ARM64 | One field edited | 73.66 ms | 141.62 ms | 13.9 MiB |
+| Windows ARM64 VM | First build | 293.87 ms | 484.47 ms | 17.0 MiB |
+| Windows ARM64 VM | Unchanged | 86.09 ms | 109.10 ms | 15.2 MiB |
+| Windows ARM64 VM | One field edited | 72.78 ms | 119.47 ms | 15.8 MiB |
+
+<sub>GameConfig c6d9253 · CLI 4b39abd · 40 runs per action, 4 workers. Windows 11 ran in Parallels. Rebuilds restarted the CLI in a later second. Compare within each platform only. [Samples](docs/Archive/2026-12-30-paired-publication.json)</sub>
 
 <details>
-<summary>Compare first exports, unchanged builds and memory</summary>
+<summary>Criterion microbenchmarks · Parsing, validation and encoding</summary>
 
-| Excel rows | Build | Previous | Optimized | Previous RSS | Optimized RSS | Output |
-| --- | --- | --- | --- | --- | --- | --- |
-| 200,000 | First export | 0.57 s | 0.52 s | 263.4 MiB | 134.4 MiB | 81.2 MiB |
-| 200,000 | Unchanged | 0.55 s | 31.2 ms | 263.1 MiB | 13.7 MiB | 81.2 MiB |
-| 500,000 | First export | 1.44 s | 1.27 s | 633.4 MiB | 313.2 MiB | 206.2 MiB |
-| 500,000 | Unchanged | 1.39 s | 66.8 ms | 633.6 MiB | 23.7 MiB | 206.2 MiB |
+Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times normalized by iteration count. Encoding uses a counting sink. Inputs differ across groups. These times do not add up to CLI latency.
+
+| Case | Input per iteration | Mean time |
+| --- | --- | --- |
+| encoding/bin | 8,192 rows | 2.33 ms |
+| encoding/json | 8,192 rows | 753.37 µs |
+| encoding/messagepack | 8,192 rows | 446.36 µs |
+| encoding/resolve | 8,192 rows | 2.54 ms |
+| encoding/resolve_distinct | 8,192 rows | 6.88 ms |
+| encoding/resolve_varied | 8,192 rows | 6.25 ms |
+| encoding/sha256_1mib | 1 MiB | 310.13 µs |
+| normalized/nested | 512 rows | 296.73 µs |
+| normalized/scalar | 2,048 rows | 174.00 µs |
+| parsing/ints_64 | 2,048 rows | 2.57 ms |
+| parsing/mixed | 2,048 rows | 1.06 ms |
+| parsing/object_pair | 2,048 rows | 574.56 µs |
+| parsing/objects_16 | 2,048 rows | 1.86 ms |
+| rules/combined | 4 × 16,384 rows | 7.96 ms |
+| rules/dense_fk | 4 × 16,384 rows | 6.07 ms |
+| rules/grouped_sum | 16,384 rows | 1.90 ms |
+| rules/shuffled_index | 16,384 rows | 1.37 ms |
+| rules/sparse_fk | 4 × 16,384 rows | 8.84 ms |
+
+[Benchmark setup and commands](docs/Tech/build-benchmarks.md#criterion-微基准)
 
 </details>
-
-<sub>Apple M5 Pro · macOS 26.6.2 arm64 · b4f382e → Dev build SHA-256 fbf0e6f127c7… · One generated XLSX sheet with 10 integer columns, no formulas or styles. Release CLI startup through publication. Median time and peak RSS over five runs after one warm-up. All three outputs matched across versions. [Samples](docs/Archive/2026-12-30-incremental.json) · [Method](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
 
 <!-- /generated:sword -->
 

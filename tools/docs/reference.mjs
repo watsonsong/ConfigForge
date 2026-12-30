@@ -1,3 +1,6 @@
+import { measurements } from './measurements.mjs';
+export { measurements };
+import { catalogRows } from './catalog.mjs';
 import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { consumerCommands } from './game-cases.mjs';
@@ -51,7 +54,11 @@ function descriptionFor(name, node, en) {
 }
 
 export function reference(en) {
-  const lines = [en ? '## Export types' : '## 导出类型', '', generators.join(', '), '', en ? '## Validator placement' : '## 校验器声明位置'];
+  const group = (kind,names) => [en?'Task | Identifiers':'任务 | 配置标识','--- | ---',
+    ...catalogRows(en,kind,names).map(row=>row.join(' | '))];
+  const lines = [en ? '## Export types' : '## 导出类型', '', ...group('exports',ids),
+    '',en?'## Built-in validators':'## 内置校验器','',...group('validators',rules),'',
+    en?'## Validator placement':'## 校验器声明位置'];
   for (const key of ['fieldValidator','tableValidator'])
     lines.push('', '**' + key + '** — ' + defs[key].oneOf.map(ref).join(', '));
   for (const [name, node] of blocks) {
@@ -164,83 +171,37 @@ export function highlights(en, data, href) {
   const tables = new Set(hits.map(hit => hit.table)).size;
   const cards = [
     ['Editing', en ? `${hits.length} references in ${tables} tables` : `${tables} 张表 · ${hits.length} 处引用`,
-      en ? 'Keep Iron Ore for other uses. Quest 5001 now consumes Health Herb in Lua.' : '保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。'],
-    ['Group-Coverage', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
-      en ? 'Find empty loot pools that a weight sum misses.' : '发现权重求和漏检的空掉落池。'],
-    ['Runtime', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
-      en ? 'Resolve a quest cost in C# or C++ with generated readers.' : '用生成的 C# 或 C++ 代码查出任务消耗。']
+      en ? 'Keep Iron Ore for other uses. Quest 5001 now consumes Health Herb in Lua.' : '保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。','quest-5001'],
+    ['Parameters', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
+      en ? 'Choose a check for a field, list, loot pool or quest graph.' : '按字段、列表、掉落池和任务依赖选规则。',en?'built-in-validators':'内置校验器'],
+    ['Parameters', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
+      en ? 'Find identifiers for game data, generated readers and reports.' : '查看数据、访问代码和报告的导出标识。',en?'export-types':'导出类型']
   ];
-  return '<div class="proofLinks">' + cards.map(([key,title,body]) =>
-    `<a href="${href(key)}${key==="Editing" ? (href(key).startsWith("#") ? "-" : "#")+"quest-5001" : ""}"><strong>${title} ↗</strong>${body}</a>`).join('') + '</div>';
+  return '<div class="proofLinks">' + cards.map(([key,title,body,anchor]) => {
+    const link = href(key);
+    return `<a href="${link}${link.startsWith('#')?'-':'#'}${anchor}"><strong>${title} ↗</strong>${body}</a>`;
+  }).join('') + '</div>';
 }
 
-export function measurements(en) {
-  const {archive,runs,baseline,candidate} = JSON.parse(read('tools/docs/benchmark.json'));
-  const bench = JSON.parse(read(archive));
-  const count = value => value.toLocaleString('en-US');
-  const size = bytes => (bytes/2**20).toFixed(1)+' MiB';
-  const duration = ms => ms < 100 ? ms.toFixed(1)+' ms' : (ms/1000).toFixed(2)+' s';
-  const parallel = bench.jobs+(en?' workers':' 线程');
-  const headers = en ? ['Excel rows','Build','Previous','Optimized','Previous RSS','Optimized RSS','Output'] :
-    ['Excel 行数','构建','优化前','优化后','原峰值 RSS','现峰值 RSS','产物大小'];
-  const col = name => bench.columns.indexOf(name);
-  function stats(sample, version) {
-    const data = sample.samples.filter(row=>row[col('version')]===version && row[col('sample')]!==bench.warmup_sample);
-    if (data.length!==5 || new Set(data.map(row=>row[col('sample')])).size!==5 ||
-        (version===candidate && sample.phase==='rebuild' && data.some(row=>row[col('reused_runtime_files')]!==sample.artifacts)))
-      throw Error('Check Excel samples and output reuse in '+sample.run);
-    function series(name) {
-      const numbers = data.map(row=>row[col(name)]).sort((a,b)=>a-b);
-      if (numbers.some(n=>!Number.isFinite(n) || n<=0)) throw Error('Invalid Excel '+name);
-      return numbers;
-    }
-    const times = series('wall_ms');
-    return {time:duration(times[2]),range:duration(times[0])+'–'+duration(times[4]),rss:size(series('peak_rss_bytes')[2])};
-  }
-  const rows = [];
-  let largest;
-  for (const run of runs) {
-    let first;
-    for (const phase of ['new','rebuild']) {
-      const sample = bench.comparisons.find(c=>c.run===run && c.phase===phase && c.case==='xlsx');
-      if (!sample || sample.tables!==1 || sample.width!==10 || sample.artifacts!==3 ||
-          sample.output_format!=='mixed' || !sample.artifacts_sha256 ||
-          (first && (first.artifacts_sha256!==sample.artifacts_sha256 || first.rows!==sample.rows)))
-        throw Error('Expected matching three-format Excel outputs for '+run);
-      first ??= sample;
-      const before = stats(sample,baseline), after = stats(sample,candidate);
-      const label = phase==='new' ? (en?'First export':'首次导出') : (en?'Unchanged':'无改动重建');
-      rows.push([count(sample.rows),label,before.time,after.time,before.rss,after.rss,size(sample.artifact_bytes)]);
-      if (phase==='new' && (!largest || sample.rows>largest.rows)) largest = {rows:sample.rows,...after};
-    }
-  }
-  const {rows:rowCount,time:excelTime,range} = largest;
-  const intro = en ?
-    `With ${parallel}, the first export of ${count(rowCount)} Excel rows to JSON, binary and MessagePack took a median of ${excelTime} (range ${range}). Unchanged builds reuse all three files.` :
-    `${parallel}将 ${count(rowCount)} 行 Excel 首次导出为 JSON、二进制和 MessagePack，耗时中位数 ${excelTime}，五轮范围 ${range}。无改动重建复用全部三个文件。`;
-  const method = en ?
-    'One generated XLSX sheet with 10 integer columns, no formulas or styles. Release CLI startup through publication. Median time and peak RSS over five runs after one warm-up. All three outputs matched across versions.' :
-    '生成的单工作表 XLSX，每行 10 列整数，无公式和样式。Release 版从 CLI 启动计至发布完成，预热一次后取五轮耗时和峰值 RSS 的中位数。三种产物跨版本摘要一致。';
-  const digest = bench.binary_sha256[candidate].slice(0,12);
-  const setup = `${bench.cpu} · ${bench.platform} · ${bench.baseline} → ${en?'Dev build':'开发版'} SHA-256 ${digest}…`;
-  return {headers, rows, intro, method, setup, archive, sampleLabel:en?'Samples':'采样记录',
-    rowCount, excelTime, parallel, jobs:bench.jobs};
+function resultTable({headers,rows}) {
+  return `<table class="measurements"><thead><tr><th>${headers.join('</th><th>')}</th></tr></thead><tbody>${rows.map(row=>
+    '<tr>'+row.map((cell,i)=>`<td data-label="${headers[i]}">${cell}</td>`).join('')+'</tr>').join('')}</tbody></table>`;
 }
 
 export function evidence(en) {
-  const {headers, rows, intro, method, setup, jobs, rowCount, sampleLabel} = measurements(en);
+  const report = measurements(en);
+  const {intro, method, setup, commands, game, micro} = report;
   return `<h2>${en?'Build performance':'构建性能'}</h2>
-    <p>${inventory.generators} ${en?'export types':'导出类型'} · ${rules.length} ${en?'validators':'内置校验器'}</p>
-    <p>${intro}</p>
-    <table class="measurements"><thead><tr><th>${headers.join('</th><th>')}</th></tr></thead><tbody>${rows.map(row=>
-      '<tr>'+row.map((cell,i)=>`<td data-label="${headers[i]}">${cell}</td>`).join('')+'</tr>').join('')}</tbody></table>
+    <p>${intro}</p>${resultTable(report)}
     <aside class="measureNote">
       <div><b>${en?'Setup':'测试环境'}</b>${setup}</div>
       <div><b>${en?'Method':'测量方式'}</b>${method}</div>
     </aside>
+    ${[game,micro].map(group=>`<details class="benchGroup"><summary>${group.title}</summary>
+      <p class="measureNote">${group.note}</p>${resultTable(group)}</details>`).join('')}
     <details><summary>${en?'Reproduce from the source checkout':'从源码复测'}</summary>
-    <p>${en?'Set BASELINE to the previous release-mode CLI and build the candidate locally.':'将 BASELINE 指向优化前的 Release 可执行文件，在本地编译待测版。'}</p>
     <pre>cargo build --release --locked
-python3 tools/benchmark_projects.py --xlsx --rows ${rowCount} --jobs ${jobs} --rebuild --baseline-binary "$BASELINE"</pre>
-    <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Tech/build-benchmarks.md#更新公开样本">${sampleLabel} ↗</a></details>`;
+${commands.join('\n')}
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --benches</pre>
+    <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Tech/build-benchmarks.md#更新公开样本">${en?'Method and samples':'复测方法与采样记录'} ↗</a></details>`;
 }

@@ -1,5 +1,5 @@
 import { metadata, site } from './sharing.mjs';
-import { updateReadmes } from './readme.mjs';
+import { technicalReport, updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
 import { scenarios, swordPanel, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
@@ -46,6 +46,7 @@ function render({ user, chapters, output: relative }) {
 
   for (const name of chapters) {
     let source = readFileSync(path.join(design, name), 'utf8').replaceAll('\r\n', '\n');
+    if (!user && name==='README.md') source = source.replace('<!-- public-measurements -->',technicalReport);
     if (user) {
       source = userSource(name, source).replaceAll('cargo run -- --project tests/fixtures/standard_project/', 'config-forge --project standard/')
         .replaceAll(/cargo run -- (refs|doctor) --project tests\/fixtures\/standard_project\//g, 'config-forge $1 --project standard/')

@@ -73,8 +73,8 @@ function exercise() {
       if (el('home').hidden || button.getAttribute('aria-pressed')!=='true') throw Error('Case return '+id);
     }
     const links = [...el('home').querySelectorAll('.proofLinks a')];
-    if (links.length !== 3 || links.some(link => !el(link.hash.slice(1))) ||
-        !links[0].textContent.includes('4 处引用') || links[2].hash !== '#runtime')
+    if (links.length !== 3 || links.some(link => !el(decodeURIComponent(link.hash.slice(1)))) ||
+        !links[0].textContent.includes('4 处引用') || decodeURIComponent(links[2].hash) !== '#parameters-导出类型')
       throw Error('Missing product evidence or runtime link');
     if (links[0].hash !== '#editing-quest-5001' ||
         !el('error-codes').querySelector('a[href="#editing-quest-5001"]') ||
@@ -414,6 +414,19 @@ async function exerciseReader(edition, flags, commands) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
   if (['Manual','en','zh-CN'].includes(edition)) {
+    const links = [...document.querySelectorAll('.proofLinks a')].slice(1);
+    const english = edition === 'en';
+    const destinations = english ? ['built-in-validators','export-types'] : ['内置校验器','导出类型'];
+    if (links.length!==2 || links.some((link,i)=>decodeURIComponent(link.hash)!=='#'+(local?'parameters-':'')+destinations[i]))
+      throw Error('Incorrect catalog link '+edition);
+    const groups = [...document.querySelectorAll('.benchGroup')];
+    if (groups.length!==2) throw Error('Missing performance details');
+    for (const [i,group] of groups.entries()) {
+      group.open = true;
+      if (group.querySelectorAll('tbody tr').length!==[6,18][i] || group.scrollWidth>group.clientWidth+1)
+        throw Error('Performance details '+edition+' '+i);
+      group.open = false;
+    }
     const table = pick('.measurements');
     const rows = [...table.tBodies[0].rows];
     if (rows.length < 3 || !table.tHead.textContent.includes('Excel') || !table.tHead.textContent.includes('RSS') ||
