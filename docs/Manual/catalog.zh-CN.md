@@ -2,6 +2,144 @@
 
 # ConfigForge 示例
 
+## 按错误码查规则
+
+### CF_VALIDATION_DUPLICATE_LIST_ELEMENT
+
+[`unique_within_list`](../Design/09b-validator-recipes.md#重复技能--unique_within_list) · 同一列表中的两个元素解析后取值相同。 **修复** 核对重复下标及首次出现的位置。
+
+### CF_VALIDATION_GROUP_COUNT
+
+[`group_count`](../Design/09a-validator-extensions.md#每组数量与末级经验) · 分组数量不符合要求。 **修复** 核对该组的记录数量和筛选条件。
+
+### CF_VALIDATION_SYMMETRIC_RELATION
+
+[`symmetric_relation`](../Design/09a-validator-extensions.md#同场次事件互斥) · 双向关系不完整。 **修复** 核对两端配置，补齐反向关系或移除错误引用。
+
+### CF_VALIDATION_SAME_LENGTH
+
+[`same_length`](../Design/09a-validator-extensions.md#商品包与套装) · 列表长度不一致。 **修复** 按商品或条目顺序补齐缺项，核对多余项。
+
+### CF_VALIDATION_LIST_CONTAINS
+
+[`list_contains`](../Design/09a-validator-extensions.md#套装不能包含自身--list_contains) · 列表成员不符合要求。 **修复** 核对指定值是否应出现在列表中。
+
+### CF_VALIDATION_UNIQUE_ACROSS_LISTS
+
+[`unique_across_lists`](../Design/09a-validator-extensions.md#区服定价) · 同组列表存在重复配置。 **修复** 对照关联行，每个值只保留在一行。
+
+### CF_VALIDATION_LIST_LENGTH
+
+[`list_length`](../Design/09b-validator-recipes.md#队伍出战名单--list_length) · 列表元素数量不在规定范围内。 **修复** 按 min 和 max 调整元素数量。
+
+### CF_VALIDATION_MUTUALLY_EXCLUSIVE
+
+[`mutually_exclusive`](../Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · 同一行有多个互斥字段已填写。 **修复** 只保留一种配置，并检查默认值。
+
+### CF_VALIDATION_AT_LEAST_ONE
+
+[`at_least_one`](../Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · 同一行的备选字段都为空。 **修复** 至少填写其中一项。
+
+### CF_VALIDATION_EXACTLY_ONE
+
+[`exactly_one`](../Design/09b-validator-recipes.md#奖励二选一--exactly_one) · 同一行的备选字段应当恰好有一项已填写。 **修复** 检查已填字段及默认值，只填写其中一项。
+
+### CF_VALIDATION_CONTINUOUS
+
+[`continuous`](../Design/09b-validator-recipes.md#等级缺档--continuous) · 组内整数序列重复、步长不符或首尾值不符。 **修复** 检查对应组的等级、步长、起止值和行过滤条件。
+
+### CF_VALIDATION_MAX_DEPTH
+
+[`max_depth`](../Design/09b-validator-recipes.md#合成依赖深度--max_depth) · 从当前记录沿指定外键形成的最长路径超过允许边数。 **修复** 按路径核对依赖，叶子节点深度为 0。
+
+### CF_VALIDATION_ISOLATED
+
+[`no_isolated`](../Design/09b-validator-recipes.md#孤立天赋--no_isolated) · 在所选关系中没有入边或出边。 **修复** 检查记录是否遗漏了前置或后续引用。
+
+### CF_VALIDATION_UNREACHABLE
+
+[`reachable`](../Design/09b-validator-recipes.md#关卡可达性--reachable) · 从给定的根沿指定方向无法访问该记录。 **修复** 核对根、方向、前置关系和行过滤。
+
+### CF_VALIDATION_PLACEHOLDER
+
+[`placeholder`](../Design/09b-validator-recipes.md#译文参数--placeholder) · 占位符格式错误或译文与原文的占位符不一致。 **修复** 检查花括号转义、名称大小写和重复次数。
+
+### CF_VALIDATION_CROSS_TABLE_COMPARE
+
+[`cross_table_compare`](../Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · 当前字段与关联记录的字段不满足比较条件。 **修复** 检查关联记录及比较运算符。
+
+### CF_VALIDATION_ARITHMETIC
+
+[`arithmetic`](../Design/09b-validator-recipes.md#强化总消耗--arithmetic) · 当前记录违反 arithmetic 规则。 **修复** 检查报告中的字段值和期望条件。
+
+### CF_VALIDATION_FRAGMENT
+
+[`fragment_presence`](../Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) · 当前记录违反 fragment\_presence 规则。 **修复** 检查报告中的字段值和期望条件。
+
+### CF_VALIDATION_FOREIGN_KEY
+
+[`foreign_key`](../Design/09b-validator-recipes.md#上线道具引用--foreign_key) · 当前记录违反 foreign\_key 规则。 **修复** 检查报告中的字段值和期望条件。
+
+### CF_VALIDATION_WEIGHTED_SUM
+
+[`weighted_sum`](../Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) · 加权和超出容差，或输入与运算结果无效。 **修复** 检查分组、数值、非负权重、溢出和目标值。
+
+### CF_VALIDATION_DATE_RANGE
+
+[`date_range`](../Design/09b-validator-recipes.md#活动起止时间--date_range) · 活动时间格式、时区或起止顺序不符合配置。 **修复** 检查起止时间和 mode，日期字符串应带时区。
+
+### CF_VALIDATION_INTERVAL_OVERLAP
+
+[`no_overlap`](../Design/09b-validator-recipes.md#排期重叠--no_overlap) · 同组内两个区间包含共同的值。 **修复** 对照关联行检查端点是否重复覆盖。
+
+### CF_VALIDATION_INTERVAL_GAP
+
+[`no_gap`](../Design/09b-validator-recipes.md#奖励档位空档--no_gap) · 同组内相邻的区间未能连续衔接。 **修复** 按提示补齐空档，或调整关联行的起止值。
+
+### CF_VALIDATION_INTERVAL_COVERAGE
+
+[`interval_coverage`](../Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · 区间并集未覆盖要求的全部范围。 **修复** 核对 min、max、分组与行过滤，补齐缺失部分。
+
+### CF_VALIDATION_RANGE_VIOLATION
+
+[`range`](../Design/09b-validator-recipes.md#暴击百分比--range) · 该字段值不满足 range validator 配置的上下界。 **修复** 检查当前值、min/max/exclusive\_min/exclusive\_max 配置，确认数据是否填错或规则是否需要调整。
+
+### CF_VALIDATION_NO_CYCLE
+
+[`no_cycle`](../Design/09b-validator-recipes.md#任务前置环--no_cycle) · 沿指定外键追踪时回到了同一条记录。 **修复** 按闭环路径核对相关记录的依赖字段。
+
+### CF_VALIDATION_REGEX_MISMATCH
+
+[`regex`](../Design/09b-validator-recipes.md#资源短名--regex) · 该字段值没有匹配 regex validator 配置的正则表达式。 **修复** 按规则调整字段文本，或确认 pattern/match\_mode/case\_sensitive 配置是否正确。
+
+### CF_VALIDATION_STRING_TOO_LONG
+
+[`string_length`](../Design/09b-validator-recipes.md#称号长度--string_length) · 该字段文本长度大于 string\_length validator 配置的最大长度。 **修复** 缩短文本内容，或调整 max / exact 配置。
+
+### CF_VALIDATION_REQUIRED_WHEN_MISSING
+
+[`required_when`](../Design/09b-validator-recipes.md#启用后必填--required_when) · required\_when validator 的 when 条件已满足，但目标字段为空。 **修复** 补充目标字段，或检查 when 条件与字段可见性配置。
+
+### CF_VALIDATION_COMPARE_FAILED
+
+[`compare`](../Design/09b-validator-recipes.md#限购数量--compare) · compare validator 检查的两个字段不满足配置的比较操作。 **修复** 检查左右字段值，确认 op 方向和空值策略是否正确。
+
+### CF_VALIDATION_SUM_MISMATCH
+
+[`sum`](../Design/09b-validator-recipes.md#掉落权重--sum) · sum validator 计算出的字段总和与 equals 配置不一致。 **修复** 检查该组每行数值、group\_by 字段和 epsilon 配置。
+
+### CF_VALIDATION_MONOTONIC_VIOLATION
+
+[`monotonic`](../Design/09b-validator-recipes.md#升级经验递增--monotonic) · monotonic validator 按 order\_by 排序后发现字段值不满足递增/递减规则。 **修复** 检查当前行和上一行的排序键与字段值，确认 direction/strict 配置。
+
+### CF_VALIDATION_COLOR_VIOLATION
+
+[`color`](../Design/09b-validator-recipes.md#队伍标记颜色--color) · 颜色通道或颜色空间不满足声明。
+
+### CF_VALIDATION_VECTOR_VIOLATION
+
+[`vector`](../Design/09b-validator-recipes.md#出生点偏移--vector) · 向量分量或长度不满足声明。
+
 ## 导出示例
 
 在解压的示例包根目录运行一次客户端构建。以下配置已包含在 `standard/ConfigForge.toml` 中，产物路径相对 `standard/`。每项对应 DSL 的 `target` 内一条 `export` 任务。

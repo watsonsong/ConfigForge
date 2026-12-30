@@ -1,3 +1,4 @@
+import { ruleRoutes } from './catalog.mjs';
 import { commands } from './cli-commands.mjs';
 import { buildFlags } from './cli-reference.mjs';
 import assert from 'node:assert/strict';
@@ -14,6 +15,10 @@ export function checkSearch(rows,lang) {
     for (const query of [code, 'items.csv:3 ['+code+'] check item_id']) {
       assert.equal(find(query)[0]?.row[2],code,lang+' '+query);
     }
+  }
+  for (const {name,key,anchor} of ruleRoutes) {
+    const route = lang==='en'?'en/validation-recipes/#'+name:'zh-CN/'+key.toLowerCase()+'/#'+anchor;
+    for (const term of [name,'@'+name]) assert.equal(find(term)[0]?.row[0],route,lang+' '+term);
   }
   for (const {flag,usage} of buildFlags) {
     for (const q of [flag,...(usage.includes('<') ? [flag+'=value',flag+' value'] : [])]) {

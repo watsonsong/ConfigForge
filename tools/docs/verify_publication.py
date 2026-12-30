@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 from time import sleep
+from urllib.parse import unquote, urljoin
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -17,6 +18,7 @@ class Page(HTMLParser):
     def __init__(self, data):
         super().__init__()
         self.ids, self.title, self.text = set(), [], []
+        self.links = set()
         self.in_title = False
         self.feed(data.decode("utf-8"))
         self.close()
@@ -24,6 +26,8 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "title":
             self.in_title = True
+        if tag == "a" and dict(attrs).get("href"):
+            self.links.add(dict(attrs)["href"])
         if "id" in dict(attrs):
             self.ids.add(dict(attrs)["id"])
 
@@ -38,17 +42,24 @@ class Page(HTMLParser):
 
 
 def fetch(url):
-    with urlopen(Request(url, headers={"User-Agent": "ConfigForge-docs-check"}), timeout=20) as result:
-        return result.geturl(), result.read()
+    try:
+        with urlopen(Request(url, headers={"User-Agent": "ConfigForge-docs-check"}), timeout=20) as result:
+            return result.geturl(), result.read()
+    except OSError as error:
+        raise ConnectionError(f"Cannot fetch {url}: {error}") from error
 
 
-def check_page(url, expected, marker, anchor="", get=fetch):
+def check_page(url, expected, marker, anchor="", get=fetch, *, link=None):
     final, data = get(url)
     if final.rstrip("/") != expected.rstrip("/"):
         raise ValueError(f"{url} landed on {final}, expected {expected}")
     page = Page(data)
-    if "ConfigForge" not in "".join(page.title) or marker not in "".join(page.text):
-        raise ValueError(f"Unexpected title or missing {marker} on {url}")
+    if "ConfigForge" not in "".join(page.title):
+        raise ValueError(f"Unexpected title on {url}")
+    if not re.search(re.escape(marker) + r"(?![\d.])", " ".join(page.text)):
+        raise ValueError(f"Version mismatch on {url}, expected {marker}")
+    if link and link not in {unquote(urljoin(final, href)) for href in page.links}:
+        raise ValueError(f"Missing link to {link} on {url}")
     if anchor and anchor not in page.ids and not (url.startswith(REPO+"/wiki/") and "user-content-"+anchor in page.ids):
         raise ValueError(f"Missing #{anchor} on {url}")
 
@@ -86,17 +97,25 @@ def check_runtime_archive(data, version):
                     raise ValueError(f"Missing {lang} {fmt} reader")
 
 
+def rule_links(home, recipes, errors, english):
+    recipe = "range" if english else "暴击百分比--range"
+    diagnostic = "cf_validation_range_violation"
+    return {recipes: (recipe, home + errors + "#" + diagnostic),
+            errors: (diagnostic, home + recipes + "#" + recipe)}
+
+
 def pages(version):
     marker = "ConfigForge " + version
     check_page(SITE, SITE, marker, "lab-sword")
     for lang in ("zh-CN", "en"):
         home = SITE + lang + "/"
         check_page(home, home, marker)
+        for chapter, (anchor, link) in rule_links(home, "validation-recipes/", "errors/", lang == "en").items():
+            check_page(home + chapter, home + chapter, marker, anchor, link=link)
         for chapter, anchor in {
             "quick-start": "read-back-the-exported-sword" if lang == "en" else "读回刚刚导出的铁剑",
-            "errors": "cf_validation_range_violation", "cli": "--jobs", "editing": "quest-5001",
+            "cli": "--jobs", "editing": "quest-5001",
             "parameters": "export-json",
-            "validation-recipes": "range" if lang == "en" else "暴击百分比--range",
             "runtime": "use-the-runtime-package" if lang == "en" else "使用-runtime-包",
         }.items():
             url = home + chapter + "/"
@@ -112,10 +131,12 @@ def wiki(version):
         base = REPO + "/wiki"
         index = base + ("/Home-en" if prefix else "")
         check_page(index, index, marker)
-        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters", "Validation-Recipes"):
+        home = base + "/" + prefix
+        for chapter, (anchor, link) in rule_links(home, "Validation-Recipes", "Errors", bool(prefix)).items():
+            check_page(home + chapter, home + chapter, marker, anchor, link=link)
+        for chapter in ("CLI", "Editing", "Runtime", "Parameters"):
             url = base + "/" + prefix + chapter
-            anchors = {"CLI": "--jobs", "Parameters": "rootassets", "Editing": "quest-5001",
-                       "Validation-Recipes": "range" if prefix else "暴击百分比--range"}
+            anchors = {"CLI": "--jobs", "Parameters": "rootassets", "Editing": "quest-5001"}
             check_page(url, url, marker, anchors.get(chapter, ""))
 
 

@@ -259,7 +259,10 @@ main :target:is(h2,h3,h4,h5,h6){background:#fff2c2;color:#102d45;box-shadow:inse
 @media(max-width:540px){header:has(.switchDocs) .wordmark{font-size:0;gap:0}header:has(.switchDocs) .wordmark img{display:block}}
 @media print{.shareTopic,.shareNotice,.switchDocs{display:none}}
 article :is(h2,h3,h4,h5,h6)[id]{scroll-margin-top:84px}
-a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
+a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system-ui;white-space:nowrap}
+.needsPackage{color:#aef1df;font:500 12px/1.5 system-ui}
+.codeTools{flex-wrap:wrap}
+@media print{a[data-online]::after{content:none}}
 .packageCheck{padding:12px 16px;border-radius:10px;background:#e9f7f5;margin-bottom:18px;overflow-wrap:anywhere}
 .packageCheck summary{cursor:pointer;color:#066e69;font-weight:600}
 .packageCheck label,.packageCheck input{display:block;max-width:100%;margin:10px 0}
@@ -1343,7 +1346,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p><strong>本地进展</strong>　双语首页和单文件手册使用<a href="../../../tools/docs/review.mjs">同一组件</a>。用户可切换客户端和服务端，选择原值、失效 ID 或修复值，逐步查看外键错误、快照差异、写盘清单和 Lua 结果。错误码直达字典，复现入口直达任务 5001。浏览器只回放由 CLI 和 Lua 核验的有限状态，不执行本地命令。</p>
 <p><strong>统计边界</strong>　任务案例只统计 <code>out/client_data</code> 和 <code>out/client_lua</code>。成功构建后按内容摘要识别变更，用时间戳核对其他文件未被改写。单字段变更只说明记录差异。不能据此推断只做了单表解析或跳过了跨表校验。Excel 的独立单表重建性能按<a href="../../Tech/build-benchmarks.md#更新公开样本">基准方法</a>单列。</p>
 <h3 id="design-0-第十阶段--让用户找到可用版本并完成一次真实操作">第十阶段 · 让用户找到可用版本并完成一次真实操作</h3>
-<p><strong>状态</strong>　基于 <code>e54a7f1</code> 评审。10.1、10.2 已提交，10.3 已在本地实施。首次正式发布及远端工作流待验收。10.4 待实施。第九阶段的任务 5001 互动已提交。此次检查时，远端 main 的 <code>ab9b60a</code> 在 HTML 一致性检查失败，较早的 <code>c92e71a</code> 仍提供试用附件。仓库没有正式 Release，Pages 未启用，Wiki 已开启但匿名访问返回仓库首页。以上只记录评审时的观测，用户入口应读取实际发布结果，不固定到这两个提交。</p>
+<p><strong>状态</strong>　基于 <code>e54a7f1</code> 评审。10.1 至 10.3 已提交，10.4 已在本地实施。首次正式发布及远端工作流待验收。第九阶段的任务 5001 互动已提交。此次检查时，远端 main 的 <code>ab9b60a</code> 在 HTML 一致性检查失败，较早的 <code>c92e71a</code> 仍提供试用附件。仓库没有正式 Release，Pages 未启用，Wiki 已开启但匿名访问返回仓库首页。以上只记录评审时的观测，用户入口应读取实际发布结果，不固定到这两个提交。</p>
 <h4 id="design-0-101--p0-首次发布与失败恢复">10.1 · P0 首次发布与失败恢复</h4>
 <ul>
 <li><strong>试用入口</strong>　README 保留无需登录的源码路径，预编译包优先引导至成功的 main 推送记录，核对同次摘要和附件是否过期。正式发布前保持仓库手册可达。公开验收通过后再切换稳定版下载、Pages 和双语 Wiki 入口。保留开发版与正式版的区别。</li>
@@ -1371,6 +1374,8 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li>在已有搜索、位置保持和语言映射上补齐“规则 → 错误码 → 修复 → 返回原段”的往返路径。区分当前文件内可用、需要下载包和需要联网的操作。Wiki 与 Pages 链接复用稳定章节标识，保留旧锚点。</li>
 <li><strong>验收</strong>　以发行包解压的单文件断网打开，检索规则、复制代码、切换语言、返回并刷新，仍能定位到对应内容。在线检查覆盖 README 数字链接、Wiki 深链与 Pages 目标，区分生成错误、渠道不可达和版本不一致。</li>
 </ul>
+<p><strong>本地实施</strong>　从 34 条规则的配方提取代表性错误和修复方法，生成双语错误码索引、手册和 Wiki 的回链。搜索规则名优先定位配方，粘贴诊断优先定位错误码。中文分散在两个章节的配方可以直接切到英文对应小节。离线手册标注需要示例包和联网的操作，重新打开文件时由读者决定是否继续阅读。浏览器禁用存储时仍可使用小节链接。</p>
+<p><strong>本地验证</strong>　用同一组目标核对 README、Wiki、Pages 和发行版单文件。断网浏览器回归覆盖宽窄屏、历史前进后退、跨文件返回和语言切换。发布后另查线上版本及 <code>range</code> 的双向链接。</p>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -11551,7 +11556,7 @@ window.addEventListener('hashchange', () => route());
 route();
 </script>
 <script>(() => {
-  function finder(rows, glossary, commandFlags) {
+  function finder(rows, glossary, commandFlags, recipeIds) {
   const normalize = text => text.normalize('NFKC').trim().toLowerCase();
   const entries = rows.map(row => {
     const [href,title,part,text] = row;
@@ -11618,11 +11623,13 @@ route();
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
     const words = q.split(/[\s，。？！、,?!]+/).filter(Boolean);
     const terms = glossary.find(group => group.includes(q)) || [];
+    const rule = q.replace(/^@|^validator\s+/,'');
     const hits = [];
     for (const {row,page,part,title,heading,body} of entries) {
       let rank;
       if (page==='errors' && pasted.has(part)) rank = -5;
       else if (pasted.size) continue;
+      else if (recipeIds[row[0]] === rule) rank = -4;
       else if (page==='cli' && command && part===command) rank = -4;
       else if (page==='cli' && flags.has(part) && requested.has(part)) rank = -3;
       else if (page==='cli' && localOption && options.get(part)?.has(localOption)) rank = -2;
@@ -11642,6 +11649,7 @@ route();
     return hits.sort((a,b)=>a.rank-b.rank);
   };
 }
+  const recipeIds = {"zh-CN/validation-recipes/#强化总消耗--arithmetic":"arithmetic","#design-9b-强化总消耗--arithmetic":"arithmetic","en/validation-recipes/#arithmetic":"arithmetic","#en-validation-recipes-arithmetic":"arithmetic","zh-CN/validation-recipes/#奖励至少填一种--at_least_one":"at_least_one","#design-9b-奖励至少填一种--at_least_one":"at_least_one","en/validation-recipes/#at_least_one":"at_least_one","#en-validation-recipes-at_least_one":"at_least_one","zh-CN/validation-recipes/#队伍标记颜色--color":"color","#design-9b-队伍标记颜色--color":"color","en/validation-recipes/#color":"color","#en-validation-recipes-color":"color","zh-CN/validation-recipes/#限购数量--compare":"compare","#design-9b-限购数量--compare":"compare","en/validation-recipes/#compare":"compare","#en-validation-recipes-compare":"compare","zh-CN/validation-recipes/#等级缺档--continuous":"continuous","#design-9b-等级缺档--continuous":"continuous","en/validation-recipes/#continuous":"continuous","#en-validation-recipes-continuous":"continuous","zh-CN/validation-recipes/#礼包堆叠限制--cross_table_compare":"cross_table_compare","#design-9b-礼包堆叠限制--cross_table_compare":"cross_table_compare","en/validation-recipes/#cross_table_compare":"cross_table_compare","#en-validation-recipes-cross_table_compare":"cross_table_compare","zh-CN/validation-recipes/#活动起止时间--date_range":"date_range","#design-9b-活动起止时间--date_range":"date_range","en/validation-recipes/#date_range":"date_range","#en-validation-recipes-date_range":"date_range","zh-CN/validation-recipes/#奖励二选一--exactly_one":"exactly_one","#design-9b-奖励二选一--exactly_one":"exactly_one","en/validation-recipes/#exactly_one":"exactly_one","#en-validation-recipes-exactly_one":"exactly_one","zh-CN/validation-recipes/#上线道具引用--foreign_key":"foreign_key","#design-9b-上线道具引用--foreign_key":"foreign_key","en/validation-recipes/#foreign_key":"foreign_key","#en-validation-recipes-foreign_key":"foreign_key","zh-CN/validation-recipes/#装备不可堆叠--fragment_presence":"fragment_presence","#design-9b-装备不可堆叠--fragment_presence":"fragment_presence","en/validation-recipes/#fragment_presence":"fragment_presence","#en-validation-recipes-fragment_presence":"fragment_presence","zh-CN/validation-recipes/#排行榜奖励覆盖--interval_coverage":"interval_coverage","#design-9b-排行榜奖励覆盖--interval_coverage":"interval_coverage","en/validation-recipes/#interval_coverage":"interval_coverage","#en-validation-recipes-interval_coverage":"interval_coverage","zh-CN/validation-recipes/#队伍出战名单--list_length":"list_length","#design-9b-队伍出战名单--list_length":"list_length","en/validation-recipes/#list_length":"list_length","#en-validation-recipes-list_length":"list_length","zh-CN/validation-recipes/#合成依赖深度--max_depth":"max_depth","#design-9b-合成依赖深度--max_depth":"max_depth","en/validation-recipes/#max_depth":"max_depth","#en-validation-recipes-max_depth":"max_depth","zh-CN/validation-recipes/#升级经验递增--monotonic":"monotonic","#design-9b-升级经验递增--monotonic":"monotonic","en/validation-recipes/#monotonic":"monotonic","#en-validation-recipes-monotonic":"monotonic","zh-CN/validation-recipes/#可选奖励互斥--mutually_exclusive":"mutually_exclusive","#design-9b-可选奖励互斥--mutually_exclusive":"mutually_exclusive","en/validation-recipes/#mutually_exclusive":"mutually_exclusive","#en-validation-recipes-mutually_exclusive":"mutually_exclusive","zh-CN/validation-recipes/#任务前置环--no_cycle":"no_cycle","#design-9b-任务前置环--no_cycle":"no_cycle","en/validation-recipes/#no_cycle":"no_cycle","#en-validation-recipes-no_cycle":"no_cycle","zh-CN/validation-recipes/#奖励档位空档--no_gap":"no_gap","#design-9b-奖励档位空档--no_gap":"no_gap","en/validation-recipes/#no_gap":"no_gap","#en-validation-recipes-no_gap":"no_gap","zh-CN/validation-recipes/#孤立天赋--no_isolated":"no_isolated","#design-9b-孤立天赋--no_isolated":"no_isolated","en/validation-recipes/#no_isolated":"no_isolated","#en-validation-recipes-no_isolated":"no_isolated","zh-CN/validation-recipes/#排期重叠--no_overlap":"no_overlap","#design-9b-排期重叠--no_overlap":"no_overlap","en/validation-recipes/#no_overlap":"no_overlap","#en-validation-recipes-no_overlap":"no_overlap","zh-CN/validation-recipes/#译文参数--placeholder":"placeholder","#design-9b-译文参数--placeholder":"placeholder","en/validation-recipes/#placeholder":"placeholder","#en-validation-recipes-placeholder":"placeholder","zh-CN/validation-recipes/#暴击百分比--range":"range","#design-9b-暴击百分比--range":"range","en/validation-recipes/#range":"range","#en-validation-recipes-range":"range","zh-CN/validation-recipes/#关卡可达性--reachable":"reachable","#design-9b-关卡可达性--reachable":"reachable","en/validation-recipes/#reachable":"reachable","#en-validation-recipes-reachable":"reachable","zh-CN/validation-recipes/#资源短名--regex":"regex","#design-9b-资源短名--regex":"regex","en/validation-recipes/#regex":"regex","#en-validation-recipes-regex":"regex","zh-CN/validation-recipes/#启用后必填--required_when":"required_when","#design-9b-启用后必填--required_when":"required_when","en/validation-recipes/#required_when":"required_when","#en-validation-recipes-required_when":"required_when","zh-CN/validation-recipes/#称号长度--string_length":"string_length","#design-9b-称号长度--string_length":"string_length","en/validation-recipes/#string_length":"string_length","#en-validation-recipes-string_length":"string_length","zh-CN/validation-recipes/#掉落权重--sum":"sum","#design-9b-掉落权重--sum":"sum","en/validation-recipes/#sum":"sum","#en-validation-recipes-sum":"sum","zh-CN/validation-recipes/#重复技能--unique_within_list":"unique_within_list","#design-9b-重复技能--unique_within_list":"unique_within_list","en/validation-recipes/#unique_within_list":"unique_within_list","#en-validation-recipes-unique_within_list":"unique_within_list","zh-CN/validation-recipes/#出生点偏移--vector":"vector","#design-9b-出生点偏移--vector":"vector","en/validation-recipes/#vector":"vector","#en-validation-recipes-vector":"vector","zh-CN/validation-recipes/#奖池加权总量--weighted_sum":"weighted_sum","#design-9b-奖池加权总量--weighted_sum":"weighted_sum","en/validation-recipes/#weighted_sum":"weighted_sum","#en-validation-recipes-weighted_sum":"weighted_sum","zh-CN/relations/#商品包与套装":"same_length","#design-9a-商品包与套装":"same_length","en/validation-recipes/#same_length":"same_length","#en-validation-recipes-same_length":"same_length","zh-CN/relations/#套装不能包含自身--list_contains":"list_contains","#design-9a-套装不能包含自身--list_contains":"list_contains","en/validation-recipes/#list_contains":"list_contains","#en-validation-recipes-list_contains":"list_contains","zh-CN/relations/#区服定价":"unique_across_lists","#design-9a-区服定价":"unique_across_lists","en/validation-recipes/#unique_across_lists":"unique_across_lists","#en-validation-recipes-unique_across_lists":"unique_across_lists","zh-CN/relations/#每组数量与末级经验":"group_count","#design-9a-每组数量与末级经验":"group_count","en/validation-recipes/#group_count":"group_count","#en-validation-recipes-group_count":"group_count","zh-CN/relations/#同场次事件互斥":"symmetric_relation","#design-9a-同场次事件互斥":"symmetric_relation","en/validation-recipes/#symmetric_relation":"symmetric_relation","#en-validation-recipes-symmetric_relation":"symmetric_relation"};
   const commandFlags = {"doctor":["--project","--target","--all-targets","--tag","--scope","--diagnostic-format","--restrict-imports","--isolate-inputs"],"refs":["--project","--target","--tag","--table","--key","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"snapshot":["--project","--target","--tag","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"diff":["--baseline","--current","--depth","--fail-on-change","--diagnostic-format"],"impact":["--current","--table","--key","--depth","--diagnostic-format"],"validators":["--format","--diagnostic-format","--scope"],"schema":[],"fmt":["--check"],"lsp":["--stdio","--check-project","--index-data"]};
   const glossary = [["工程","project","projectconfig"],["配置文件 schema","configuration schema","config_schema"],["工程配置","project config","projectconfig"],["版权信息","copyright"],["meta / 元定义","meta"],["meta 文件","meta file","metafile"],["meta 文档","meta document","metadocument"],["meta 模型","meta model","metamodel"],["配置导入","config import"],["描述","description","desc"],["table","tablemeta"],["表类型","table kind","tablekind"],["对象表","object table","objecttable"],["集合表","collection table","collectiontable"],["字段","field","fieldmeta"],["字段名","field name","fieldname","name"],["字段路径","field path","fieldpath","field_path"],["字段类型","field type","fieldtype"],["字段默认值","default value","default"],["必填","required"],["导出字段","runtime field","runtimefield"],["基础类型","primitive type","primitivefieldtype"],["整数","integer","int"],["浮点数","float"],["布尔值","boolean","bool"],["普通文本","string"],["国际化文本","text"],["资源引用","asset reference","assetref","asset"],["内置值类型","builtin value type","builtinvaluetype"],["颜色","color"],["颜色通道策略","color channel policy","colorchannelpolicy","color_channel"],["颜色空间","color space","colorspace","color_space"],["二维向量","vector2"],["三维向量","vector3"],["四维向量","vector4"],["整数二维向量","vector2int"],["整数三维向量","vector3int"],["整数四维向量","vector4int"],["枚举","enum","enumdef"],["枚举值","enum value","enumvalue","enumvariant"],["命名结构体","named struct","namedstruct","structdef"],["结构体字段","struct field","structfield","fieldmeta"],["列表","list","read_list_len","readlistlength"],["数组 / payload array","array / payload array","enter_index","enterindex","max_array_length"],["结构体列表","struct list"],["结构体依赖图","struct dependency graph","structdependencygraph"],["数据源","source","sourceref"],["二维 sheet","source sheet","sourcesheet"],["sheet 行","sheet row","sheetrow"],["sheet 列","sheet column","sheetcolumn"],["sheet 单元格","sheet cell","sheetcell"],["source 位置","source location","rowsource","rowsourcemetadata","rowsourceinfo","cellsourceinfo","diagnosticlocation"],["工作表","worksheet","sheet","source_sheet"],["原始数据","raw source data","rawsourcedata"],["解析值","resolved value","resolvedtable","resolvedvalue"],["未映射行/列","unmapped row / column","unmappedrow","unmappedcolumn"],["表头","header","sheetheader"],["表头映射","header mapping","headermapping"],["复合值书写方式","value layout","valuelayout","layout"],["标量单元格","scalar cell","scalar_cell"],["json 单元格","json cell","json_cell"],["展开值","expanded value","expanded_value"],["数据值","data value","datavalue"],["数据集","data set","dataset"],["全量校验范围","full dataset"],["表数据","table data","tabledata"],["对象数据","object data","objectdata"],["集合数据","collection data","collectiondata"],["记录","record","recorddata"],["常量对象","constant object","objectdata"],["缺失","missing"],["空值","empty"],["导出视图","export view"],["类型化导出视图","typed export view","typedexportview"],["已校验导出视图","validated export view","validatedexportview"],["导出上下文","export context","exportcontext"],["导出 tag","export tag","exporttag"],["导出过滤","export filter","exportfilter"],["源顺序集合","source-ordered collection","sourceorderedcollection"],["保留源顺序","preserve source order","preserve_source_order"],["索引","index","indexmeta"],["主索引","primary index","primaryindex","primary_index"],["唯一索引","unique index","uniqueindex"],["非唯一索引","non-unique index","nonuniqueindex"],["单字段索引","single-field index","singlefieldindex"],["复合索引","composite index","compositeindex"],["有序索引","ordered index","ordered"],["组内排序","group ordering","order_by"],["加权索引","weighted index"],["互斥组","exclusion group","distinct_by"],["区间索引","interval index"],["倒排索引","inverted index"],["条件索引","partial index","where"],["稠密索引","dense index"],["权重前缀和","weight prefix sum"],["反向关联","reverse relation","reverse_field"],["外键","foreign key","foreignkey","foreign_key"],["外键目标","foreign key target","foreignkeytarget"],["多数据源","multi-source","sources","override_sources"],["基础 source","base source","sources"],["覆盖 source","override source","override_sources"],["拆分合并","split merge","splitmerge"],["覆盖应用","override apply","overrideapply"],["行级覆盖","row-level override","rowoverride"],["字段级覆盖","field-level override","fieldoverride"],["source 冲突","source conflict","sourceconflict"],["多态记录","polymorphic record","polymorphicrecord"],["多态集合表","polymorphic collection table","polymorphiccollectiontable"],["公共字段","common field","commonfield"],["fragment / 片段","fragment","fragmentmeta"],["fragment 查询","fragment query","has_fragment","get_fragment"],["校验","validation","validate"],["校验器","validator"],["内置校验器","built-in validator","builtinvalidator"],["配置校验器","configured validator","configuredvalidator"],["校验作用域","validation scope","validationscope"],["字段级校验","field validation","fieldvalidator"],["记录级校验","record validation","recordvalidator"],["集合级校验","collection validation","collectionvalidator"],["多集合校验","multi-collection validation","multicollectionvalidator"],["导出级校验","export validation","exportvalidator"],["校验视图","validation view"],["诊断","diagnostic"],["诊断码","diagnostic code","diagnosticcode"],["诊断严重级别","diagnostic severity","diagnosticseverity"],["诊断收集器","diagnostic collector","diagnosticcollector"],["诊断报告器","diagnostic reporter","diagnosticreporter"],["相关位置","related location","relatedlocation"],["导出","export"],["导出目标","export target","exporttarget"],["导出任务实例","export task instance","normalizedexporttask"],["生成器类型标识","generator type id","type_id"],["生成器别名","generator alias","aliases"],["生成器描述符","generator descriptor","generatordescriptor"],["artifact 生成器","artifact generator","artifactgenerator"],["生成器输入需求","generator requirements","generatorrequirements"],["生成器能力 facet","generator facet","codeartifactoptions"],["运行时表格式","runtime table format","runtimetableformat"],["运行时数据格式","runtime data format"],["json 导出","json export","jsondataexporter"],["lua 内嵌数据生成器","lua embedded data generator","luatableexporter"],["messagepack 导出","messagepack export","messagepackdataexporter"],["聚合数据生成器","aggregate data generator","artifactgenerator"],["pot 导出器","gettext pot exporter","gettextpotexporter"],["翻译注释","translator comment","translatorcomment"],["资源清单导出器","asset manifest exporter","assetmanifestexporter"],["代码生成器","code generator","codegenerator"],["类型映射","type mapping","typemapping"],["目标类型","target type","targettypename"],["导出产物","export artifact","exportartifact"],["产物清单","artifact manifest","artifactmanifest"],["产物写入器","artifact writer","artifactwriter"],["产物写入策略","artifact write mode","artifactwritemode"],["临时提交写入","temp commit write"],["直接写入","direct write","direct"],["cli 构建","cli build"],["产物预览","dry run"],["附加报告路径","report output"],["插件","plugin"],["生成器注册表","generator registry","generatorregistry"],["任务执行器","task executor","taskexecutor"],["执行计划","execution plan","executionplan"],["导出计划","export plan","exportplan"],["计算任务","cpu-bound task","cpuboundtask"],["i/o 任务","i/o-bound task","ioboundtask"]];
   const english = () => document.documentElement.lang === 'en';
@@ -11722,11 +11730,14 @@ route();
     const pre = code.parentElement;
     const wrapper = document.createElement('div');
     wrapper.className = 'codePanel';
+    const en = code.closest('article[lang=en]') || (!local && english());
     pre.replaceWith(wrapper);
     const bar = make(wrapper,'div','','codeTools');
     const lang = code.className.replace('language-','');
     make(bar,'span',({sh:'Shell',cpp:'C++',csharp:'C#',ts:'TypeScript',cfs:'ConfigForge DSL'})[lang] || lang.toUpperCase() || 'TEXT');
-    const copyLabel = code.closest('article[lang=en]') || (!local && english()) ? 'Copy code' : '复制代码';
+    if (local && /^(sh|bash)$/.test(lang) && /(?:^|\s)(?:cases\/|(?:standard|sword)\/ConfigForge\.)/m.test(code.textContent))
+      make(bar,'span',en?'Examples required':'需示例包','needsPackage');
+    const copyLabel = en ? 'Copy code' : '复制代码';
     const copy = make(bar,'button',copyLabel);
     copy.setAttribute('aria-live','polite');
     wrapper.append(pre);
@@ -11820,6 +11831,8 @@ route();
       label('切换到对应的英文内容','Read this topic in Chinese');
     if (!local) {
       const next = new URL(original);
+      const chapter = current?.dataset.peerPage;
+      if (chapter) next.pathname = next.pathname.replace(/[^/]+\/(index\.html)?$/,chapter+'/$1');
       next.hash = equivalent || '';
       switcher.href = next.href;
       return;
@@ -11911,16 +11924,39 @@ route();
   if (switcher) {
     const file = local && location.protocol === 'file:';
     const key = 'configforge.reading:' + location.pathname;
+    const capture = node => ({id:node.id, top:node.getBoundingClientRect().top, width:innerWidth});
+    function saveState(update) {
+      try { history.replaceState({...history.state,...update},''); } catch {}
+    }
     function remember() {
       if (!reading?.getClientRects().length) return;
       const node = reading.id ? reading : reading.closest('article,.lesson');
-      if (!node?.id) return;
-      const position = {hash:location.hash, id:node.id, top:node.getBoundingClientRect().top, width:innerWidth};
-      try { history.replaceState({...history.state,position},''); } catch {}
+      if (node?.id) saveState({position:{...capture(node),hash:location.hash}});
+    }
+
+    // Pass a position only for an explicit round trip. No referrer or scroll
+    // offset goes in the URL, so a shared link always opens at the heading.
+    const transferKey = 'configforge.jump:'+canonical.split(/\/(?:zh-CN|en)\//)[0];
+    let transfer;
+    function send(href,update) {
+      transfer = {href,update,time:Date.now()};
+      if (!local) try { sessionStorage.setItem(transferKey,JSON.stringify(transfer)); } catch {}
+    }
+    function receive() {
+      let jump = transfer;
+      transfer = undefined;
+      if (!local) try {
+        jump = JSON.parse(sessionStorage.getItem(transferKey));
+        sessionStorage.removeItem(transferKey);
+      } catch {}
+      if (!jump || jump.href!==location.href || Date.now()-jump.time>30000) return;
+      if (jump.update.origin) saveState({origin:jump.update.origin});
+      if (jump.update.position) saveState({position:{...jump.update.position,hash:location.hash}});
     }
     function resume() {
+      receive();
       const pos = history.state?.position;
-      if (!pos || pos.hash !== location.hash) return;
+      if (!pos || pos.hash !== location.hash || !Number.isFinite(pos.top)) return;
       const node = document.getElementById(pos.id);
       if (!node?.getClientRects().length) return;
       if (pos.width === innerWidth) window.scrollBy(0,node.getBoundingClientRect().top-pos.top);
@@ -11928,24 +11964,45 @@ route();
       translate(node);
     }
     document.addEventListener('click',e=>{
-      if (e.target.closest('a[href]')) remember();
+      const a = e.target.closest('a[href]');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+      remember();
+      if (!a.hash) return;
+      const origin = history.state?.origin;
+      if (origin?.at===location.href && origin.href===a.href) {
+        send(a.href,{position:origin.position});
+        return;
+      }
+      const section = a.closest('p')?.previousElementSibling;
+      if (!section?.matches('h2[id],h3[id]') || !a.hash.includes('cf_validation_')) return;
+      const href = new URL(location.href);
+      href.hash = section.id;
+      send(a.href,{origin:{at:a.href,href:href.href,position:capture(section)}});
     },true);
     window.addEventListener('pagehide',()=>{
       remember();
       const pos = history.state?.position;
       if (file && pos && pos.hash === location.hash && pos.id !== 'design-0') {
-        try { localStorage.setItem(key,pos.id); } catch {}
+        try { localStorage.setItem(key,JSON.stringify(pos)); } catch {}
       }
     });
     window.addEventListener('pageshow',()=>setTimeout(resume,0));
     window.addEventListener('hashchange',resume);
     if (file && !location.hash) {
-      let last;
-      try { last = document.getElementById(localStorage.getItem(key)); } catch {}
+      let saved;
+      try {
+        const value = localStorage.getItem(key);
+        if (value) saved = value.startsWith('{') ? JSON.parse(value) : {id:value};
+      } catch {}
+      const last = saved && document.getElementById(saved.id);
       const heading = last?.matches('article,.lesson') ? last.querySelector('h1') : last;
       if (heading?.matches('h1,h2,h3,h4,h5,h6') && last.closest('article,.lesson')) {
         const link = make(document.getElementById('design-0'),'a','继续阅读 / Resume · '+heading.textContent,'resumeDocs');
         link.href = '#'+last.id;
+        link.onclick = e=>{
+          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && Number.isFinite(saved.top))
+            send(link.href,{position:saved});
+        };
         document.querySelector('#design-0 h1').after(link);
       }
     }
@@ -12049,7 +12106,7 @@ route();
     input.focus();
     input.select();
     if (local && indexedLanguage !== document.documentElement.lang) {
-      rankRows = finder(embedded(),glossary,commandFlags);
+      rankRows = finder(embedded(),glossary,commandFlags,recipeIds);
       indexedLanguage = document.documentElement.lang;
     }
     search();
@@ -12057,7 +12114,7 @@ route();
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rankRows = finder(window.configForgeSearch,glossary,commandFlags);
+      rankRows = finder(window.configForgeSearch,glossary,commandFlags,recipeIds);
       search();
     };
     script.onerror = () => {

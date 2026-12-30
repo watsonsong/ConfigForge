@@ -1,3 +1,4 @@
+import { ruleRoutes } from './catalog.mjs';
 import { readerPanel } from './journey.mjs';
 import { reviewPanel } from './review.mjs';
 import { metadata } from './sharing.mjs';
@@ -191,6 +192,20 @@ ${key ? `<nav><b>${en?'Game examples':'工程案例'}</b>${nav(cases.keys())}${g
       files.set(file, files.get(file).replace(/<h[2-6] id="([^"]+)"/g,
         (tag,id)=>peer.has(id) ? tag + ' data-peer="' + escape(peer.get(id)) + '"' : tag));
     }
+  }
+  // Some rules are described in the Chinese relations guide but share the
+  // English recipe chapter. Keep both existing public URLs stable.
+  for (const {name,key,anchor} of ruleRoutes) {
+    if (key==='Validation-Recipes') continue;
+    const pair = (path,id,page,peer) => {
+      const file = path+'index.html';
+      const tag = ' id="'+id+'">';
+      const body = files.get(file);
+      if (!body.includes(tag)) throw Error('Missing or already paired recipe '+path+id);
+      files.set(file,body.replace(tag,' id="'+id+'" data-peer="'+peer+'" data-peer-page="'+page.toLowerCase()+'">'));
+    };
+    pair(url('zh-CN',key),anchor,'Validation-Recipes',name);
+    pair(url('en','Validation-Recipes'),name,key,anchor);
   }
   files.set('reader.js',readerScript);
   files.set('guides.css', style + '\n' + readerStyle + readFileSync(new URL('case.css',import.meta.url),'utf8'));

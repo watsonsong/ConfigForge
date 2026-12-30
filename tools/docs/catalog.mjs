@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { diagnostics } from './diagnostics.mjs';
+import { chapters } from './manual.mjs';
 import { repo } from './downloads.mjs';
 import { fixes } from './catalog-examples.mjs';
 import { Marked } from 'marked';
@@ -49,10 +49,16 @@ const suffixes = {
   regex:'REGEX_MISMATCH', required_when:'REQUIRED_WHEN_MISSING', string_length:'STRING_TOO_LONG',
   sum:'SUM_MISMATCH', unique_within_list:'DUPLICATE_LIST_ELEMENT', vector:'VECTOR_VIOLATION'
 };
-function errorLink(name,en,github=false) {
+// Share the exact chapter and heading with the dictionary, bilingual switcher and tests.
+export const ruleRoutes = [...recipes].map(([name,{url}])=>{
+  const [file,anchor] = url.slice('docs/Design/'.length).split('#');
+  const [,id,key] = chapters.find(([source])=>source===file);
   const code = 'CF_VALIDATION_'+(suffixes[name] || name.toUpperCase());
-  if (!diagnostics.some(d=>d.code===code)) throw Error('Unknown example diagnostic '+code);
-  if (github) return 'Diagnostic · `'+code+'`';
+  return {name,code,key,anchor,local:id+'-'+anchor};
+});
+function errorLink(name,en,github=false) {
+  const {code} = ruleRoutes.find(r=>r.name===name);
+  if (github) return '[`'+code+'`](#'+code.toLowerCase()+')';
   return '[`'+code+'`]('+(en?repo+'/wiki/EN-Errors':'../Manual/errors.md')+'#'+code.toLowerCase()+')';
 }
 
@@ -76,7 +82,7 @@ export function englishRecipes(github=false) {
     })].join('\n\n');
 }
 
-function destination(en,kind,name,readme) {
+export function destination(en,kind,name,readme) {
   const file = 'docs/Manual/catalog.'+(en?'en':'zh-CN')+'.md';
   if (kind==='exports') return (readme?file:'')+'#export-'+name;
   if (!recipes.has(name)) throw Error('Missing validator recipe '+name);

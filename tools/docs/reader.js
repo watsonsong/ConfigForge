@@ -1,5 +1,6 @@
 (() => {
   /* finder */
+  const recipeIds = /* recipeIds */{};
   const commandFlags = /* commandFlags */{};
   const glossary = /* glossary */[];
   const english = () => document.documentElement.lang === 'en';
@@ -80,11 +81,14 @@
     const pre = code.parentElement;
     const wrapper = document.createElement('div');
     wrapper.className = 'codePanel';
+    const en = code.closest('article[lang=en]') || (!local && english());
     pre.replaceWith(wrapper);
     const bar = make(wrapper,'div','','codeTools');
     const lang = code.className.replace('language-','');
     make(bar,'span',({sh:'Shell',cpp:'C++',csharp:'C#',ts:'TypeScript',cfs:'ConfigForge DSL'})[lang] || lang.toUpperCase() || 'TEXT');
-    const copyLabel = code.closest('article[lang=en]') || (!local && english()) ? 'Copy code' : '复制代码';
+    if (local && /^(sh|bash)$/.test(lang) && /(?:^|\s)(?:cases\/|(?:standard|sword)\/ConfigForge\.)/m.test(code.textContent))
+      make(bar,'span',en?'Examples required':'需示例包','needsPackage');
+    const copyLabel = en ? 'Copy code' : '复制代码';
     const copy = make(bar,'button',copyLabel);
     copy.setAttribute('aria-live','polite');
     wrapper.append(pre);
@@ -178,6 +182,8 @@
       label('切换到对应的英文内容','Read this topic in Chinese');
     if (!local) {
       const next = new URL(original);
+      const chapter = current?.dataset.peerPage;
+      if (chapter) next.pathname = next.pathname.replace(/[^/]+\/(index\.html)?$/,chapter+'/$1');
       next.hash = equivalent || '';
       switcher.href = next.href;
       return;
@@ -269,16 +275,39 @@
   if (switcher) {
     const file = local && location.protocol === 'file:';
     const key = 'configforge.reading:' + location.pathname;
+    const capture = node => ({id:node.id, top:node.getBoundingClientRect().top, width:innerWidth});
+    function saveState(update) {
+      try { history.replaceState({...history.state,...update},''); } catch {}
+    }
     function remember() {
       if (!reading?.getClientRects().length) return;
       const node = reading.id ? reading : reading.closest('article,.lesson');
-      if (!node?.id) return;
-      const position = {hash:location.hash, id:node.id, top:node.getBoundingClientRect().top, width:innerWidth};
-      try { history.replaceState({...history.state,position},''); } catch {}
+      if (node?.id) saveState({position:{...capture(node),hash:location.hash}});
+    }
+
+    // Pass a position only for an explicit round trip. No referrer or scroll
+    // offset goes in the URL, so a shared link always opens at the heading.
+    const transferKey = 'configforge.jump:'+canonical.split(/\/(?:zh-CN|en)\//)[0];
+    let transfer;
+    function send(href,update) {
+      transfer = {href,update,time:Date.now()};
+      if (!local) try { sessionStorage.setItem(transferKey,JSON.stringify(transfer)); } catch {}
+    }
+    function receive() {
+      let jump = transfer;
+      transfer = undefined;
+      if (!local) try {
+        jump = JSON.parse(sessionStorage.getItem(transferKey));
+        sessionStorage.removeItem(transferKey);
+      } catch {}
+      if (!jump || jump.href!==location.href || Date.now()-jump.time>30000) return;
+      if (jump.update.origin) saveState({origin:jump.update.origin});
+      if (jump.update.position) saveState({position:{...jump.update.position,hash:location.hash}});
     }
     function resume() {
+      receive();
       const pos = history.state?.position;
-      if (!pos || pos.hash !== location.hash) return;
+      if (!pos || pos.hash !== location.hash || !Number.isFinite(pos.top)) return;
       const node = document.getElementById(pos.id);
       if (!node?.getClientRects().length) return;
       if (pos.width === innerWidth) window.scrollBy(0,node.getBoundingClientRect().top-pos.top);
@@ -286,24 +315,45 @@
       translate(node);
     }
     document.addEventListener('click',e=>{
-      if (e.target.closest('a[href]')) remember();
+      const a = e.target.closest('a[href]');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+      remember();
+      if (!a.hash) return;
+      const origin = history.state?.origin;
+      if (origin?.at===location.href && origin.href===a.href) {
+        send(a.href,{position:origin.position});
+        return;
+      }
+      const section = a.closest('p')?.previousElementSibling;
+      if (!section?.matches('h2[id],h3[id]') || !a.hash.includes('cf_validation_')) return;
+      const href = new URL(location.href);
+      href.hash = section.id;
+      send(a.href,{origin:{at:a.href,href:href.href,position:capture(section)}});
     },true);
     window.addEventListener('pagehide',()=>{
       remember();
       const pos = history.state?.position;
       if (file && pos && pos.hash === location.hash && pos.id !== 'design-0') {
-        try { localStorage.setItem(key,pos.id); } catch {}
+        try { localStorage.setItem(key,JSON.stringify(pos)); } catch {}
       }
     });
     window.addEventListener('pageshow',()=>setTimeout(resume,0));
     window.addEventListener('hashchange',resume);
     if (file && !location.hash) {
-      let last;
-      try { last = document.getElementById(localStorage.getItem(key)); } catch {}
+      let saved;
+      try {
+        const value = localStorage.getItem(key);
+        if (value) saved = value.startsWith('{') ? JSON.parse(value) : {id:value};
+      } catch {}
+      const last = saved && document.getElementById(saved.id);
       const heading = last?.matches('article,.lesson') ? last.querySelector('h1') : last;
       if (heading?.matches('h1,h2,h3,h4,h5,h6') && last.closest('article,.lesson')) {
         const link = make(document.getElementById('design-0'),'a','继续阅读 / Resume · '+heading.textContent,'resumeDocs');
         link.href = '#'+last.id;
+        link.onclick = e=>{
+          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && Number.isFinite(saved.top))
+            send(link.href,{position:saved});
+        };
         document.querySelector('#design-0 h1').after(link);
       }
     }
@@ -407,7 +457,7 @@
     input.focus();
     input.select();
     if (local && indexedLanguage !== document.documentElement.lang) {
-      rankRows = finder(embedded(),glossary,commandFlags);
+      rankRows = finder(embedded(),glossary,commandFlags,recipeIds);
       indexedLanguage = document.documentElement.lang;
     }
     search();
@@ -415,7 +465,7 @@
     loading = true;
     const script = make(document.head,'script');
     script.onload = () => {
-      rankRows = finder(window.configForgeSearch,glossary,commandFlags);
+      rankRows = finder(window.configForgeSearch,glossary,commandFlags,recipeIds);
       search();
     };
     script.onerror = () => {

@@ -8,7 +8,7 @@ Place each TOML fragment after its owning field or inside its table. Replace the
 
 ### `arithmetic`
 
-Diagnostic · `CF_VALIDATION_ARITHMETIC`
+[`CF_VALIDATION_ARITHMETIC`](#cf_validation_arithmetic)
 
 50,000 per level × 100,000 levels exceeds u32. Correct a unit error to 5,000 per level for a total of 500,000,000.
 
@@ -22,7 +22,7 @@ max = 4294967295
 
 ### `at_least_one`
 
-Diagnostic · `CF_VALIDATION_AT_LEAST_ONE`
+[`CF_VALIDATION_AT_LEAST_ONE`](#cf_validation_at_least_one)
 
 Both item quantity and coins are missing. Set coins to 10. Supplying both is also valid.
 
@@ -34,7 +34,7 @@ fields = ["amount", "coins"]
 
 ### `color`
 
-Diagnostic · `CF_VALIDATION_COLOR_VIOLATION`
+[`CF_VALIDATION_COLOR_VIOLATION`](#cf_validation_color_violation)
 
 A team color has red = 12. Raise it to 20 to meet the channel minimum.
 
@@ -47,7 +47,7 @@ min = 20
 
 ### `compare`
 
-Diagnostic · `CF_VALIDATION_COMPARE_FAILED`
+[`CF_VALIDATION_COMPARE_FAILED`](#cf_validation_compare_failed)
 
 A purchase of 12 exceeds the row limit of 10. Reduce the amount to 10.
 
@@ -61,7 +61,7 @@ right = "limit"
 
 ### `continuous`
 
-Diagnostic · `CF_VALIDATION_CONTINUOUS`
+[`CF_VALIDATION_CONTINUOUS`](#cf_validation_continuous)
 
 Levels 1 and 3 leave a gap. Insert level 2 to restore a continuous sequence.
 
@@ -74,7 +74,7 @@ start = 1
 
 ### `cross_table_compare`
 
-Diagnostic · `CF_VALIDATION_CROSS_TABLE_COMPARE`
+[`CF_VALIDATION_CROSS_TABLE_COMPARE`](#cf_validation_cross_table_compare)
 
 A pack of 12 exceeds the referenced item stack limit of 10. Split it into stacks of 10 and 2.
 
@@ -89,7 +89,7 @@ right = "limit"
 
 ### `date_range`
 
-Diagnostic · `CF_VALIDATION_DATE_RANGE`
+[`CF_VALIDATION_DATE_RANGE`](#cf_validation_date_range)
 
 The start and end resolve to the same instant in different time zones. Move the end one hour later.
 
@@ -102,7 +102,7 @@ end = "end_at"
 
 ### `exactly_one`
 
-Diagnostic · `CF_VALIDATION_EXACTLY_ONE`
+[`CF_VALIDATION_EXACTLY_ONE`](#cf_validation_exactly_one)
 
 Both coins and item quantity are set. Clear coins and keep the quantity. Clearing both also fails.
 
@@ -114,7 +114,7 @@ fields = ["amount", "coins"]
 
 ### `foreign_key`
 
-Diagnostic · `CF_VALIDATION_FOREIGN_KEY`
+[`CF_VALIDATION_FOREIGN_KEY`](#cf_validation_foreign_key)
 
 A reward points to an existing item with enabled = false. Reference an enabled item instead.
 
@@ -127,7 +127,7 @@ target_when = { field = "enabled", equals = true }
 
 ### `fragment_presence`
 
-Diagnostic · `CF_VALIDATION_FRAGMENT`
+[`CF_VALIDATION_FRAGMENT`](#cf_validation_fragment)
 
 One instance activates equipment and stack. Remove stack from that piece of equipment.
 
@@ -140,7 +140,7 @@ excludes = ["stack"]
 
 ### `interval_coverage`
 
-Diagnostic · `CF_VALIDATION_INTERVAL_COVERAGE`
+[`CF_VALIDATION_INTERVAL_COVERAGE`](#cf_validation_interval_coverage)
 
 Ranks 2–100 leave rank 1 uncovered. Extend the first tier down to 1.
 
@@ -156,7 +156,7 @@ max = 100
 
 ### `list_length`
 
-Diagnostic · `CF_VALIDATION_LIST_LENGTH`
+[`CF_VALIDATION_LIST_LENGTH`](#cf_validation_list_length)
 
 Six units exceed the party limit. Keep five to meet the allowed size of 1–5.
 
@@ -169,7 +169,7 @@ max = 5
 
 ### `max_depth`
 
-Diagnostic · `CF_VALIDATION_MAX_DEPTH`
+[`CF_VALIDATION_MAX_DEPTH`](#cf_validation_max_depth)
 
 A crafting chain has seven edges. Remove accidental intermediate dependencies to bring its depth down to five.
 
@@ -182,7 +182,7 @@ max = 5
 
 ### `monotonic`
 
-Diagnostic · `CF_VALIDATION_MONOTONIC_VIOLATION`
+[`CF_VALIDATION_MONOTONIC_VIOLATION`](#cf_validation_monotonic_violation)
 
 XP by level is 100, 120, 110. Change the third value to 130 to restore increasing order.
 
@@ -195,7 +195,7 @@ order_by = "level"
 
 ### `mutually_exclusive`
 
-Diagnostic · `CF_VALIDATION_MUTUALLY_EXCLUSIVE`
+[`CF_VALIDATION_MUTUALLY_EXCLUSIVE`](#cf_validation_mutually_exclusive)
 
 Both coins and item quantity are present. Keep only coins. Both may also be absent.
 
@@ -207,7 +207,7 @@ fields = ["amount", "coins"]
 
 ### `no_cycle`
 
-Diagnostic · `CF_VALIDATION_NO_CYCLE`
+[`CF_VALIDATION_NO_CYCLE`](#cf_validation_no_cycle)
 
 Quest 1 requires 2 and 2 requires 1. Remove the second edge to break the cycle.
 
@@ -219,7 +219,7 @@ relations = ["item"]
 
 ### `no_gap`
 
-Diagnostic · `CF_VALIDATION_INTERVAL_GAP`
+[`CF_VALIDATION_INTERVAL_GAP`](#cf_validation_interval_gap)
 
 [1,10) and [11,20) omit 10. Start the second tier at 10.
 
@@ -232,7 +232,7 @@ end = "hi"
 
 ### `no_isolated`
 
-Diagnostic · `CF_VALIDATION_ISOLATED`
+[`CF_VALIDATION_ISOLATED`](#cf_validation_isolated)
 
 Talent 8 has no incoming or outgoing edge. Connect it to its intended prerequisite.
 
@@ -244,7 +244,7 @@ relations = ["item"]
 
 ### `no_overlap`
 
-Diagnostic · `CF_VALIDATION_INTERVAL_OVERLAP`
+[`CF_VALIDATION_INTERVAL_OVERLAP`](#cf_validation_interval_overlap)
 
 Events [8,12) and [11,14) overlap. Start the second event at 12.
 
@@ -257,7 +257,7 @@ end = "hi"
 
 ### `placeholder`
 
-Diagnostic · `CF_VALIDATION_PLACEHOLDER`
+[`CF_VALIDATION_PLACEHOLDER`](#cf_validation_placeholder)
 
 The source has {count} and the translation has {num}. Use {count} once in each.
 
@@ -270,7 +270,7 @@ translations = ["en"]
 
 ### `range`
 
-Diagnostic · `CF_VALIDATION_RANGE_VIOLATION`
+[`CF_VALIDATION_RANGE_VIOLATION`](#cf_validation_range_violation)
 
 A critical chance of 125 exceeds 100 percent. If the input was per mille, convert it to 12.5 percent for a decimal field.
 
@@ -283,7 +283,7 @@ max = 100
 
 ### `reachable`
 
-Diagnostic · `CF_VALIDATION_UNREACHABLE`
+[`CF_VALIDATION_UNREACHABLE`](#cf_validation_unreachable)
 
 Stage 8 cannot be reached from entrance 1. Add a route from a reachable stage to 8.
 
@@ -296,7 +296,7 @@ roots = [1]
 
 ### `regex`
 
-Diagnostic · `CF_VALIDATION_REGEX_MISMATCH`
+[`CF_VALIDATION_REGEX_MISMATCH`](#cf_validation_regex_mismatch)
 
 Boss-A contains capitals and a hyphen. Rename the asset to boss_a.
 
@@ -308,7 +308,7 @@ pattern = "^[a-z0-9_]+$"
 
 ### `required_when`
 
-Diagnostic · `CF_VALIDATION_REQUIRED_WHEN_MISSING`
+[`CF_VALIDATION_REQUIRED_WHEN_MISSING`](#cf_validation_required_when_missing)
 
 The reward is enabled but has no amount. Supply an amount of 1.
 
@@ -321,7 +321,7 @@ when = { field = "enabled", equals = true }
 
 ### `string_length`
 
-Diagnostic · `CF_VALIDATION_STRING_TOO_LONG`
+[`CF_VALIDATION_STRING_TOO_LONG`](#cf_validation_string_too_long)
 
 A 33-character title exceeds the cap. Shorten the displayed title to 32 characters.
 
@@ -333,7 +333,7 @@ max = 32
 
 ### `sum`
 
-Diagnostic · `CF_VALIDATION_SUM_MISMATCH`
+[`CF_VALIDATION_SUM_MISMATCH`](#cf_validation_sum_mismatch)
 
 Loot weights 40, 30, 20 total 90. Change the last weight to 30 to reach 100.
 
@@ -346,7 +346,7 @@ equals = 100
 
 ### `unique_within_list`
 
-Diagnostic · `CF_VALIDATION_DUPLICATE_LIST_ELEMENT`
+[`CF_VALIDATION_DUPLICATE_LIST_ELEMENT`](#cf_validation_duplicate_list_element)
 
 Skills [7,8,7] repeat the first skill. Replace the last entry with 9.
 
@@ -357,7 +357,7 @@ kind = "unique_within_list"
 
 ### `vector`
 
-Diagnostic · `CF_VALIDATION_VECTOR_VIOLATION`
+[`CF_VALIDATION_VECTOR_VIOLATION`](#cf_validation_vector_violation)
 
 Offset (80,80,0) has length greater than 100. Use (60,80,0) for length 100.
 
@@ -369,7 +369,7 @@ magnitude_max = 100
 
 ### `weighted_sum`
 
-Diagnostic · `CF_VALIDATION_WEIGHTED_SUM`
+[`CF_VALIDATION_WEIGHTED_SUM`](#cf_validation_weighted_sum)
 
 In one pool (amount, weight) pairs (10,20) and (5,20) yield 300. Change 5 to 7 to reach 340 without dividing by total weight.
 
@@ -384,7 +384,7 @@ group_by = ["pool_id"]
 
 ### `same_length`
 
-Diagnostic · `CF_VALIDATION_SAME_LENGTH`
+[`CF_VALIDATION_SAME_LENGTH`](#cf_validation_same_length)
 
 Three goods have only two original and sale prices. Add the missing pair of prices so all lengths are three.
 
@@ -396,7 +396,7 @@ fields = ["goodsList", "originalPrice", "price"]
 
 ### `list_contains`
 
-Diagnostic · `CF_VALIDATION_LIST_CONTAINS`
+[`CF_VALIDATION_LIST_CONTAINS`](#cf_validation_list_contains)
 
 Set 42 contains [7,42]. Remove 42 from its own parts list to satisfy expected = false.
 
@@ -410,7 +410,7 @@ expected = false
 
 ### `unique_across_lists`
 
-Diagnostic · `CF_VALIDATION_UNIQUE_ACROSS_LISTS`
+[`CF_VALIDATION_UNIQUE_ACROSS_LISTS`](#cf_validation_unique_across_lists)
 
 For item 8, [CN,JP] and [JP,US] both price JP. Remove JP from the second row.
 
@@ -424,7 +424,7 @@ empty_as_default = true
 
 ### `group_count`
 
-Diagnostic · `CF_VALIDATION_GROUP_COUNT`
+[`CF_VALIDATION_GROUP_COUNT`](#cf_validation_group_count)
 
 A class has weapons but no default. Mark exactly one weapon as the default for that class.
 
@@ -439,7 +439,7 @@ max = 1
 
 ### `symmetric_relation`
 
-Diagnostic · `CF_VALIDATION_SYMMETRIC_RELATION`
+[`CF_VALIDATION_SYMMETRIC_RELATION`](#cf_validation_symmetric_relation)
 
 A excludes B but B does not exclude A in the same match. Add A to the exclusion list of B.
 
@@ -451,6 +451,144 @@ key = "eventTag"
 field = "exclusiveTags"
 missing = "ignore"
 ```
+
+## Diagnostics by rule
+
+### CF_VALIDATION_DUPLICATE_LIST_ELEMENT
+
+[`unique_within_list`](#unique_within_list) · Remove the repeated element within the affected list or group of lists.
+
+### CF_VALIDATION_GROUP_COUNT
+
+[`group_count`](#group_count) · Count rows in the failing group and compare with the configured minimum and maximum.
+
+### CF_VALIDATION_SYMMETRIC_RELATION
+
+[`symmetric_relation`](#symmetric_relation) · Add the missing reverse link or remove the unintended forward link.
+
+### CF_VALIDATION_SAME_LENGTH
+
+[`same_length`](#same_length) · Align the lengths of the related lists and check for empty elements.
+
+### CF_VALIDATION_LIST_CONTAINS
+
+[`list_contains`](#list_contains) · Compare the supplied elements with the required list membership.
+
+### CF_VALIDATION_UNIQUE_ACROSS_LISTS
+
+[`unique_across_lists`](#unique_across_lists) · Remove the repeated element within the affected list or group of lists.
+
+### CF_VALIDATION_LIST_LENGTH
+
+[`list_length`](#list_length) · Check the configured length limits and the actual length of the value.
+
+### CF_VALIDATION_MUTUALLY_EXCLUSIVE
+
+[`mutually_exclusive`](#mutually_exclusive) · Clear incompatible fields that are set together.
+
+### CF_VALIDATION_AT_LEAST_ONE
+
+[`at_least_one`](#at_least_one) · Supply at least one of the alternative fields.
+
+### CF_VALIDATION_EXACTLY_ONE
+
+[`exactly_one`](#exactly_one) · Keep exactly one alternative populated.
+
+### CF_VALIDATION_CONTINUOUS
+
+[`continuous`](#continuous) · Check the ordered sequence for missing values or a wrong starting point.
+
+### CF_VALIDATION_MAX_DEPTH
+
+[`max_depth`](#max_depth) · Follow the parent links and shorten the chain to the allowed depth.
+
+### CF_VALIDATION_ISOLATED
+
+[`no_isolated`](#no_isolated) · Verify the root key and follow directed links to the reported record. Check target filtering.
+
+### CF_VALIDATION_UNREACHABLE
+
+[`reachable`](#reachable) · Verify the root key and follow directed links to the reported record. Check target filtering.
+
+### CF_VALIDATION_PLACEHOLDER
+
+[`placeholder`](#placeholder) · Compare the placeholder names and counts across the related strings.
+
+### CF_VALIDATION_CROSS_TABLE_COMPARE
+
+[`cross_table_compare`](#cross_table_compare) · Check both operands, their types and the comparison direction on the matching records.
+
+### CF_VALIDATION_ARITHMETIC
+
+[`arithmetic`](#arithmetic) · Check missing operands and integer overflow in intermediate products and sums.
+
+### CF_VALIDATION_FRAGMENT
+
+[`fragment_presence`](#fragment_presence) · Check which fragments the source enables and their requires and excludes rules.
+
+### CF_VALIDATION_FOREIGN_KEY
+
+[`foreign_key`](#foreign_key) · Check the referenced key and verify that the destination record is visible after target filtering.
+
+### CF_VALIDATION_WEIGHTED_SUM
+
+[`weighted_sum`](#weighted_sum) · Recalculate the sum for the failing group. Check missing inputs, weights and configured limits.
+
+### CF_VALIDATION_DATE_RANGE
+
+[`date_range`](#date_range) · Check endpoint order, data types and inclusive or exclusive bounds.
+
+### CF_VALIDATION_INTERVAL_OVERLAP
+
+[`no_overlap`](#no_overlap) · Compare adjacent intervals and remove duplicated coverage at shared boundaries.
+
+### CF_VALIDATION_INTERVAL_GAP
+
+[`no_gap`](#no_gap) · Check for missing coverage between intervals and at both ends of the expected range.
+
+### CF_VALIDATION_INTERVAL_COVERAGE
+
+[`interval_coverage`](#interval_coverage) · Check for missing coverage between intervals and at both ends of the expected range.
+
+### CF_VALIDATION_RANGE_VIOLATION
+
+[`range`](#range) · Compare the value with both bounds and check whether each endpoint is included.
+
+### CF_VALIDATION_NO_CYCLE
+
+[`no_cycle`](#no_cycle) · Follow dependencies back to the first repeated key. Remove or redirect the edge that closes the cycle.
+
+### CF_VALIDATION_REGEX_MISMATCH
+
+[`regex`](#regex) · Check the complete string against the configured pattern, including whitespace and escaping.
+
+### CF_VALIDATION_STRING_TOO_LONG
+
+[`string_length`](#string_length) · Check the configured length limits and the actual length of the value.
+
+### CF_VALIDATION_REQUIRED_WHEN_MISSING
+
+[`required_when`](#required_when) · Supply a value in the required column. Check the condition and selected target.
+
+### CF_VALIDATION_COMPARE_FAILED
+
+[`compare`](#compare) · Check both operands, their types and the comparison direction on the matching records.
+
+### CF_VALIDATION_SUM_MISMATCH
+
+[`sum`](#sum) · Recalculate the sum for the failing group. Check missing inputs, weights and configured limits.
+
+### CF_VALIDATION_MONOTONIC_VIOLATION
+
+[`monotonic`](#monotonic) · Sort by the configured order key and check adjacent values in each group.
+
+### CF_VALIDATION_COLOR_VIOLATION
+
+[`color`](#color) · Check the color space and the allowed range of each channel.
+
+### CF_VALIDATION_VECTOR_VIOLATION
+
+[`vector`](#vector) · Check each vector component and the permitted length.
 
 ## Export examples
 

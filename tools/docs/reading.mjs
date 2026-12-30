@@ -1,3 +1,5 @@
+import { ruleRoutes } from './catalog.mjs';
+
 // Pair only known equivalents. Identical anchors (including diagnostics and
 // schema definitions) are paired directly. Unmatched sections use the chapter.
 const equivalents = {
@@ -44,12 +46,8 @@ export function pairHeadings(key, chinese, english) {
     const a = find(zh,cn), b = find(en,us);
     if (a && b) pairs.set(a,b);
   }
-  if (key === 'Validation-Recipes') {
-    for (const [id,title] of en) {
-      const source = [...zh].find(([,name])=>name.endsWith(' · '+title));
-      if (source) pairs.set(source[0],id);
-    }
-  }
+  for (const rule of ruleRoutes)
+    if (key==='Validation-Recipes' && rule.key===key) pairs.set(rule.anchor,rule.name);
   for (const [lab,id] of chinese.lessons) {
     const other = english.lessons.get(lab);
     if (!other) throw Error('Missing English step ' + lab);
@@ -104,6 +102,11 @@ export function offlineChapters(catalog, records, site, assets, sources) {
       (english ? '<p><a href="#en-quick-start-runnable-game-examples">All game examples ↑</a> · <a href="#case-gallery">Interactive demos (Chinese)</a></p>' :
         '<p><a href="#case-gallery">返回游戏案例 ↑</a></p>') : '';
     sections.push(`<article id="${id}" lang="${english?'en':'zh-CN'}" data-page="${relative}"${english?' hidden':''}><h1>${title}</h1>${back}${html}</article>`);
+  }
+  for (const {name,local} of ruleRoutes) {
+    const peer = ids.get('en/validation-recipes/')+'-'+name;
+    peers[local] = peer;
+    peers[peer] = local;
   }
   // Cross-links to other courses do not establish lesson ownership.
   for (const [name,,key] of catalog.filter(([,id])=>id.startsWith('lab-'))) {

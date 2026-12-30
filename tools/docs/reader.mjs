@@ -1,3 +1,4 @@
+import { ruleRoutes } from './catalog.mjs';
 import { commands } from './cli-commands.mjs';
 import { swordCommand, swordRead, sourceFile } from './game-cases.mjs';
 import { finder } from './search.mjs';
@@ -14,14 +15,19 @@ const glossary = asset('../../docs/glossary.md').split('\n').filter(line=>line.s
     .map(term=>term.toLowerCase()).filter(term=>term.length>=2))]];
 });
 const commandFlags = Object.fromEntries(commands.map(({name,flags})=>[name,flags]));
+const recipeIds = Object.fromEntries(ruleRoutes.flatMap(({name,key,anchor,local})=>[
+  ['zh-CN/'+key.toLowerCase()+'/#'+anchor,name],['#'+local,name],
+  ['en/validation-recipes/#'+name,name],['#en-validation-recipes-'+name,name]
+]));
 export const readerScript = asset('reader.js')
+  .replace('/* recipeIds */{}', () => JSON.stringify(recipeIds))
   .replace('/* readers */{}', () => JSON.stringify(Object.fromEntries(
     Object.entries(JSON.parse(sourceFile('readers.json'))).filter(([,s])=>s.formats).map(([k,s])=>[k,s.formats]))))
   .replace('/* commandFlags */{}', () => JSON.stringify(commandFlags))
   .replace('/* swordCommands */[]', () => JSON.stringify([swordCommand,swordRead('lua'),swordRead('py')]).replaceAll('<','\\u003c'))
   .replace('/* finder */', () => finder.toString())
   .replace('/* glossary */[]', () => JSON.stringify(glossary).replaceAll('<','\\u003c'));
-export const searchIndex = rows => finder(rows,glossary,commandFlags);
+export const searchIndex = rows => finder(rows,glossary,commandFlags,recipeIds);
 // Shell built-ins alone do not color project commands or their options.
 hljs.registerLanguage('forge-shell', h => {
   const shell = h.getLanguage('bash');

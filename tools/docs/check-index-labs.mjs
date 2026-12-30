@@ -3,9 +3,9 @@ import { commands } from './cli-commands.mjs';
 import { scenarios } from './game-cases.mjs';
 import { buildFlags } from './cli-reference.mjs';
 // Exercise the generated offline page with real form, navigation and reset events.
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 function exercise() {
@@ -545,6 +545,8 @@ async function exerciseReader(edition, flags, commands, catalogs) {
     for (const section of paired) {
       location.hash = section.id;
       window.dispatchEvent(new Event('hashchange'));
+      if (section.dataset.peerPage && !pick('header a[lang]').pathname.includes('/'+section.dataset.peerPage+'/'))
+        throw Error('Cross-chapter reader '+section.id);
       if (decodeURIComponent(pick('header a[lang]').hash.slice(1)) !== section.dataset.peer ||
           document.documentElement.scrollWidth>innerWidth) throw Error('Page peer '+section.id);
     }
@@ -606,7 +608,7 @@ async function exerciseReader(edition, flags, commands, catalogs) {
   press(document.activeElement,'ArrowUp');
   press(document.activeElement,'ArrowUp');
   if (document.activeElement!==input) throw Error('Return to search input');
-  if (!query('@range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
+  if (!query('@range')?.hash.endsWith('range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
   if (query('no_such_code_6578')) throw Error('Stale hits');
   function checkCommands(prefix) {
     for (const name of commands) {
@@ -750,19 +752,50 @@ async function exerciseReader(edition, flags, commands, catalogs) {
 async function exerciseResume() {
   const wait = () => new Promise(resolve=>setTimeout(resolve,80));
   await wait();
+  if (!document.querySelector('.needsPackage') || !document.querySelector('a[data-online]') ||
+      !document.body.textContent.includes('ConfigForge 1.2.3')) throw Error('Offline edition and availability labels');
   const topic = document.getElementById('en-editing-quest-5001');
   if (location.search.startsWith('?0')) {
     const link = document.querySelector('.resumeDocs');
     if (link?.hash !== '#'+topic.id || location.hash) throw Error('Resume prompt '+link?.hash);
     link.click();
     await wait();
-    if (!topic.offsetWidth || document.documentElement.lang!=='en') throw Error('Resume language');
+    if (!topic.offsetWidth || document.documentElement.lang!=='en' ||
+        Math.abs(topic.getBoundingClientRect().top+96)>3) throw Error('Resume language or offset '+topic.getBoundingClientRect().top);
     return true;
   }
   if (!location.hash) {
+    const rule = document.getElementById('design-9a-商品包与套装');
+    const peer = document.querySelector('.switchDocs');
+    location.hash = rule.id;
+    await wait();
+    if (peer.hash!=='#en-validation-recipes-same_length') throw Error('Missing cross-chapter peer');
+    peer.click();
+    await wait();
+    if (decodeURIComponent(peer.hash)!=='#'+rule.id) throw Error('Reverse cross-chapter peer');
+    peer.click();
+    await wait();
+    window.scrollBy(0,50);
+    await wait();
+    const y = scrollY;
+    const jump = rule.nextElementSibling.querySelector('a');
+    jump.click();
+    await wait();
+    const error = document.getElementById('error-codes-cf_validation_same_length');
+    if (!error.offsetWidth || location.hash!=='#'+error.id) throw Error('Rule diagnostic');
+    history.back();
+    await wait();
+    if (Math.abs(y-scrollY)>2 || !rule.offsetWidth) throw Error('History offset '+y+' '+scrollY);
+    history.forward();
+    await wait();
+    if (location.hash!=='#'+error.id) throw Error('History diagnostic');
+    const back = error.parentElement.querySelector('a[href="#'+rule.id+'"]');
+    back.click();
+    await wait();
+    if (Math.abs(y-scrollY)>2 || !rule.offsetWidth) throw Error('Return offset '+y+' '+scrollY+' '+JSON.stringify(history.state));
     location.hash = topic.id;
     await wait();
-    window.scrollBy(0,180);
+    window.scrollBy(0,topic.getBoundingClientRect().top+96);
     await wait();
     history.replaceState({...history.state,expected:scrollY},'');
     location.reload();
@@ -773,6 +806,33 @@ async function exerciseResume() {
     throw Error('Reload position '+scrollY+' '+JSON.stringify(history.state));
   location.replace(location.pathname+'?0'+innerWidth);
   return false;
+}
+
+// Follow the generated links across documents, preserving the Pages hierarchy.
+async function exerciseRoundtrip() {
+  const wait = () => new Promise(resolve=>setTimeout(resolve,100));
+  await wait();
+  const id = decodeURIComponent(location.hash.slice(1));
+  const heading = document.getElementById(id);
+  const peer = document.querySelector('header a[lang]');
+  if (!heading?.offsetWidth) throw Error('Missing target '+location.href);
+  if (id==='商品包与套装') {
+    if (!window.name) {
+      window.name = 'return';
+      scrollBy(0,heading.getBoundingClientRect().top-54);
+      await wait();
+      heading.nextElementSibling.querySelector('a').click();
+    } else {
+      if (Math.abs(heading.getBoundingClientRect().top-54)>2)
+        throw Error('Pages offset '+heading.getBoundingClientRect().top+' '+JSON.stringify(history.state));
+      peer.click();
+    }
+  } else if (id==='cf_validation_same_length') {
+    if (!history.state?.origin) throw Error('Missing recipe position');
+    [...document.querySelectorAll('main a')].find(a=>decodeURIComponent(a.hash)==='#商品包与套装').click();
+  } else if (id==='same_length' && peer.pathname.endsWith('/zh-CN/relations/index.html') &&
+             decodeURIComponent(peer.hash)==='#商品包与套装') parent.postMessage('LABS_OK','*');
+  else throw Error('Pages peer '+location.href+' '+peer.href);
 }
 
 const games = ['en','zh-CN'].flatMap(lang=>[lang,...scenarios.map(([id])=>lang+'/'+id)])
@@ -790,15 +850,34 @@ const printCSS = css.replaceAll('@media print','@media all');
 writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
 const editions = process.argv.includes('--manual-only') ? ['Manual','Resume'] :
   process.argv.includes('--cli-only') ? ['Manual', ...cases.filter(name=>name.endsWith('/cli'))] :
-  ['Design', 'Manual','Resume', ...cases];
+  ['Design', 'Manual','Resume', ...cases, 'Roundtrip'];
 const start = process.argv.find(arg=>arg.startsWith('--from='))?.slice(7) || editions[0];
 if (!editions.includes(start)) throw Error('Unknown edition '+start);
 const selected = editions.slice(editions.indexOf(start));
 for (const edition of selected) {
+  if (edition==='Roundtrip') {
+    for (const chapter of ['zh-CN/relations','zh-CN/errors','en/validation-recipes']) {
+      mkdirSync(path.join(dir,chapter),{recursive:true});
+      // file: has no directory index resolution.
+      const page = readFileSync(new URL(chapter+'/index.html',site),'utf8')
+        .replace(/(href="\.\.\/\.\.\/(?:zh-CN|en)\/[\w-]+\/)(?=["#])/g,'$1index.html');
+      writeFileSync(path.join(dir,chapter,'index.html'),page.replace('</body>',()=>`<script>
+        (${exerciseRoundtrip})().catch(e=>parent.postMessage('LABS_FAILED '+e.stack,'*'));
+      </script></body>`));
+    }
+    continue;
+  }
   const isCase = cases.includes(edition);
   const source = isCase ? new URL(edition + '/index.html', site) :
     new URL(`../../docs/${edition==="Resume"?"Manual":edition}/html/index.html`, import.meta.url);
-  const html = readFileSync(source, 'utf8').replace(/(?:\.\.\/)+(guides\.css|reader\.js|configforge-icon\.svg)/g, '$1')
+  let content = readFileSync(source,'utf8');
+  if (edition==='Resume') {
+    const pinned = spawnSync(process.platform==='win32'?'python':'python3',
+      [fileURLToPath(new URL('../distribution/edition.py',import.meta.url)),'1.2.3'],{input:content,encoding:'utf8',maxBuffer:16*1024*1024});
+    if (pinned.status!==0) throw Error(pinned.stderr || pinned.error);
+    content = pinned.stdout;
+  }
+  const html = content.replace(/(?:\.\.\/)+(guides\.css|reader\.js|configforge-icon\.svg)/g, '$1')
     .replace(/data-base="[^"]*"/, 'data-base="./"');
   writeFileSync(path.join(dir, selected.indexOf(edition)+'.html'), html.replace('</body>', () => `<script>
   (async () => {try {
@@ -844,7 +923,7 @@ for (const width of [1280,390]) {
       frame = document.createElement('iframe');
       frame.width = ${width};
       frame.height = 900;
-      frame.src = index + '.html?${width}';
+      frame.src = editions[index]==='Roundtrip' ? 'zh-CN/relations/index.html#商品包与套装' : index + '.html?${width}';
       document.body.replaceChildren(editions[index], frame);
     }
     window.onmessage = e => {

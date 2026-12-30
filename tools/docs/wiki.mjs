@@ -1,3 +1,4 @@
+import { ruleRoutes } from './catalog.mjs';
 import { result } from './review.mjs';
 import { readers } from './journey.mjs';
 import { scenarios, pageName } from './game-cases.mjs';
@@ -83,6 +84,13 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       const anchors = sections.length >= 3 ? sections : ids('[23]').filter(id=>!id.startsWith('--'));
       const title = id => headings.get(id).replaceAll('`','');
       let text = output.get(page);
+      for (const rule of ruleRoutes) {
+        if (key!==(en?'Validation-Recipes':rule.key)) continue;
+        const diagnostic = link('`'+rule.code+'`',prefix+'Errors#'+rule.code.toLowerCase());
+        const peer = en ? link('中文示例',rule.key+'#'+rule.anchor) :
+          link('English example','EN-Validation-Recipes#'+rule.name);
+        text = text.replace(diagnostic,diagnostic+' · '+peer);
+      }
       if (key === 'Errors') {
         text = text.replaceAll(site+'en/editing/#', wiki+'EN-Editing#');
         text = text.replace(/^## .+$(?:(?!^## )[\s\S])*/gm, section => {

@@ -17,13 +17,14 @@ os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
 from case_bundle import SHARED, FULL_ONLY, READERS
-from verify_publication import check_page, check_archive, check_runtime_archive
+from verify_publication import check_page, rule_links, check_archive, check_runtime_archive
 import runtime_bundle
 
 class Page(HTMLParser):
     def __init__(self, file):
         super().__init__()
         self.article, self.shares = None, []
+        self.section, self.outgoing = None, {}
         self.peers, self.preview = {}, {}
         self.ids, self.links, self.languages = set(), [], {}
         self.canonical = self.description = self.language = None
@@ -40,16 +41,19 @@ class Page(HTMLParser):
             self.prefix = attrs.get("id", "") + "-"
         if self.article and tag in ("h2", "h3", "h4", "h5", "h6") and "id" in attrs:
             self.shares.append((self.article, attrs["id"].removeprefix(self.prefix)))
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.section = attrs.get("id")
         if tag == "html":
             self.language = attrs.get("lang")
         if "id" in attrs:
             assert attrs["id"] not in self.ids, attrs["id"]
             self.ids.add(attrs["id"])
             if "data-peer" in attrs:
-                self.peers[attrs["id"]] = attrs["data-peer"]
+                self.peers[attrs["id"]] = (attrs.get("data-peer-page"), attrs["data-peer"])
         if tag == "a":
             if "href" in attrs:
                 self.links.append(attrs["href"])
+                self.outgoing.setdefault(self.section, set()).add(attrs["href"])
         if tag == "meta":
             key = attrs.get("property", attrs.get("name", ""))
             if key.startswith(("og:", "twitter:")):
@@ -63,13 +67,18 @@ class Page(HTMLParser):
 
 
 def check_site(folder, version):
-    expected_commands = subprocess.check_output([
-        "node", "--input-type=module", "-e",
-        "import { commands } from './tools/docs/cli-commands.mjs'; console.log(commands.map(c=>c.name).join(' '))",
-    ], text=True).split()
+    routes = json.loads(subprocess.check_output(
+        ["node", "tools/docs/check-routes.mjs", str(folder.parent / "wiki")], encoding="utf8"))
+    expected_commands = routes["commands"]
     site = "https://watsonsong.github.io/ConfigForge/"
     pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
              for f in folder.rglob("index.html")}
+    for (source, section, local), (dest, anchor, target) in routes["edges"]:
+        url = site + source
+        assert target in pages[site].ids and "#"+target in pages[site].outgoing.get(local, set()), (local, target)
+        assert any(unquote(urljoin(url, link)) == site + dest + "#" + anchor
+                   for link in pages[url].outgoing.get(section, set())), (url, section, dest, anchor)
+    print(f"Verified {len(routes['edges'])} bilingual links across README, Wiki, Pages and the released HTML")
     image = "configforge-banner.png"
     header = (folder / image).read_bytes()[:24]
     assert header.startswith(b"\x89PNG\r\n\x1a\n")
@@ -181,8 +190,11 @@ def check_site(folder, version):
             for lang, other in page.languages.items():
                 assert pages[other].language == lang and pages[other].languages == page.languages
                 if lang != page.language:
-                    for anchor, peer in page.peers.items():
-                        assert pages[other].peers.get(peer) == anchor, (url, anchor, other, peer)
+                    for anchor, (chapter, peer) in page.peers.items():
+                        dest = urljoin(other, "../"+chapter+"/") if chapter else other
+                        back, target = pages[dest].peers[peer]
+                        original = urljoin(pages[dest].languages[page.language], "../"+back+"/") if back else pages[dest].languages[page.language]
+                        assert (original, target) == (url, anchor), (url, anchor, dest, peer)
         for link in page.links:
             dest, part = urldefrag(urljoin(url, link))
             if dest.startswith(site) and dest != site + "game-systems.zip":
@@ -235,11 +247,17 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         page = (public / "pages" / slug / "index.html").read_bytes()
         check_page(site+slug, site+slug, "ConfigForge "+version, anchor,
                    get=lambda url: (url, page))
+    for lang in ("en", "zh-CN"):
+        home = site + lang + "/"
+        for chapter, (anchor, link) in rule_links(home, "validation-recipes/", "errors/", lang == "en").items():
+            body = (public / "pages" / lang / chapter / "index.html").read_bytes()
+            check_page(home+chapter, home+chapter, "ConfigForge "+version, anchor,
+                       get=lambda url: (url, body), link=link)
     wiki_cli = "https://github.com/watsonsong/ConfigForge/wiki/CLI"
     sample = b'<title>ConfigForge</title><h3 id="user-content---jobs">--jobs</h3>ConfigForge 1.2.3'
     check_page(wiki_cli, wiki_cli, "ConfigForge "+version, "--jobs", get=lambda url: (url, sample))
     for target, marker, anchor in [(site, version, ""), (site+"en/", "v99.0.0", ""),
-                                   (site+"en/", version, "missing-topic")]:
+                                   (site+"en/", "ConfigForge 1.2", ""), (site+"en/", version, "missing-topic")]:
         try:
             check_page(site+"en/", site+"en/", marker, anchor, get=lambda url: (target, page))
         except ValueError:

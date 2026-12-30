@@ -1,6 +1,6 @@
 // Compiled into reader.js and the standalone manual. No network or tokenizer
 // service is needed. Each result still points to a real indexed heading.
-export function finder(rows, glossary, commandFlags) {
+export function finder(rows, glossary, commandFlags, recipeIds) {
   const normalize = text => text.normalize('NFKC').trim().toLowerCase();
   const entries = rows.map(row => {
     const [href,title,part,text] = row;
@@ -67,11 +67,13 @@ export function finder(rows, glossary, commandFlags) {
     const lang = ({csharp:'c#',cpp:'c++',ts:'typescript'})[language] || language;
     const words = q.split(/[\s，。？！、,?!]+/).filter(Boolean);
     const terms = glossary.find(group => group.includes(q)) || [];
+    const rule = q.replace(/^@|^validator\s+/,'');
     const hits = [];
     for (const {row,page,part,title,heading,body} of entries) {
       let rank;
       if (page==='errors' && pasted.has(part)) rank = -5;
       else if (pasted.size) continue;
+      else if (recipeIds[row[0]] === rule) rank = -4;
       else if (page==='cli' && command && part===command) rank = -4;
       else if (page==='cli' && flags.has(part) && requested.has(part)) rank = -3;
       else if (page==='cli' && localOption && options.get(part)?.has(localOption)) rank = -2;
