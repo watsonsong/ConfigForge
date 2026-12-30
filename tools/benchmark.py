@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import platform
 import subprocess
@@ -194,24 +195,51 @@ def unique_object(pairs):
     return obj
 
 
-def validate_trace(trace):
+TRACE_FIELDS = {"target", "jobs", "serial", "total_duration_us", "stages"}
+STAGE_FIELDS = {"name", "status", "started_at_us", "duration_us"}
+BATCH = ("publication_write", "publication_sync", "publication_prepare")
+BUILD_STAGES = tuple("""create_cpu_pool load_project normalize_target open_publication
+    plan_dependencies build_execution_view prepare_build_inputs run_exporters
+    prepare_export_branches normalize_data validate_data generate_data_artifacts
+    collect_export_diagnostics publication_inputs publication_inspect publication_records
+    publication_diff publication_preflight publication_journal""".split()) + BATCH + (
+    "publication_apply", "publication_cleanup", "publication_hints", "publication_release", "finish_artifacts")
+
+
+def validate_trace(trace, jobs=None, *, published=False):
     if not isinstance(trace, dict) or not isinstance(trace.get("stages"), list) or not trace["stages"]:
         raise ValueError("missing trace stages")
+    if (trace.keys() != TRACE_FIELDS or not isinstance(trace["target"], str) or not trace["target"].strip()
+            or type(trace["jobs"]) is not int or not 1 <= trace["jobs"] <= 128
+            or type(trace["serial"]) is not bool or (trace["serial"] and trace["jobs"] != 1)
+            or (jobs is not None and (trace["jobs"] != jobs or trace["serial"] != (jobs == 1)))):
+        raise ValueError("unexpected trace execution settings")
     total = trace_us(trace, "total_duration")
     seen = set()
     for stage in trace["stages"]:
         if not isinstance(stage, dict) or not total or trace_us(stage, "started_at") + trace_us(stage) > total:
             raise ValueError("invalid trace stage interval")
         name = stage.get("name")
-        if not isinstance(name, str) or not name.strip() or (name in seen and name not in {
-                "publication_write", "publication_sync", "publication_prepare"}):
+        if (stage.keys() - {"detail"} != STAGE_FIELDS
+                or ("detail" in stage and not isinstance(stage["detail"], str))
+                or stage["status"] not in ("succeeded", "failed")
+                or not isinstance(name, str) or not re.fullmatch("[a-z][a-z0-9_]*", name)
+                or (name in seen and name not in BATCH)):
             raise ValueError("invalid or duplicate stage")
         seen.add(name)
+    if published:
+        names = tuple(s["name"] for s in trace["stages"])
+        count = names.count(BATCH[0])
+        start = BUILD_STAGES.index(BATCH[0])
+        expected = BUILD_STAGES[:start] + BATCH * count + BUILD_STAGES[start + len(BATCH):]
+        if (trace["target"] != "bench" or not count or names != expected
+                or any(s["status"] != "succeeded" for s in trace["stages"])):
+            raise ValueError("incomplete benchmark trace")
     return trace
 
 
-def read_trace(path):
-    return validate_trace(json.loads(path.read_bytes(), object_pairs_hook=unique_object))
+def read_trace(path, jobs=None):
+    return validate_trace(json.loads(path.read_bytes(), object_pairs_hook=unique_object), jobs)
 
 
 def stage_samples(trace, samples, trace_written_ns):
@@ -299,7 +327,7 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *,
                 input_blocks=reads, output_blocks=writes,
                 artifacts=len(artifacts), artifact_bytes=sum(p.stat().st_size for p in artifacts),
                 stderr_bytes=log.stat().st_size, report_bytes=report.stat().st_size if report.exists() else 0,
-                trace=read_trace(trace))
+                trace=read_trace(trace, jobs))
     if rss_ms:
         if not samples:
             raise SystemExit("No RSS samples, check ps permissions or use a longer workload")

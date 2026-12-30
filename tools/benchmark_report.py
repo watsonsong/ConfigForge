@@ -60,14 +60,8 @@ def collect(directory, revision, cpu, rustc):
                 if not math.isfinite(record[field]) or record[field] <= 0:
                     raise ValueError(f"{case}: invalid {field}")
                 series.setdefault(field, []).append(record[field])
-            stages = {}
-            for stage in validate_trace(record["trace"])["stages"]:
-                if stage.get("status") != "succeeded":
-                    raise ValueError(f"{case}: unsuccessful stage")
-                if stage["name"] in STAGES:
-                    stages[stage["name"]] = trace_us(stage) / 1000
-            if not set(STAGES) <= stages.keys():
-                raise ValueError(f"{case}: missing successful stages")
+            trace = validate_trace(record["trace"], record["jobs"], published=True)
+            stages = {s["name"]: trace_us(s) / 1000 for s in trace["stages"] if s["name"] in STAGES}
             for name in STAGES:
                 series.setdefault(name + "_ms", []).append(stages[name])
     return report

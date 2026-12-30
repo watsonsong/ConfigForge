@@ -546,3 +546,5 @@ The public report requires `heavy_rules` set to `all` on every heavy sample. Oth
 
 公开样本要求输入和产物字节数均为正。普通组每表一个 JSON，multi 每表三份数据，另有 Rust 和 TypeScript 各一份。采集与汇总均拒绝重复 JSON 键、重复的非分批阶段以及超出总耗时的微秒区间。公开组各阶段必须成功。
 publication_write、publication_sync 和 publication_prepare 可按批次出现多次，保留原始区间，不参与单阶段汇总。
+
+公开报告按 bench 目标验证完整阶段顺序和运行参数。单线程使用 serial，多线程的 jobs 必须与样本一致。发布批次只允许按 write、sync、prepare 三步完整重复。原始 Trace 保留可选字符串 detail，失败实验可记录 failed，但不能收入成功基线。

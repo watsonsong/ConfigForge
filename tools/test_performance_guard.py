@@ -36,7 +36,7 @@ class PerformanceTests(unittest.TestCase):
     def test_trace_without_rss_still_requires_microseconds(self):
         from unittest.mock import Mock
         path = Mock()
-        path.read_bytes.return_value = b'{"total_duration_us":1000,"stages":[{"started_at_us":0,"duration_ms":1}]}'
+        path.read_bytes.return_value = b'{"target":"bench","jobs":1,"serial":true,"total_duration_us":1000,"stages":[{"started_at_us":0,"duration_ms":1}]}'
         with self.assertRaisesRegex(ValueError, "duration_us"):
             read_trace(path)
 
