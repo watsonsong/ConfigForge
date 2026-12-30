@@ -282,3 +282,29 @@ fn parallel_preflight_reports_first_conflict_without_starting_a_transaction() {
         assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "external");
     }
 }
+
+#[test]
+fn replacement_is_exclusive_and_independent_of_staged_content() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("staged");
+    let dest = temp.path().join("replacement");
+    fs::write(&source, vec![b'A'; 256 * 1024]).unwrap();
+    prepare_replacement(File::open(&source).unwrap(), &dest).unwrap();
+    let expected = checksum(&source).unwrap();
+    fs::write(&source, "different").unwrap();
+    assert_eq!(checksum(&dest).unwrap(), expected);
+    assert!(prepare_replacement(File::open(&source).unwrap(), &dest).is_err());
+    assert_eq!(checksum(&dest).unwrap(), expected);
+}
+
+#[test]
+fn replacement_copy_fallback_preserves_bytes_and_refuses_existing_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("staged");
+    let dest = temp.path().join("replacement");
+    fs::write(&source, b"payload").unwrap();
+    copy_replacement(File::open(&source).unwrap(), &dest).unwrap();
+    fs::write(&source, "changed").unwrap();
+    assert!(copy_replacement(File::open(&source).unwrap(), &dest).is_err());
+    assert_eq!(fs::read(dest).unwrap(), b"payload");
+}

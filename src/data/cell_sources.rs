@@ -62,7 +62,9 @@ impl Header {
 #[derive(Clone, Debug)]
 pub struct CellSourceRow {
     shared: Option<(Header, usize)>,
-    cells: OnceLock<Cells>,
+    // Most collection rows never materialize a map. Keep only one pointer
+    // in that slot and detach a cached map only when a caller edits it.
+    cells: OnceLock<Arc<Cells>>,
 }
 
 impl CellSourceRow {
@@ -92,7 +94,7 @@ impl From<Cells> for CellSourceRow {
     fn from(cells: Cells) -> Self {
         Self {
             shared: None,
-            cells: OnceLock::from(cells),
+            cells: OnceLock::from(Arc::new(cells)),
         }
     }
 }
@@ -112,12 +114,14 @@ impl Deref for CellSourceRow {
                 .shared
                 .as_ref()
                 .expect("explicit cells are initialized");
-            header
-                .columns
-                .indices
-                .iter()
-                .map(|(name, index)| (name.clone(), header.cell(*number, name, *index)))
-                .collect()
+            Arc::new(
+                header
+                    .columns
+                    .indices
+                    .iter()
+                    .map(|(name, index)| (name.clone(), header.cell(*number, name, *index)))
+                    .collect(),
+            )
         })
     }
 }
@@ -126,7 +130,7 @@ impl DerefMut for CellSourceRow {
     fn deref_mut(&mut self) -> &mut Cells {
         let _ = self.deref();
         self.shared = None;
-        self.cells.get_mut().expect("cell map initialized")
+        Arc::make_mut(self.cells.get_mut().expect("cell map initialized"))
     }
 }
 
@@ -176,6 +180,22 @@ mod tests {
         );
         assert_eq!(table.cell_source(1, "items").unwrap().source_row_number, 18);
         assert!(table.cell_sources[0].cells.get().is_none());
+    }
+
+    #[test]
+    fn editing_a_cloned_map_preserves_cached_and_explicit_locations() {
+        let names = ["item".to_owned()];
+        let header = Header::new(Path::new("items.csv"), None, names.iter().enumerate());
+        let original = header.row(4);
+        let _ = original["item"].source_row_number;
+        let mut edited = original.clone();
+        edited.get_mut("item").unwrap().source_row_number = 7;
+        assert_eq!(original["item"].source_row_number, 4);
+        assert_eq!(edited["item"].source_row_number, 7);
+        let mut copy = edited.clone();
+        copy.retag(&Arc::new("other.csv".into()));
+        assert_eq!(edited["item"].source_path, Path::new("items.csv"));
+        assert_eq!(copy["item"].source_path, Path::new("other.csv"));
     }
 
     #[test]

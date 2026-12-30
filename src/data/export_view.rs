@@ -50,7 +50,7 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
     ) -> Result<Self> {
         let mut tables = Vec::new();
         for table_meta in &meta.tables {
-            if let Some(table_view) = target_table_view(table_meta, data_set, target_tags)? {
+            if let Some(table_view) = target_table_view(table_meta, data_set, target_tags, None)? {
                 tables.push(table_view);
             }
         }
@@ -64,10 +64,20 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
         target_tags: &TargetTags,
         pool: &rayon::ThreadPool,
     ) -> Result<Self> {
+        Self::prepare_target(meta, data_set, target_tags, pool, None)
+    }
+
+    pub(crate) fn prepare_target(
+        meta: &'meta LinkedMetaModel<'meta>,
+        data_set: &'data DataSet,
+        target_tags: &TargetTags,
+        pool: &rayon::ThreadPool,
+        check_batch: Option<&BatchCheck<'_>>,
+    ) -> Result<Self> {
         let table_views = pool.install(|| {
             meta.tables
                 .par_iter()
-                .map(|table_meta| target_table_view(table_meta, data_set, target_tags))
+                .map(|table_meta| target_table_view(table_meta, data_set, target_tags, check_batch))
                 .collect::<Vec<_>>()
         });
 
@@ -88,10 +98,13 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
     }
 }
 
+type BatchCheck<'a> = dyn Fn(&ExportTableView<'_, '_>) -> bool + Sync + 'a;
+
 fn target_table_view<'meta, 'data>(
     table_meta: &'meta LinkedTableMeta<'meta>,
     data_set: &'data DataSet,
     target_tags: &TargetTags,
+    check_batch: Option<&BatchCheck<'_>>,
 ) -> Result<Option<ExportTableView<'meta, 'data>>> {
     if !table_meta.meta.is_exported_for(target_tags) {
         return Ok(None);
@@ -101,7 +114,8 @@ fn target_table_view<'meta, 'data>(
         .table(&table_meta.meta.name)
         .ok_or_else(|| missing_export_table_error(table_meta))?;
     Ok(Some(
-        ExportTableView::for_target(table_meta, table, target_tags).with_default_sources(data_set),
+        ExportTableView::prepare(table_meta, table, target_tags, check_batch)
+            .with_default_sources(data_set),
     ))
 }
 
@@ -129,10 +143,20 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         self
     }
 
+    #[cfg(test)]
     pub(crate) fn for_target(
         table_meta: &'meta LinkedTableMeta<'meta>,
         table: &'data DataTable,
         target_tags: &TargetTags,
+    ) -> Self {
+        Self::prepare(table_meta, table, target_tags, None)
+    }
+
+    fn prepare(
+        table_meta: &'meta LinkedTableMeta<'meta>,
+        table: &'data DataTable,
+        target_tags: &TargetTags,
+        check_batch: Option<&BatchCheck<'_>>,
     ) -> Self {
         let visible_fields = table_meta
             .fields
@@ -151,6 +175,24 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
             })
             .map(|(row_index, _)| visible_row_for(table, row_index))
             .collect();
+        if let Some(check) = check_batch
+            && Self::verify_scalar_rows(
+                table_meta,
+                table,
+                &visible_fields,
+                &visible_rows,
+                target_tags,
+                check,
+            )
+        {
+            return Self {
+                meta: table_meta,
+                table,
+                visible_fields,
+                visible_rows,
+                resolution: TableResolution::VerifiedScalars,
+            };
+        }
         Self::resolve(
             table_meta,
             table,
@@ -190,6 +232,7 @@ pub struct ExportTableView<'meta, 'data> {
 
 enum TableResolution {
     Unprepared,
+    VerifiedScalars,
     Resolved(ResolvedTable),
     Partial {
         table: ResolvedTable,
@@ -264,6 +307,56 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         }
     }
 
+    // Batches are disposable. Any mismatch or diagnostic goes through normal full
+    // resolution so error grouping, source locations and order stay unchanged.
+    fn verify_scalar_rows(
+        meta: &'meta LinkedTableMeta<'meta>,
+        table: &'data DataTable,
+        fields: &BTreeSet<&'meta str>,
+        rows: &[VisibleRow],
+        tags: &TargetTags,
+        check: &BatchCheck<'_>,
+    ) -> bool {
+        use crate::meta::{PrimitiveFieldType, TableKind};
+
+        const BATCH: usize = 2048;
+        if rows.len() < BATCH * 2
+            || meta.meta.kind != TableKind::Collection
+            || meta.indexes.iter().any(|index| {
+                index.meta.interval() || index.meta.storage.as_deref() == Some("dense")
+            })
+            || !meta.fragments.is_empty()
+            || !meta.fields.iter().all(|f| {
+                f.meta.default.is_none()
+                    && f.meta.asset_kind.is_none()
+                    && f.primitive_type().is_some_and(|ty| {
+                        ty != PrimitiveFieldType::Asset && !ty.is_builtin_value_type()
+                    })
+            })
+        {
+            return false;
+        }
+        rows.chunks(BATCH).all(|chunk| {
+            let batch = Self::resolve(meta, table, fields.clone(), chunk.to_vec(), Some(tags));
+            let Ok(resolved) = batch.resolved_row_slice() else {
+                return false;
+            };
+            resolved.iter().zip(chunk).all(|(values, visible)| {
+                let raw = &table.rows[visible.row_index];
+                values.len() == raw.len()
+                    && values.iter().zip(raw).all(|((key, value), (name, text))| {
+                        key == name
+                            && matches!(value.value, DataValue::Scalar(_))
+                            && value.scalar_export_text().as_deref() == Some(text.as_str())
+                    })
+            }) && check(&batch)
+        })
+    }
+
+    pub(crate) fn has_verified_scalars(&self) -> bool {
+        matches!(self.resolution, TableResolution::VerifiedScalars)
+    }
+
     pub(crate) fn check_resolution(&self, target_tags: Option<&TargetTags>) -> Result<()> {
         if matches!(&self.resolution, TableResolution::Unprepared) {
             return DataResolver::resolve_table_rows(
@@ -323,7 +416,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
                         .collect(),
                 ));
             }
-            TableResolution::Unprepared => {
+            TableResolution::Unprepared | TableResolution::VerifiedScalars => {
                 return Err(super::data_diagnostic_error(
                     CF_DATA_SOURCE_SCHEMA_INVALID,
                     "data.export_view",
@@ -354,6 +447,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         match &self.resolution {
             TableResolution::Resolved(table) => Some(table),
             TableResolution::Unprepared
+            | TableResolution::VerifiedScalars
             | TableResolution::Failed(_)
             | TableResolution::Partial { .. } => None,
         }

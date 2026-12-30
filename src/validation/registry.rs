@@ -146,6 +146,23 @@ struct Planned<'meta> {
     templates: Option<super::templates::Templates>,
 }
 
+impl<'meta> Planned<'meta> {
+    fn run(
+        &self,
+        ctx: &ValidationContext<'meta, '_>,
+        issues: &mut Vec<ValidationIssue>,
+        cache: &mut ValidationCache,
+    ) {
+        let start = issues.len();
+        self.inner.validate_cached(ctx, issues, cache);
+        if let Some(templates) = &self.templates {
+            for issue in &mut issues[start..] {
+                templates.apply(issue, ctx);
+            }
+        }
+    }
+}
+
 impl<'meta> CompiledValidationPlan<'meta> {
     pub fn compile(
         linked_meta: &'meta LinkedMetaModel<'meta>,
@@ -182,17 +199,44 @@ impl<'meta> CompiledValidationPlan<'meta> {
     }
 
     pub fn run<'data>(&self, ctx: &ValidationContext<'meta, 'data>) -> ValidationReport {
+        self.run_with_pool(ctx, None)
+    }
+
+    pub(super) fn run_with_pool(
+        &self,
+        ctx: &ValidationContext<'meta, '_>,
+        pool: Option<&rayon::ThreadPool>,
+    ) -> ValidationReport {
+        use rayon::prelude::*;
+
         let mut report = ValidationReport::new();
-        let mut cache = ValidationCache::default();
-        for validator in &self.validators {
-            let start = report.issues.len();
-            validator
-                .inner
-                .validate_cached(ctx, &mut report.issues, &mut cache);
-            if let Some(templates) = &validator.templates {
-                for issue in &mut report.issues[start..] {
-                    templates.apply(issue, ctx);
-                }
+        // Built-in sums are independent and do not share indexes. Each one
+        // still adds values in original row order. Collect in declaration order.
+        if let Some(pool) = pool
+            && pool.current_num_threads() > 1
+            && self.validators.len() > 1
+            && self.validators.iter().all(|v| v.inner.kind() == "sum")
+            && ctx
+                .export_view
+                .tables
+                .iter()
+                .any(|t| t.has_verified_scalars())
+        {
+            let groups = pool.install(|| {
+                self.validators
+                    .par_iter()
+                    .map(|validator| {
+                        let mut issues = Vec::new();
+                        validator.run(ctx, &mut issues, &mut ValidationCache::default());
+                        issues
+                    })
+                    .collect::<Vec<_>>()
+            });
+            report.extend(groups.into_iter().flatten());
+        } else {
+            let mut cache = ValidationCache::default();
+            for validator in &self.validators {
+                validator.run(ctx, &mut report.issues, &mut cache);
             }
         }
         merge_structural_issues(&mut report.issues);

@@ -361,8 +361,13 @@ impl ArtifactSink {
                         "temp-commit artifact streams must have an allocated temporary path",
                     ));
                 };
+                // Batch small serializer writes without buffering the whole artifact.
+                const STAGING_BUFFER_BYTES: usize = 128 * 1024;
                 match open_file_for_write(&temp_path, true) {
-                    Ok(file) => ArtifactWriteTarget::File(BufWriter::new(file)),
+                    Ok(file) => ArtifactWriteTarget::File(BufWriter::with_capacity(
+                        STAGING_BUFFER_BYTES,
+                        file,
+                    )),
                     Err(error) => {
                         self.inner.record_path_error(
                             &normalized_path,

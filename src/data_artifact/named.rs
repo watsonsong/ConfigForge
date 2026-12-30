@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     ConfigForgeError, Result,
-    data::{DataValue, ExportTableView, ResolvedRow},
+    data::{DataRow, DataValue, ExportTableView, ResolvedRow},
     meta::{LinkedTableMeta, TableKind},
 };
 
@@ -31,8 +31,13 @@ pub(crate) enum NamedTable<'a> {
 
 pub(crate) struct Rows<'a> {
     meta: &'a LinkedTableMeta<'a>,
-    values: &'a [ResolvedRow],
+    values: RowValues<'a>,
     error: &'a Cell<Option<ConfigForgeError>>,
+}
+
+enum RowValues<'a> {
+    Resolved(&'a [ResolvedRow]),
+    Verified(&'a ExportTableView<'a, 'a>),
 }
 
 pub(crate) fn write_named_table<T>(
@@ -50,7 +55,11 @@ pub(crate) fn write_named_table<T>(
         },
         rows: Rows {
             meta: view.meta,
-            values: view.resolved_row_slice()?,
+            values: if view.has_verified_scalars() {
+                RowValues::Verified(view)
+            } else {
+                RowValues::Resolved(view.resolved_row_slice()?)
+            },
             error: &error,
         },
     });
@@ -62,8 +71,18 @@ pub(crate) fn write_named_table<T>(
 
 impl Serialize for Rows<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let mut seq = serializer.serialize_seq(Some(self.values.len()))?;
-        for row in self.values {
+        let values = match self.values {
+            RowValues::Verified(view) => {
+                return serializer.collect_seq(
+                    view.visible_rows
+                        .iter()
+                        .map(|row| VerifiedScalars(&view.table.rows[row.row_index])),
+                );
+            }
+            RowValues::Resolved(values) => values,
+        };
+        let mut seq = serializer.serialize_seq(Some(values.len()))?;
+        for row in values {
             if row
                 .values()
                 .all(|v| matches!(v.value, DataValue::Scalar(_)))
@@ -92,5 +111,13 @@ impl Serialize for Scalars<'_> {
             map.serialize_entry(key, text.as_ref())?;
         }
         map.end()
+    }
+}
+
+struct VerifiedScalars<'a>(&'a DataRow);
+
+impl Serialize for VerifiedScalars<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter())
     }
 }

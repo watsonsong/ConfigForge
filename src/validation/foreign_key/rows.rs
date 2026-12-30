@@ -13,14 +13,14 @@ use crate::{
     validation::{
         ExportTableView,
         diagnostic::ValidationErrors,
-        key_policy::{raw_cell_key, raw_cell_ref},
+        key_policy::{borrowed_cell_key, raw_cell_ref},
     },
 };
 
 pub(super) fn validate_foreign_key_source_rows(
     view: &ExportTableView<'_, '_>,
     foreign_key: &LinkedForeignKeyMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
 ) -> Result<()> {
     let mut errors = ValidationErrors::default();
     for (i, visible) in view.visible_rows.iter().enumerate() {
@@ -47,7 +47,7 @@ fn validate_foreign_key_row(
     row: &DataRow,
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
     resolved: Option<&ResolvedRow>,
 ) -> Result<()> {
     if let Some(list_field) = foreign_key_list_source_field(foreign_key) {
@@ -92,7 +92,7 @@ fn validate_single_foreign_key_row(
     row: &DataRow,
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
 ) -> Result<()> {
     let key = raw_cell_ref(row, &foreign_key.fields[0].meta.name);
     if key.trim().is_empty() {
@@ -137,9 +137,9 @@ fn validate_composite_foreign_key_row(
     row: &DataRow,
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
 ) -> Result<()> {
-    let key = raw_cell_key(row, &foreign_key.fields);
+    let key = borrowed_cell_key(row, &foreign_key.fields);
     let empty_count = key.iter().filter(|value| value.trim().is_empty()).count();
     // All-empty keys can mean "no relationship"; partial composite keys are always ambiguous.
     if empty_count == key.len() {

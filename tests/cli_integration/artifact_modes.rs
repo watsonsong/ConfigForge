@@ -600,3 +600,81 @@ fn temp_commit_write_mode_builds_artifacts() {
     let rust_code = fs::read_to_string(rust_out_dir.join("generated.rs")).expect("rust code");
     assert!(rust_code.contains("pub struct ItemsRow"));
 }
+
+#[test]
+fn large_named_exports_match_mixed_target_and_preserve_files_on_late_error() {
+    use std::fmt::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("data")).unwrap();
+    let csv = root.join("data/items.csv");
+    let mut input = String::from("id,name\nid,name\n");
+    for i in 1..=4101 {
+        writeln!(input, "{i:06},道具 {i}").unwrap();
+    }
+    fs::write(&csv, &input).unwrap();
+    let project = root.join("ConfigForge.toml");
+    let mut config = String::from(
+        r#"
+        [project]
+        input = "data"
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        [[tables.fields]]
+        name = "id"
+        type = "int"
+        required = true
+        [[tables.fields]]
+        name = "name"
+        type = "string"
+    "#,
+    );
+    for target in ["named", "mixed"] {
+        writeln!(config, "[[targets]]\nname = \"{target}\"").unwrap();
+        for format in ["json", "msgpack"] {
+            writeln!(
+                config,
+                r#"
+                [[targets.exports]]
+                type = "{format}"
+                output = "out/{target}/{format}"
+            "#
+            )
+            .unwrap();
+        }
+    }
+    config.push_str(
+        r#"
+        [[targets.exports]]
+        type = "bin"
+        output = "out/binary"
+    "#,
+    );
+    fs::write(&project, config).unwrap();
+    let project = project.to_str().unwrap();
+    let args = ["--project", project, "--target", "named"];
+    run_config_forge_success(&args);
+    run_config_forge_success(&["--project", project, "--target", "mixed"]);
+    let named = root.join("out/named");
+    let before = collect_file_tree(&named);
+    assert_eq!(before.len(), 2);
+    assert_eq!(before, collect_file_tree(&root.join("out/mixed")));
+    let modified = || {
+        before
+            .keys()
+            .map(|k| fs::metadata(named.join(k)).unwrap().modified().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let times = modified();
+    input.push_str("bad,invalid\n");
+    fs::write(&csv, input).unwrap();
+    Command::cargo_bin("config-forge")
+        .unwrap()
+        .args(args)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CF_DATA_INVALID_TYPE"));
+    assert_eq!(before, collect_file_tree(&named));
+    assert_eq!(times, modified());
+}

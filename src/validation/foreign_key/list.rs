@@ -22,7 +22,7 @@ pub(super) fn validate_list_foreign_key_row(
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
     list_field: &LinkedFieldMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
 ) -> Result<()> {
     let raw_cell = row
         .get(&list_field.meta.name)
@@ -113,7 +113,7 @@ pub(super) fn validate_list_elements(
     row_number: usize,
     foreign_key: &LinkedForeignKeyMeta<'_>,
     list_field: &LinkedFieldMeta<'_>,
-    target_keys: &ForeignKeyTargetKeySet,
+    target_keys: &ForeignKeyTargetKeySet<'_>,
     elements: &[ArrayElementValue],
     raw: &str,
 ) -> Result<()> {

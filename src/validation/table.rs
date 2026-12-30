@@ -48,6 +48,17 @@ pub fn validate_normalized_table_with_report(
     validate_normalized_table_view_with_report(&ExportTableView::full(meta, table), None)
 }
 
+// Only row-local checks may run on disposable batches. The resolver has
+// already succeeded. On failure a full view supplies the actual diagnostics.
+pub(super) fn scalar_batch_is_valid(view: &ExportTableView<'_, '_>, tags: &TargetTags) -> bool {
+    view.meta
+        .fields
+        .iter()
+        .filter(|field| view.is_field_visible(&field.meta.name))
+        .all(|field| validate_field_values_view(view.meta, view, field, Some(tags)).is_ok())
+        && validate_fragment_values_view(view.meta, view, Some(tags)).is_ok()
+}
+
 pub(super) fn validate_normalized_table_view_with_report(
     table_view: &ExportTableView<'_, '_>,
     target_tags: Option<&TargetTags>,
@@ -67,13 +78,16 @@ pub(super) fn validate_normalized_table_view_with_report(
             validate_supported_field_type(meta, field),
             location.clone(),
         );
-        collect_table_check(
-            &mut report,
-            "field.type",
-            "type",
-            validate_field_values_view(meta, table_view, field, target_tags),
-            location.clone(),
-        );
+        if !table_view.has_verified_scalars() {
+            collect_table_check(
+                &mut report,
+                "field.type",
+                "type",
+                validate_field_values_view(meta, table_view, field, target_tags),
+                location.clone(),
+            );
+        }
+        // Uniqueness must see the entire visible table, including earlier batches.
         collect_table_check(
             &mut report,
             "field.unique",
@@ -83,7 +97,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         );
     }
 
-    if !report.has_error() {
+    if !table_view.has_verified_scalars() && !report.has_error() {
         collect_table_check(
             &mut report,
             "table.resolve",
@@ -111,16 +125,18 @@ pub(super) fn validate_normalized_table_view_with_report(
         return report;
     }
 
-    collect_table_check(
-        &mut report,
-        "fragment.value",
-        "fragment",
-        validate_fragment_values_view(meta, table_view, target_tags),
-        DiagnosticLocation {
-            table: Some(meta.meta.name.clone()),
-            ..DiagnosticLocation::default()
-        },
-    );
+    if !table_view.has_verified_scalars() {
+        collect_table_check(
+            &mut report,
+            "fragment.value",
+            "fragment",
+            validate_fragment_values_view(meta, table_view, target_tags),
+            DiagnosticLocation {
+                table: Some(meta.meta.name.clone()),
+                ..DiagnosticLocation::default()
+            },
+        );
+    }
 
     let primary_index_name = meta.primary_index().map(|index| index.meta.name.as_str());
     for index in &meta.indexes {
@@ -548,6 +564,11 @@ fn validate_uniqueness(
     fields: &[LinkedFieldMeta<'_>],
     index: Option<&str>,
 ) -> Result<()> {
+    if let [field] = fields
+        && super::key_policy::distinct_integer_keys(view, field)
+    {
+        return Ok(());
+    }
     let mut seen = std::collections::HashMap::new();
     let mut errors = ValidationErrors::default();
     for (i, visible) in view.visible_rows.iter().enumerate() {

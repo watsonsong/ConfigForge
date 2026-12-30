@@ -6,7 +6,7 @@ use crate::{
     meta::LinkedIndexMeta,
     validation::{
         ExportTableView,
-        key_policy::{raw_cell_key, raw_cell_value},
+        key_policy::{borrowed_cell_key, raw_cell_ref},
     },
 };
 use std::collections::{HashMap, HashSet};
@@ -24,14 +24,14 @@ struct ForeignKeyTargetKeyCacheKey {
     view_scope: ForeignKeyTargetViewScope,
 }
 
-pub(super) struct ForeignKeyTargetKeyCache {
+pub(super) struct ForeignKeyTargetKeyCache<'data> {
     view_scope: ForeignKeyTargetViewScope,
-    keys_by_target: HashMap<ForeignKeyTargetKeyCacheKey, ForeignKeyTargetKeySet>,
+    keys_by_target: HashMap<ForeignKeyTargetKeyCacheKey, ForeignKeyTargetKeySet<'data>>,
     #[cfg(test)]
     build_count: usize,
 }
 
-impl ForeignKeyTargetKeyCache {
+impl<'data> ForeignKeyTargetKeyCache<'data> {
     pub(super) fn new(view_scope: ForeignKeyTargetViewScope) -> Self {
         Self {
             view_scope,
@@ -44,10 +44,10 @@ impl ForeignKeyTargetKeyCache {
     pub(super) fn get_or_build(
         &mut self,
         target_table_name: &str,
-        target_table: &DataTable,
+        target_table: &'data DataTable,
         target_index: &LinkedIndexMeta<'_>,
         target_table_view: Option<&ExportTableView<'_, '_>>,
-    ) -> &ForeignKeyTargetKeySet {
+    ) -> &ForeignKeyTargetKeySet<'data> {
         let cache_key = ForeignKeyTargetKeyCacheKey {
             target_table_name: target_table_name.to_owned(),
             target_index_name: target_index.meta.name.clone(),
@@ -73,29 +73,31 @@ impl ForeignKeyTargetKeyCache {
     }
 }
 
-pub(super) enum ForeignKeyTargetKeySet {
-    Single(HashSet<String>),
-    Composite(HashSet<Vec<String>>),
+pub(super) enum ForeignKeyTargetKeySet<'data> {
+    Single(HashSet<&'data str>),
+    Composite(HashSet<Vec<&'data str>>),
 }
 
-impl ForeignKeyTargetKeySet {
+impl<'data> ForeignKeyTargetKeySet<'data> {
     fn build(
-        target_table: &DataTable,
+        target_table: &'data DataTable,
         target_index: &LinkedIndexMeta<'_>,
         target_table_view: Option<&ExportTableView<'_, '_>>,
     ) -> Self {
+        // Borrow keys only for this validation pass, from the same filtered rows.
+        let count = target_table_view.map_or(target_table.rows.len(), |v| v.visible_rows.len());
         if target_index.fields.len() == 1 {
             let field = &target_index.fields[0];
-            let mut keys = HashSet::new();
+            let mut keys = HashSet::with_capacity(count);
             for_each_target_row(target_table, target_table_view, |row| {
-                keys.insert(raw_cell_value(row, &field.meta.name));
+                keys.insert(raw_cell_ref(row, &field.meta.name));
             });
             return Self::Single(keys);
         }
 
-        let mut keys = HashSet::new();
+        let mut keys = HashSet::with_capacity(count);
         for_each_target_row(target_table, target_table_view, |row| {
-            keys.insert(raw_cell_key(row, &target_index.fields));
+            keys.insert(borrowed_cell_key(row, &target_index.fields));
         });
         Self::Composite(keys)
     }
@@ -107,7 +109,7 @@ impl ForeignKeyTargetKeySet {
         }
     }
 
-    pub(super) fn contains_composite(&self, key: &[String]) -> bool {
+    pub(super) fn contains_composite(&self, key: &[&str]) -> bool {
         match self {
             Self::Single(_) => false,
             Self::Composite(keys) => keys.contains(key),
@@ -115,10 +117,10 @@ impl ForeignKeyTargetKeySet {
     }
 }
 
-fn for_each_target_row(
-    target_table: &DataTable,
+fn for_each_target_row<'data>(
+    target_table: &'data DataTable,
     target_table_view: Option<&ExportTableView<'_, '_>>,
-    mut visit: impl FnMut(&DataRow),
+    mut visit: impl FnMut(&'data DataRow),
 ) {
     match target_table_view {
         Some(view) => {
@@ -207,7 +209,7 @@ mod tests {
             let keys = cache.get_or_build("items", &table, by_id, None);
             assert!(keys.contains_single("1"));
             assert!(keys.contains_single("2"));
-            assert!(!keys.contains_composite(&["1".to_owned()]));
+            assert!(!keys.contains_composite(&["1"]));
         }
         assert_eq!(cache.build_count(), 1);
 
@@ -219,8 +221,8 @@ mod tests {
 
         {
             let keys = cache.get_or_build("items", &table, by_id_region, None);
-            assert!(keys.contains_composite(&["1".to_owned(), "cn".to_owned()]));
-            assert!(keys.contains_composite(&["2".to_owned(), "us".to_owned()]));
+            assert!(keys.contains_composite(&["1", "cn"]));
+            assert!(keys.contains_composite(&["2", "us"]));
             assert!(!keys.contains_single("1"));
         }
         assert_eq!(cache.build_count(), 2);
@@ -252,8 +254,8 @@ mod tests {
             .index("by_id_region")
             .expect("composite index should link");
         let keys = cache.get_or_build("items", &table, composite, Some(&table_view));
-        assert!(keys.contains_composite(&["1".to_owned(), "cn".to_owned()]));
-        assert!(!keys.contains_composite(&["2".to_owned(), "us".to_owned()]));
+        assert!(keys.contains_composite(&["1", "cn"]));
+        assert!(!keys.contains_composite(&["2", "us"]));
         assert_eq!(cache.build_count(), 2);
     }
 }

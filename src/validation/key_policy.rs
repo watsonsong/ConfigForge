@@ -28,6 +28,60 @@ pub(crate) fn key_value_for_view<'a>(
         .unwrap_or_else(raw)
 }
 
+/// A sorted copy of integer values proves uniqueness without per-row strings.
+/// Any missing, unsupported or duplicate value goes through the diagnostic
+/// path, which preserves first occurrence and original spelling.
+pub(super) fn distinct_integer_keys(
+    view: &ExportTableView<'_, '_>,
+    field: &LinkedFieldMeta<'_>,
+) -> bool {
+    use crate::data::ScalarValue;
+
+    use crate::meta::PrimitiveFieldType as Ty;
+
+    let name = field.meta.name.as_str();
+    if !matches!(
+        field.primitive_type(),
+        Some(Ty::Int | Ty::Int32 | Ty::Int64 | Ty::UInt | Ty::UInt32 | Ty::UInt64)
+    ) {
+        return false;
+    }
+    let mut keys = Vec::with_capacity(view.visible_rows.len());
+    for i in 0..view.visible_rows.len() {
+        let parsed;
+        let scalar = if view.has_verified_scalars() {
+            let Some(raw) = view.raw_cell(i, name) else {
+                return false;
+            };
+            let Ok(value) = crate::data::typed_value::parse_scalar_field_value(
+                &view.table.name,
+                i + 1,
+                name,
+                field,
+                raw,
+            ) else {
+                return false;
+            };
+            parsed = value;
+            &parsed
+        } else if let Some(DataValue::Scalar(value)) =
+            view.resolved_value(i, name).map(|v| &v.value)
+        {
+            value
+        } else {
+            return false;
+        };
+        // A column has one integer domain. Signed order is irrelevant to equality.
+        keys.push(match scalar {
+            ScalarValue::Int(n) => n.cast_unsigned(),
+            ScalarValue::UInt(n) => *n,
+            _ => return false,
+        });
+    }
+    keys.sort_unstable();
+    keys.windows(2).all(|pair| pair[0] != pair[1])
+}
+
 /// Equality for unique keys must survive decoding by the generated reader.
 /// Keep raw lookup for FK/override identity and diagnostic display.
 pub(super) fn unique_key(
@@ -71,6 +125,16 @@ pub(super) fn canonical_scalar(value: &crate::data::ScalarValue) -> String {
         crate::data::ScalarValue::Float(n) if *n == 0.0 => "0".to_owned(),
         _ => value.to_export_string(),
     }
+}
+
+pub(super) fn borrowed_cell_key<'a>(
+    row: &'a DataRow,
+    fields: &[LinkedFieldMeta<'_>],
+) -> Vec<&'a str> {
+    fields
+        .iter()
+        .map(|field| raw_cell_ref(row, &field.meta.name))
+        .collect()
 }
 
 pub(crate) fn raw_cell_key(row: &DataRow, fields: &[LinkedFieldMeta<'_>]) -> Vec<String> {

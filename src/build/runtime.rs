@@ -65,32 +65,36 @@ pub(super) fn export_meta_and_data_tasks(
     let data_set = trace.record("normalize_data", None, || {
         normalize_owned_data_set_with_pool(linked_meta, raw_sources.into_data_set(), pool)
     })?;
-    let validated = trace.record("validate_data", None, || match validate_target_for_export(
-        linked_meta,
-        assets,
-        target_tags,
-        &data_set,
-        pool,
-    )? {
-        TargetValidation::Valid(view) => Ok(view),
-        TargetValidation::Rejected(report) => {
-            let report_result = export_validation_report_tasks(
-                export_tasks,
-                linked_meta,
-                target_tags,
-                project_root,
-                project_info,
-                target_name,
-                generated_at,
-                &report,
-                sink,
-                generator_registry,
-            );
-            let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
-            Err(match report_result {
-                Ok(()) => error,
-                Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
-            })
+    let validate = if export_tasks
+        .iter()
+        .all(|task| task.requirements.accepts_scalar_rows)
+    {
+        crate::validation::validate_named_export
+    } else {
+        validate_target_for_export
+    };
+    let validated = trace.record("validate_data", None, || {
+        match validate(linked_meta, assets, target_tags, &data_set, pool)? {
+            TargetValidation::Valid(view) => Ok(view),
+            TargetValidation::Rejected(report) => {
+                let report_result = export_validation_report_tasks(
+                    export_tasks,
+                    linked_meta,
+                    target_tags,
+                    project_root,
+                    project_info,
+                    target_name,
+                    generated_at,
+                    &report,
+                    sink,
+                    generator_registry,
+                );
+                let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
+                Err(match report_result {
+                    Ok(()) => error,
+                    Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
+                })
+            }
         }
     })?;
     let validation_report = validated.report();

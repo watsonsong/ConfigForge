@@ -10,6 +10,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GeneratorRequirements {
     pub(crate) needs_data: bool,
+    /// Accepts validated scalar rows in their original named text representation.
+    pub(crate) accepts_scalar_rows: bool,
     /// Allows execution with only a report after data validation fails.
     pub(crate) supports_report_only: bool,
 }
@@ -18,6 +20,7 @@ impl GeneratorRequirements {
     pub(crate) const fn meta_only() -> Self {
         Self {
             needs_data: false,
+            accepts_scalar_rows: false,
             supports_report_only: false,
         }
     }
@@ -25,7 +28,15 @@ impl GeneratorRequirements {
     pub(crate) const fn meta_and_data() -> Self {
         Self {
             needs_data: true,
+            accepts_scalar_rows: false,
             supports_report_only: false,
+        }
+    }
+
+    pub(crate) const fn named_data() -> Self {
+        Self {
+            accepts_scalar_rows: true,
+            ..Self::meta_and_data()
         }
     }
 

@@ -93,6 +93,17 @@ impl GroupByConfig {
         self.fields.is_empty()
     }
 
+    pub(super) fn row_key<'a>(
+        &'a self,
+        view: &'a ExportTableView<'_, '_>,
+        index: usize,
+    ) -> RowGroupKey<'a> {
+        match self.fields.as_slice() {
+            [field] => RowGroupKey::Single(&field.name, field_text(view, index, &field.name)),
+            _ => RowGroupKey::Owned(self.key_for(view, index)),
+        }
+    }
+
     pub(crate) fn key_for(
         &self,
         table_view: &ExportTableView<'_, '_>,
@@ -175,13 +186,7 @@ impl<'a> GroupedRows<'a> {
                 continue;
             }
             groups
-                .entry(match group_by.fields.as_slice() {
-                    [field] => RowGroupKey::Single(
-                        &field.name,
-                        field_text(table_view, visible_row_index, &field.name),
-                    ),
-                    _ => RowGroupKey::Owned(group_by.key_for(table_view, visible_row_index)),
-                })
+                .entry(group_by.row_key(table_view, visible_row_index))
                 .or_insert_with(Vec::new)
                 .push(GroupedRow {
                     visible_row_index,

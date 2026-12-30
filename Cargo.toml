@@ -47,6 +47,9 @@ lsp-server = "0.10.0"
 lsp-types = "0.97.0"
 url = "2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.7", features = ["fs"] }
+
 [dev-dependencies]
 assert_cmd = "2.2.2"
 config-forge-runtime-reader-core = { path = "runtime/rust/reader_core" }

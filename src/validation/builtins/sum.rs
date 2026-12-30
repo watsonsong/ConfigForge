@@ -111,6 +111,9 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
             }
             return;
         }
+        if table_view.visible_rows.len() >= 4096 && self.totals_pass(table_view) {
+            return;
+        }
         let grouped_rows = GroupedRows::from_table_view(table_view, &self.config.group_by);
         for (group_key, rows) in grouped_rows.iter() {
             let inputs = rows
@@ -122,6 +125,32 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
 }
 
 impl SumValidator<'_> {
+    // Keep only one running total per group in input order. Rebuild the normal
+    // groups on any issue, including warnings, to retain all related locations.
+    fn totals_pass(&self, view: &crate::validation::ExportTableView<'_, '_>) -> bool {
+        let mut totals = std::collections::BTreeMap::new();
+        let field = &self.config.field;
+        for (i, row) in view.visible_rows.iter().enumerate() {
+            if view.visible_raw_row(i).is_none() || view.field_error(row.row_index, field).is_some()
+            {
+                return false;
+            }
+            let total = totals
+                .entry(self.config.group_by.row_key(view, i))
+                .or_insert(self.config.zero);
+            let value = match numeric_field(view, i, field) {
+                Ok(Some(n)) => n,
+                Ok(None) if self.config.skip_empty => continue,
+                _ => return false,
+            };
+            let Some(next) = total.checked_add(value) else {
+                return false;
+            };
+            *total = next;
+        }
+        totals.values().all(|&n| self.config.violation(n).is_none())
+    }
+
     fn check<'a>(
         &self,
         ctx: &ValidationContext<'_, '_>,

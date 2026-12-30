@@ -46,6 +46,32 @@ struct Paths {
     new: PathBuf,
 }
 
+fn prepare_replacement(input: File, path: &Path) -> Result<()> {
+    // A clone has a separate inode and fails if the name is taken. Never
+    // hard-link a staged file into a published generation. Cross-volume or
+    // unsupported filesystems still use the exclusive copy below.
+    #[cfg(target_os = "macos")]
+    if rustix::fs::fclonefileat(
+        &input,
+        rustix::fs::CWD,
+        path,
+        rustix::fs::CloneFlags::NOOWNERCOPY,
+    )
+    .is_ok()
+    {
+        return File::open(path)
+            .and_then(|file| file.sync_all())
+            .map_err(io_error(path));
+    }
+    copy_replacement(input, path)
+}
+
+fn copy_replacement(mut input: File, path: &Path) -> Result<()> {
+    let mut output = File::create_new(path).map_err(io_error(path))?;
+    io::copy(&mut input, &mut output).map_err(io_error(path))?;
+    output.sync_all().map_err(io_error(path))
+}
+
 impl Journal {
     fn paths(&self, root: &Path, index: usize) -> Paths {
         let dest = root.join(&self.changes[index].path);
@@ -134,10 +160,8 @@ impl Journal {
             let paths = self.paths(root, i);
             directory(paths.dest.parent().unwrap(), true)?;
             let source = &sources[&change.path];
-            let mut input = File::open(source).map_err(io_error(source))?;
-            let mut output = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
-            io::copy(&mut input, &mut output).map_err(io_error(&paths.new))?;
-            output.sync_all().map_err(io_error(&paths.new))?;
+            let input = File::open(source).map_err(io_error(source))?;
+            prepare_replacement(input, &paths.new)?;
             if checksum(&paths.new)? != change.after {
                 return Err(conflict(source, "staged content changed"));
             }

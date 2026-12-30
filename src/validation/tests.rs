@@ -6030,6 +6030,7 @@ fn nested_string_rule_checks_default_and_rejects_wrong_scope() {
     );
 }
 
+mod batches;
 mod constraints;
 
 mod graph;
@@ -6203,4 +6204,73 @@ indexes=[{name="by_pair",fields=["code","flag"],unique=true}]
     assert_eq!(report.issues.len(), 1, "{report:?}");
     assert_eq!(report.issues[0].code, CF_DATA_DUPLICATE_KEY);
     assert_eq!(report.issues[0].related_locations[0].row_index, Some(0));
+}
+
+#[test]
+fn named_batches_match_full_checks_for_late_errors_unique_constraints_and_hidden_fields() {
+    use crate::data::DataRow;
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let tags = TargetTags::empty();
+    let assets = AssetsConfig::default();
+    for (options, last) in [
+        ("required = true", "bad"),
+        ("required = true", ""),
+        ("unique = true", "1"),
+        ("export = false", "4101"),
+        ("validators = [{ kind = \"range\", max = 4100 }]", "4101"),
+        ("", ""),
+    ] {
+        let meta = MetaModel::from_toml_str(&format!(
+            r#"
+            [[tables]]
+            name = "items"
+            sources = [{{ path = "items.csv" }}]
+            [[tables.fields]]
+            name = "id"
+            type = "int"
+            {options}
+            [[tables.fields]]
+            name = "name"
+            type = "string"
+        "#
+        ))
+        .unwrap();
+        let linked = meta.link().unwrap();
+        let rows = (1..=4101)
+            .map(|i| {
+                DataRow::from([
+                    (
+                        "id".into(),
+                        if i == 4101 {
+                            last.to_owned()
+                        } else {
+                            i.to_string()
+                        },
+                    ),
+                    ("name".into(), "visible".into()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        let data = DataSet::new(vec![DataTable::new("items", rows)]);
+        let full = validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap();
+        let candidate = validate_named_export(&linked, &assets, &tags, &data, &pool).unwrap();
+        match (full, candidate) {
+            (TargetValidation::Rejected(expected), TargetValidation::Rejected(actual)) => {
+                assert_eq!(actual, expected, "{options}");
+            }
+            (TargetValidation::Valid(expected), TargetValidation::Valid(actual)) => {
+                let view = actual.view().table("items").unwrap();
+                assert!(!view.has_verified_scalars(), "{options}");
+                assert_eq!(
+                    view.resolved_table(),
+                    expected.view().table("items").unwrap().resolved_table()
+                );
+            }
+            _ => panic!("validation changed for {options}"),
+        }
+    }
 }

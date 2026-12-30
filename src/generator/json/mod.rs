@@ -45,7 +45,7 @@ impl ArtifactGenerator for JsonDataExporter {
     }
 
     fn requirements(&self) -> GeneratorRequirements {
-        GeneratorRequirements::meta_and_data()
+        GeneratorRequirements::named_data()
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {
@@ -144,5 +144,70 @@ mod tests {
         assert_eq!(value["rows"][0]["reward"]["item_id"], "coin");
         assert_eq!(value["rows"][0]["reward"]["count"], "100");
         assert!(value["rows"][0]["reward"].get("internal_note").is_none());
+    }
+
+    #[test]
+    fn verified_batches_match_full_json_and_messagepack_with_original_spellings() {
+        use super::{ExportTableView, write_named_table};
+        use crate::validation::{
+            TargetValidation, validate_named_export, validate_target_for_export,
+        };
+
+        let meta = MetaModel::from_toml_str(
+            r#"
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        [[tables.fields]]
+        name = "z"
+        type = "int"
+        required = true
+        [[tables.fields]]
+        name = "a"
+        type = "string"
+    "#,
+        )
+        .unwrap();
+        let linked = meta.link().unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .build()
+            .unwrap();
+        let tags = TargetTags::empty();
+        let rows = (0..4101)
+            .map(|i| {
+                crate::DataRow::from([
+                    ("z".into(), format!("{i:06}")),
+                    ("a".into(), format!("道具 {i}")),
+                ])
+            })
+            .collect::<Vec<_>>();
+        let data = crate::DataSet::new(vec![DataTable::new("items", rows)]);
+        let assets = Default::default();
+        let TargetValidation::Valid(full) =
+            validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap()
+        else {
+            panic!("invalid reference")
+        };
+        let TargetValidation::Valid(compact) =
+            validate_named_export(&linked, &assets, &tags, &data, &pool).unwrap()
+        else {
+            panic!("invalid batches")
+        };
+        let full = full.view().table("items").unwrap();
+        let compact = compact.view().table("items").unwrap();
+        assert!(!full.has_verified_scalars());
+        assert!(compact.has_verified_scalars());
+        assert!(compact.resolved_table().is_none());
+        let encode = |view: &ExportTableView<'_, '_>| {
+            write_named_table(view, |table| {
+                Ok((
+                    serde_json::to_vec_pretty(table)?,
+                    rmp_serde::to_vec_named(table).unwrap(),
+                ))
+            })
+            .unwrap()
+        };
+        assert_eq!(encode(compact), encode(full));
     }
 }

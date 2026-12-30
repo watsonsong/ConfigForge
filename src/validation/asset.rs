@@ -52,6 +52,11 @@ fn validate_table_assets(
 ) {
     let table = table_view.table;
     let meta = table_view.meta;
+    // The base schema and the target scope are constant across all rows.
+    let base_paths = asset_field_paths(meta, &[], scope);
+    if base_paths.is_empty() && meta.fragments.is_empty() {
+        return;
+    }
     for visible_row_index in 0..table_view.visible_rows.len() {
         let visible_row = table_view.visible_rows[visible_row_index];
         let Some(row) = table.rows.get(visible_row.row_index) else {
@@ -69,22 +74,29 @@ fn validate_table_assets(
             .row_source(visible_row.row_index)
             .map(|source| source.fragments.as_slice())
             .unwrap_or(&[]);
-        for (pattern, field) in asset_field_paths(meta, active_fragments, scope) {
-            let paths = crate::data::element_paths(resolved_row.as_deref(), &pattern);
+        let fragment_paths;
+        let patterns = if active_fragments.is_empty() {
+            &base_paths
+        } else {
+            fragment_paths = asset_field_paths(meta, active_fragments, scope);
+            &fragment_paths
+        };
+        for (pattern, field) in patterns {
+            let paths = crate::data::element_paths(resolved_row.as_deref(), pattern);
             for concrete in paths {
-                let field_path = concrete.into_owned();
+                let field_path = concrete.as_ref();
                 if let Some(canonical) = validate_asset_field_path(
                     cache,
                     meta.meta.name.as_str(),
                     row,
                     resolved_row.as_deref(),
                     row_number,
-                    &field_path,
+                    field_path,
                     field,
                     report,
                 ) && let Some(value) = resolved_row
                     .as_deref_mut()
-                    .and_then(|row| crate::data::resolved_string_mut(row, &field_path))
+                    .and_then(|row| crate::data::resolved_string_mut(row, field_path))
                 {
                     // Preserve the original source trace and the normalized cells used by keys.
                     *value = canonical;

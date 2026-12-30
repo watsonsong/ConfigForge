@@ -311,7 +311,63 @@ fn validate_target_data_set<'meta, 'data>(
         }
         None => ExportValidationView::for_target(meta, data_set, target_tags)?,
     };
-    let mut report = collect_table_reports(&export_view.tables, pool, table_view_validator);
+    let report = collect_table_reports(&export_view.tables, pool, table_view_validator);
+    finish_target_validation(
+        meta,
+        target_tags,
+        data_set,
+        assets,
+        export_view,
+        report,
+        pool,
+    )
+}
+
+pub(crate) fn validate_named_export<'meta, 'data>(
+    meta: &'meta LinkedMetaModel<'meta>,
+    assets: &AssetsConfig,
+    target_tags: &TargetTags,
+    data_set: &'data DataSet,
+    pool: &rayon::ThreadPool,
+) -> Result<TargetValidation<'meta, 'data>> {
+    // Scalar FKs use original text. Sum can read verified scalar inputs.
+    // Other rules may read resolved values from any table.
+    if meta.tables.iter().any(|table| {
+        table.meta.validators.iter().any(|rule| rule.kind != "sum")
+            || table.field_validators().next().is_some()
+    }) {
+        return validate_target_for_export(meta, assets, target_tags, data_set, pool);
+    }
+    let export_view = ExportValidationView::prepare_target(
+        meta,
+        data_set,
+        target_tags,
+        pool,
+        Some(&|batch| super::table::scalar_batch_is_valid(batch, target_tags)),
+    )?;
+    let report = collect_table_reports(&export_view.tables, Some(pool), |view| {
+        validate_normalized_table_view_with_report(view, Some(target_tags))
+    });
+    finish_target_validation(
+        meta,
+        target_tags,
+        data_set,
+        Some(assets),
+        export_view,
+        report,
+        Some(pool),
+    )
+}
+
+fn finish_target_validation<'meta, 'data>(
+    meta: &'meta LinkedMetaModel<'meta>,
+    target_tags: &TargetTags,
+    data_set: &'data DataSet,
+    assets: Option<&AssetsConfig>,
+    export_view: ExportValidationView<'meta, 'data>,
+    mut report: ValidationReport,
+    pool: Option<&rayon::ThreadPool>,
+) -> Result<TargetValidation<'meta, 'data>> {
     report.extend(
         super::diagnostic::error_issues_from_result(
             "foreign_key.integrity",
@@ -327,7 +383,7 @@ fn validate_target_data_set<'meta, 'data>(
     let plan = CompiledValidationPlan::compile(meta, &registry)?;
     let mut context =
         ValidationContext::new(meta, Some(target_tags.clone()), data_set, export_view);
-    report.append(&mut plan.run(&context));
+    report.append(&mut plan.run_with_pool(&context, pool));
     if let Some(assets) = assets {
         report.append(&mut super::asset::validate_assets(
             meta,

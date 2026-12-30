@@ -142,6 +142,22 @@ pub(super) fn numeric_field(
             if raw.trim().is_empty() {
                 return Ok(None);
             }
+            if view.has_verified_scalars() {
+                // Reuse the resolver's signed/unsigned split, including values above i64::MAX.
+                let field = view.meta.field(path).ok_or(())?;
+                return match crate::data::typed_value::parse_scalar_field_value(
+                    &view.table.name,
+                    index + 1,
+                    path,
+                    field,
+                    raw,
+                ) {
+                    Ok(ScalarValue::Int(n)) => Ok(Some(Number::Int(n))),
+                    Ok(ScalarValue::UInt(n)) => Ok(Some(Number::UInt(n))),
+                    Ok(ScalarValue::Float(n)) => Ok(Some(Number::Float(n))),
+                    _ => Err(()),
+                };
+            }
             match view.meta.field(path).and_then(scalar_field_kind) {
                 Some(ScalarFieldKind::Int) => raw.parse().ok().map(Number::Int),
                 Some(ScalarFieldKind::Float) => raw
