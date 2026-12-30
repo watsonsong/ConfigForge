@@ -91,7 +91,7 @@ Project 与 Meta 文件均可显式导入。模块图允许互引，按声明所
 - 多个 source 可以并行加载；同一 source 内部是否按 sheet/range 并行由 provider 决定。
 - Sheet Mapping、type parse、DataSet materialization 可按 table/source 分片并行，但最终 DataSet 组合顺序必须确定。
 - 多 target 构建只加载一次工程、链接一次 Meta。每个 target 按自己的 effective tags 选择来源。读取计划相同的 CSV/XLSX 来源共享解析结果。相邻目标的整份计划相同时共享合并和归一化结果。只有生效标签、校验模式也相同且未声明资源种类时，才复用成功的校验视图。各目标独立生成产物。所有目标的路径一起预留，默认全部成功后统一发布。
-- 多 artifact 可以并行生成；Artifact Writer 负责统一冲突检查、写入策略和最终提交。
+- 多 artifact 可以并行生成；Artifact Writer 负责统一冲突检查、写入策略和最终提交。默认事务发布可分批次并行写入和同步临时副本。每份副本都必须同步并通过摘要复核，全部就绪后才可安装。
 - 所有阶段的 diagnostics 必须进入统一 collector，并按稳定 key 输出。
 
 ## 2.7 Target Tags 与 ExportView 阶段

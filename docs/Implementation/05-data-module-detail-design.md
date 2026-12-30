@@ -69,7 +69,7 @@ Resolved 数据提供共享类型解释：
 - 每次 `resolve_table_rows` 调用在当前表和 target 内创建字段及可见 Fragment 的路径。Struct 和内联 Fragment 第一次展开时通过 `OnceCell` 保存可见子字段的声明下标和完整路径。缓存按字段出现位置组织，不同前缀下的相同 Struct 各有自己的子路径。行值、布局及活跃 Fragment 列表仍逐行决定。[结构体列表](../../src/data/resolver/struct_list.rs)在同一次表解析中按需缓存下标 0 至 15 的元素路径和子路径。JSON 与展开列共用同一位置的路径，其他下标使用临时路径。缓存不限制列表长度，也不保存值。
 - `ValueSourceTrace.raw_field_path` 从 `Arc<str>` 改为 `Arc<String>`，将每个值内的路径引用缩为一个指针。路径的 String 和内容由同一位置的各行共享。显式标注旧类型的 Rust 调用方需更新类型，读取文本可用 `.as_str()`。行键迭代及查找继续使用 `&str`。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
-- 结构体内的 JSON 数组可直接使用父对象已解析的元素。叶结构体列表沿用必填检查、路径和诊断顺序，保留整个列表的来源文本。含嵌套结构体、列表、整数向量的元素仍解析原始片段。普通标量数组复用已解析值，含浮点数或用字符串表达的数组继续沿用原转换。默认结构体列表仍解析生成的文本。
+- 结构体内的 JSON 数组可直接使用父对象已解析的元素。叶结构体列表沿用必填检查、路径和诊断顺序，保留整个列表的来源文本。含嵌套结构体、列表、整数向量的元素仍解析原始片段。普通标量数组复用已解析值，含浮点数或用字符串表达的数组继续沿用原转换。默认结构体列表仍解析生成的文本。对于 int 和 int64 数组，在 i64 范围内的 JSON 整数直接构造类型值，保留规范十进制文本。字符串、浮点数和越界值沿用原解析与带下标的诊断。
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSource。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。
 - 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。

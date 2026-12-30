@@ -78,20 +78,44 @@ pub(super) fn artifact_conflict_key(
     output_root: Option<&Path>,
     normalized_path: &Path,
 ) -> Result<PathBuf> {
+    let root = output_root.map(ConflictRoot::new);
+    batch_conflict_key(root.as_ref(), normalized_path)
+}
+
+// Resolve the output root once for one read-only batch. Never retain this
+// across planning, stream creation or final publication.
+pub(super) struct ConflictRoot<'a> {
+    path: &'a Path,
+    key: PathBuf,
+}
+
+impl<'a> ConflictRoot<'a> {
+    pub(super) fn new(path: &'a Path) -> Self {
+        let normalized = lexical_normalize_path(path);
+        let resolved = filesystem_aware_path_key(&normalized).unwrap_or(normalized);
+        Self {
+            path,
+            key: case_fold_conflict_key(resolved),
+        }
+    }
+}
+
+pub(super) fn batch_conflict_key(
+    root: Option<&ConflictRoot<'_>>,
+    normalized_path: &Path,
+) -> Result<PathBuf> {
     // Protected inputs have no output-root check. A file identity already
     // unifies every spelling, including hard links and symbolic links.
-    if output_root.is_none()
+    if root.is_none()
         && let Some(key) = existing_file_identity_key(normalized_path)
     {
         return Ok(key);
     }
     let alias_key =
         filesystem_aware_path_key(normalized_path).unwrap_or_else(|| normalized_path.to_path_buf());
-    if let Some(output_root) = output_root {
-        let root_key = filesystem_aware_path_key(&lexical_normalize_path(output_root))
-            .unwrap_or_else(|| lexical_normalize_path(output_root));
-        let root_key = case_fold_conflict_key(root_key);
-        if !path_is_within_root(&case_fold_conflict_key(alias_key.clone()), &root_key) {
+    if let Some(root) = root {
+        let output_root = root.path;
+        if !path_is_within_root(&case_fold_conflict_key(alias_key.clone()), &root.key) {
             return Err(artifact_path_error(
                 CF_ARTIFACT_PATH_ESCAPE,
                 format!(
@@ -107,7 +131,7 @@ pub(super) fn artifact_conflict_key(
             ));
         }
     }
-    Ok(output_root
+    Ok(root
         .and_then(|_| existing_file_identity_key(normalized_path))
         .unwrap_or_else(|| case_fold_conflict_key(alias_key)))
 }

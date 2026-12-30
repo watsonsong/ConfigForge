@@ -191,6 +191,19 @@ pub(crate) fn parse_list_json_value(
         .iter()
         .enumerate()
         .map(|(index, element)| {
+            // The JSON decoder already checked this integer. Preserve the same
+            // canonical text, and leave strings, floats and overflow to the
+            // indexed diagnostic path below.
+            if matches!(
+                element_type,
+                LinkedField::Primitive(PrimitiveFieldType::Int | PrimitiveFieldType::Int64)
+            ) && let Some(n) = element.as_i64()
+            {
+                return Ok(ArrayElementValue::scalar(
+                    ScalarValue::Int(n),
+                    Some(n.to_string()),
+                ));
+            }
             // The scalar parser's error is replaced by the list diagnostic
             // below. Format the indexed path only when reporting a failure.
             let raw = json_value_to_scalar_cell_for_field(
@@ -852,6 +865,40 @@ mod tests {
         assert_eq!(values[0].raw_value.as_deref(), Some("2001"));
         assert_eq!(values[1].value, DataValue::Scalar(ScalarValue::Int(2002)));
         assert_eq!(values[1].raw_value.as_deref(), Some("2002"));
+    }
+
+    #[test]
+    fn integer_list_preserves_limits_strings_and_indexed_errors() {
+        for ty in [PrimitiveFieldType::Int, PrimitiveFieldType::Int64] {
+            let parse = |raw: &str| {
+                parse_list_cell_value(
+                    "items",
+                    7,
+                    "ids",
+                    &LinkedField::Primitive(ty),
+                    raw,
+                    None,
+                    ValueSourceKind::ExplicitCell,
+                )
+            };
+            let values = parse(r#"[-9223372036854775808,0,9223372036854775807,"007"]"#).unwrap();
+            for (item, (n, text)) in values.iter().zip([
+                (i64::MIN, "-9223372036854775808"),
+                (0, "0"),
+                (i64::MAX, "9223372036854775807"),
+                (7, "007"),
+            ]) {
+                assert_eq!(item.value, DataValue::Scalar(ScalarValue::Int(n)));
+                assert_eq!(item.raw_value.as_deref(), Some(text));
+            }
+            for raw in ["[1,9223372036854775808]", "[1,1.5]"] {
+                let err = parse(raw).unwrap_err();
+                assert_eq!(
+                    err.diagnostics()[0].location.field.as_deref(),
+                    Some("ids[1]")
+                );
+            }
+        }
     }
 
     #[test]

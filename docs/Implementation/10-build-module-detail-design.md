@@ -224,7 +224,7 @@ link → plan_artifacts → read_shared
 
 ### 10.4a Build tracing / metrics
 
-`finish_artifacts` 仍为最后一项且包含发布子步骤。按完成顺序可见 `publication_diff`（含收尾和清单差异）、`publication_preflight`（事务和路径检查）、`publication_journal`（预写日志的编码、写入、同步和改名）、`publication_clone`、`publication_sync`（仅独立同步批次）、`publication_prepare`（剩余准备和摘要）、`publication_apply`（含提交决定）与 `publication_cleanup`。仅列出已完成的步骤，失败状态看父阶段，父子耗时不能相加。
+`finish_artifacts` 仍为最后一项且包含发布子步骤。按完成顺序可见 `publication_diff`（含收尾和清单差异）、`publication_preflight`（事务和路径检查）、`publication_journal`（预写日志的编码、写入、同步和改名）、`publication_clone`（克隆路径）或 `publication_write`（内存批次写入）、`publication_sync`（仅独立同步批次）、`publication_prepare`（剩余准备和摘要）、`publication_apply`（含提交决定）与 `publication_cleanup`。仅列出已完成的步骤，失败状态看父阶段，父子耗时不能相加。
 
 当前实现不引入通用 DAG executor，但 `build_target_with_trace()` 会在阶段式 executor 的稳定边界记录轻量 trace；`build_target()` 仍作为兼容 wrapper 返回原有错误类型：
 

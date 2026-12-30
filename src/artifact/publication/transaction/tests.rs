@@ -555,3 +555,60 @@ fn benchmark_replacement_install() {
         println!("install {i} {a} {b}");
     }
 }
+
+#[test]
+fn inline_batch_joins_sync_before_checking_and_never_applies_bad_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (mut journal, mut sources) = fixture(root);
+    journal.changes.remove(2);
+    for source in sources.values_mut() {
+        *source = Source::Memory(fs::read(staged_file(source)).unwrap().into_boxed_slice());
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let run = |sources: &BTreeMap<PathBuf, Source>| {
+        let mut steps = Vec::new();
+        let result = pool.install(|| journal.prepare(root, sources, &mut |step| steps.push(step)));
+        (result, steps)
+    };
+    let first = journal.paths(root, 0);
+    let later = journal.paths(root, 1);
+    fs::write(&later.new, "occupied").unwrap();
+    let original = sources
+        .insert(
+            "added".into(),
+            Source::Memory(b"corrupt".to_vec().into_boxed_slice()),
+        )
+        .unwrap();
+    let (error, steps) = run(&sources);
+    assert!(
+        error
+            .unwrap_err()
+            .to_string()
+            .contains("staged content changed")
+    );
+    assert_eq!(steps, ["publication_write", "publication_sync"]);
+    assert_eq!(fs::read(&later.new).unwrap(), b"occupied");
+    assert!(!first.dest.exists());
+    assert_eq!(fs::read(&later.dest).unwrap(), b"old");
+    for i in 0..journal.changes.len() {
+        fs::remove_file(journal.paths(root, i).new).unwrap();
+    }
+    sources.insert("added".into(), original);
+    let (ok, steps) = run(&sources);
+    ok.unwrap();
+    assert_eq!(
+        steps,
+        [
+            "publication_write",
+            "publication_sync",
+            "publication_prepare"
+        ]
+    );
+    for (i, change) in journal.changes.iter().enumerate() {
+        assert_eq!(checksum(&journal.paths(root, i).new).unwrap(), change.after);
+    }
+}

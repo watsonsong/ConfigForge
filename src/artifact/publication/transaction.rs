@@ -203,6 +203,57 @@ impl Journal {
         })
     }
 
+    // Keep writes together, then issue syncs back-to-back. Descriptors are
+    // bounded by the caller. Never reopen a name for a durability barrier.
+    fn prepare_inline(
+        &self,
+        root: &Path,
+        sources: &BTreeMap<PathBuf, Source>,
+        mark: &mut dyn FnMut(&'static str),
+    ) -> Result<()> {
+        use rayon::prelude::*;
+
+        let mut files = super::ordered_results(&self.changes, |i, change| {
+            let paths = self.paths(root, i);
+            let Source::Memory(bytes) = &sources[&change.path] else {
+                unreachable!()
+            };
+            let write = || {
+                directory(paths.dest.parent().unwrap(), true)?;
+                let mut file = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
+                file.write_all(bytes).map_err(io_error(&paths.new))?;
+                Ok(file)
+            };
+            // Keep errors in their slots so a later write error cannot hide
+            // an earlier sync or content failure.
+            let result: Result<File> = write();
+            Ok((paths.new, result))
+        })?;
+        mark("publication_write");
+        files.par_iter_mut().for_each(|(path, result)| {
+            if let Ok(file) = result
+                && let Err(e) = file.sync_all()
+            {
+                *result = Err(io_error(path)(e));
+            }
+        });
+        mark("publication_sync");
+        let checked = files
+            .into_par_iter()
+            .zip(&self.changes)
+            .map(|((path, result), change)| {
+                drop(result?);
+                if checksum(&path)? != change.after {
+                    return Err(conflict(&path, "staged content changed"));
+                }
+                Ok(())
+            })
+            .collect::<Vec<_>>();
+        checked.into_iter().collect::<Result<()>>()?;
+        mark("publication_prepare");
+        Ok(())
+    }
+
     // All replacement copies finish before the first published file moves.
     fn prepare(
         &self,
@@ -210,6 +261,15 @@ impl Journal {
         sources: &BTreeMap<PathBuf, Source>,
         mark: &mut dyn FnMut(&'static str),
     ) -> Result<()> {
+        if (2..=64).contains(&self.changes.len())
+            && rayon::current_thread_index().is_some()
+            && rayon::current_num_threads() > 1
+            && self.changes.iter().all(|c| {
+                c.after.is_some() && matches!(sources.get(&c.path), Some(Source::Memory(_)))
+            })
+        {
+            return self.prepare_inline(root, sources, mark);
+        }
         #[cfg(target_os = "macos")]
         let cloned = self.clone_new_files(root, sources)?;
         #[cfg(target_os = "macos")]

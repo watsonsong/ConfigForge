@@ -19,7 +19,10 @@ use tempfile::TempDir;
 
 use super::{
     ArtifactWriteEntry, ArtifactWriteMode, PublicationSummary,
-    path::{artifact_conflict_key, artifact_path_error, case_fold_conflict_key},
+    path::{
+        ConflictRoot, artifact_conflict_key, artifact_path_error, batch_conflict_key,
+        case_fold_conflict_key,
+    },
 };
 use crate::{
     ConfigForgeError, Result,
@@ -176,10 +179,21 @@ fn read_state<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     if !regular(path)? {
         return Err(conflict(path, "missing publication state"));
     }
-    // Serde reads the JSON stream byte by byte. Keep state reads bounded.
-    let file = File::open(path).map_err(io_error(path))?;
-    serde_json::from_reader(io::BufReader::new(file))
-        .map_err(|err| conflict(path, &format!("invalid publication state ({err})")))
+    // Decode small manifests directly from a slice. Never trust the length
+    // from stat: a concurrent append must still be checked for trailing data.
+    const LIMIT: u64 = 64 * 1024;
+    let mut file = File::open(path).map_err(io_error(path))?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(LIMIT)
+        .read_to_end(&mut bytes)
+        .map_err(io_error(path))?;
+    if bytes.len() < LIMIT as usize {
+        serde_json::from_slice(&bytes)
+    } else {
+        serde_json::from_reader(bytes.as_slice().chain(io::BufReader::new(file)))
+    }
+    .map_err(|err| conflict(path, &format!("invalid publication state ({err})")))
 }
 
 fn internal(path: &Path) -> bool {
@@ -336,6 +350,7 @@ impl Publication {
         // Also reserve inode aliases of state files against direct writes.
         owners.insert(artifact_conflict_key(None, &lock_path)?, (lock_path, None));
         if metadata(&manifests)?.is_some() {
+            let boundary = ConflictRoot::new(&root);
             for item in fs::read_dir(&manifests).map_err(io_error(&manifests))? {
                 let path = item.map_err(io_error(&manifests))?.path();
                 if path.extension().is_none_or(|ext| ext != "json") {
@@ -360,7 +375,7 @@ impl Publication {
                         if !valid_digest(&record.sha256) {
                             return Err(conflict(&path, "invalid manifest checksum"));
                         }
-                        artifact_conflict_key(Some(&root), &root.join(relative))
+                        batch_conflict_key(Some(&boundary), &root.join(relative))
                     }))
                 })?;
                 for ((relative, _), key) in files.into_iter().zip(keys) {
@@ -427,8 +442,8 @@ impl Publication {
         reserved: Option<(&Path, &PathBuf)>,
     ) -> Result<()> {
         let relative = self.relative(path)?;
-        // A key is valid only within the same reservation and root. Finish
-        // must re-resolve the destination after generators have run.
+        // Only reuse a key resolved within the current batch and root.
+        // Finish starts a new batch after generators have run.
         let fresh;
         let key = match reserved {
             Some((root, key)) if root == self.root => key,
@@ -505,11 +520,13 @@ impl Publication {
         {
             return Err(conflict(&self.root, "incremental output plan changed"));
         }
+        let boundary = ConflictRoot::new(&self.root);
         let inspected = ordered_results(entries, |_, entry| {
             let Some((target, task)) = &tasks[&entry.path] else {
                 return Ok(None);
             };
-            self.check_plan(&entry.path, Some(target), None)?;
+            let key = batch_conflict_key(Some(&boundary), &entry.path)?;
+            self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
             let path = self.relative(&entry.path)?;
             check_output(&self.root, &path)?;
             let dest = self.root.join(&path);
@@ -851,6 +868,21 @@ mod tests {
     }
 
     #[test]
+    fn state_boundary_preserves_trailing_data_checks() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.json");
+        for size in [65535, 65536, 65537, 200_000] {
+            let text = "x".repeat(size - 2);
+            let mut bytes = serde_json::to_vec(&text).unwrap();
+            fs::write(&path, &bytes).unwrap();
+            assert_eq!(read_state::<String>(&path).unwrap(), text);
+            bytes.extend_from_slice(b" null");
+            fs::write(&path, bytes).unwrap();
+            assert!(read_state::<String>(&path).is_err());
+        }
+    }
+
+    #[test]
     fn buffered_state_handles_long_documents_and_rejects_trailing_bytes() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("state.json");
@@ -1079,5 +1111,80 @@ mod tests {
         assert!(check_output(root, Path::new("out/old.json")).is_err());
         assert!(check_output(root, Path::new(".configforge/publish.lock")).is_err());
         assert!(check_output(root, Path::new("../outside")).is_err());
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "release comparison of incremental path checks and state reads"]
+fn benchmark_incremental_costs() {
+    use std::hint::black_box;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let paths = (0..100)
+        .map(|i| root.join(format!("items-{i}.json")))
+        .collect::<Vec<_>>();
+    let mut manifest = Manifest {
+        version: 1,
+        project: "ConfigForge.toml".into(),
+        target: "client".into(),
+        files: BTreeMap::new(),
+    };
+    for path in &paths {
+        fs::write(path, b"data").unwrap();
+        manifest.files.insert(
+            path.file_name().unwrap().into(),
+            Record {
+                task: "json".into(),
+                sha256: digest(b"data"),
+            },
+        );
+    }
+    let path = root.join("state.json");
+    fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let keys = |batch: bool| {
+        pool.install(|| {
+            let boundary = batch.then(|| ConflictRoot::new(&root));
+            ordered_results(&paths, |_, p| match boundary.as_ref() {
+                Some(r) => batch_conflict_key(Some(r), p),
+                None => artifact_conflict_key(Some(&root), p),
+            })
+            .unwrap()
+        })
+    };
+    let read = |slice: bool| -> Manifest {
+        if slice {
+            return read_state(&path).unwrap();
+        }
+        assert!(regular(&path).unwrap());
+        serde_json::from_reader(io::BufReader::new(File::open(&path).unwrap())).unwrap()
+    };
+    assert_eq!(keys(false), keys(true));
+    for fast in [true, false] {
+        assert_eq!(read(fast).files, manifest.files);
+    }
+    for k in ["keys", "manifest"] {
+        let sample = |fast| {
+            let start = std::time::Instant::now();
+            if k == "keys" {
+                black_box(keys(fast));
+            } else {
+                black_box(read(fast));
+            }
+            start.elapsed().as_nanos()
+        };
+        for i in 0..51 {
+            let (a, b) = if i % 2 == 0 {
+                (sample(false), sample(true))
+            } else {
+                let b = sample(true);
+                (sample(false), b)
+            };
+            println!("cost {k} {i} {a} {b}");
+        }
     }
 }

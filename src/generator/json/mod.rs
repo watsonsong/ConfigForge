@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod indent;
 mod parallel;
 
 use crate::{
@@ -47,7 +48,10 @@ impl RuntimeTableFormat for JsonDataExporter {
             }
         }
         write_named_table(table, |payload| {
-            serde_json::to_writer_pretty(stream, payload)?;
+            serde::Serialize::serialize(
+                payload,
+                &mut serde_json::Serializer::with_formatter(stream, indent::Indented::default()),
+            )?;
             Ok(())
         })
     }

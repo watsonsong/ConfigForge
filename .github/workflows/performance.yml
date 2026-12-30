@@ -11,6 +11,7 @@ on:
       - 'tools/microbench/**'
       - 'tools/*benchmark*.py'
       - 'tools/*performance_guard.py'
+      - 'tools/performance_summary.py'
       - '.github/workflows/performance.yml'
   workflow_dispatch:
     inputs:
@@ -46,6 +47,9 @@ jobs:
       - name: Compare CPU, export time, memory and outputs
         working-directory: after
         run: python3 tools/performance_guard.py ../before ../results
+      - name: Summarize performance and rechecks
+        if: always() && hashFiles('results/summary.md') != ''
+        run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

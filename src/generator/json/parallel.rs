@@ -3,9 +3,10 @@
 
 use std::io::{self, Write};
 
+use super::indent::Indented;
 use rayon::prelude::*;
 use serde::{Serialize, Serializer};
-use serde_json::ser::{Formatter, PrettyFormatter};
+use serde_json::ser::Formatter;
 
 use crate::{
     Result,
@@ -95,20 +96,13 @@ fn encode(
     } else {
         Some(view.resolved_row_slice()?)
     };
-    // Match the surrounding object and array depth. Serde handles all keys,
-    // values, escaping and the layout of sparse or empty row objects.
-    let mut format = PrettyFormatter::new();
-    format
-        .begin_object(&mut io::sink())
-        .map_err(serde_json::Error::io)?;
-    format
-        .begin_array(&mut io::sink())
-        .map_err(serde_json::Error::io)?;
+    // Each block starts inside the table's rows array.
+    let mut format = Indented::in_rows();
     for (index, row) in rows.iter().enumerate() {
         format
             .begin_array_value(out, index == 0)
             .map_err(serde_json::Error::io)?;
-        let mut serializer = serde_json::Serializer::with_formatter(&mut *out, format.clone());
+        let mut serializer = serde_json::Serializer::with_formatter(&mut *out, format);
         if let Some(values) = resolved {
             crate::data_artifact::named_row(view.meta, &values[start + index])?
                 .serialize(&mut serializer)?;

@@ -335,8 +335,8 @@ python3 -m unittest discover -s tools -p 'test_*.py'
 
 - 两版使用相同的微基准工程和 Cargo.lock，分别指向被测库。先编译再计时，分别保存可执行文件。CLI 依源码目录分隔 Cargo 目标目录，避免同名可执行文件被另一版覆盖。
 - [解析组](../../tools/microbench/benches/parsing.rs)以 2,048 行内联 JSON 分别测 2 个和 16 个叶对象、64 个整数和混合数组。复用 4 线程池，计时包含按目标解析与释放。原有 encoding 组同步执行，覆盖嵌套对象、三种编码和内存哈希。
-- 两组均先旧后新、先新后旧各一次。每例预热 1 秒，测量目标 2 秒，固定迭代模式 30 个样本。反向对照先将变化区间转成相同分母。两轮均值都慢 10% 以上，且两轮 95% 置信区间下界均大于零时告警。加 `--strict` 可让这种 CPU 回归返回 1。阈值是初始预警策略，仍需同机复核。
-- CLI 组使用 4 线程。双目标备用索引更新、深层三格式导出和 100 表更新 32 表分别跑 6 对，先后顺序交替，第 0 对只预热。墙钟或峰值 RSS 中位数上升超过 20% 且 5 对中至少 4 对上升时告警。磁盘波动大，CLI 告警始终不阻断。样本缺失、构建失败或产物差异会直接失败。
+- 两组均先旧后新、先新后旧各一次。每例预热 1 秒，测量目标 2 秒，固定迭代模式 30 个样本。反向对照先将变化区间转成相同分母。两轮均值都慢 10% 以上，且两轮 95% 置信区间下界均大于零时触发该用例的双向复测。加 `--strict` 仅在同一 CPU 用例复测仍达到该标准时返回 1。阈值是初始预警策略，仍需同机复核。
+- CLI 组使用 4 线程。双目标目录表非键字段更新、备用索引更新、深层三格式导出和 100 表更新 32 表分别跑 6 对，先后顺序交替，第 0 对只预热。墙钟或峰值 RSS 中位数上升超过 20% 且 5 对中至少 4 对上升时告警。按工程复测一次，同一阶段和指标再次触发才列入持续告警。磁盘波动大，CLI 告警始终不阻断。样本缺失、可执行文件摘要或并行度不符、构建失败或产物差异会直接失败。
 - 日常 CI 只提供当次同机对照。工具链或夹具升级时应保留新旧两轮原始结果，不能直接跨机器比较绝对值。单独查看发布长尾时追加多批样本，分开查看整体发布、安装与端到端时间。
 
 单项复测沿用上文的 BASE 约定。覆盖安装计时在相同目录中交换串行和并行顺序，复用 32 个 64 KiB 文件和一份清单，每轮验证新文件和备份并还原夹具。计时不含准备、同步与清理。
@@ -347,6 +347,19 @@ python3 tools/benchmark_projects.py --targets split --secondary-update --rows 20
 python3 tools/benchmark.py publication --publication-updates 32 --baseline-binary "$BASE" --jobs 4 --repeat 6
 cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench parsing
 ```
+
+### 第十三阶段复测与历史对照
+
+[实测与逐项对照](../Archive/2026-12-30-publication-sync.md) · [摘要实现](../../tools/performance_summary.py)
+
+```bash
+python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-02 --history target/performance --recheck encoding/json
+cargo test --release --locked --lib benchmark_incremental_costs -- --ignored --nocapture --test-threads=1
+```
+
+- `--recheck` 可重复指定需额外双向复测的 CPU 用例。初测与复测分别保存在输出目录和 recheck 子目录，report.json 中的 unconfirmed 标记仅触发一次的指标。正确性失败直接中止。
+- CI 将 summary.md 写入任务摘要。CPU 变化取两种顺序的相对变化均值，CLI 最大值超过本组中位数三倍时标星。可选的 `--history` 读取其直接子目录内的 report.json，排除当前目录，按修改时间取最近五次系统、架构、逻辑核数、rustc、夹具指纹及基线 CLI 摘要一致的初测变化中位数。历史仅供参考，相同字段不能保证硬件相同。CI 默认不下载历史。
+- 100 个路径和 100 项清单的独立对照交替执行 51 对，第 0 对预热。发布准备对比按样本累加 write、sync、prepare 子阶段，旧路径未拆出的时间已经包含在 prepare 中。克隆路径需另计 clone，分析前先核对实际出现的步骤。
 
 ## Rust 运行时索引基准
 

@@ -7,6 +7,8 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -87,22 +89,33 @@ def regression(pair):
     return len(pair) == 2 and all(r["ratio"] > 1.10 and r["lower"] > 0 for r in pair)
 
 
-def cpu(before, after, output):
+def cpu(before, after, output, selected=None):
+    """Each pass gets its own reference directory, including filtered rechecks."""
     results = {}
     for reverse, order in enumerate(((before, after), (after, before))):
         dest = output / ("reverse" if reverse else "forward")
         env = dict(os.environ, CRITERION_HOME=str(dest))
         for binaries, mode in zip(order, ("--save-baseline", "--baseline")):
             for suite in SUITES:
-                subprocess.run([binaries[suite], "--bench", mode, "reference"], check=True, env=env)
+                keys = [f"{suite}/{name}" for name in SUITES[suite]]
+                if selected is not None:
+                    keys = [key for key in keys if key in selected]
+                if keys:
+                    pattern = "^(" + "|".join(map(re.escape, keys)) + ")$"
+                    subprocess.run([binaries[suite], "--bench", mode, "reference", pattern],
+                                   check=True, env=env)
         for suite, cases in SUITES.items():
             for name in cases:
                 key = f"{suite}/{name}"
-                results.setdefault(key, []).append(compare_case(dest / key, reverse))
+                if selected is None or key in selected:
+                    results.setdefault(key, []).append(compare_case(dest / key, reverse))
     return results
 
 
-def cli_series(records, phases):
+def cli_series(records, phases, hashes=None):
+    if hashes is not None and any(r["binary_sha256"] != hashes[r["variant"]] or r["jobs"] != 4
+                                  for r in records):
+        raise ValueError("unexpected CLI identity or worker count")
     results = {}
     if len(records) != 12 * len(phases):
         raise ValueError("unexpected number of CLI samples")
@@ -121,18 +134,21 @@ def cli_series(records, phases):
         for field in ("seconds", "peak_rss_bytes"):
             if any(not math.isfinite(r[field]) or r[field] <= 0 for r in group):
                 raise ValueError("invalid CLI measurement")
-            a, b = (statistics.median(r[field] for r in group if r["variant"] == v and r["sample"])
-                    for v in variants)
-            wins = sum(y[field] > x[field] for x, y in zip(
-                [r for r in group if r["variant"] == "baseline" and r["sample"]],
-                [r for r in group if r["variant"] == "candidate" and r["sample"]]))
-            results[f"{phase or 'full'}/{field}"] = dict(before=a, after=b, ratio=b / a,
-                                                        alert=b > 1.2 * a and wins >= 4)
+            old, new = ([r[field] for r in group if r["variant"] == v and r["sample"]]
+                        for v in variants)
+            a, b = statistics.median(old), statistics.median(new)
+            slower = sum(y > x for x, y in zip(old, new))
+            results[f"{phase or 'full'}/{field}"] = dict(
+                before=a, after=b, ratio=b / a, slower=slower,
+                max_before=max(old), max_after=max(new), noisy=max(old) > 3*a or max(new) > 3*b,
+                alert=b > 1.2 * a and slower >= 4)
     return results
 
 
-def cli(before, after, output):
+def cli(before, after, output, hashes, selected=None):
     cases = (
+        ("catalog", ["benchmark_projects.py", "--targets", "split", "--catalog-update",
+                     "--rows", "20000"], ("new", "rebuild", "updated")),
         ("secondary", ["benchmark_projects.py", "--targets", "split", "--secondary-update",
                        "--rows", "20000"], ("new", "rebuild", "updated")),
         ("deep", ["benchmark.py", "deep", "--output-format", "mixed"], (None,)),
@@ -141,13 +157,56 @@ def cli(before, after, output):
     )
     results = {}
     for name, (script, *args), phases in cases:
+        if selected is not None and name not in selected:
+            continue
         log = output / (name + ".jsonl")
         with log.open("w") as stream:
             subprocess.run([sys.executable, ROOT / "tools" / script, *args, "--jobs", "4", "--repeat", "6",
                             "--baseline-binary", before["cli"], "--binary", after["cli"]],
                            check=True, stdout=stream)
-        results[name] = cli_series([json.loads(line) for line in log.read_text().splitlines()], phases)
+        results[name] = cli_series([json.loads(line) for line in log.read_text().splitlines()], phases, hashes)
     return results
+
+
+def alerts(cpu_results, projects):
+    return ([k for k, pair in cpu_results.items() if regression(pair)],
+            [f"{case}/{key}" for case, metrics in projects.items()
+             for key, sample in metrics.items() if sample["alert"]])
+
+
+def compare(before, after, output, recheck):
+    hashes = {name: hashlib.sha256(binary["cli"].read_bytes()).hexdigest()
+              for name, binary in (("baseline", before), ("candidate", after))}
+    timings = cpu(before, after, output)
+    projects = cli(before, after, output, hashes)
+    first_cpu, first_cli = alerts(timings, projects)
+    # Never discard the initial pair or use a retry to hide a correctness error.
+    cpu_keys = set(first_cpu) | set(recheck)
+    cli_cases = {key.split("/")[0] for key in first_cli}
+    retry = output / "recheck"
+    retry.mkdir()
+    checked_cpu = cpu(before, after, retry, cpu_keys) if cpu_keys else {}
+    checked_cli = cli(before, after, retry, hashes, cli_cases) if cli_cases else {}
+    second_cpu, second_cli = alerts(checked_cpu, checked_cli)
+    failures = sorted(set(first_cpu) & set(second_cpu))
+    warnings = sorted(set(first_cli) & set(second_cli))
+    unstable = sorted((set(first_cpu) ^ set(second_cpu)) | (set(first_cli) ^ set(second_cli)))
+    return dict(cpu=timings, cli=projects, cli_sha256=hashes,
+                recheck=dict(cpu=checked_cpu, cli=checked_cli),
+                initial_cpu=first_cpu, initial_cli=first_cli,
+                cpu_regressions=failures, cli_warnings=warnings, unconfirmed=unstable)
+
+
+def environment():
+    files = [Path(__file__), ROOT / "tools/benchmark.py", ROOT / "tools/benchmark_projects.py",
+             ROOT / "tools/microbench/Cargo.toml", ROOT / "tools/microbench/Cargo.lock"]
+    files.extend(ROOT / f"tools/microbench/benches/{suite}.rs" for suite in SUITES)
+    fixture = hashlib.sha256()
+    for path in files:
+        fixture.update(hashlib.sha256(path.read_bytes()).digest())
+    return dict(system=platform.system(), arch=platform.machine(), cores=os.cpu_count(),
+                rustc=subprocess.check_output(["rustc", "-V"], text=True).strip(),
+                fixture_sha256=fixture.hexdigest())
 
 
 def main():
@@ -155,6 +214,10 @@ def main():
     parser.add_argument("baseline", type=Path, help="directory containing the baseline source")
     parser.add_argument("output", type=Path, help="new directory for raw samples and report")
     parser.add_argument("--strict", action="store_true", help="fail on a confirmed CPU regression")
+    parser.add_argument("--history", type=Path, help="directory of previous run directories")
+    parser.add_argument("--recheck", action="append", default=[],
+                        choices=[f"{s}/{k}" for s, cases in SUITES.items() for k in cases],
+                        help="also repeat this CPU case even without an alert")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -165,16 +228,17 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         before, after = (build(root, Path(tmp) / label)
                          for root, label in ((base, "before"), (ROOT, "after")))
-        timings = cpu(before, after, output)
-        projects = cli(before, after, output)
-    failures = [key for key, pair in timings.items() if regression(pair)]
-    warnings = [f"{case}/{key}" for case, metrics in projects.items()
-                for key, sample in metrics.items() if sample["alert"]]
-    report = dict(cpu=timings, cli=projects, cpu_regressions=failures, cli_warnings=warnings)
+        report = compare(before, after, output, args.recheck)
+    report["environment"] = environment()
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    for key, pair in timings.items():
+    from performance_summary import write_summary
+    write_summary(report, output, args.history)
+    for key, pair in report["cpu"].items():
         print(key, *(f"{r['ratio'] - 1:+.1%}" for r in pair))
-    for key in failures + warnings:
+    failures = report["cpu_regressions"]
+    for key in report["unconfirmed"]:
+        print(f"::notice::Inconsistent measurements in {key}. See both passes in report.json.")
+    for key in failures + report["cli_warnings"]:
         print(f"::warning::Performance regression candidate in {key}. Review report.json.")
     return int(args.strict and bool(failures))
 

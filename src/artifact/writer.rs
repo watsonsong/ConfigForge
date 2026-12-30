@@ -19,9 +19,10 @@ use super::{
         ArtifactWriteResult, ArtifactWriter,
     },
     path::{
-        artifact_collision_code, artifact_collision_error, artifact_collision_message,
-        artifact_conflict_key, artifact_state_error, cleanup_temp_files, commit_temp_files,
-        normalize_artifact_path, open_file_for_write, temp_path_for,
+        ConflictRoot, artifact_collision_code, artifact_collision_error,
+        artifact_collision_message, artifact_conflict_key, artifact_state_error,
+        batch_conflict_key, cleanup_temp_files, commit_temp_files, normalize_artifact_path,
+        open_file_for_write, temp_path_for,
     },
 };
 
@@ -148,9 +149,11 @@ impl ArtifactSink {
         // Never yield to other pool work while holding the sink lock.
         let paths = paths.into_iter().collect::<Vec<_>>();
         let root = self.output_root.as_deref();
+        let boundary = root.map(ConflictRoot::new);
         let resolved = super::publication::ordered_results(&paths, |_, (path, _)| {
-            Ok(normalize_artifact_path(root, path)
-                .and_then(|path| artifact_conflict_key(root, &path).map(|key| (path, key))))
+            Ok(normalize_artifact_path(root, path).and_then(|path| {
+                batch_conflict_key(boundary.as_ref(), &path).map(|key| (path, key))
+            }))
         })?;
         let mut state = self.inner.lock_state();
         if state.closed
