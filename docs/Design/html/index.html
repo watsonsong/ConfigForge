@@ -1393,7 +1393,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li>写文件通过统一 Artifact Writer。默认 <code>temp-commit</code> 完成整个 target 后提交差异，显式 <code>direct</code> 允许直接写入。校验报告和 trace 单独写出，详见<a href="#design-6-651-按-target-暂存与差异提交">提交规则</a>。</li>
 <li>单目标默认提交时，仅导出默认选项 JSON、MessagePack 或 bin 的单源 Collection 表可按内容复用成功产物。支持索引、表级与字段级外键、嵌套结构体的固定外键，以及错误级别的表 sum、字段 range。多个表来自同一 XLSX 时可按整个工作簿复用，任一工作表变更均须重新读取。对于无行筛选、索引条件简单的 CSV，按每条外键实际引用的索引判断是否复用。改动其他索引不会使只依赖未变键的表失效。被引用表本身仍须校验。引用键变化或无法确定键范围时重新检查引用方，校验需要的所有依赖都加载真实行。仍检查路径、所有权和文件摘要。详见<a href="../../Implementation/10-build-module-detail-design.md#独立表增量构建">复用条件</a>。</li>
 <li>多目标仅导出 JSON、MessagePack 或二进制时，独立 CSV 表可按目标复用上次成功的结果，包括嵌套结构体和数组。只有全部使用方都命中才跳过该来源的行读取。任一目标缺文件时读取原表并补齐缺失输出。当所有目标的读取计划一致时，也能追踪普通外键和嵌套结构体的固定外键。动态外键、警告、资源等超出<a href="../../Implementation/10-build-module-detail-design.md#多目标独立表复用">多目标复用范围</a>的工程继续完整读取和校验。</li>
-<li>多目标默认提交时，同时生成代码和数据的目标可分别复用上次发布的 Rust、Unreal C++ 与小表 JSON。仍读取和校验当前数据，独立处理每个目标的标签和任务。动态文件头和报告照常生成。工程级默认发布中，结构文档的索引在整套文档内容未变时保留原生成时间。直接写入和预演不使用跨构建复用。详见<a href="../../Implementation/10-build-module-detail-design.md#混合导出复用">混合导出复用</a>。</li>
+<li>多目标默认提交时，同时生成代码和数据的目标可分别复用上次发布的 Rust、Unreal C++ 与小表 JSON。各目标独立处理标签和任务。符合条件的纯工作簿工程会检查输入内容、直接依赖和所有使用方的产物，只解析需要校验的表和它们引用的表。其他工程仍读取和校验当前数据。动态文件头和报告照常生成。工程级默认发布中，结构文档的索引在整套文档内容未变时保留原生成时间。直接写入和预演不使用跨构建复用。详见<a href="../../Implementation/10-build-module-detail-design.md#混合导出复用">混合导出复用</a>。</li>
 <li>最终 manifest 按路径稳定排序。</li>
 </ul>
 <h2 id="design-2-210-诊断输出阶段">2.10 诊断输出阶段</h2>

@@ -2,7 +2,7 @@
 
 [发布与大表内存优化实测](../Archive/2026-12-30-optimization.md)记录单项对照、端到端结果、样本与正确性检查。
 
-在 macOS 或 Linux 上使用 Python 3.9+ 运行 [benchmark.py](../../tools/benchmark.py)。脚本只使用标准库，按场景在临时目录生成确定性的 TOML 与 CSV。每次采样都启动独立 CLI 进程，结束后移除临时工程。先验证场景，再测量正式规模。
+在 macOS、Linux 或 Windows 上使用 Python 3.9+ 运行 [benchmark.py](../../tools/benchmark.py)。脚本只使用标准库，按场景在临时目录生成确定性的 TOML 与 CSV。每次采样都启动独立 CLI 进程，结束后移除临时工程。先验证场景，再测量正式规模。
 
 ```bash
 cargo build --release --locked
@@ -326,7 +326,7 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench encodin
 
 [实测与限制](../Archive/2026-12-30-parsing.md) · [自动化脚本](../../tools/performance_guard.py) · [GitHub Actions](../../.github/workflows/performance.yml)
 
-在 macOS 或 Linux 上准备两个源码目录，以候选版本的脚本为准。以下命令假设相邻的 ConfigForge-before 是基线源码，输出目录尚不存在。也可对 main 的相关 PR 自动运行，或在 Actions 中指定基线提交。CI 保留原始记录和 report.json 14 天。两版必须兼容当前基准接口、锁文件和 CLI 参数。比较时保持相同硬件、线程数和本机负载，避免在同机同时跑其他构建。
+在 macOS、Linux 或 Windows 上准备两个源码目录，以候选版本的脚本为准。以下命令假设相邻的 ConfigForge-before 是基线源码，输出目录尚不存在。也可对 main 的相关 PR 自动运行，或在 Actions 中指定基线提交。CI 请求保留原始记录和 report.json 60 天。两版必须兼容当前基准接口、锁文件和 CLI 参数。比较时保持相同硬件、线程数和本机负载，避免在同机同时跑其他构建。
 
 ```bash
 python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-01
@@ -337,7 +337,7 @@ python3 -m unittest discover -s tools -p 'test_*.py'
 - [解析组](../../tools/microbench/benches/parsing.rs)以 2,048 行内联 JSON 分别测 2 个和 16 个叶对象、64 个整数和混合数组。复用 4 线程池，计时包含按目标解析与释放。原有 encoding 组同步执行，覆盖嵌套对象、三种编码和内存哈希。
 - 两组均先旧后新、先新后旧各一次。每例预热 1 秒，测量目标 2 秒，固定迭代模式 30 个样本。反向对照先将变化区间转成相同分母。两轮均值都慢 10% 以上，且两轮 95% 置信区间下界均大于零时触发该用例的双向复测。加 `--strict` 仅在同一 CPU 用例复测仍达到该标准时返回 1。阈值是初始预警策略，仍需同机复核。
 - CLI 组使用 4 线程。双目标结构文档、目录表非键字段更新、备用索引更新、深层三格式导出和 100 表更新 32 表分别跑 6 对，先后顺序交替，第 0 对只预热。墙钟或峰值 RSS 中位数上升超过 20% 且 5 对中至少 4 对上升时告警。按工程复测一次，同一阶段和指标再次触发才列入持续告警。以上合成 CLI 工程的性能告警不阻断。样本缺失、可执行文件摘要或并行度不符、构建失败或产物差异会直接失败。
-- 日常 CI 只提供当次同机对照。工具链或夹具升级时应保留新旧两轮原始结果，不能直接跨机器比较绝对值。单独查看发布长尾时追加多批样本，分开查看整体发布、安装与端到端时间。
+- PR 检查只提供当次同机对照。工具链或夹具升级时应保留新旧两轮原始结果，不能直接跨机器比较绝对值。单独查看发布长尾时追加多批样本，分开查看整体发布、安装与端到端时间。
 
 单项复测沿用上文的 BASE 约定。覆盖安装计时在相同目录中交换串行和并行顺序，复用 32 个 64 KiB 文件和一份清单，每轮验证新文件和备份并还原夹具。计时不含准备、同步与清理。
 
@@ -358,7 +358,7 @@ cargo test --release --locked --lib benchmark_incremental_costs -- --ignored --n
 ```
 
 - `--recheck` 可重复指定需额外双向复测的 CPU 用例。初测与复测分别保存在输出目录和 recheck 子目录，report.json 中的 unconfirmed 标记仅触发一次的指标。正确性失败直接中止。
-- CI 将 summary.md 写入任务摘要。CPU 变化取两种顺序的相对变化均值，CLI 最大值超过本组中位数三倍时标星。可选的 `--history` 读取其直接子目录内的 report.json，排除当前目录，按修改时间取最近五次系统、架构、逻辑核数、rustc、夹具指纹及基线 CLI 摘要一致的初测变化中位数。历史仅供参考，相同字段不能保证硬件相同。CI 默认不下载历史。
+- CI 将 summary.md 写入任务摘要。CPU 变化取两种顺序的相对变化均值，CLI 最大值超过本组中位数三倍时标星。可选的 `--history` 读取其直接子目录内的 report.json，排除当前目录，按修改时间取最近五次系统、架构、逻辑核数、rustc、夹具指纹及基线 CLI 摘要一致的初测变化中位数。历史仅供参考，相同字段不能保证硬件相同。只有定时任务自动恢复历史。
 - 100 个路径和 100 项清单的独立对照交替执行 51 对，第 0 对预热。发布准备对比按样本累加 write、sync、prepare 子阶段，旧路径未拆出的时间已经包含在 prepare 中。克隆路径需另计 clone，分析前先核对实际出现的步骤。
 
 ### 第十四阶段真实项目与文档回归
@@ -391,6 +391,21 @@ python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-
 - `--strict-game` 要求提供工程，确认回退时返回 1。省略时仍记录告警。它与仅约束 CPU 的 `--strict` 可分别或同时启用。公开 CI 不拉取业务工程。
 - 每个样本先累加各批次的写入、同步和复核耗时。摘要中只有每个样本均有独立同步计时时才展示该组同步 P90。准备阶段包括同步，不能重复相加。
 - Criterion 的 `encoding/resolve` 保留连续重复的嵌套 JSON，`encoding/resolve_varied` 逐行改变嵌套 id。两者均解析和释放 8,192 行。解析组的 4 个原有用例也有重复值，解释结果时应同时查看变化输入。
+
+## 跨平台与长期趋势
+
+[第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
+
+- 手动运行和每周二、五 UTC 03:17 的定时任务使用 Ubuntu 24.04、macOS 15、Windows 2025。PR 继续在 Ubuntu 检查。定时任务将默认分支当前提交与第一父提交配对。每个平台单独归档，只有定时任务读写平台与架构隔离的缓存，保留最近 30 份 report.json。缓存可能被清退。私有 GameConfig 仍只在持有工程的环境中测试。
+- Unix 从 wait4 读取进程峰值，macOS 直接用字节，Linux 从 KiB 换算。Windows 在进程退出、句柄关闭前通过 K32GetProcessMemoryInfo 读取峰值工作集，I/O 块计数为 null，阶段采样仅支持 Unix。Windows 运行基准请启用 UTF-8 模式并使用 .exe 文件。只在同一平台内比较。
+- 使用 `--history` 时，原有变化率依然要求基线相同。另在 trend.json 和任务摘要中按相同环境及夹具筛选候选绝对值，可跨基线。最近一次和本次分别与再往前 3 至 5 次的中位数比较。两次都超过阈值时提示持续增加。CPU 与真实工程中位数阈值为 10%，其余 CLI 中位数为 20%，真实工程 P90 为 25%。历史提示独立于当次配对复测门禁，不改变退出码。更换平台、编译器、夹具、真实工程输入后需要积累新历史。相同环境字段仍可能来自不同主机。
+- 新增 `encoding/resolve_distinct` 让 8,192 行里的嵌套对象、结构体列表和整数列表都变化。结合 `resolve`、`resolve_varied` 判断收益是否只来自重复输入。下面的命令同时检查三种输入和真实工程。每次使用新输出子目录。
+
+```bash
+python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-05 \
+  --game-config ../GameConfig --strict-game --strict --history target/performance \
+  --recheck encoding/resolve --recheck encoding/resolve_varied --recheck encoding/resolve_distinct
+```
 
 ## Rust 运行时索引基准
 

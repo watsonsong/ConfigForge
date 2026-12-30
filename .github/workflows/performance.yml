@@ -2,6 +2,8 @@ name: Performance comparison
 permissions:
   contents: read
 on:
+  schedule:
+    - cron: '17 3 * * 2,5'
   pull_request:
     branches: [ main ]
     paths:
@@ -26,34 +28,71 @@ concurrency:
 
 jobs:
   compare:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15","windows-2025"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
-          path: before
-          ref: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+          path: after
+          fetch-depth: 2
           persist-credentials: false
+      - id: parent
+        if: github.event_name == 'schedule'
+        run: echo "sha=$(git -C after rev-parse HEAD^)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          path: after
+          path: before
+          ref: ${{ github.event.pull_request.base.sha || inputs.baseline || steps.parent.outputs.sha }}
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v5
+        if: github.event_name == 'schedule'
+        with:
+          path: history
+          key: perf-v1-${{ matrix.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            perf-v1-${{ matrix.os }}-${{ runner.arch }}-
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.101.0"
       - name: Check measurement and comparison tools
         working-directory: after
-        run: python3 -m unittest discover -s tools -p 'test_*.py'
+        run: python -m unittest discover -s tools -p 'test_*.py'
       - name: Compare CPU, export time, memory and outputs
         working-directory: after
-        run: python3 tools/performance_guard.py ../before ../results
+        run: python tools/performance_guard.py ../before ../results --history ../history
+      - name: Retain the latest scheduled reports
+        if: github.event_name == 'schedule'
+        run: |
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          root = Path("history")
+          run = root / (os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
+          run.mkdir(parents=True)
+          shutil.copyfile("results/report.json", run / "report.json")
+          for path in sorted(root.glob("*-*/report.json"), key=lambda p: p.stat().st_mtime, reverse=True)[30:]:
+              path.unlink()
+              path.parent.rmdir()
+          PY
       - name: Summarize performance and rechecks
         if: always() && hashFiles('results/summary.md') != ''
         run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: performance-results
+          name: performance-results-${{ matrix.os }}
           path: results
-          retention-days: 14
+          retention-days: 60
           if-no-files-found: warn

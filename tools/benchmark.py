@@ -1,6 +1,6 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Run deterministic CSV builds on macOS/Linux. Emit one JSON record per build."""
+"""Run deterministic CSV builds on macOS, Linux and Windows. Emit one JSON record per build."""
 import argparse
 import hashlib
 import json
@@ -192,6 +192,45 @@ def stage_samples(trace, samples, trace_written_ns):
     return results
 
 
+def windows_peak(handle):
+    """Read the kernel high-water mark before Popen closes the process handle."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    class Counters(c.Structure):
+        _fields_ = [("size", w.DWORD), ("faults", w.DWORD), ("peak", c.c_size_t),
+                    ("remaining", c.c_size_t * 7)]
+
+    query = c.WinDLL("kernel32", use_last_error=True).K32GetProcessMemoryInfo
+    query.argtypes = [w.HANDLE, c.POINTER(Counters), w.DWORD]
+    query.restype = w.BOOL
+    counters = Counters()
+    counters.size = c.sizeof(counters)
+    if not query(int(handle), c.byref(counters), counters.size):
+        raise c.WinError(c.get_last_error())
+    return counters.peak
+
+
+def wait_metrics(child, rss_ms, samples):
+    if sys.platform == "win32":
+        if rss_ms:
+            raise ValueError("Windows supports peak working set only, use --rss-ms 0")
+        child.wait()
+        return windows_peak(child._handle), None, None
+    flags = os.WNOHANG if rss_ms else 0
+    while True:
+        pid, status, usage = os.wait4(child.pid, flags)
+        if pid:
+            break
+        sample_rss(child.pid, rss_ms, samples)
+    child.returncode = os.waitstatus_to_exitcode(status)
+    scale = 1 if sys.platform == "darwin" else 1024
+    return usage.ru_maxrss * scale, usage.ru_inblock, usage.ru_oublock
+
+
+DEFAULT_BINARY = Path("target/release/config-forge.exe" if sys.platform == "win32" else "target/release/config-forge")
+
+
 def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *, all_targets=False):
     trace = root / f"trace{iteration}.json"
     report = root / "report.json"
@@ -207,13 +246,7 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *,
         start = time.perf_counter()
         with subprocess.Popen(cmd, cwd=root, stdout=subprocess.DEVNULL, stderr=stderr) as child:
             samples = []
-            flags = os.WNOHANG if rss_ms else 0
-            while True:
-                pid, status, usage = os.wait4(child.pid, flags)
-                if pid:
-                    break
-                sample_rss(child.pid, rss_ms, samples)
-            child.returncode = os.waitstatus_to_exitcode(status)
+            peak, reads, writes = wait_metrics(child, rss_ms, samples)
         seconds = time.perf_counter() - start
     out = root / ("Out" if all_targets else "out")
     artifacts = [p for p in out.rglob("*") if p.is_file()]
@@ -227,8 +260,8 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *,
     if not ok:
         with log.open() as stream:
             raise SystemExit(f"Unexpected {case} build (exit {child.returncode})\n{stream.read(1200)}")
-    metrics = dict(seconds=seconds, peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
-                input_blocks=usage.ru_inblock, output_blocks=usage.ru_oublock,
+    metrics = dict(seconds=seconds, peak_rss_bytes=peak,
+                input_blocks=reads, output_blocks=writes,
                 artifacts=len(artifacts), artifact_bytes=sum(p.stat().st_size for p in artifacts),
                 stderr_bytes=log.stat().st_size, report_bytes=report.stat().st_size if report.exists() else 0,
                 trace=json.loads(trace.read_bytes()))
@@ -287,7 +320,7 @@ def data_digest(root, tables, output_format):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=CASES)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--baseline-binary", type=Path,
                         help="Alternate this reference binary with --binary on identical inputs")
     parser.add_argument("--jobs", type=int, nargs="+", default=[1, 4])

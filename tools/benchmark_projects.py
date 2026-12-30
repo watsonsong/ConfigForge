@@ -1,6 +1,6 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Compare GameConfig, paired targets or a generated XLSX on macOS/Linux."""
+"""Compare GameConfig, paired targets or a generated XLSX on macOS, Linux and Windows."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ import tempfile
 import time
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from benchmark import data_digest, generate, measure
+from benchmark import DEFAULT_BINARY, data_digest, generate, measure
 
 
 def make_workbook(root, rows, mixed=False):
@@ -356,7 +356,7 @@ if __name__ == "__main__":
     parser.add_argument("--rows", type=int, default=200000)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--repeat", type=int, default=6)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     parser.add_argument("--baseline-binary", type=Path, required=True)
     options = parser.parse_args()
     if options.secondary_update:

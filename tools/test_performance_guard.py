@@ -185,3 +185,43 @@ class PerformanceTests(unittest.TestCase):
             summary = (dest / "summary.md").read_text()
             self.assertIn("Recheck encoding/json", summary)
             self.assertIn("-10.0% | -10.0%", summary)
+
+    def test_windows_collects_the_kernel_peak_after_wait(self):
+        from benchmark import wait_metrics
+        from unittest.mock import Mock
+        child = Mock()
+        child._handle = 2345
+        with patch("benchmark.sys.platform", "win32"), patch("benchmark.windows_peak", return_value=8192) as peak:
+            self.assertEqual(wait_metrics(child, 0, []), (8192, None, None))
+            child.wait.assert_called_once_with()
+            peak.assert_called_once_with(2345)
+            with self.assertRaisesRegex(ValueError, "working set"):
+                wait_metrics(child, 1, [])
+
+    def test_trend_uses_independent_older_runs_across_baselines(self):
+        import os
+        from performance_summary import trend
+
+        def report(i, value, arch="arm64"):
+            return dict(environment=dict(arch=arch), cli_sha256=dict(baseline=str(i)),
+                        cpu={}, cli={"game": {"updated/seconds": dict(
+                            before=1, after=value, ratio=value, noisy=False)}})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = "game/updated/seconds"
+            current = report(10, 1.2)
+            for i, value in enumerate([10, 1, 1, 1, 1, 1, 1.3, 0.3]):
+                path = root / str(i) / "report.json"
+                path.parent.mkdir()
+                path.write_text(json.dumps(report(i, value, "x64" if i == 7 else "arm64")))
+                os.utime(path, (1000 + i, 1000 + i))
+                if i < 3:
+                    self.assertFalse(trend(current, root, root))
+            change = trend(current, root, root)[key]
+            self.assertEqual(change["samples"], 5)
+            self.assertEqual(change["reference"], 1000)
+            self.assertEqual(change["previous"], 1300)
+            self.assertTrue(change["sustained"])
+            self.assertFalse(trend(report(11, 1.01), root, root)[key]["sustained"])
+            self.assertFalse(trend(current, root / "6", root)[key]["sustained"])

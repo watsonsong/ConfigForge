@@ -75,6 +75,19 @@ fields=[{name="id",type="int"},{name="bundle",type="Bundle"}]
             )
         })
     });
+    // Every nested object and both arrays change in every row.
+    let distinct=(0..COUNT).map(|i|DataRow::from([
+        ("id".into(),i.to_string()),
+        ("bundle".into(),format!(r#"{{"main":{{"id":{i},"name":"item{i}"}},"list":[{{"id":{i},"name":"A{i}"}},{{"id":{i},"name":"B{i}"}}],"costs":[{i},4,8]}}"#))
+    ])).collect();
+    let distinct = DataSet::new(vec![DataTable::new("items", distinct)]);
+    group.bench_function("resolve_distinct", |b| {
+        b.iter(|| {
+            black_box(
+                TypedExportView::for_target_with_pool(&linked, &distinct, &tags, &pool).unwrap(),
+            )
+        })
+    });
     let input = vec![0x61u8; 1 << 20];
     group.throughput(Throughput::Bytes(input.len() as u64));
     group.bench_function("sha256_1mib", |b| {

@@ -18,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
     "parsing": ("object_pair", "objects_16", "ints_64", "mixed"),
-    "encoding": ("resolve", "resolve_varied", "json", "bin", "messagepack", "sha256_1mib"),
+    "encoding": ("resolve", "resolve_varied", "resolve_distinct", "json", "bin", "messagepack", "sha256_1mib"),
 }
 
 
@@ -42,6 +42,7 @@ def build(root, work):
            "--locked", "--no-run", "--message-format=json-render-diagnostics"]
     for suite in SUITES:
         cmd.extend(["--bench", suite])
+    suffix = ".exe" if os.name == "nt" else ""
     artifacts = {}
     for line in subprocess.check_output(cmd, cwd=ROOT, text=True).splitlines():
         record = json.loads(line)
@@ -49,7 +50,7 @@ def build(root, work):
             name = record["target"]["name"]
             if name in SUITES:
                 # A shared Cargo target can reuse executable names across builds.
-                artifacts[name] = shutil.copy2(record["executable"], work / name)
+                artifacts[name] = shutil.copy2(record["executable"], work / (name + suffix))
     if artifacts.keys() != SUITES.keys():
         raise ValueError("missing benchmark binary")
     # The two packages can have identical names, versions and feature flags.
@@ -58,7 +59,8 @@ def build(root, work):
     target = cli_target(root)
     subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "config-forge",
                     "--target-dir", target], cwd=root, check=True)
-    artifacts["cli"] = shutil.copy2(target / "release/config-forge", work / "config-forge")
+    cli = "config-forge" + suffix
+    artifacts["cli"] = shutil.copy2(target / "release" / cli, work / cli)
     return artifacts
 
 
@@ -318,7 +320,8 @@ def main():
             raise ValueError("GameConfig changed between passes")
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     from performance_summary import write_summary
-    write_summary(report, output, args.history)
+    for key in write_summary(report, output, args.history):
+        print(f"::warning::Sustained increase in {key}. Review trend.json.")
     for key, pair in report["cpu"].items():
         print(key, *(f"{r['ratio'] - 1:+.1%}" for r in pair))
     failures = report["cpu_regressions"]
