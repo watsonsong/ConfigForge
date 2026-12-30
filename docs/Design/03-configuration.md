@@ -860,6 +860,8 @@ path = "schemas/configforge-project.schema.json"
 
 ## 3.10 YAML 与 CFS 编辑器配置
 
+Zed 可从源码安装 [ConfigForge 开发扩展](../../editors/zed/README.md)。CFS 使用 Tree-sitter 高亮和结构大纲，配套 CLI 提供补全、诊断、跳转、引用、重命名与快速修复。按工程启用 TOML 和 YAML 后可从这两种格式发起导航。完整数据校验和导出使用任务模板。下文的 Excel 预览、资源事务及资源管理器操作仅适用于 VS Code。
+
 从工程根目录运行以下命令，升级 CLI 后重新生成。示例 ZIP 已包含五份 Schema 和两套关联配置，打开解压后的 README 所在目录即可发现配置。
 
 ```sh

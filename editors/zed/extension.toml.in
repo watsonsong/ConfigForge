@@ -1,0 +1,18 @@
+id = "configforge"
+name = "ConfigForge CFS"
+version = "0.1.0"
+schema_version = 1
+authors = ["ConfigForge contributors"]
+description = "CFS syntax and ConfigForge schema language server"
+repository = "https://github.com/watsonsong/ConfigForge"
+snippets = ["./snippets/cfs.json"]
+
+[language_servers.configforge]
+name = "ConfigForge"
+languages = ["CFS", "TOML", "YAML"]
+language_ids = { CFS = "configforge-cfs", TOML = "toml", YAML = "yaml" }
+opt_in_languages = ["TOML", "YAML"]
+
+[grammars.cfs]
+repository = "@REPOSITORY@"
+rev = "@REV@"

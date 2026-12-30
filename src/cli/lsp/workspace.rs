@@ -98,6 +98,30 @@ impl Workspace {
             .filter_map(paths)
             .filter(|p| self.root(p).is_some() && symbols::frontend(p).is_some())
             .collect();
+        // Let clients pass worktree-relative paths without constructing file URIs in WASM.
+        for name in params["initializationOptions"]["projectPaths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let relative = Path::new(name);
+            if !relative.components().all(|part| {
+                matches!(
+                    part,
+                    std::path::Component::Normal(_) | std::path::Component::CurDir
+                )
+            }) || symbols::frontend(relative).is_none()
+            {
+                continue;
+            }
+            for root in &self.roots {
+                let entry = resolve_file(root.join(relative));
+                if entry.starts_with(root) {
+                    self.entries.push(entry);
+                }
+            }
+        }
         if self.entries.is_empty() {
             for root in &self.roots {
                 for ext in ["toml", "yaml", "yml", "cfs"] {

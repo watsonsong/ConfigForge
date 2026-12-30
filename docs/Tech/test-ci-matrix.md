@@ -6,6 +6,8 @@
 
 ## Current GitHub Actions workflows
 
+Zed 作业独立验证 CFS 示例、片段和查询，测试扩展并编译 wasm32-wasip2 组件。使用固定校验值的 WASI SDK 34 和 Zed 相同的链接选项生成语法模块。Node 24 检查语法导出，Python 3.11+ 回读 ZIP。Actions 保留 `configforge-zed-<版本>.zip` 14 天，开发版本取 `dev-<提交前 12 位>`。按[安装说明](../../editors/zed/INSTALL.md)配合同次构建的 CLI 使用。该附件独立于正式 Release 的十项清单。
+
 CI quality job 还通过 CMake 拉取固定版本的 RapidJSON / msgpack-cxx，编译 C++17 runtime adapters 并运行 CTest 的 smoke、compliance 和 install/find_package 检查。
 
 CI quality job 安装 Node.js 24，使用 npm ci --include=dev 安装 TypeScript workspace 锁定依赖，运行五个 package 的 typecheck/build 与真实 MessagePack backend 测试，并将本地 tsc 提供给生成代码和 compliance harness。

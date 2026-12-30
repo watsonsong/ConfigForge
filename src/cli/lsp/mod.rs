@@ -87,6 +87,22 @@ impl Session {
             if method != "initialize" {
                 return Response::new_err(id, -32002, "Server not initialized".into());
             }
+            let options = &req.params["initializationOptions"];
+            if let Some(version) = options.get("configforgeEditorProtocol")
+                && version != 1
+            {
+                return Response::new_err(id, -32602, "Incompatible ConfigForge editor protocol. Update the CLI and extension together.".into());
+            }
+            if options["watchProjectFiles"] == true
+                && req.params["capabilities"]["workspace"]["didChangeWatchedFiles"]["dynamicRegistration"]
+                    == true
+            {
+                self.registrations.push(json!({
+                    "id":"configforge-files",
+                    "method":"workspace/didChangeWatchedFiles",
+                    "registerOptions":{"watchers":(["cfs","toml","yaml","yml"]).map(|ext| json!({"globPattern":format!("**/*.{ext}")}))}
+                }));
+            }
             self.workspace.initialize(&req.params);
             self.phase = Phase::Ready;
             if req.params["capabilities"]["workspace"]["semanticTokens"]["refreshSupport"] == true {

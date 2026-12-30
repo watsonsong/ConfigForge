@@ -1,0 +1,5 @@
+{
+  "name": "tree-sitter-cfs",
+  "private": true,
+  "devDependencies": { "tree-sitter-cli": "0.25.10" }
+}

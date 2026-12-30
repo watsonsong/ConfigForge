@@ -1927,3 +1927,62 @@ fn data_rename_respects_asset_aliases_and_enum_identifiers() {
         assert_eq!(reply["error"]["code"], -32803);
     }
 }
+
+#[test]
+fn zed_protocol_and_watcher_negotiation() {
+    let replies = session(vec![
+        json!({"id":1,"method":"initialize","params":{"initializationOptions":{"configforgeEditorProtocol":2}}}),
+        json!({"id":2,"method":"initialize","params":{
+            "initializationOptions":{"configforgeEditorProtocol":1,"watchProjectFiles":true},
+            "capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}
+        }}),
+        json!({"method":"initialized","params":{}}),
+        json!({"id":3,"method":"shutdown","params":null}),
+        json!({"method":"exit"}),
+    ]);
+    assert_eq!(replies[0]["error"]["code"], -32602);
+    assert_eq!(
+        replies[1]["result"]["serverInfo"]["version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    let registration = &replies[2]["params"]["registrations"][0];
+    assert_eq!(registration["method"], "workspace/didChangeWatchedFiles");
+    assert_eq!(
+        registration["registerOptions"]["watchers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+}
+
+#[test]
+fn zed_nested_project_paths_load_only_selected_entries() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let mut messages = vec![
+        json!({"id":0,"method":"initialize","params":{"rootUri":file_uri(&root),
+            "initializationOptions":{"projectPaths":["one/app.yaml","two/app.yaml","../other.yaml"]}}}),
+        json!({"method":"initialized","params":{}}),
+    ];
+    let source = "imports: ['types.cfs']\nstructs: {Test: {fields: {mode: State}}}";
+    for (id, folder) in [(1, "one"), (2, "two"), (3, "three")] {
+        let dir = root.join(folder);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("types.cfs"), "enum State { Ready }").unwrap();
+        let uri = file_uri(&dir.join("app.yaml"));
+        std::fs::write(dir.join("app.yaml"), source).unwrap();
+        messages.push(opened(&uri, "yaml", source));
+        messages.push(at(&uri, source, "definition", id));
+    }
+    messages.push(json!({"id":4,"method":"shutdown","params":null}));
+    messages.push(json!({"method":"exit"}));
+    let replies = session(messages);
+    for (id, folder) in [(1, "one"), (2, "two")] {
+        assert_eq!(
+            answer(&replies, id)["uri"],
+            file_uri(&root.join(folder).join("types.cfs"))
+        );
+    }
+    assert!(answer(&replies, 3).is_null());
+}

@@ -7,6 +7,12 @@
 - 用 Taplo 和 Red Hat YAML 分别加载 TOML 和 YAML 的本地 JSON Schema。项目片段与独立 Meta 分开关联。生成及维护见[维护指南](../Tech/documentation-maintenance.md)。
 - [VS Code 扩展](../../editors/vscode/package.json)注册 configforge-cfs，使用 TextMate、语言配置和 snippets。升级 CFS 语法时同步更新语法文件、模板和 [TextMate 测试](../../editors/vscode/test.cjs)。构建流程见 [CI 矩阵](../Tech/test-ci-matrix.md)。VSIX 可独立安装，无需启动 CLI。
 
+## Zed 接入
+
+[扩展](../../editors/zed/src/lib.rs)以 CFS 对应 configforge-cfs，TOML 和 YAML 需显式启用。静态编辑依赖[容错语法](../../editors/tree-sitter-cfs/grammar.js)，块内只解析字段和表达式结构，完整校验沿用 Rust 前端。构建时复用 VS Code 模板并将选择占位符转换成默认值。开发安装与验证见[开发说明](../../editors/zed/README.md)。
+
+初始化选项 configforgeEditorProtocol 当前为 1，服务端拒绝不支持的显式版本。未声明版本的客户端沿用原协议。projectPaths 相对每个工作区根目录解析，与 projects URI 合并，过滤上级路径和解析后越界的文件。两者均无有效入口时回退到默认入口。仅当客户端请求 watchProjectFiles 且支持动态注册时订阅四类配置文件，VS Code 继续自行监听。
+
 ## 单文件实现
 
 [CLI 入口](../../src/cli/lsp/mod.rs)采用 lsp-server 的帧读写和 lsp-types 的参数类型。当前使用同步请求处理，串行执行能保持编辑顺序，也省去 tower-lsp-server 所需的异步运行时和共享状态同步。响应发出前不会交叉应用后续变更。暂不支持中途取消，大型工程需再评估后台任务。

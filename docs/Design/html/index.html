@@ -2397,6 +2397,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <span class="hljs-attr">path</span> = <span class="hljs-string">&quot;schemas/configforge-project.schema.json&quot;</span></code></pre>
 <p>编辑器逐个文件检查。生成器的专属导出选项保留开放，字段类型允许自定义 Enum 和 Struct 名。跨文件引用、字段兼容性、动态默认值、大小关系、运行时数据与目标过滤仍需执行 <code>--dry-run</code>。生成命令见 <a href="#design-6-663-生成配置-schema">CLI</a>。</p>
 <h2 id="design-3-310-yaml-与-cfs-编辑器配置">3.10 YAML 与 CFS 编辑器配置</h2>
+<p>Zed 可从源码安装 <a href="../../../editors/zed/README.md">ConfigForge 开发扩展</a>。CFS 使用 Tree-sitter 高亮和结构大纲，配套 CLI 提供补全、诊断、跳转、引用、重命名与快速修复。按工程启用 TOML 和 YAML 后可从这两种格式发起导航。完整数据校验和导出使用任务模板。下文的 Excel 预览、资源事务及资源管理器操作仅适用于 VS Code。</p>
 <p>从工程根目录运行以下命令，升级 CLI 后重新生成。示例 ZIP 已包含五份 Schema 和两套关联配置，打开解压后的 README 所在目录即可发现配置。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-built_in">mkdir</span> -p schemas
 <span class="hljs-title">config-forge</span> schema yaml-project &gt; schemas/configforge-yaml-project.schema.json</code></pre>
