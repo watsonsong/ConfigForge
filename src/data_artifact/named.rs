@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     ConfigForgeError, Result,
-    data::{DataRow, DataValue, ExportTableView, ResolvedRow, ResolvedStruct},
+    data::{ArrayElementValue, DataRow, DataValue, ExportTableView, ResolvedRow, ResolvedStruct},
     meta::{LinkedField, LinkedTableMeta, TableKind},
 };
 
@@ -85,14 +85,20 @@ impl Serialize for Rows<'_> {
         for row in values {
             if row.iter().all(|(key, value)| match &value.value {
                 DataValue::Scalar(_) => true,
-                DataValue::Struct(members) => {
-                    let Some(LinkedField::Struct(schema)) =
-                        self.meta.field(key).map(|f| &f.linked_field)
+                DataValue::Struct(members) => self
+                    .meta
+                    .field(key)
+                    .is_some_and(|field| scalar_members(members, &field.linked_field)),
+                DataValue::Array(elements) => {
+                    let Some(LinkedField::List(ty)) =
+                        self.meta.field(key).map(|field| &field.linked_field)
                     else {
                         return false;
                     };
-                    members.iter().all(|(name, member)| {
-                        matches!(member.value, DataValue::Scalar(_)) && schema.field(name).is_some()
+                    elements.iter().all(|element| match &element.value {
+                        DataValue::Scalar(_) => true,
+                        DataValue::Struct(members) => scalar_members(members, ty),
+                        _ => false,
                     })
                 }
                 _ => false,
@@ -119,12 +125,38 @@ impl Serialize for ScalarFields<'_> {
         for (key, value) in self.0 {
             if let DataValue::Struct(members) = &value.value {
                 map.serialize_entry(key, &ScalarMembers(members))?;
+            } else if let DataValue::Array(elements) = &value.value {
+                map.serialize_entry(key, &ScalarList(elements))?;
             } else {
                 let text = value.scalar_export_text().expect("scalar field");
                 map.serialize_entry(key, text.as_ref())?;
             }
         }
         map.end()
+    }
+}
+
+fn scalar_members(members: &ResolvedStruct, ty: &LinkedField<'_>) -> bool {
+    matches!(ty, LinkedField::Struct(schema) if members.iter().all(|(name, member)| {
+        matches!(member.value, DataValue::Scalar(_)) && schema.field(name).is_some()
+    }))
+}
+
+struct ScalarList<'a>(&'a [ArrayElementValue]);
+
+impl Serialize for ScalarList<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+        for element in self.0 {
+            if let DataValue::Struct(members) = &element.value {
+                seq.serialize_element(&ScalarMembers(members))?;
+            } else if let Some(raw) = &element.raw_value {
+                seq.serialize_element(raw)?;
+            } else {
+                seq.serialize_element(&element.scalar_export_string().expect("scalar element"))?;
+            }
+        }
+        seq.end()
     }
 }
 

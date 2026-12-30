@@ -14,6 +14,7 @@ use crate::{
     runtime_contract::binary_schema_revision,
 };
 
+use super::layout::CompleteLayout;
 use super::wire::{
     BinaryWriteTarget, FORMAT_VERSION, HEADER_SIZE, MAGIC, PresenceSlot, binary_value_error,
     ensure_javascript_safe_int, expected_scalar, fragment_present, write_bytes,
@@ -61,8 +62,28 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
             return self.write_verified_scalars(table);
         }
         let rows = table.resolved_rows()?;
+        let fields = if self.table_meta.fields.len() >= 16 && self.table_meta.fragments.is_empty() {
+            self.table_meta
+                .fields
+                .iter()
+                .filter(|field| field.meta.is_exported_for(self.target_tags))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let layout = CompleteLayout::plan(&fields)?;
         write_varuint(self.out, rows.len() as u64)?;
         for (visible, row) in rows {
+            if let Some(plan) = &layout
+                && plan.matches(row.keys())
+            {
+                self.out.write_binary_bytes(&plan.bitmap)?;
+                let values = row.values().as_slice();
+                for (field, &index) in fields.iter().zip(&plan.positions) {
+                    self.write_field_value(field, &values[index])?;
+                }
+                continue;
+            }
             self.write_table_record(
                 row,
                 table
@@ -83,18 +104,30 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
             .iter()
             .filter(|field| table.is_field_visible(&field.meta.name))
             .collect::<Vec<_>>();
+        let layout = CompleteLayout::plan(&fields)?;
         write_varuint(self.out, table.visible_rows.len() as u64)?;
         for visible in &table.visible_rows {
             let row = &table.table.rows[visible.row_index];
-            write_optional_bitmap(
-                self.out,
-                fields
-                    .iter()
-                    .map(|field| PresenceSlot::field(field, row.contains_key(&field.meta.name))),
-            )?;
-            for &field in &fields {
+            let complete = layout
+                .as_ref()
+                .filter(|plan| plan.matches(row.keys().map(String::as_str)));
+            if let Some(plan) = complete {
+                self.out.write_binary_bytes(&plan.bitmap)?;
+            } else {
+                write_optional_bitmap(
+                    self.out,
+                    fields.iter().map(|field| {
+                        PresenceSlot::field(field, row.contains_key(&field.meta.name))
+                    }),
+                )?;
+            }
+            for (i, &field) in fields.iter().enumerate() {
                 let name = &field.meta.name;
-                if let Some(text) = row.get(name) {
+                let text = match complete {
+                    Some(plan) => Some(&row.values().as_slice()[plan.positions[i]]),
+                    None => row.get(name),
+                };
+                if let Some(text) = text {
                     let scalar = crate::data::typed_value::parse_scalar_field_value(
                         &table.table.name,
                         visible.row_index + 1,

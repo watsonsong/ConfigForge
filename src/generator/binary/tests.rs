@@ -253,3 +253,65 @@ fn structs_and_list_elements_use_declaration_order_and_independent_bitmaps() {
         ]
     );
 }
+
+#[test]
+fn wide_layout_uses_schema_order_and_falls_back_for_a_sparse_middle_row() {
+    use crate::validation::{
+        TargetValidation, validate_batched_export, validate_target_for_export,
+    };
+    use std::fmt::Write;
+    let mut schema = String::from(
+        r#"
+        [[tables]]
+        name = "items"
+        sources = [{path = "items.csv"}]
+    "#,
+    );
+    let mut row = crate::DataRow::new();
+    for i in (0..20).rev() {
+        writeln!(schema, "[[tables.fields]]\nname = \"c{i}\"\ntype = \"int\"").unwrap();
+        row.insert(format!("c{i}"), i.to_string());
+    }
+    let model = MetaModel::from_toml_str(&schema).unwrap();
+    let linked = model.link().unwrap();
+    let mut rows = vec![row; 4100];
+    rows[2048].remove("c10");
+    let data = crate::DataSet::new(vec![DataTable::new("items", rows)]);
+    let tags = TargetTags::empty();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let assets = Default::default();
+    let TargetValidation::Valid(full) =
+        validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap()
+    else {
+        panic!("invalid full view")
+    };
+    let TargetValidation::Valid(batch) =
+        validate_batched_export(&linked, &assets, &tags, &data, &pool).unwrap()
+    else {
+        panic!("invalid batch view")
+    };
+    assert!(batch.view().tables[0].has_verified_scalars());
+    let expected = [255, 255, 15]
+        .into_iter()
+        .chain((0..20).rev().map(|i| i * 2))
+        .collect::<Vec<u8>>();
+    let sparse = [255, 253, 15]
+        .into_iter()
+        .chain((0..20).rev().filter(|&i| i != 10).map(|i| i * 2))
+        .collect::<Vec<u8>>();
+    for view in [&full.view().tables[0], &batch.view().tables[0]] {
+        let bytes = BinaryDataExporter.test_bytes(view, &tags).unwrap();
+        let mut payload = &bytes[usize::from(HEADER_SIZE)..];
+        assert_eq!(&payload[..2], &[0x84, 0x20]);
+        payload = &payload[2..];
+        for i in 0..4100 {
+            let record = if i == 2048 { &sparse } else { &expected };
+            assert_eq!(&payload[..record.len()], record);
+            payload = &payload[record.len()..];
+        }
+        assert!(payload.is_empty());
+    }
+}

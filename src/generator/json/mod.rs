@@ -1,6 +1,8 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+mod parallel;
+
 use crate::{
     Result,
     artifact::{ArtifactSink, ArtifactWriteStream},
@@ -31,7 +33,18 @@ impl RuntimeTableFormat for JsonDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
+        workers: usize,
     ) -> Result<()> {
+        if workers > 1
+            && table.has_verified_scalars()
+            && table
+                .visible_rows
+                .len()
+                .saturating_mul(table.visible_fields.len())
+                >= 131_072
+        {
+            return parallel::write_scalars(table, stream, workers);
+        }
         write_named_table(table, |payload| {
             serde_json::to_writer_pretty(stream, payload)?;
             Ok(())

@@ -55,7 +55,7 @@ pub(crate) fn json_value_to_scalar_cell_for_field(
     value: &serde_json::Value,
     table_name: &str,
     row_number: usize,
-    field_path: &str,
+    field_path: impl std::fmt::Display,
 ) -> Result<String> {
     json_value_to_scalar_cell(value).map_err(|_| {
         data_value_conversion_error(

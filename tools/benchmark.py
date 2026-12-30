@@ -20,6 +20,9 @@ CASES = {
     "nested": (5, 2000, 12),
     "nested-large": (4, 25000, 12),
     "lists": (4, 25000, 25),
+    "lists-single": (1, 50000, 25),
+    "nested-single": (1, 50000, 12),
+    "wide-large": (1, 5000, 500),
     "short-default": (5, 2000, 12),
     "long-default": (5, 2000, 12),
     "medium": (100, 1000, 3),
@@ -49,7 +52,7 @@ def generate(root, case, tables, rows, width, rules="all", interleave=False, out
         formats.extend(["bin", "messagepack", "rust", "typescript"])
     for fmt in formats:
         meta.extend(['[[targets.exports]]', f'type = "{fmt}"', f'output = "out/{fmt}"'])
-    if case in ("nested", "nested-large", "lists", "short-default", "long-default"):
+    if case in ("nested", "nested-large", "nested-single", "lists", "lists-single", "short-default", "long-default"):
         generate_trace_inputs(data, meta, case, tables, rows, width)
     else:
         generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave)
@@ -64,13 +67,13 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
     names = ["id"] + [f"attr{i}" for i in range(width - 1)]
     text = "道具示例_" + "x" * 40
     suffix = [""] * (width - 1)
-    if case in ("nested", "nested-large"):
+    if case in ("nested", "nested-large", "nested-single"):
         meta.extend(['[[structs]]', 'name = "Stats"'])
         for field in names[1:]:
             meta.extend(['[[structs.fields]]', f'name = "{field}"', 'type = "string"'])
         suffix = [json.dumps(dict.fromkeys(names[1:], text), ensure_ascii=False)]
         names = ["id", "stats"]
-    elif case == "lists":
+    elif case in ("lists", "lists-single"):
         meta.extend(['[[structs]]', 'name = "Item"', '[[structs.fields]]', 'name = "id"',
                      'type = "int"', '[[structs.fields]]', 'name = "name"', 'type = "string"'])
         names = ["id", "values", "items"]
@@ -83,9 +86,9 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
             meta.extend(['[[tables.fields]]', f'name = "{field}"'])
             if field == "id":
                 meta.append('type = "int"')
-            elif case in ("nested", "nested-large"):
+            elif case in ("nested", "nested-large", "nested-single"):
                 meta.append('type = "Stats"')
-            elif case == "lists":
+            elif case in ("lists", "lists-single"):
                 meta.append('type = "int[]"' if field == "values" else 'type = "Item[]"')
             elif case == "short-default":
                 meta.extend(['type = "int"', 'default = 1'])
@@ -96,7 +99,14 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
             writer.writerow(names)
             writer.writerow(names)
             for row in range(rows):
-                writer.writerow([row + 1, *suffix])
+                if case == "nested-single":
+                    cells = [suffix[0].replace(text, f"{text}-{row}", 1)]
+                elif case == "lists-single":
+                    cells = [suffix[0].replace("[0,", f"[{row},", 1),
+                             suffix[1].replace('"id": 0', f'"id": {row}', 1)]
+                else:
+                    cells = suffix
+                writer.writerow([row + 1, *cells])
 
 
 def generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave):

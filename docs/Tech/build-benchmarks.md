@@ -26,6 +26,9 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | large | 200 × 10,000 | 多表调度与内存 |
 | ten-million | 100 × 100,000 | 3,000 万个整数单元格，检查千万行多表 CSV 导出 JSON 的耗时和进程峰值 |
 | wide | 1 × 1,000 | 每行 500 个整数字段 |
+| wide-large | 1 × 5,000 | 每行 500 个整数字段，覆盖分批校验 |
+| lists-single | 1 × 50,000 | 每行 16 个整数和 4 个双成员对象，两个数组的首元素随行变化 |
+| nested-single | 1 × 50,000 | 每行一个 11 成员结构体，第一个字符串带行号 |
 | million | 1 × 1,000,000 | 单表序列化与内存 |
 | heavy | 100 × 1,000 | 主键、99 个引用同一索引的 FK、每表 10 组 sum |
 | errors | 1 × 10,000 | 每行一条 range 错误，检查失败退出、JSON 报告 issue 数和无正式产物 |
@@ -84,6 +87,19 @@ python3 tools/benchmark.py million --output-format bin --jobs 4 --repeat 6 --bas
 python3 tools/benchmark.py lists --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
 python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
 python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
+```
+
+## 表内解析和多格式吞吐
+
+[第四阶段实测](../Archive/2026-12-30-throughput.md)比较单表和多表、宽表分批前后、实际发布和 dry-run。用单次调用的多个并发度检查顺序与文件摘要，比较性能时使用固定的线程数。
+
+```bash
+python3 tools/benchmark.py lists-single --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py nested-single --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py wide --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py wide-large --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py million --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
+python3 tools/benchmark.py wide-large --output-format mixed --jobs 1 4 8 --baseline-binary "$BASELINE"
 ```
 
 ## 复杂表规模对照

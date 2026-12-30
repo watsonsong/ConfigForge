@@ -35,6 +35,7 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
+        _workers: usize,
     ) -> Result<()> {
         write_named_table(table, |payload| {
             rmp_serde::encode::write_named(stream, payload)

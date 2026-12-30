@@ -1,5 +1,6 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
+import csv
 import json
 from pathlib import Path
 import tempfile
@@ -21,6 +22,30 @@ class HeavyInputTest(unittest.TestCase):
                 self.assertEqual(sorted(ids), list(range(1, rows + 1)))
                 if rows > 1:
                     self.assertEqual(ids[:2], [1, rows])
+
+
+class SingleTableInputTest(unittest.TestCase):
+    def test_complex_inputs_change_per_row_and_wide_headers_are_complete(self):
+        for case in ("lists-single", "nested-single", "wide-large"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                tables, _, width = CASES[case]
+                generate(root, case, tables, 3, width, output_format="mixed")
+                source, = (root / "data").glob("*.csv")
+                with source.open(newline="") as stream:
+                    header, titles, *rows = csv.reader(stream)
+                self.assertEqual(header, titles)
+                self.assertEqual([int(row[0]) for row in rows], [1, 2, 3])
+                if case == "wide-large":
+                    self.assertEqual(len(set(header)), 500)
+                    self.assertTrue(all(len(row) == 500 for row in rows))
+                elif case == "lists-single":
+                    for index, (_, values, items) in enumerate(rows):
+                        self.assertEqual(json.loads(values)[0], index)
+                        self.assertEqual(json.loads(items)[0]["id"], index)
+                else:
+                    for index, (_, stats) in enumerate(rows):
+                        self.assertTrue(json.loads(stats)["attr0"].endswith(f"-{index}"))
 
 
 class DataDigestTest(unittest.TestCase):

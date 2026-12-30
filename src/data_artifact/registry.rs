@@ -42,6 +42,7 @@ pub trait RuntimeTableFormat: Send + Sync {
         table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
+        workers: usize,
     ) -> Result<()>;
 
     #[cfg(test)]
@@ -51,7 +52,7 @@ pub trait RuntimeTableFormat: Send + Sync {
         let path = dir.path().join("table");
         let sink = ArtifactWriter::new(ArtifactWriteMode::Direct).open_sink();
         let mut stream = sink.create(&path)?;
-        self.serialize_table_to_stream(table, tags, &mut stream)?;
+        self.serialize_table_to_stream(table, tags, &mut stream, 1)?;
         stream.finish()?;
         sink.finish()?;
         Ok(std::fs::read(path).unwrap())

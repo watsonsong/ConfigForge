@@ -149,3 +149,69 @@ fn missing_required_field_in_tail_rebuilds_full_diagnostics() {
     assert!(report.issues.iter().any(|i| i.code == CF_DATA_MISSING_REQUIRED_FIELD
         && i.location.row_index == Some(4099)));
 }
+
+#[test]
+fn split_complex_rows_preserve_order_partial_errors_and_first_schema_failure() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Stats"
+        fields = [{name = "z", type = "int"}]
+        [[tables]]
+        name = "items"
+        sources = [{path = "items.csv"}]
+        fields = [
+            {name = "stats", type = "Stats"},
+            {name = "points", type = "int[]"},
+            {name = "id", type = "int"}
+        ]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let tags = TargetTags::empty();
+    let rows = (0..4101)
+        .map(|index| {
+            DataRow::from([
+                ("id".into(), index.to_string()),
+                ("points".into(), format!("[1,{index}]")),
+                ("stats.z".into(), format!("{index:06}")),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let mut data = DataSet::new(vec![DataTable::new("items", rows)]);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let compare = |data: &DataSet| {
+        let expected = ExportValidationView::for_target(&linked, data, &tags).unwrap();
+        let actual =
+            ExportValidationView::for_target_with_pool(&linked, data, &tags, &pool).unwrap();
+        let expected = &expected.tables[0];
+        let actual = &actual.tables[0];
+        assert_eq!(expected.resolved_table(), actual.resolved_table());
+        match (expected.resolved_row_slice(), actual.resolved_row_slice()) {
+            (Ok(a), Ok(b)) => {
+                assert_eq!(a.len(), 4101);
+                assert_eq!(a, b);
+                0
+            }
+            (Err(a), Err(b)) => {
+                assert_eq!(a.diagnostics(), b.diagnostics());
+                b.diagnostics().len()
+            }
+            _ => panic!("parallel resolution changed the result"),
+        }
+    };
+    assert_eq!(compare(&data), 0);
+    for i in [0, 2047, 2048, 4096, 4100] {
+        data.tables[0].rows[i].insert("points".into(), "[1,false]".into());
+        data.tables[0].rows[i].insert("stats.z".into(), "oops".into());
+    }
+    assert_eq!(compare(&data), 10);
+    for i in [2048, 4100] {
+        data.tables[0].rows[i].insert("stats.unknown".into(), "1".into());
+    }
+    assert_eq!(compare(&data), 1);
+}

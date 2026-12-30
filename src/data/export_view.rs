@@ -50,7 +50,9 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
     ) -> Result<Self> {
         let mut tables = Vec::new();
         for table_meta in &meta.tables {
-            if let Some(table_view) = target_table_view(table_meta, data_set, target_tags, None)? {
+            if let Some(table_view) =
+                target_table_view(table_meta, data_set, target_tags, None, false)?
+            {
                 tables.push(table_view);
             }
         }
@@ -74,10 +76,15 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
         pool: &rayon::ThreadPool,
         check_batch: Option<&BatchCheck<'_>>,
     ) -> Result<Self> {
+        // Use spare workers within large tables only when table-level
+        // parallelism alone cannot occupy the configured build pool.
+        let split_rows = pool.current_num_threads() > meta.tables.len();
         let table_views = pool.install(|| {
             meta.tables
                 .par_iter()
-                .map(|table_meta| target_table_view(table_meta, data_set, target_tags, check_batch))
+                .map(|table_meta| {
+                    target_table_view(table_meta, data_set, target_tags, check_batch, split_rows)
+                })
                 .collect::<Vec<_>>()
         });
 
@@ -105,6 +112,7 @@ fn target_table_view<'meta, 'data>(
     data_set: &'data DataSet,
     target_tags: &TargetTags,
     check_batch: Option<&BatchCheck<'_>>,
+    split_rows: bool,
 ) -> Result<Option<ExportTableView<'meta, 'data>>> {
     if !table_meta.meta.is_exported_for(target_tags) {
         return Ok(None);
@@ -114,7 +122,7 @@ fn target_table_view<'meta, 'data>(
         .table(&table_meta.meta.name)
         .ok_or_else(|| missing_export_table_error(table_meta))?;
     Ok(Some(
-        ExportTableView::prepare(table_meta, table, target_tags, check_batch)
+        ExportTableView::prepare(table_meta, table, target_tags, check_batch, split_rows)
             .with_default_sources(data_set),
     ))
 }
@@ -149,7 +157,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         table: &'data DataTable,
         target_tags: &TargetTags,
     ) -> Self {
-        Self::prepare(table_meta, table, target_tags, None)
+        Self::prepare(table_meta, table, target_tags, None, false)
     }
 
     fn prepare(
@@ -157,6 +165,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         table: &'data DataTable,
         target_tags: &TargetTags,
         check_batch: Option<&BatchCheck<'_>>,
+        split_rows: bool,
     ) -> Self {
         let visible_fields = table_meta
             .fields
@@ -183,6 +192,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
                 &visible_rows,
                 target_tags,
                 check,
+                split_rows,
             )
         {
             return Self {
@@ -199,6 +209,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
             visible_fields,
             visible_rows,
             Some(target_tags),
+            split_rows,
         )
     }
 }
@@ -270,7 +281,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         let rows = (0..table.rows.len())
             .map(|i| visible_row_for(table, i))
             .collect();
-        Self::resolve(meta, table, fields, rows, None)
+        Self::resolve(meta, table, fields, rows, None, false)
     }
 
     fn resolve(
@@ -279,21 +290,51 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         visible_fields: BTreeSet<&'meta str>,
         visible_rows: Vec<VisibleRow>,
         target_tags: Option<&TargetTags>,
+        split_rows: bool,
     ) -> Self {
-        let mut errors = BTreeMap::<usize, Vec<_>>::new();
-        let resolution = match DataResolver::resolve_table_rows(
-            meta,
-            table,
-            target_tags,
-            visible_rows.iter().map(|row| row.row_index),
-            |row, field, error| {
-                errors
-                    .entry(row)
-                    .or_default()
-                    .push((field.to_owned(), table.enrich_error_location(row, error)));
+        let resolve = |rows: &[VisibleRow]| {
+            let mut errors = BTreeMap::<usize, Vec<_>>::new();
+            let resolved = DataResolver::resolve_table_rows(
+                meta,
+                table,
+                target_tags,
+                rows.iter().map(|row| row.row_index),
+                |row, field, error| {
+                    errors
+                        .entry(row)
+                        .or_default()
+                        .push((field.to_owned(), table.enrich_error_location(row, error)));
+                    Ok(())
+                },
+            );
+            (resolved, errors)
+        };
+        const CHUNK: usize = 2048;
+        let (resolved, errors) = if split_rows && visible_rows.len() >= 2 * CHUNK {
+            // Indexed collection preserves source order even on failure. Row
+            // indices are disjoint and partial tables retain every field error.
+            let parts = visible_rows
+                .par_chunks(CHUNK)
+                .map(resolve)
+                .collect::<Vec<_>>();
+            let mut rows = Vec::with_capacity(visible_rows.len());
+            let mut errors = BTreeMap::new();
+            let result = parts.into_iter().try_for_each(|(part, issues)| {
+                rows.append(&mut part?.rows);
+                errors.extend(issues);
                 Ok(())
-            },
-        ) {
+            });
+            (
+                result.map(|()| ResolvedTable {
+                    name: table.name.clone(),
+                    rows,
+                }),
+                errors,
+            )
+        } else {
+            resolve(&visible_rows)
+        };
+        let resolution = match resolved {
             Ok(table) if !errors.is_empty() => TableResolution::Partial { table, errors },
             Ok(table) => TableResolution::Resolved(table),
             Err(error) => TableResolution::Failed(error),
@@ -316,6 +357,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         rows: &[VisibleRow],
         tags: &TargetTags,
         check: &BatchCheck<'_>,
+        split_rows: bool,
     ) -> bool {
         use crate::meta::{PrimitiveFieldType, TableKind};
 
@@ -336,8 +378,15 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         {
             return false;
         }
-        rows.chunks(BATCH).all(|chunk| {
-            let batch = Self::resolve(meta, table, fields.clone(), chunk.to_vec(), Some(tags));
+        let verify = |chunk: &[VisibleRow]| {
+            let batch = Self::resolve(
+                meta,
+                table,
+                fields.clone(),
+                chunk.to_vec(),
+                Some(tags),
+                false,
+            );
             let Ok(resolved) = batch.resolved_row_slice() else {
                 return false;
             };
@@ -350,7 +399,15 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
                             && value.scalar_export_text().as_deref() == Some(text.as_str())
                     })
             }) && check(&batch)
-        })
+        };
+        if split_rows {
+            // Share the original 2,048-row budget across workers. A failed
+            // proof always re-enters full resolution for ordered diagnostics.
+            let rows_per_worker = BATCH.div_ceil(rayon::current_num_threads());
+            rows.par_chunks(rows_per_worker).all(verify)
+        } else {
+            rows.chunks(BATCH).all(verify)
+        }
     }
 
     pub(crate) fn has_verified_scalars(&self) -> bool {

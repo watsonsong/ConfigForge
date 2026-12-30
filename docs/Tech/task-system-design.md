@@ -16,7 +16,7 @@
 
 当前实现边界：
 
-- 多 target 构建在同一局部线程池并行读取去重后的来源，依次执行各 target 分支；同一 target 的 data-backed generators 共享一次 source read、normalize、target resolution 和 validation。每张可见表的类型化行由视图持有至全部数据任务结束，任务只读借用，按格式独立编码。
+- 多 target 构建在同一局部线程池并行读取去重后的来源，依次执行各 target 分支；同一 target 的 data-backed generators 共享一次 source read、normalize、target resolution 和 validation。完整解析表的类型化行由视图持有至全部数据任务结束，已分批校验的标量表只保留可见行信息和原表引用。任务只读借用，按格式独立编码。
 - 生产本地 CSV/XLSX 通过 DataLoader 在同一个局部 Rayon pool 中读取，后续 CPU 工作复用该 pool。
 - 单目标构建允许 MetaOnly 分支与来源读取重叠。多目标构建先共享读取，再依次执行各目标分支。两者都先预留全部输出路径再生成，见 [Build 主流程](../Implementation/10-build-module-detail-design.md#104-build-主流程)。
 - generator 统一使用 ArtifactGenerator，按 needs_data 分组；validation_report 可在 validation error 时通过 report-only 输入写出。
@@ -43,6 +43,8 @@
 每次 build 创建并复用局部 Rayon pool，不更改全局 Rayon pool，也不为每个 export task 或 table 创建新 pool。
 
 CPU 工作主要以 source、table、export task 为粒度：包括本地读取、normalize、target view、table validation、路径规划与生成。任务由局部 pool 调度；嵌套并行继续使用同一个 pool，不把每行、每字段默认变成独立任务。
+
+当表数不足以利用线程池时，[解析与校验](../Implementation/05-data-module-detail-design.md#表内并行解析)可按连续可见行分块。完整解析保留整表结果，按批验证的标量表按线程数缩小每批行数。各格式仍按表并行。[JSON 写出](../Implementation/08-exporter-module-detail-design.md)可使用剩余并行度对大标量表分块编码，每个并行文件的额外字节缓冲上限为 4 MiB。超大文本退回流式输出。串行模式不分配并行写出缓冲。
 
 生产 CSV/XLSX 路径不为每个 source 创建 OS thread。未来若引入网络 I/O，应使用独立、受限的 I/O 执行边界，避免 CPU worker 阻塞等待远端请求或在 CPU worker 内创建额外 runtime。
 

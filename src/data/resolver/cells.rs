@@ -192,7 +192,10 @@ pub(super) fn resolve_scalar_cell_value(
     context: ValueContext<'_, '_>,
     field: &LinkedFieldMeta<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
+    if let Some(raw) = context
+        .row
+        .non_empty_cell_at(context.field_path, context.path.slot)
+    {
         let scalar = context.parse_scalar_field(field, &raw)?;
         return Ok(Some(context.explicit(DataValue::Scalar(scalar), raw)));
     }

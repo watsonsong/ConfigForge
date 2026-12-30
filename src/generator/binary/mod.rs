@@ -12,6 +12,7 @@ use crate::{
 use super::{ArtifactGenerator, GeneratorCommonInput, GeneratorRequirements};
 
 mod encoder;
+mod layout;
 mod wire;
 
 #[cfg(test)]
@@ -41,6 +42,7 @@ impl RuntimeTableFormat for BinaryDataExporter {
         table: &ExportTableView<'_, '_>,
         target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
+        _workers: usize,
     ) -> Result<()> {
         BinaryEncoder::new(table.meta, target_tags, stream).write_table(table)
     }

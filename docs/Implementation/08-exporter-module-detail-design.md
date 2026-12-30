@@ -90,7 +90,7 @@ Build-facing 查询和执行通过统一 `GeneratorRegistry` facade 完成：内
 
 ## 8.4 Runtime payload contract
 
-JSON 和 MessagePack 的内存接口与流式接口共用 [named.rs](../../src/data_artifact/named.rs)。Collection 先检查解析状态和可见行数量，再按原顺序写入已知长度的行序列。纯标量行直接借用有序字段名和导出文本，保持资产补齐后的字符串及数字原文。当行内仅有标量和成员均为标量的单层 Struct 时，核对 Struct 类型及成员名后，按局部键顺序借用成员文本，保留显式空对象。其他复杂行调用与物化路径相同的转换函数，每次只保留一行临时映射。转换失败时保留原始结构化诊断。ObjectTable 继续使用单个对象，Lua 可继续使用整表 payload。
+JSON 和 MessagePack 的内存接口与流式接口共用 [named.rs](../../src/data_artifact/named.rs)。Collection 先检查解析状态和可见行数量，再按原顺序写入已知长度的行序列。纯标量行直接借用有序字段名和导出文本，保持资产补齐后的字符串及数字原文。当行内仅有标量和成员均为标量的单层 Struct 时，核对 Struct 类型及成员名后，按局部键顺序借用成员文本，保留显式空对象。标量列表和仅含标量成员的 Struct 列表也可直接写入有序序列，保留元素原始拼写、空数组和空对象。其他复杂行调用与物化路径相同的转换函数，每次只保留一行临时映射。转换失败时保留原始结构化诊断。ObjectTable 继续使用单个对象，Lua 可继续使用整表 payload。
 
 当前共享 payload enum：
 
@@ -157,6 +157,8 @@ TypedExportView -> ExportTableView::resolved_rows()
 ```
 
 仅当校验阶段已逐行验证字段与导出文本完全一致时，JSON 与 MessagePack 可从[已分批校验的视图](05-data-module-detail-design.md#标量大表的分批校验)按可见行顺序直接序列化标量文本。生成器无需重新解释类型或过滤字段。
+
+同一格式可用的表内并行度取线程数除以该格式的产物表数，下限为 1。并行度大于 1 且可见行列数乘积至少为 131,072 的已验证标量表，JSON 走[有序分块写出](../../src/generator/json/parallel.rs)。每块约 16,384 个单元格，按完整行划分。Serde 处理表名和行对象转义，按现有缩进写入。每个窗口占用最多 8 个 512 KiB 缓冲区，依次写入同一输出流。若缓冲区不足，丢弃尚未写入该块的临时结果，直接流式编码该块。实际输出流错误照常上报。其他场景走通用序列化。
 
 这样可保证：
 

@@ -191,21 +191,23 @@ pub(crate) fn parse_list_json_value(
         .iter()
         .enumerate()
         .map(|(index, element)| {
-            let element_path = format!("{field_path}[{index}]");
+            // The scalar parser's error is replaced by the list diagnostic
+            // below. Format the indexed path only when reporting a failure.
             let raw = json_value_to_scalar_cell_for_field(
                 element,
                 table_name,
                 row_number,
-                &element_path,
+                format_args!("{field_path}[{index}]"),
             )?;
             let scalar = parse_scalar_for_type(
                 table_name,
                 row_number,
-                &element_path,
+                field_path,
                 element_type,
                 &raw,
             )
             .map_err(|_| {
+                let element_path = format!("{field_path}[{index}]");
                 scalar_value_type_error(
                     table_name,
                     row_number,

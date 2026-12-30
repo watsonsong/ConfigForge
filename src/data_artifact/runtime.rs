@@ -27,6 +27,8 @@ pub(crate) fn export_runtime_data_to_sink(
 ) -> Result<Vec<RuntimeDataFile>> {
     let plans = runtime_table_plans(linked_meta, target_tags, exporter)?;
 
+    // Divide the existing pool across tables. The hint never creates threads.
+    let workers = (pool.current_num_threads() / plans.len().max(1)).max(1);
     let generated_results = pool.install(|| {
         plans
             .par_iter()
@@ -51,6 +53,7 @@ pub(crate) fn export_runtime_data_to_sink(
                         table,
                         target_tags,
                         &mut stream,
+                        workers,
                     )?;
                     stream.finish()?;
                     Ok(file)

@@ -201,6 +201,7 @@ impl RuntimeTableFormat for CustomDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
+        _workers: usize,
     ) -> Result<()> {
         self.seen_tables
             .lock()
@@ -552,6 +553,7 @@ impl RuntimeTableFormat for ConflictDataExporter {
         _table: &ExportTableView<'_, '_>,
         _tags: &TargetTags,
         _stream: &mut ArtifactWriteStream,
+        _workers: usize,
     ) -> Result<()> {
         Ok(())
     }
@@ -1408,6 +1410,45 @@ fn named_structs_match_materialized_bytes_for_sparse_expanded_and_json_cells() {
             BTreeMap::from([("stats.z".into(), "00042".into())]),
             BTreeMap::from([("stats".into(), "{}".into())]),
             BTreeMap::new(),
+        ],
+    );
+    build_exported_table_payload(&linked.tables[0], &table, &TargetTags::empty()).unwrap();
+}
+
+#[test]
+fn list_streams_match_materialized_bytes_for_spelling_sparse_members_and_empty_lists() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Stats"
+        fields = [
+            { name = "z", type = "int" },
+            { name = "a", type = "string" },
+            { name = "server", type = "int", export = false }
+        ]
+        [[tables]]
+        name = "items"
+        sources = [{path = "items.csv"}]
+        fields = [{name = "ids", type = "int[]"}, {name = "stats", type = "Stats[]"}]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let table = DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([
+                ("ids".into(), r#"["0002",3,-4]"#.into()),
+                (
+                    "stats".into(),
+                    r#"[{},{"z":2,"server":8,"a":"中\n文"},{"a":"\""}]"#.into(),
+                ),
+            ]),
+            BTreeMap::from([
+                ("ids[0]".into(), "0012".into()),
+                ("stats[0].z".into(), "006".into()),
+            ]),
+            BTreeMap::from([("ids".into(), "[]".into()), ("stats".into(), "[]".into())]),
         ],
     );
     build_exported_table_payload(&linked.tables[0], &table, &TargetTags::empty()).unwrap();

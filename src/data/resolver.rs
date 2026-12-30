@@ -33,6 +33,7 @@ use std::{cell::OnceCell, collections::BTreeMap, sync::Arc};
 // visible child position, so two occurrences of a struct keep distinct prefixes.
 struct FieldPath {
     text: Arc<String>,
+    slot: Option<usize>,
     children: OnceCell<Vec<(usize, FieldPath)>>,
     elements: OnceCell<Box<[OnceCell<FieldPath>; 16]>>,
 }
@@ -41,6 +42,7 @@ impl FieldPath {
     fn new(text: String) -> Self {
         Self {
             text: Arc::new(text),
+            slot: None,
             children: OnceCell::new(),
             elements: OnceCell::new(),
         }
@@ -198,6 +200,9 @@ impl<'meta> DataResolver<'meta> {
             .map(|(index, field)| (index, field, FieldPath::new(field.meta.name.clone())))
             .collect::<Vec<_>>();
         fields.sort_unstable_by_key(|(_, field, _)| &field.meta.name);
+        for (slot, (_, _, path)) in fields.iter_mut().enumerate() {
+            path.slot = Some(slot);
+        }
         let fragments = table_meta
             .fragments
             .iter()

@@ -127,7 +127,16 @@ impl DataRow {
     }
 
     pub(super) fn non_empty_cell(&self, key: &str) -> Option<RawText> {
-        let index = self.position(key).ok()?;
+        self.non_empty_cell_at(key, None)
+    }
+
+    pub(super) fn non_empty_cell_at(&self, key: &str, slot: Option<usize>) -> Option<RawText> {
+        // Target filtering, sparse rows and expanded fields can shift the
+        // sorted slot. Never read it unless the full key matches this row.
+        let index = match slot {
+            Some(i) if self.keys.get(i).is_some_and(|name| name == key) => i,
+            _ => self.position(key).ok()?,
+        };
         (!self.values[index].trim().is_empty())
             .then(|| RawText(Storage::Cell(self.values.clone(), index)))
     }
