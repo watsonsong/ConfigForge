@@ -127,6 +127,7 @@ pub(super) fn prepare<'a>(
     let active = pool.current_num_threads().min(plan.sources().len()).max(1) as u64;
     let limit = (32 * 1024 * 1024).min(128 * 1024 * 1024 / active);
     let prefix = Sha256::digest(schema);
+    let target_name = target.name.clone();
     let loader = DataLoader::new(root);
     Some(BuildInputPreparation {
         read_sources: Some(Box::new(move || {
@@ -135,7 +136,7 @@ pub(super) fn prepare<'a>(
                     .iter()
                     .map(|(_, dir, ext)| dir.join(format!("{name}.{ext}")))
                     .collect::<Vec<_>>();
-                sink.probe_reuse(&outputs, &key.finalize())
+                sink.probe_reuse(&target_name, &outputs, &key.finalize())
             };
             let recipe = |name: &str| {
                 Sha256::new()

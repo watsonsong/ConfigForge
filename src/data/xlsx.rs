@@ -20,6 +20,8 @@ use crate::{
 
 use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceMetadata};
 
+mod numeric;
+
 type Workbook = Xlsx<BufReader<File>>;
 type SharedWorkbook = Arc<Mutex<Option<Workbook>>>;
 type LocatedCell = ((usize, usize), SheetCell);
@@ -59,6 +61,9 @@ impl WorkbookCache {
 pub(super) fn snapshot(source: &DataSourcePlan, path: &Path, bytes: &[u8]) -> Result<DataTable> {
     let mut workbook = Xlsx::new(std::io::Cursor::new(bytes))
         .map_err(|error| read_error(source, path, source.sheet.as_deref(), error))?;
+    if let Some(table) = numeric::try_read(&mut workbook, source, path, bytes) {
+        return Ok(table);
+    }
     read_sheet(&mut workbook, source, path)
 }
 
@@ -222,7 +227,7 @@ fn read_table(
         Some(sheet),
         headers.iter().map(|(i, name)| (*i, name)),
     );
-    let row_layout = super::row::RowLayout::new(headers.iter().map(|(_, name)| name.clone()));
+    let mut row_layout = super::row::RowLayout::new(headers.iter().map(|(_, name)| name.clone()));
     let mut cell_sources = Vec::new();
     let mut object_row = BTreeMap::new();
     let mut object_cells = BTreeMap::new();
@@ -271,11 +276,13 @@ fn read_table(
                 layout.cell(row_number, "value", headers[1].0),
             );
         } else {
-            rows.push(row_layout.row(values));
+            let bytes = values.iter().map(String::len).sum();
+            row_layout.push(&mut rows, values.into_iter(), bytes);
             row_sources.push(metadata.row(row_number));
             cell_sources.push(layout.row(row_number));
         }
     }
+    row_layout.flush(&mut rows);
     if object {
         rows.push(object_row.into());
         row_sources.push(metadata.row(first_data_row));

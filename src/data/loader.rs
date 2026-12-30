@@ -172,13 +172,17 @@ impl DataLoader {
             && source.role == SourceRole::Base
             && source.layout == DataSourceLayout::CollectionRecords
         {
-            let Some((path, bytes)) = self.snapshot(source, limit) else {
-                return self.read_sources_with_pool(plan, pool);
-            };
-            let table = if reuse(&source.table_name, &bytes) {
-                DataTable::new(&source.table_name, Vec::<DataRow>::new())
-            } else {
-                Self::parse_snapshot(source, &path, &bytes)?
+            let table = match self.snapshot(source, limit) {
+                Some((_, bytes)) if reuse(&source.table_name, &bytes) => {
+                    DataTable::new(&source.table_name, Vec::<DataRow>::new())
+                }
+                Some((path, bytes)) => Self::parse_snapshot(source, &path, &bytes)?,
+                None => {
+                    // Oversized inputs can use the same final row metadata
+                    // without keeping an input snapshot or claiming a hit.
+                    let path = resolve_source_path(&self.data_root, source)?;
+                    CsvDataReader::planned(source, &path)?
+                }
             };
             return DataSet::try_new(vec![table]).map(RawSourceData::new);
         }
@@ -380,7 +384,7 @@ impl PendingTable {
         source: &DataSourcePlan,
         mut table: DataTable,
     ) -> Result<()> {
-        let path = std::sync::Arc::new(source.path.clone());
+        let mut header = None;
         let metadata = RowSourceMetadata::planned(source_index, source);
         let count = table.rows.len();
         table
@@ -388,7 +392,7 @@ impl PendingTable {
             .resize_with(count, CellSourceRow::default);
         table.row_sources.truncate(count);
         for (row_index, row) in table.rows.iter().enumerate() {
-            table.cell_sources[row_index].retag(&path);
+            table.cell_sources[row_index].retag(&source.path, &mut header);
             let source_row_number = if let Some(info) = table.row_sources.get_mut(row_index) {
                 *info = metadata.row(info.source_row_number);
                 info.source_row_number
@@ -435,12 +439,12 @@ impl PendingTable {
         source: &DataSourcePlan,
         table: DataTable,
     ) -> Result<()> {
-        let path = std::sync::Arc::new(source.path.clone());
+        let mut header = None;
         let metadata = RowSourceMetadata::planned(source_index, source);
         let mut cells = table.cell_sources.into_iter();
         for (row_index, row) in table.rows.into_iter().enumerate() {
             let mut cell_sources = cells.next().unwrap_or_default();
-            cell_sources.retag(&path);
+            cell_sources.retag(&source.path, &mut header);
             let source_row_number = table
                 .row_sources
                 .get(row_index)

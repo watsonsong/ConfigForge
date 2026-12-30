@@ -310,3 +310,95 @@ fn warnings_are_never_silenced_by_reuse() {
     assert_eq!(build(root, &[]), 0);
     assert_eq!(build(root, &[]), 0);
 }
+
+#[test]
+fn mixed_targets_share_inputs_but_never_outputs_or_time_dependent_headers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut config = String::from("[project]\ninput = \".\"\n");
+    for name in ["server", "client"] {
+        config.push_str(&format!(
+            r#"
+[[targets]]
+name = "{name}"
+[[targets.exports]]
+type = "json"
+output = "{name}"
+[[targets.exports]]
+type = "rust"
+output = "{name}"
+file_name = "tables"
+"#
+        ));
+        if name == "client" {
+            config.push_str("file_header = '// {{datetime}}'\n");
+        }
+    }
+    for name in ["items", "other"] {
+        config.push_str(&format!(
+            r#"
+[[tables]]
+name = "{name}"
+sources = [{{path = "{name}.csv"}}]
+fields = [{{name = "id", type = "int", required = true}}]
+"#
+        ));
+        fs::write(root.join(format!("{name}.csv")), "id\nID\n1\n").unwrap();
+    }
+    fs::write(root.join("project.toml"), &config).unwrap();
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "project.toml",
+            "--all-targets",
+            "--jobs",
+            "4",
+            "--trace-tasks",
+            "trace.json",
+        ]);
+        cmd
+    };
+    let hits = || {
+        run().assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        trace["stages"].as_array().unwrap().last().unwrap()["detail"]
+            .as_str()
+            .map_or(0, |s| {
+                s.strip_prefix("reused_files=")
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap()
+            })
+    };
+    assert_eq!(hits(), 0);
+    assert_eq!(hits(), 5);
+    fs::write(root.join("items.csv"), "id\nID\n2\n").unwrap();
+    assert_eq!(hits(), 3);
+    for target in ["server", "client"] {
+        let data: Value =
+            serde_json::from_slice(&fs::read(root.join(target).join("items.json")).unwrap())
+                .unwrap();
+        assert_eq!(data["rows"][0]["id"], "2");
+    }
+    let code = root.join("server/tables.rs");
+    let good = fs::read(&code).unwrap();
+    fs::remove_file(&code).unwrap();
+    assert_eq!(hits(), 4);
+    assert_eq!(fs::read(&code).unwrap(), good);
+    fs::write(&code, "external").unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read_to_string(&code).unwrap(), "external");
+    fs::write(&code, &good).unwrap();
+    fs::write(root.join("items.csv"), "id\nID\ninvalid\n").unwrap();
+    run().assert().failure();
+    fs::write(root.join("items.csv"), "id\nID\n2\n").unwrap();
+    assert_eq!(hits(), 5);
+    fs::write(
+        root.join("project.toml"),
+        config.replace("required = true", "required = false"),
+    )
+    .unwrap();
+    assert_eq!(hits(), 0);
+}

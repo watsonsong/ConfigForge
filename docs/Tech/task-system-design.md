@@ -56,7 +56,7 @@ CPU 工作主要以 source、table、export task 为粒度：包括本地读取�
 - SourceReadPlan 是可独立读取的 owned source 计划，在 raw Meta 与 effective tags 可用时构造；不依赖 linked Meta。
 - DataSet 与 linked view 在执行阶段共享只读借用，workers 返回局部结果与 report 后稳定合并。
 - generator / table format 实现需要 Send + Sync、可重入；不得在实例上保存某次 build 的可变业务状态。
-- 多 target 共享 DataSet 尚未实现。若将来加入缓存，必须区分 project input、effective tags 及 source override selection，不能只按 input path 复用。
+- 相邻 target 在完整读取计划相同时共享归一化 DataSet。按目标检查标签和校验模式，跨构建的产物复用按目标隔离。详见[构建模块](../Implementation/10-build-module-detail-design.md#混合导出复用)。
 
 ### 3.3 数据源读取
 

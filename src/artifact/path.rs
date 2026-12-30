@@ -78,6 +78,13 @@ pub(super) fn artifact_conflict_key(
     output_root: Option<&Path>,
     normalized_path: &Path,
 ) -> Result<PathBuf> {
+    // Protected inputs have no output-root check. A file identity already
+    // unifies every spelling, including hard links and symbolic links.
+    if output_root.is_none()
+        && let Some(key) = existing_file_identity_key(normalized_path)
+    {
+        return Ok(key);
+    }
     let alias_key =
         filesystem_aware_path_key(normalized_path).unwrap_or_else(|| normalized_path.to_path_buf());
     if let Some(output_root) = output_root {
@@ -100,7 +107,8 @@ pub(super) fn artifact_conflict_key(
             ));
         }
     }
-    Ok(existing_file_identity_key(normalized_path)
+    Ok(output_root
+        .and_then(|_| existing_file_identity_key(normalized_path))
         .unwrap_or_else(|| case_fold_conflict_key(alias_key)))
 }
 

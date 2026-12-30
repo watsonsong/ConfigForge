@@ -13,8 +13,11 @@ use super::CellSourceInfo;
 type Cells = BTreeMap<String, CellSourceInfo>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Header {
-    path: Arc<PathBuf>,
+pub(super) struct Header(Arc<SourceColumns>);
+
+#[derive(Debug, PartialEq, Eq)]
+struct SourceColumns {
+    path: PathBuf,
     columns: Arc<Columns>,
 }
 
@@ -30,13 +33,13 @@ impl Header {
         sheet: Option<&str>,
         columns: impl Iterator<Item = (usize, &'a String)>,
     ) -> Self {
-        Self {
-            path: Arc::new(path.to_owned()),
+        Self(Arc::new(SourceColumns {
+            path: path.to_owned(),
             columns: Arc::new(Columns {
                 sheet: sheet.map(str::to_owned),
                 indices: columns.map(|(i, name)| (name.clone(), i)).collect(),
             }),
-        }
+        }))
     }
 
     pub(super) fn row(&self, number: usize) -> CellSourceRow {
@@ -48,8 +51,8 @@ impl Header {
 
     pub(super) fn cell(&self, number: usize, name: &str, index: usize) -> CellSourceInfo {
         CellSourceInfo {
-            source_path: (*self.path).clone(),
-            source_sheet: self.columns.sheet.clone(),
+            source_path: self.0.path.clone(),
+            source_sheet: self.0.columns.sheet.clone(),
             source_row_number: number,
             source_column_number: index + 1,
             source_column_name: name.to_owned(),
@@ -68,13 +71,24 @@ pub struct CellSourceRow {
 }
 
 impl CellSourceRow {
-    pub(super) fn retag(&mut self, path: &Arc<PathBuf>) {
+    pub(super) fn retag(&mut self, path: &Path, last: &mut Option<Header>) {
         if let Some((header, _)) = &mut self.shared {
-            header.path = path.clone();
+            // One cache per physical input. A reader can also supply rows
+            // with differing headers or explicit maps.
+            if last
+                .as_ref()
+                .is_none_or(|h| !Arc::ptr_eq(&h.0.columns, &header.0.columns))
+            {
+                *last = Some(Header(Arc::new(SourceColumns {
+                    path: path.to_owned(),
+                    columns: header.0.columns.clone(),
+                })));
+            }
+            header.clone_from(last.as_ref().unwrap());
             self.cells.take();
         } else {
             for cell in self.values_mut() {
-                cell.source_path.clone_from(path);
+                cell.source_path = path.to_owned();
             }
         }
     }
@@ -82,7 +96,7 @@ impl CellSourceRow {
     // Diagnostics only need one column, even on wide tables.
     pub(super) fn location(&self, name: &str) -> Option<CellSourceInfo> {
         if let Some((header, number)) = &self.shared {
-            let index = *header.columns.indices.get(name)?;
+            let index = *header.0.columns.indices.get(name)?;
             Some(header.cell(*number, name, index))
         } else {
             self.get(name).cloned()
@@ -116,6 +130,7 @@ impl Deref for CellSourceRow {
                 .expect("explicit cells are initialized");
             Arc::new(
                 header
+                    .0
                     .columns
                     .indices
                     .iter()
@@ -193,9 +208,30 @@ mod tests {
         assert_eq!(original["item"].source_row_number, 4);
         assert_eq!(edited["item"].source_row_number, 7);
         let mut copy = edited.clone();
-        copy.retag(&Arc::new("other.csv".into()));
+        copy.retag(Path::new("other.csv"), &mut None);
         assert_eq!(edited["item"].source_path, Path::new("items.csv"));
         assert_eq!(copy["item"].source_path, Path::new("other.csv"));
+    }
+
+    #[test]
+    fn retag_shares_only_matching_column_layouts() {
+        let field = String::from("id");
+        let absolute = Path::new("physical");
+        let relative = Path::new("planned");
+        let first = Header::new(absolute, None, [(0, &field)].into_iter());
+        let second = Header::new(absolute, None, [(5, &field)].into_iter());
+        let mut rows = [first.row(1), first.row(2), second.row(3)];
+        let mut cache = None;
+        for row in &mut rows {
+            row.retag(relative, &mut cache);
+        }
+        assert!(Arc::ptr_eq(
+            &rows[0].shared.as_ref().unwrap().0.0,
+            &rows[1].shared.as_ref().unwrap().0.0
+        ));
+        assert_eq!(rows[1]["id"].source_column_number, 1);
+        assert_eq!(rows[2]["id"].source_column_number, 6);
+        assert_eq!(rows[2]["id"].source_path, relative);
     }
 
     #[test]
@@ -206,11 +242,11 @@ mod tests {
         let original = row.clone();
         assert_eq!(row["id"].source_path, Path::new("abs.csv"));
         assert_eq!(row, original);
-        row.retag(&Arc::new("relative.csv".into()));
+        row.retag(Path::new("relative.csv"), &mut None);
         assert_eq!(row["id"].source_path, Path::new("relative.csv"));
         assert_eq!(original["id"].source_path, Path::new("abs.csv"));
         let mut explicit = CellSourceRow::from(original.deref().clone());
-        explicit.retag(&Arc::new("relative.csv".into()));
+        explicit.retag(Path::new("relative.csv"), &mut None);
         assert_eq!(row, explicit);
         row.remove("id");
         assert!(row.location("id").is_none());

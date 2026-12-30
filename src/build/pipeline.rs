@@ -447,7 +447,7 @@ pub(super) fn execute_multiple(
                 pool,
             )?);
         }
-        sink.reserve_task_paths(paths)
+        pool.install(|| sink.reserve_task_paths(paths))
     })?;
     let (mut sources, groups) = trace.record("load_shared_sources", None, || {
         let mut reads = plans
@@ -492,13 +492,27 @@ pub(super) fn execute_multiple(
     for group in groups {
         let normalized = std::cell::OnceCell::new();
         let mut inputs = RuntimeInputs::new(&normalized);
-        for i in group {
+        for i in group.clone() {
             let (target, target_tags, plan) = (&targets[i], &tags[i], &plans[i]);
             let target_name = &target.name;
             trace.record_group("run_exporters", |trace| {
                 let raw = trace.record("merge_sources", Some(target_name.clone()), || {
                     sources.next().expect("one plan per target")
                 })?;
+                if let Some(raw) = &raw {
+                    // Only the first member owns raw rows. Probe each target
+                    // with its own projection before normalization consumes them.
+                    for j in group.clone() {
+                        super::mixed_reuse::probe(
+                            sink,
+                            raw.as_data_set(),
+                            raw_meta,
+                            &targets[j],
+                            &tags[j],
+                            project_info,
+                        );
+                    }
+                }
                 let meta = trace.record("meta_only", Some(target_name.clone()), || {
                     execute_meta_only_generator_nodes(
                         &MetaOnlyGeneratorContext {

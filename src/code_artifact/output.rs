@@ -49,6 +49,9 @@ pub(crate) fn write_code_to_sink(
     render: impl FnOnce(&mut CheckedStreamingCodeWriter<ArtifactWriteStream>) -> Result<()>,
 ) -> Result<()> {
     let stream = sink.create(path.clone())?;
+    if stream.reused() {
+        return stream.finish().map(|_| ());
+    }
     let mut writer = CheckedStreamingCodeWriter::new(stream, formatting);
     render(&mut writer)?;
     let stream = writer

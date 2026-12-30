@@ -28,13 +28,32 @@ impl CsvDataReader {
         header_row: usize,
         data_start_row: usize,
     ) -> Result<DataTable> {
+        Self::read_file(name.into(), path, path, header_row, data_start_row)
+    }
+
+    pub(super) fn planned(source: &super::DataSourcePlan, path: &Path) -> Result<DataTable> {
+        Self::read_file(
+            source.table_name.clone(),
+            path,
+            &source.path,
+            source.header_row,
+            source.data_start_row,
+        )
+    }
+
+    fn read_file(
+        name: String,
+        path: &Path,
+        location: &Path,
+        header_row: usize,
+        data_start_row: usize,
+    ) -> Result<DataTable> {
         validate_csv_row_layout(path, header_row, data_start_row)?;
         let reader = csv::ReaderBuilder::new()
             .has_headers(false)
             .from_path(path)
             .map_err(|source| csv_read_error(path, source))?;
-
-        Self::read_records(name.into(), path, path, header_row, data_start_row, reader)
+        Self::read_records(name, path, location, header_row, data_start_row, reader)
     }
 
     pub(super) fn snapshot(
@@ -106,7 +125,7 @@ impl CsvDataReader {
                 continue;
             }
 
-            let (headers, layout) = headers.as_ref().ok_or_else(|| {
+            let (headers, layout) = headers.as_mut().ok_or_else(|| {
                 csv_schema_error(
                     path,
                     Some(header_row),
@@ -120,7 +139,11 @@ impl CsvDataReader {
                     "CSV header row before data rows",
                 )
             })?;
-            rows.push(headers.row(record.iter().map(str::to_owned).collect()));
+            headers.push(
+                &mut rows,
+                record.iter().map(str::to_owned),
+                record.as_slice().len(),
+            );
             cell_sources.push(layout.row(source_row_number));
         }
 
@@ -139,6 +162,7 @@ impl CsvDataReader {
             ));
         }
 
+        headers.unwrap().0.flush(&mut rows);
         // Every CSV record from data_start_row contributes one collection row.
         // Allocate the full source array once, after its exact length is known.
         let metadata = RowSourceMetadata::base(location, None);

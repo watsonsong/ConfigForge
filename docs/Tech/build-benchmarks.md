@@ -95,6 +95,19 @@ python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 
 python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
 ```
 
+## 发布、混合目标增量和行存储
+
+[第八阶段实测](../Archive/2026-12-30-publication.md)以 `a782482` 为基线，保留发布长尾、首次与重建数据。以同一台机器、相同线程数交替运行两版。用 `--dry-run` 检查读取、校验与序列化开销，实际发布组另行验证输出摘要。工作簿和发布脚本沿用下方命令。
+
+```bash
+python3 tools/benchmark_projects.py --game-config ../GameConfig --game-update --baseline-binary "$BASELINE"
+python3 tools/benchmark.py million --output-format mixed --jobs 4 --repeat 6 --rebuild --baseline-binary "$BASELINE"
+python3 tools/benchmark.py three-million --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
+python3 tools/benchmark.py ten-million --output-format bin --jobs 4 --repeat 6 --rebuild --baseline-binary "$BASELINE"
+```
+
+`--game-update` 适用于记录中的 GameConfig 数据布局。第三次运行前仅在临时副本里编辑 Items.xlsm 的一项客户端名称，核实新值进入客户端 JSON。所有阶段跨版本比对产物集合与内容，更新后仅允许客户端 items.json 和两份文档首页的生成时间变化，其他文件还要保持原修改时间。归档时仅保存汇总与摘要。
+
 ## 外键增量和共享视图
 
 [第七阶段实测](../Archive/2026-12-30-dependencies.md)使用 `cab47d2` 的 Release 作为 `BASELINE`。从当前脚本分别运行以下对照。Heavy 的第 0 张表是所有其他表的外键目标。更新范围从 `--publication-start` 开始，默认从 0 开始。改引用方和改公共主表要分组统计。

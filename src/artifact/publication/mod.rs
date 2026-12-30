@@ -58,7 +58,7 @@ struct InspectedFile<'a> {
 
 // Build installs its local pool for publication. Wait for every worker before
 // returning an error: rollback must never race a replacement still being written.
-fn ordered_results<T: Sync, U: Send>(
+pub(super) fn ordered_results<T: Sync, U: Send>(
     items: &[T],
     operation: impl Fn(usize, &T) -> Result<U> + Sync,
 ) -> Result<Vec<U>> {
@@ -249,7 +249,7 @@ pub(crate) struct Publication {
     stage: Option<TempDir>,
     inline: BTreeMap<PathBuf, Box<[u8]>>,
     inline_bytes: usize,
-    reuse: reuse::Reuse,
+    reuse: BTreeMap<String, reuse::Reuse>,
     previous: BTreeMap<String, (Manifest, Option<String>)>,
     // Keyed by physical identity as well as checking literal ownership.
     owners: BTreeMap<PathBuf, (PathBuf, Option<String>)>,
@@ -351,12 +351,18 @@ impl Publication {
                     .get_mut(&manifest.target)
                     .filter(|(expected, _)| expected.project == manifest.project);
                 let ours = selected.is_some().then(|| manifest.target.clone());
-                for (relative, record) in &manifest.files {
-                    check_output(&root, relative)?;
-                    if !valid_digest(&record.sha256) {
-                        return Err(conflict(&path, "invalid manifest checksum"));
-                    }
-                    let key = artifact_conflict_key(Some(&root), &root.join(relative))?;
+                let files = manifest.files.iter().collect::<Vec<_>>();
+                // Fold in manifest order, including ownership errors.
+                let keys = ordered_results(&files, |_, &(relative, record)| {
+                    Ok(check_output(&root, relative).and_then(|()| {
+                        if !valid_digest(&record.sha256) {
+                            return Err(conflict(&path, "invalid manifest checksum"));
+                        }
+                        artifact_conflict_key(Some(&root), &root.join(relative))
+                    }))
+                })?;
+                for ((relative, _), key) in files.into_iter().zip(keys) {
+                    let key = key?;
                     if owners
                         .insert(key, (relative.clone(), ours.clone()))
                         .is_some()
@@ -387,7 +393,7 @@ impl Publication {
             stage,
             inline: BTreeMap::new(),
             inline_bytes: 0,
-            reuse: reuse::Reuse::default(),
+            reuse: BTreeMap::new(),
             previous,
 
             owners,
@@ -412,10 +418,24 @@ impl Publication {
         Ok(relative)
     }
 
-    pub(super) fn check_plan(&self, path: &Path, target: Option<&str>) -> Result<()> {
+    pub(super) fn check_plan(
+        &self,
+        path: &Path,
+        target: Option<&str>,
+        reserved: Option<(&Path, &PathBuf)>,
+    ) -> Result<()> {
         let relative = self.relative(path)?;
-        let key = artifact_conflict_key(Some(&self.root), path)?;
-        if let Some((owner, ours)) = self.owners.get(&key)
+        // A key is valid only within the same reservation and root. Finish
+        // must re-resolve the destination after generators have run.
+        let fresh;
+        let key = match reserved {
+            Some((root, key)) if root == self.root => key,
+            _ => {
+                fresh = artifact_conflict_key(Some(&self.root), path)?;
+                &fresh
+            }
+        };
+        if let Some((owner, ours)) = self.owners.get(key)
             && (target.is_none() || ours.as_deref() != target || *owner != relative)
         {
             return Err(conflict(
@@ -486,7 +506,7 @@ impl Publication {
             let Some((target, task)) = &tasks[&entry.path] else {
                 return Ok(None);
             };
-            self.check_plan(&entry.path, Some(target))?;
+            self.check_plan(&entry.path, Some(target), None)?;
             let path = self.relative(&entry.path)?;
             check_output(&self.root, &path)?;
             let dest = self.root.join(&path);
@@ -558,7 +578,7 @@ impl Publication {
         }
 
         let mut manifests = Vec::new();
-        let mut reuse_records = None;
+        let mut reuse_records = Vec::new();
         for (target, (previous, previous_hash)) in std::mem::take(&mut self.previous) {
             let mut previous = previous;
             let records = by_target.remove(&target).unwrap_or_default();
@@ -613,15 +633,15 @@ impl Publication {
                     sources.insert(manifest, source);
                 }
             }
-            if !direct {
-                reuse_records = Some(previous.files);
+            if let Some(hints) = self.reuse.remove(&target) {
+                reuse_records.push((hints, previous.files));
             }
         }
         changes.extend(manifests);
         if let Some(stage) = self.stage {
             transaction::commit(&self.root, &stage, changes, &sources, &self.protected)?;
-            if let Some(records) = reuse_records {
-                self.reuse.save(&records);
+            for (hints, records) in reuse_records {
+                hints.save(&records);
             }
             Ok(Some(summary))
         } else {
@@ -662,6 +682,65 @@ fn check_protected(path: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn parallel_reservation_preserves_order_and_rechecks_new_aliases_at_finish() {
+        use crate::artifact::ArtifactWriter;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let input = root.join("input");
+        fs::write(&input, "original").unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let mode = ArtifactWriteMode::TempCommit;
+        let make_sink = || {
+            ArtifactWriter::new(mode)
+                .with_output_root(&root)
+                .open_sink()
+        };
+        let sink = make_sink();
+        let first = root.join("alias");
+        fs::hard_link(&input, &first).unwrap();
+        sink.protect_paths([input.clone()], None).unwrap();
+        let error = pool
+            .install(|| sink.reserve_paths([first, root.join("../escape")]))
+            .unwrap_err();
+        assert!(error.to_string().contains("alias"), "{error}");
+
+        let sink = make_sink();
+        let mut lock = None;
+        sink.set_publication(
+            Publication::open(
+                &root.join("project.toml"),
+                &["client"],
+                mode,
+                BTreeSet::from([input.clone()]),
+                None,
+                &mut lock,
+            )
+            .unwrap(),
+        );
+        let files = [root.join("a"), root.join("b")];
+        pool.install(|| {
+            sink.reserve_task_paths(
+                files
+                    .iter()
+                    .map(|p| (p.clone(), Some(("client".to_owned(), "json".to_owned())))),
+            )
+        })
+        .unwrap();
+        for file in &files {
+            sink.write_text(file, "generated").unwrap();
+        }
+        fs::hard_link(&input, &files[1]).unwrap();
+        let error = pool.install(|| sink.finish()).unwrap_err();
+        assert!(error.to_string().contains("protected input"), "{error}");
+        assert!(!files[0].exists());
+        assert_eq!(fs::read_to_string(input).unwrap(), "original");
+    }
 
     #[test]
     fn buffered_state_handles_long_documents_and_rejects_trailing_bytes() {

@@ -50,5 +50,6 @@ pub(super) fn plan_target_artifacts(
     pool: &ThreadPool,
     sink: &crate::artifact::ArtifactSink,
 ) -> Result<()> {
-    sink.reserve_task_paths(target_paths(export_tasks, context, registry, pool)?)
+    let paths = target_paths(export_tasks, context, registry, pool)?;
+    pool.install(|| sink.reserve_task_paths(paths))
 }

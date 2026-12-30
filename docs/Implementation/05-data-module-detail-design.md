@@ -51,13 +51,13 @@ Source read 可与 Meta link 并行；normalize 和 resolve 等两者完成。�
 
 Raw 数据保留源文本、诊断位置与显式 key policy：
 
-- DataRow 的 field path 保持扁平。CSV / XLSX Collection 每个来源的表头只排序一次，预先计算从物理列序到字段名字典序的交换步骤。读取按物理列序检查，行内用 `Arc<Vec<String>>` 保存原始文本，保留空值、空白和前导零。
+- DataRow 的 field path 保持扁平。CSV / XLSX Collection 每个来源的表头只排序一次，预先计算从物理列序到字段名字典序的交换步骤。读取按物理列序检查，按块用 `Arc<Vec<String>>` 保存原始文本，行用偏移量和字段数定位切片，保留空值、空白和前导零。
 - 同一表头的行共享有序字段名，按名称二分查找，范围查询直接遍历对应的切片。修改已有值保持共享，新增或删除字段会按需复制该行的字段名。因此补齐缺失列的默认值可能降低共享率。ObjectTable 先用有序映射收集不同物理行的键值，再转成一条 DataRow。
 - Rust API 中 DataRow 是独立类型。DataTable 构造函数接受 `Vec<DataRow>` 或 `Vec<BTreeMap<String, String>>`，空集合可写为 `Vec::<DataRow>::new()`。直接传递单行映射时可调用 `.into()`。
 - DataTable 包含 rows、等长 row_sources / cell_sources；ObjectTable 的 key/value 多行合成一条 logical row。
 - [row_source.rs](../../src/data/row_source.rs) 中的 `RowSource` 按行保存物理行号和 `Option<Box<RowSourceTrace>>`。只有覆盖已有行时才分配被替换行的来源记录。来源序号、路径、工作表、Fragment 列表和角色通过 `Arc<RowSourceMetadata>` 共享。写共享字段时由 `Arc::make_mut` 分离当前行。CellSourceInfo 仍保存字段的物理行列与列名。
 - Rust 调用方可继续传 `Vec<RowSourceInfo>` 给 `DataTable::new_with_sources` 和 `new_with_sources_and_cells`。相邻且来源字段完全相同的记录共享元数据，保留路径原始写法。`DataTable.row_sources` 的类型改为 `Vec<RowSource>`，`row_source()` 和 `ResolvedFieldSource.row_source` 返回 `Option<&RowSource>`。直接字段访问可用，显式类型标注和构造表字面量时需更新。用 `RowSource::from(info)` 转入，或 `RowSourceInfo::from(row)` 将借用的行来源还原为独立记录。用 `row.replaces.as_deref()` 获取 `Option<&RowSourceTrace>`。
-- CSV / XLSX Collection 按来源共享路径、sheet 和字段到物理列号的映射，CellSourceRow 记录物理行号。覆盖行整体替换来源，合并时统一改用计划路径。ObjectTable 和显式传入的来源保留逐字段映射。
+- CSV / XLSX Collection 按来源共享路径、sheet 和字段到物理列号的映射，CellSourceRow 记录物理行号。覆盖行整体替换来源，合并时统一改用计划路径，每个来源复用最近一个匹配的列布局与路径。ObjectTable 和显式传入的来源保留逐字段映射。
 - 诊断按字段或最近的父路径读取单个位置。DataTable::cell_source 仍返回借用引用，首次借用时通过 `OnceLock<Arc<Cells>>` 缓存该行完整映射。未访问的行无需内嵌映射结构。克隆后共享已缓存映射，直接修改时通过 `Arc::make_mut` 分离当前行。公开的 cell_sources 元素类型变为 CellSourceRow，使用结构体字面量的 Rust 调用方可对原有映射调用 .into()，或继续使用 new_with_sources_and_cells。
 - `RawSourceData` 拥有读取后的 `DataSet`，不持有 Meta 引用。[归一化与校验](06-validation-module-detail-design.md)继续使用 `DataSet`，由入口选择[全量或目标范围](../Design/05-data-validation.md#51-数据视图)。
 
@@ -72,7 +72,7 @@ Resolved 数据提供共享类型解释：
 - 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSource。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。
 - 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。
-- 行值采用写时复制。修改或释放原始表不影响已有的来源快照。只要仍有单元格引用，整行原文（包括未导出的列）都会保留。RawText 的比较和调试输出仅使用当前单元格。
+- 行值采用写时复制。修改或释放原始表不影响已有的来源快照。一个单元格引用会保留所属块中的原文，包括相邻行和未导出的列。每块最多 64 行、1,024 个单元格、64 KiB 文本。单行超出任一容量时独占一块。修改时只复制当前行。RawText 的比较和调试输出仅使用当前单元格。
 - 默认按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 
 Validation 和 generator 优先读 resolved values；FK、unique/index、record key 遵守 [key policy](../../src/validation/key_policy.rs)，不能隐式改成 typed key canonicalization。
@@ -102,6 +102,8 @@ XLSX 使用 calamine，不依赖 Excel，不生成临时 CSV：
 - 日期/时长要求业务文本；Excel error 与不支持的值报错。
 - 公式只读缓存，不计算；缺缓存/缓存错误报错，缓存空字符串合法。
 
+单工作表的内存快照可尝试[整数和简单文本读取](../../src/data/xlsx/numeric.rs)。先由 calamine 检查工作簿、工作表和维度，再确认 ZIP 路径、关系唯一，按行和列递增读取标准坐标。仅接受无样式、最多 15 位的规范十进制整数和受限的 ASCII 内联文本。共用原表头、稀疏列、ObjectTable、位置和诊断逻辑。遇到公式、样式、非规范数字、复杂文本、乱序或任何不匹配就丢弃本次尝试，由 calamine 从相同快照重新读取。末尾才遇到不支持的内容会有额外开销。多工作表和超出快照预算的文件沿用通用路径。
+
 按物理坐标递增的工作表直接归并表头与当前行的单元格，缺列补空，移动字符串，保留结果行和来源。遇到倒序或重复坐标会重读该 sheet，按坐标排序并保留最后一次出现的值。发现语义错误后继续检查 XML 读取错误，维持原诊断优先级。数值仅在转为 i32 并转回 f64 后位模式一致时使用整数格式化，负零、小数及越界值保留浮点文本。
 
 DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` 使用一次性 cache。同一物理工作簿按 canonical path 复用打开结果并用单独 Mutex 保护，不同工作簿可并行。cache 不跨 build。三方库选择和版本约束只在 [开发环境](../Tech/development-environment.md#xlsx-读取库)维护。
@@ -110,7 +112,7 @@ DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` �
 
 ## 5.6 多源与覆盖
 
-CSV Collection 用同一个 `StringRecord` 反复接收记录，保留的字段值各自拥有字符串。读完后根据最终行数一次分配行来源数组。每条数据记录对应一行，沿用 CSV 记录序号，带换行的引号字段仍占一条记录。常规 CSV 与 XLSX 在合并时切换到计划路径和来源序号。增量 CSV 快照直接用计划路径标记行和单元格。整个计划只有一份无片段、无覆盖键的普通 CSV 基础表时，来源序号已为零，可直接构造 DataSet。文件访问和读取错误使用实际路径。
+CSV Collection 用同一个 `StringRecord` 反复接收记录，保留的字段值各自拥有字符串。读完后根据最终行数一次分配行来源数组。每条数据记录对应一行，沿用 CSV 记录序号，带换行的引号字段仍占一条记录。常规 CSV 与 XLSX 在合并时切换到计划路径和来源序号。增量 CSV 快照直接用计划路径标记行和单元格。整个计划只有一份无片段、无覆盖键的普通 CSV 基础表时，来源序号已为零，可直接构造 DataSet。超过快照上限时也能流式填入计划路径，此时不探测复用。文件访问和读取错误使用实际路径。
 
 CSV/XLSX 在 DataTable 边界汇合，共用合并规则：
 

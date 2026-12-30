@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, fs, path::Path, path::PathBuf};
 mod artifact_plan;
 pub(crate) mod doctor;
 mod incremental;
+mod mixed_reuse;
 mod options;
 mod pipeline;
 mod plan;
@@ -301,14 +302,16 @@ fn build_target_inner(
         .open_sink();
     *trace_write = TraceWrite::Suppress;
     sink.protect_paths(inputs.iter().cloned(), trace_path)?;
-    sink.set_publication(Publication::open(
-        &project_file,
-        &names,
-        options.artifact_write_mode,
-        inputs,
-        trace_path,
-        lock,
-    )?);
+    sink.set_publication(cpu_pool.install(|| {
+        Publication::open(
+            &project_file,
+            &names,
+            options.artifact_write_mode,
+            inputs,
+            trace_path,
+            lock,
+        )
+    })?);
     let project_info = ArtifactProjectInfo::from(&project.project);
 
     let context = TargetPipelineExecutionContext {
@@ -334,7 +337,13 @@ fn build_target_inner(
     let pipeline_output = pipeline_output?;
 
     let reused = sink.reused_count();
-    let detail = (reused > 0).then(|| format!("reused_runtime_files={reused}"));
+    let detail = (reused > 0).then(|| {
+        if targets.len() == 1 {
+            format!("reused_runtime_files={reused}")
+        } else {
+            format!("reused_files={reused}")
+        }
+    });
     let artifacts = trace
         .record("finish_artifacts", detail, || {
             cpu_pool.install(|| sink.finish())

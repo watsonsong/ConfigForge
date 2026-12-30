@@ -257,6 +257,7 @@ dependencies = [
  "lsp-server",
  "lsp-types",
  "predicates",
+ "quick-xml",
  "rayon",
  "regex",
  "rmp-serde",
@@ -272,6 +273,7 @@ dependencies = [
  "toml",
  "url",
  "yaml-rust2",
+ "zip",
 ]
 
 [[package]]

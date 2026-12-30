@@ -388,3 +388,79 @@ fn numeric_text_preserves_sign_fractions_and_out_of_range_values() {
         assert_eq!(actual, value.to_string());
     }
 }
+
+fn integer_book(body: &str) -> Vec<u8> {
+    use std::io::{Cursor, Write};
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let mut entry = |name: &str, xml: &str| {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+    };
+    entry(
+        "_rels/.rels",
+        r#"<Relationships><Relationship Id="a" Type="x/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#,
+    );
+    entry(
+        "xl/workbook.xml",
+        r#"<workbook><sheets><sheet name="items" r:id="b"/></sheets></workbook>"#,
+    );
+    entry(
+        "xl/_rels/workbook.xml.rels",
+        r#"<Relationships><Relationship Id="b" Type="x/worksheet" Target="/xl/worksheets/custom.xml"/></Relationships>"#,
+    );
+    entry(
+        "xl/worksheets/custom.xml",
+        &format!(
+            r#"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="AA1" t="inlineStr"><is><t>val</t></is></c></row><row r="3"><c r="A3"><v>-42</v></c><c r="AA3" t="n"><v>999999999999999</v></c></row>{body}</sheetData></worksheet>"#
+        ),
+    );
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn numeric_snapshot_matches_calamine_including_sparse_locations() {
+    let source = source("items");
+    let bytes = integer_book(r#"<row r="9"><c r="A9"><v>0</v></c></row>"#);
+    let mut book = Xlsx::new(std::io::Cursor::new(bytes.as_slice())).unwrap();
+    let table = numeric::try_read(&mut book, &source, &source.path, &bytes).unwrap();
+    assert_eq!(table, read_sheet(&mut book, &source, &source.path).unwrap());
+    assert_eq!(table.rows[1]["val"], "");
+    assert_eq!(table.rows[0]["val"], "999999999999999");
+    assert_eq!(
+        table.cell_source(1, "val").unwrap().source_column_number,
+        27
+    );
+    assert_eq!(table.row_sources[1].source_row_number, 9);
+}
+
+#[test]
+fn late_unexpected_tokens_restart_the_whole_workbook_including_errors() {
+    let source = source("items");
+    for body in [
+        r#"<row r="4"><c r="A4"><f>1+2</f></c></row>"#,
+        r#"<row r="4"><c r="A4"><f>1+2</f><v>3</v></c></row>"#,
+        r#"<row r="4"><c r="A4" s="1"><v>3</v></c></row>"#,
+        r#"<row r="4"><c r="A4"><v>-0</v></c></row>"#,
+        r#"<row r="4"><c r="A4"><v>1.25</v></c></row>"#,
+        r#"<row r="4"><c r="A4"><v>9007199254740993</v></c></row>"#,
+        r#"<row r="4"><c r="A4"><v>12</v></c><c r="A4"><v>14</v></c></row>"#,
+        r#"<row r="3"><c r="A3"><v>0</v></c></row>"#,
+        r#"<row r="4"><c r="A6"><v>0</v></c></row>"#,
+        r#"<row r="4"><c r="A4" t="inlineStr"><is><t>_x0041_</t></is></c></row>"#,
+        r#"<row r="4"><c r="A4"><v>1</v>"#,
+    ] {
+        let bytes = integer_book(body);
+        let mut book = Xlsx::new(std::io::Cursor::new(bytes.as_slice())).unwrap();
+        assert!(
+            numeric::try_read(&mut book, &source, &source.path, &bytes).is_none(),
+            "{body}"
+        );
+        let expected = read_sheet(&mut book, &source, &source.path).map_err(|e| e.to_string());
+        assert_eq!(
+            snapshot(&source, &source.path, &bytes).map_err(|e| e.to_string()),
+            expected,
+            "{body}"
+        );
+    }
+}

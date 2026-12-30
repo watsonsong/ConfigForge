@@ -54,6 +54,8 @@ rustup component add clippy
 
 ConfigForge 负责 raw string 归一化和业务诊断；Meta/resolver 继续解释业务类型。日期/时长要求文本，错误值拒绝，公式只读取保存后的缓存。详细行为见 [XLSX 输入](../Design/03-configuration.md#341-本地-xlsx-输入)。
 
+[整数工作表读取](../../src/data/xlsx/numeric.rs)直接使用与 calamine 相同的 zip 9.10.1（仅启用 deflate 功能）和 quick-xml 0.42.0。两者已在依赖树中，分别负责流式解压、关系和 XML 前缀读取。锁文件没有新增包。升级时对照 calamine 的关系解析、路径归一化与数值转换，并运行 [XLSX 差分用例](../../src/data/xlsx/tests.rs)。
+
 工作簿缓存限定在一次 source read 内，按规范化物理路径复用共享字符串/样式和 ZIP 句柄；缓存条目受读取计划文件数量约束，不跨 build 保留。同文件读取互斥、不同文件并行，文件打开不占用全局 map 锁。选用 calamine 而非 umya-spreadsheet 是因为当前无需编辑或回写；rust_xlsxwriter 是写入库，不能承担 source 解析。
 
 测试 fixture 可通过 `node tests/fixtures/xlsx/generate.mjs` 确定性重建；生成脚本仅用于维护测试文件，不是工具或 cargo test 的运行依赖。新增边界时同时维护 fixtures、读取单测、CLI 混合 source 与诊断/report 回归。

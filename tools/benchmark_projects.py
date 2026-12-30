@@ -83,6 +83,22 @@ def copy_inputs(project, root):
         shutil.copytree(project / name, root / name)
 
 
+def update_game_copy(root):
+    """Edit only the copied workbook. Preserve every other package part."""
+    path = root / "Data/Items/Items.xlsm"
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit("Expected GameConfig Items.xlsm")
+    with ZipFile(path) as book, ZipFile(path.with_suffix(".tmp"), "w") as updated:
+        for entry in book.infolist():
+            data = book.read(entry)
+            if entry.filename == "xl/worksheets/sheet1.xml":
+                if data.count(b">Copper Key<") != 1:
+                    raise SystemExit("Expected one Copper Key cell")
+                data = data.replace(b">Copper Key<", b">Silver Key<")
+            updated.writestr(entry, data)
+    path.with_suffix(".tmp").replace(path)
+
+
 def project_snapshot(root):
     files = {}
     for path in sorted((root / "Out").rglob("*")):
@@ -105,7 +121,7 @@ def run(args):
     hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries]
     real = args.game_config is not None
     multi = real or bool(args.targets)
-    reference = None
+    reference = {}
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory).resolve()
         if real:
@@ -121,7 +137,9 @@ def run(args):
                     root = Path(tmp).resolve() / "project"
                     shutil.copytree(source, root)
                     previous = {}
-                    for iteration in range(2 if real or args.rebuild else 1):
+                    for iteration in range(3 if args.game_update else 2 if real or args.rebuild else 1):
+                        if iteration == 2:
+                            update_game_copy(root)
                         case = "game-config" if real else (f"targets-{args.targets}" if args.targets else "xlsx")
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
                                          iteration, 0, all_targets=multi)
@@ -134,9 +152,13 @@ def run(args):
                                 if same != (args.targets == "same"):
                                     raise SystemExit("Target field projection mismatch")
                                 result.update(tables=1, rows=args.rows, width=13, output_format="json")
-                            if any(previous.get(k, v) != v for k, v in files.items()
-                                   if k not in ("Docs/server/index.html", "Docs/client/index.html")):
-                                raise SystemExit("Unexpected change or rewrite on rebuild")
+                            changed = {k for k, v in files.items() if previous.get(k, v) != v
+                                       and k not in ("Docs/server/index.html", "Docs/client/index.html")}
+                            expected = {"client/Content/items.json"} if iteration == 2 else set()
+                            if changed != expected or (previous and previous.keys() != files.keys()):
+                                raise SystemExit(f"Unexpected project changes: {changed}")
+                            if iteration == 2 and b"Silver Key" not in (root / "Out/client/Content/items.json").read_bytes():
+                                raise SystemExit("Edited value missing from client data")
                             previous = files
                             content = {k: v[0] for k, v in files.items()}
                             digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
@@ -148,10 +170,9 @@ def run(args):
                                 raise SystemExit("Unchanged XLSX outputs were rewritten")
                             previous = times
                             result.update(tables=1, rows=args.rows, width=10, output_format="mixed")
-                        if reference is not None and reference != digest:
+                        if reference.setdefault(iteration == 2, digest) != digest:
                             raise SystemExit("Output paths or contents differ")
-                        reference = digest
-                        print(json.dumps(dict(case=case, phase="rebuild" if iteration else "new",
+                        print(json.dumps(dict(case=case, phase=("new", "rebuild", "updated")[iteration],
                                               sample=sample, iteration=iteration, jobs=args.jobs,
                                               binary_sha256=hashes[index], input_bytes=size,
                                               variant=("baseline", "candidate")[index],
@@ -164,6 +185,7 @@ if __name__ == "__main__":
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
     inputs.add_argument("--targets", choices=["same", "split"], help="Two targets with identical or distinct tags")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
+    parser.add_argument("--game-update", action="store_true", help="Also edit a client field in the copied GameConfig")
     parser.add_argument("--rebuild", action="store_true", help="Repeat synthetic exports and verify unchanged timestamps")
     parser.add_argument("--rows", type=int, default=200000)
     parser.add_argument("--jobs", type=int, default=4)
@@ -171,6 +193,8 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
     parser.add_argument("--baseline-binary", type=Path, required=True)
     options = parser.parse_args()
+    if options.game_update and not options.game_config:
+        parser.error("--game-update requires --game-config")
     if not 1 <= options.rows <= 1048575 or min(options.jobs, options.repeat) <= 0:
         parser.error("use 1..1048575 rows and positive jobs and repeat")
     run(options)

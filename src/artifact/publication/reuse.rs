@@ -101,7 +101,7 @@ impl Reuse {
 
 impl Publication {
     pub(in crate::artifact) fn enable_reuse(&mut self, target: &str) -> bool {
-        if self.stage.is_none() || self.previous.len() != 1 {
+        if self.stage.is_none() {
             return false;
         }
         let Some((manifest, _)) = self.previous.get(target) else {
@@ -109,25 +109,37 @@ impl Publication {
         };
         let id = manifest.path();
         let name = id.file_stem().unwrap().to_string_lossy();
-        self.reuse
-            .load(self.root.join(STATE).join(format!("reuse-{name}.txt")));
-        self.reuse.path.is_some()
+        let hints = self.reuse.entry(target.to_owned()).or_insert_with(|| {
+            let mut hints = Reuse::default();
+            hints.load(self.root.join(STATE).join(format!("reuse-{name}.txt")));
+            hints
+        });
+        hints.path.is_some()
     }
 
-    pub(in crate::artifact) fn probe(&mut self, paths: &[PathBuf], recipe: &[u8]) -> bool {
-        let Some((manifest, _)) = self.previous.values().next() else {
+    pub(in crate::artifact) fn probe(
+        &mut self,
+        target: &str,
+        paths: &[PathBuf],
+        recipe: &[u8],
+    ) -> bool {
+        let Some((manifest, _)) = self.previous.get(target) else {
             return false;
         };
+        if !self.reuse.contains_key(target) {
+            return false;
+        }
         let mut sizes = Vec::new();
         for path in paths {
             let Ok(relative) = self.relative(path) else {
                 return false;
             };
+            let hints = self.reuse.get_mut(target).expect("enabled target");
             let record = manifest.files.get(&relative);
             let hit = record
                 .and_then(|r| binding(&relative, recipe, r))
-                .is_some_and(|key| self.reuse.previous.contains(&key));
-            self.reuse.pending.insert(relative, recipe.to_owned());
+                .is_some_and(|key| hints.previous.contains(&key));
+            hints.pending.insert(relative, recipe.to_owned());
             if hit
                 && let Ok(meta) = fs::symlink_metadata(path)
                 && meta.is_file()
@@ -139,16 +151,20 @@ impl Publication {
         if sizes.len() != paths.len() {
             return false;
         }
-        self.reuse.hits.extend(sizes);
+        self.reuse
+            .get_mut(target)
+            .expect("enabled target")
+            .hits
+            .extend(sizes);
         true
     }
 
     pub(in crate::artifact) fn reused_count(&self) -> usize {
-        self.reuse.hits.len()
+        self.reuse.values().map(|h| h.hits.len()).sum()
     }
 
     pub(in crate::artifact) fn reused_size(&self, path: &Path) -> Option<usize> {
-        self.reuse.hits.get(path).copied()
+        self.reuse.values().find_map(|h| h.hits.get(path).copied())
     }
 }
 

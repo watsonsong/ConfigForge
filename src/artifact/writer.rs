@@ -144,6 +144,14 @@ impl ArtifactSink {
         &self,
         paths: impl IntoIterator<Item = (PathBuf, Option<(String, String)>)>,
     ) -> Result<()> {
+        // Source readers can probe the same sink while planning runs.
+        // Never yield to other pool work while holding the sink lock.
+        let paths = paths.into_iter().collect::<Vec<_>>();
+        let root = self.output_root.as_deref();
+        let resolved = super::publication::ordered_results(&paths, |_, (path, _)| {
+            Ok(normalize_artifact_path(root, path)
+                .and_then(|path| artifact_conflict_key(root, &path).map(|key| (path, key))))
+        })?;
         let mut state = self.inner.lock_state();
         if state.closed
             || state.reservation != Reservation::Unplanned
@@ -164,9 +172,8 @@ impl ArtifactSink {
         ));
         let mut reserved = BTreeMap::<PathBuf, ArtifactPathState>::new();
         let mut conflict_keys = std::mem::take(&mut state.conflict_keys);
-        for (path, task) in paths {
-            let path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
-            let key = artifact_conflict_key(self.output_root.as_deref(), &path)?;
+        for ((_, task), result) in paths.into_iter().zip(resolved) {
+            let (path, key) = result?;
             if let Some(existing) = conflict_keys
                 .get(&key)
                 .or_else(|| reserved.get_key_value(&path).map(|(path, _)| path))
@@ -225,8 +232,17 @@ impl ArtifactSink {
             }
         }
         if let Some(publication) = &state.publication {
+            // All collisions have been rejected, so each path has one key.
+            let keys = conflict_keys
+                .iter()
+                .map(|(key, path)| (path, key))
+                .collect::<BTreeMap<_, _>>();
             for (path, task) in &state.tasks {
-                publication.check_plan(path, task.as_ref().map(|(target, _)| target.as_str()))?;
+                publication.check_plan(
+                    path,
+                    task.as_ref().map(|(target, _)| target.as_str()),
+                    root.zip(keys.get(path).copied()),
+                )?;
             }
         }
         state.reservation = Reservation::Reserved;
@@ -252,7 +268,22 @@ impl ArtifactSink {
             .is_some_and(|p| p.enable_reuse(target))
     }
 
-    pub(crate) fn probe_reuse(&self, outputs: &[PathBuf], recipe: &[u8]) -> bool {
+    pub(crate) fn probe_task(&self, target: &str, name: &str, recipe: &[u8]) {
+        let mut state = self.inner.lock_state();
+        let paths = state
+            .tasks
+            .iter()
+            .filter_map(|(path, task)| {
+                let (owner, task) = task.as_ref()?;
+                (owner == target && task == name).then(|| path.clone())
+            })
+            .collect::<Vec<_>>();
+        if let Some(publication) = &mut state.publication {
+            publication.probe(target, &paths, recipe);
+        }
+    }
+
+    pub(crate) fn probe_reuse(&self, target: &str, outputs: &[PathBuf], recipe: &[u8]) -> bool {
         let paths = outputs
             .iter()
             .map(|path| normalize_artifact_path(self.output_root.as_deref(), path))
@@ -264,7 +295,7 @@ impl ArtifactSink {
             .lock_state()
             .publication
             .as_mut()
-            .is_some_and(|p| p.probe(&paths, recipe))
+            .is_some_and(|p| p.probe(target, &paths, recipe))
     }
 
     pub fn create(&self, path: impl Into<PathBuf>) -> Result<ArtifactWriteStream> {
