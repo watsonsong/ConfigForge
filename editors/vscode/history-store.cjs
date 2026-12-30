@@ -143,10 +143,25 @@ async function load(state) {
   const primary = await read(file, max).catch(e => { primaryError = e; return undefined; });
   const mirror = await read(backup, max).catch(e => { mirrorError = e; return undefined; });
   if (!primary && !mirror && (primaryError || mirrorError)) throw primaryError || mirrorError;
-  const encrypted = primary?.subarray(0, 4).equals(magic) || !!mirror || !!mirrorError;
+  const sealed = primary?.subarray(0, 4).equals(magic);
+  const encrypted = sealed || !!mirror || !!mirrorError;
+  if (primary && !sealed) {
+    // A valid plaintext index must not be overwritten by an unrelated mirror.
+    let snapshot;
+    try { snapshot = JSON.parse(primary.toString('utf8')); }
+    catch {
+      if (!mirror) throw new InvalidPayload('Invalid workspace snapshot format. Back up the files before clearing history.');
+    }
+    if (snapshot !== undefined) {
+      if (encrypted || !Array.isArray(snapshot?.items) || Object.hasOwn(snapshot, 'history')) {
+        throw new InvalidPayload('Unsupported workspace snapshot or plaintext history. Back up the files before clearing history.');
+      }
+      if (state.encrypt) await unlock(state, true);
+      return { snapshot };
+    }
+  }
   if (encrypted || state.encrypt) await unlock(state, !encrypted);
   if (!primary && !mirror) return {};
-  if (!encrypted && primary) return { snapshot: JSON.parse(primary.toString('utf8')), legacy: state.encrypt };
   /** @param {Buffer} bytes */
   const decode = bytes => JSON.parse(open(state, 'snapshot', bytes).toString('utf8'));
   let snapshot;

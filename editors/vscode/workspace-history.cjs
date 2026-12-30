@@ -7,7 +7,6 @@
  */
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
 const model = require('./history-model.cjs');
 const { reader } = require('./volume-assets.cjs');
 
@@ -55,29 +54,26 @@ async function verifyMoves(replay, plan, index) {
 /**
  * @param {State} state
  * @param {model.Step} step
- * @param {boolean} legacy
  */
-async function inspectPayload(state, step, legacy) {
+async function inspectPayload(state, step) {
   if (!vault.uuid.test(step.id) || step.size > 256 * 1024 * 1024) throw new model.Damage('Invalid workspace history entry.');
   if (!(await fs.lstat(folder(state))).isDirectory()) throw Error('Unsafe workspace history folder.');
   const file = path.join(folder(state), step.id);
   const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.nlink !== 1 || stat.size !== step.size + (legacy ? 0 : vault.overhead)) {
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size !== step.size + vault.overhead) {
     throw new model.Damage('Incomplete workspace history.');
   }
-  return { file, created: Math.floor(stat.mtimeMs) };
+  return file;
 }
 
 /**
  * @param {State} state
  * @param {model.Step} step
- * @param {boolean} legacy
  */
-async function payload(state, step, legacy) {
-  const { file, created } = await inspectPayload(state, step, legacy);
+async function payload(state, step) {
+  const file = await inspectPayload(state, step);
   const bytes = await fs.readFile(file);
-  const data = legacy ? bytes : vault.open(state, step.id, bytes);
-  return { data, created };
+  return vault.open(state, step.id, bytes);
 }
 
 /**
@@ -94,24 +90,19 @@ async function writePayload(state, id, data) {
   finally { await handle.close(); }
 }
 
-// Migration stages new blobs under new IDs. Until the index is published,
-// the original plaintext generation remains intact and can be retried.
 /**
  * @param {State} state
  * @param {model.History} history
- * @param {boolean} legacy
  * @param {boolean} verify
  */
-async function maintain(state, history, legacy, verify) {
+async function maintain(state, history, verify) {
   const now = Date.now(), invalid = /** @type {Set<string>} */ (new Set());
-  const steps = history.steps.map(step => legacy && step ? { ...step, created: now } : step);
-  const kept = model.trim({ ...history, steps }, state.policy, now);
+  const kept = model.trim(history, state.policy, now);
   for (const step of kept.steps) {
-    let item;
     try {
-      if (legacy || verify) item = await payload(state, step, legacy);
-      else await inspectPayload(state, step, false);
-      model.checkPayload(step, item?.data);
+      const data = verify ? await payload(state, step) : undefined;
+      if (!verify) await inspectPayload(state, step);
+      model.checkPayload(step, data);
     } catch (e) {
       // Permissions, lock failures and other transient errors must not prune
       // a recoverable branch. Only a missing or damaged blob breaks the chain.
@@ -119,11 +110,6 @@ async function maintain(state, history, legacy, verify) {
       if (!(e instanceof model.Damage || e instanceof vault.InvalidPayload || missing)) throw e;
       invalid.add(step.id);
       continue;
-    }
-    if (legacy && item) {
-      step.created = item.created;
-      step.id = randomUUID();
-      await writePayload(state, step.id, item.data);
     }
   }
   return { records: model.trim(kept, state.policy, now, invalid), damaged: invalid.size };
@@ -135,7 +121,7 @@ async function maintain(state, history, legacy, verify) {
  * @param {model.Source[]} files
  */
 async function restore(state, replay, files) {
-  const { data } = await payload(state, replay.step, false);
+  const data = await payload(state, replay.step);
   model.restore(replay, files, data);
 }
 

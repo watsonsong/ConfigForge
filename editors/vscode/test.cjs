@@ -379,17 +379,28 @@ async function checkWorkspaceHistory() {
     const id = crypto.randomUUID(), bytes = Buffer.from('private table contents');
     const step = { id, moves: [], size: bytes.length, hash: crypto.createHash('sha256').update(bytes).digest('hex'),
       tables: [{ file: 'table', before: 7, after: bytes.length - 7 }] };
-    fs.writeFileSync(path.join(dir, id), bytes);
-    fs.writeFileSync(file, JSON.stringify({ history: { cursor: 1, steps: [step] } }));
-    const { snapshot, legacy } = await vault.load(state);
-    assert(legacy);
-    const { records } = await history.maintain(state, snapshot.history, legacy, true);
-    assert(fs.existsSync(path.join(dir, id)));
+    const blob = path.join(dir, id);
+    fs.writeFileSync(blob, bytes);
+    const plaintext = JSON.stringify({ items: [], history: { cursor: 1, steps: [step] } });
+    fs.writeFileSync(file, plaintext);
+    for (const encrypt of [true, false]) {
+      await assert.rejects(vault.load({ ...state, encrypt }), /plaintext history/);
+      assert.equal(fs.readFileSync(file, 'utf8'), plaintext);
+      assert.deepEqual(fs.readFileSync(blob), bytes);
+      assert(!fs.existsSync(file + '.recovery'));
+    }
+    assert.equal(keys.size, 0);
+    const ordinary = { items: [] };
+    await vault.save({ ...state, encrypt: false }, JSON.stringify(ordinary));
+    assert.deepEqual((await vault.load({ ...state, encrypt: false })).snapshot, ordinary);
+    assert.deepEqual((await vault.load(state)).snapshot, ordinary);
+    step.created = now;
+    const records = { cursor: 1, steps: [step] };
+    assert.equal((await history.maintain(state, records, false)).damaged, 1);
+    fs.writeFileSync(blob, vault.seal(state, id, bytes));
+    assert.deepEqual((await history.maintain(state, records, true)).records, records);
     const json = JSON.stringify({ history: records });
     await vault.save(state, json);
-    await history.prune(state, records);
-    const migrated = records.steps[0], blob = path.join(dir, migrated.id);
-    assert.deepEqual(fs.readdirSync(dir), [migrated.id]);
     assert(!fs.readFileSync(blob).includes(bytes));
     const sealed = fs.readFileSync(file);
     assert(!sealed.includes('table'));
@@ -404,12 +415,17 @@ async function checkWorkspaceHistory() {
     await assert.rejects(vault.save(interrupted, '{}'), /Lost lock/);
     assert.deepEqual((await vault.load(state)).snapshot.history, records);
     const peer = { ...state, secret: undefined };
+    fs.writeFileSync(file, plaintext);
+    const mirror = fs.readFileSync(file + '.recovery');
+    await assert.rejects(vault.load(peer), /plaintext history/);
+    assert.equal(fs.readFileSync(file, 'utf8'), plaintext);
+    assert.deepEqual(fs.readFileSync(file + '.recovery'), mirror);
     fs.writeFileSync(file, 'truncated');
     assert((await vault.load(peer)).recovered);
     const current = { file: 'table', before: bytes.subarray(7) };
-    await history.restore(peer, { step: migrated, undo: true }, [current]);
+    await history.restore(peer, { step, undo: true }, [current]);
     assert(current.after.equals(bytes.subarray(0, 7)));
-    const invalid = { ...migrated, tables: [{ ...migrated.tables[0], after: bytes.length }] };
+    const invalid = { ...step, tables: [{ ...step.tables[0], after: bytes.length }] };
     await assert.rejects(history.restore(peer, { step: invalid, undo: true }, [current]), /payload/);
     const name = vault.secretName(state), original = keys.get(name);
     keys.delete(name);
@@ -421,8 +437,8 @@ async function checkWorkspaceHistory() {
     const bad = fs.readFileSync(blob);
     bad[16] ^= 1;
     fs.writeFileSync(blob, bad);
-    await assert.rejects(history.restore(peer, { step: migrated, undo: true }, [current]), /authentication/);
-    assert.equal((await history.maintain(peer, records, false, true)).records.steps.length, 0);
+    await assert.rejects(history.restore(peer, { step, undo: true }, [current]), /authentication/);
+    assert.equal((await history.maintain(peer, records, true)).records.steps.length, 0);
     const tmp = file + '.' + crypto.randomUUID();
     fs.writeFileSync(tmp, 'partial');
     await vault.sweep(peer);

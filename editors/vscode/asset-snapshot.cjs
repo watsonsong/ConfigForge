@@ -48,14 +48,14 @@ async function load(state, settings, direction, valid, warn) {
       if (saved.recovered) warn('Recovered workspace history from the encrypted mirror.');
       let records, damaged;
       if (snapshot?.history && keepHistory && direction !== 'clear') {
-        ({ records, damaged } = await history.maintain(state, snapshot.history, saved.legacy, verify));
+        ({ records, damaged } = await history.maintain(state, snapshot.history, verify));
       }
       if (!valid()) return;
-      if (snapshot && (saved.legacy || (saved.encrypted && !keepHistory) ||
+      if (snapshot && ((saved.encrypted && !keepHistory) ||
           records?.steps.length !== snapshot.history?.steps.length)) {
         await store(state, { ...snapshot, history: records });
       }
-      if (verify || saved.legacy) {
+      if (verify) {
         await state.assertLock?.();
         await vault.sweep(state);
         await history.prune(state, records);
