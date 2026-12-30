@@ -13,8 +13,8 @@ mod tests;
 
 pub(crate) use config::TargetDataConfig;
 pub use model::{ExportedTable, ExportedTablePayload, ExportedValue};
-pub(crate) use named::{named_row, write_named_table};
-pub(crate) use payload::build_exported_table_payload;
+pub(crate) use named::{can_borrow_row, named_row, write_named_table};
+pub(crate) use payload::{build_exported_table_payload, collection_row};
 pub(crate) use registry::RuntimeTableFormat;
 pub use runtime::RuntimeArtifactPlan;
 

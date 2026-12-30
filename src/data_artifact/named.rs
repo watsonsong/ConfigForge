@@ -130,16 +130,20 @@ pub(crate) fn named_row<'a>(
         Direct(BorrowedRow<'a>),
         Converted(std::collections::BTreeMap<String, super::ExportedValue>),
     }
-    if row.iter().all(|(key, value)| {
-        matches!(value.value, DataValue::Scalar(_))
-            || meta
-                .field(key)
-                .is_some_and(|field| can_borrow(&value.value, &field.linked_field))
-    }) {
+    if can_borrow_row(meta, row) {
         Ok(Row::Direct(BorrowedRow(row)))
     } else {
         Ok(Row::Converted(collection_row(meta, row)?))
     }
+}
+
+pub(crate) fn can_borrow_row(meta: &LinkedTableMeta<'_>, row: &ResolvedRow) -> bool {
+    row.iter().all(|(key, value)| {
+        matches!(value.value, DataValue::Scalar(_))
+            || meta
+                .field(key)
+                .is_some_and(|field| can_borrow(&value.value, &field.linked_field))
+    })
 }
 
 // Resolved rows already contain only present, visible fields in lexical order.

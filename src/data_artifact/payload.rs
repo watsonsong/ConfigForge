@@ -33,7 +33,7 @@ pub fn build_exported_table_payload(
     }
 }
 
-pub(super) fn collection_row(
+pub(crate) fn collection_row(
     table_meta: &LinkedTableMeta<'_>,
     row: &crate::data::ResolvedRow,
 ) -> Result<BTreeMap<String, ExportedValue>> {

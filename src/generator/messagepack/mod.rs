@@ -114,8 +114,66 @@ fn write_rows(
     out: &mut impl std::io::Write,
 ) -> Result<()> {
     for row in rows {
-        rmp_serde::encode::write_named(out, &crate::data_artifact::named_row(table.meta, row)?)
-            .map_err(encode_error)?;
+        if crate::data_artifact::can_borrow_row(table.meta, row) {
+            write_fields(row.iter(), out).map_err(|e| encode_error(e.into()))?;
+            continue;
+        }
+        rmp_serde::encode::write_named(
+            out,
+            &crate::data_artifact::collection_row(table.meta, row)?,
+        )
+        .map_err(encode_error)?;
+    }
+    Ok(())
+}
+
+// The named writer has checked the full shape before any bytes are sent.
+// Write string tokens directly, retaining the normal conversion for builtins.
+fn write_fields<'a>(
+    fields: impl ExactSizeIterator<Item = (&'a str, &'a crate::data::ResolvedValue)>,
+    out: &mut impl std::io::Write,
+) -> std::result::Result<(), rmp::encode::ValueWriteError> {
+    use crate::data::DataValue;
+    use rmp::encode::{write_map_len, write_str};
+    write_map_len(out, count(fields.len())?)?;
+    for (key, field) in fields {
+        write_str(out, key)?;
+        match &field.value {
+            DataValue::Struct(children) => write_fields(children.iter(), out)?,
+            DataValue::Array(values) => write_elements(values, out)?,
+            DataValue::Scalar(_) => write_str(out, &field.scalar_export_text().expect("scalar"))?,
+            _ => unreachable!("validated named row"),
+        }
+    }
+    Ok(())
+}
+
+fn count(len: usize) -> std::result::Result<u32, rmp::encode::ValueWriteError> {
+    u32::try_from(len).map_err(|_| {
+        rmp::encode::ValueWriteError::InvalidDataWrite(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "MessagePack collection exceeds u32 length",
+        ))
+    })
+}
+
+fn write_elements(
+    values: &[crate::data::ArrayElementValue],
+    out: &mut impl std::io::Write,
+) -> std::result::Result<(), rmp::encode::ValueWriteError> {
+    use crate::data::DataValue;
+    use rmp::encode::{write_array_len, write_str};
+    write_array_len(out, count(values.len())?)?;
+    for item in values {
+        match &item.value {
+            DataValue::Struct(children) => write_fields(children.iter(), out)?,
+            DataValue::Array(children) => write_elements(children, out)?,
+            DataValue::Scalar(_) => match &item.raw_value {
+                Some(raw) => write_str(out, raw)?,
+                None => write_str(out, &item.scalar_export_string().expect("scalar element"))?,
+            },
+            _ => unreachable!("validated named element"),
+        }
     }
     Ok(())
 }
@@ -171,7 +229,7 @@ mod tests {
         let model=MetaModel::from_toml_str(r#"
             [[structs]]
             name="Child"
-            fields=[{name="id",type="int"},{name="text",type="string"},{name="hidden",type="string",export=false}]
+            fields=[{name="id",type="int"},{name="text",type="string"},{name="hidden",type="string",export=false},{name="costs",type="int[]"}]
             [[tables]]
             name="items"
             sources=[{path="items.csv"}]
@@ -190,7 +248,7 @@ mod tests {
                 if i % 3 != 0 {
                     row.insert(
                         "list".into(),
-                        serde_json::json!([{"id":i,"text":text,"hidden":"no"}]).to_string(),
+                        serde_json::json!([{"id":i,"text":text,"hidden":"no","costs":["007",i,-1]}]).to_string(),
                     );
                 }
                 row
