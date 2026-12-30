@@ -13,6 +13,7 @@ on:
       - 'tools/microbench/**'
       - 'tools/*benchmark*.py'
       - 'tools/*performance_guard.py'
+      - 'tools/*performance_baseline.py'
       - 'tools/performance_summary.py'
       - '.github/workflows/performance.yml'
   workflow_dispatch:

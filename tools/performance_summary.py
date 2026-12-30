@@ -104,9 +104,9 @@ def write_summary(report, output, history):
                                  f"| {stats['cleanup_ms']} / {stats['max_cleanup_ms']} |")
     lines.extend(["", "### Stage timings", "",
                   "Median / P90 in µs. A dash means the stage was absent. "
-                  "Legacy ms traces retain their original precision. Load shared includes Read rows. Finish includes publication steps.", "",
-                  "| Case | Version | µs traces | Load shared | Read rows | Open | Preflight | Journal | Hints | Release | Finish |",
-                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
+                  "Legacy ms traces retain their original precision. Load shared includes Read rows. Finish includes publication steps. Diff includes Inputs, Inspect and Records.", "",
+                  "| Case | Version | µs traces | Load shared | Read rows | Open | Diff | Inputs | Inspect | Records | Preflight | Journal | Hints | Release | Finish |",
+                  "|---|---|" + "---:|" * 13])
     for prefix, run in (("", report), ("Recheck ", report["recheck"])):
         for case, series in run["cli"].items():
             for key, sample in series.items():
@@ -117,7 +117,8 @@ def write_summary(report, output, history):
                             return "—"
                         return f"{step['median']:g} / {step['p90']}"
                     values = " | ".join(cell(name) for name in (
-                        "load_shared_sources", "read_shared_rows", "open_publication", "publication_preflight",
+                        "load_shared_sources", "read_shared_rows", "open_publication", "publication_diff",
+                        "publication_inputs", "publication_inspect", "publication_records", "publication_preflight",
                         "publication_journal", "publication_hints", "publication_release", "finish_artifacts"))
                     lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
                                  f"| {stats.get('microsecond_traces', 0)}/{stats['samples']} | {values} |")

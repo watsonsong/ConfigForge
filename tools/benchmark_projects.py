@@ -4,6 +4,8 @@
 import argparse
 import hashlib
 import json
+import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -228,6 +230,14 @@ def run(args):
     binaries = [args.baseline_binary.resolve(), args.binary.resolve()]
     hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries]
     real = args.game_config is not None
+    if real:
+        machine = dict(system=platform.system(), release=platform.release(), arch=platform.machine(),
+                       cores=os.cpu_count(), memory="peak_working_set" if os.name == "nt" else "peak_rss",
+                       timer=time.get_clock_info("perf_counter").implementation)
+        fixture = hashlib.sha256()
+        for script in (Path(__file__), Path(__file__).with_name("benchmark.py")):
+            fixture.update(hashlib.sha256(script.read_bytes()).digest())
+        machine["fixture_sha256"] = fixture.hexdigest()
     multi = real or args.docs or bool(args.targets)
     reference = {}
     with tempfile.TemporaryDirectory() as directory:
@@ -285,6 +295,7 @@ def run(args):
                                 raise SystemExit("Unexpected schema document output set")
                             if real:
                                 result["input_sha256"] = original_digest
+                                result["machine"] = machine
                             if real or args.docs:
                                 current = document_snapshot(root)
                                 rewrites = sum(current[k] != v for k, v in documents.items())

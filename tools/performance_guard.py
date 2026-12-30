@@ -135,7 +135,8 @@ def publication_stats(group, variant):
     sync = durations("publication_sync")
     # Missing steps are distinct from genuine sub-millisecond (or zero) work.
     steps = {}
-    for name in ("load_shared_sources", "read_shared_rows", "open_publication", "publication_preflight",
+    for name in ("load_shared_sources", "read_shared_rows", "open_publication", "publication_diff",
+                 "publication_inputs", "publication_inspect", "publication_records", "publication_preflight",
                  "publication_journal", "publication_hints", "publication_release", "finish_artifacts"):
         values = [sum(trace_us(s) for s in trace if s.get("name") == name)
                   for trace in stages if any(s.get("name") == name for s in trace)]
@@ -160,7 +161,8 @@ def cli_series(records, phases, hashes=None, *, game=False):
     if len(records) != 2 * (pairs + 1) * len(phases):
         raise ValueError("unexpected number of CLI samples")
     if game:
-        if any(r["case"] != "game-config" or r["input_sha256"] != records[0]["input_sha256"]
+        if any(r.get("machine") != records[0].get("machine") or r["case"] != "game-config"
+               or r["input_sha256"] != records[0]["input_sha256"]
                for r in records):
             raise ValueError("inconsistent GameConfig inputs")
         for r in records:

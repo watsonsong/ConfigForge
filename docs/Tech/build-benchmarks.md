@@ -392,9 +392,27 @@ python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-
 - 每个样本先累加各批次的写入、同步和复核耗时。摘要中只有每个样本均有独立同步计时时才展示该组同步 P90。准备阶段包括同步，不能重复相加。
 - Criterion 的 `encoding/resolve` 保留连续重复的嵌套 JSON，`encoding/resolve_varied` 逐行改变嵌套 id。两者均解析和释放 8,192 行。解析组的 4 个原有用例也有重复值，解释结果时应同时查看变化输入。
 
+## 分平台真实项目基线
+
+在同一台机器、磁盘和虚拟机配置上重复运行。将旧版和候选版的 release 可执行文件以及只读输入目录传给同一份脚本。每轮热身 1 对，再交替运行 10 对，等待跨秒的时间不计入 CLI。每轮保存到不同文件。
+
+```sh
+for n in 1 2
+do
+  python3 tools/benchmark_projects.py --baseline-binary "$OLD" --binary "$NEW" \
+    --game-config "$GAME" --game-update --cross-second --stable-docs \
+    --repeat 11 --jobs 4 > "game-$n.jsonl" || exit 1
+done
+python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jsonl > reference.json
+```
+
+后续使用新的日志，在最后一条命令中加 `--reference reference.json`，输出另存。也可指定[归档基线](../Archive/2026-12-30-platform-publication.json)，其中 `macos-arm64-apfs`、`parallels-arm64-ntfs`、`vfkit-arm64-ext4` 仅标识本次测试环境。迁移机器或存储、更换虚拟机配置时请另取标识。工具核对系统、发行版本、架构、核心数、时钟、内存口径、脚本摘要、工程输入和各阶段产物。每轮用同一对不同的二进制，跨版本允许更换二进制。脚本或工程变化时需重新校准。
+
+`batches` 保留每轮旧版与候选中位数及该轮触发的告警，检查多峰分布时应先看分轮数据。`ratios` 是当前候选除以历史候选的墙钟中位数、P90 和峰值内存中位数之比，仅辅助观察。正式判定仍用同机配对与独立复测。Linux 的直接子进程 wait4 可能包含 exec 前的启动器峰值。各阶段读数相同或明显偏高时，另跑一组用轻量的 `/usr/bin/time -v` 包裹 CLI，读取 Maximum resident set size（KiB），单列这组内存，保留原计时。微秒表中 Diff 包含 Inputs、Inspect 和 Records，分别用于定位输入准备、文件检查和清单整理。
+
 ## 跨平台与长期趋势
 
-[第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
+[第十八阶段三平台对照](../Archive/2026-12-30-platform-publication.md) · [第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
 
 - CLI trace 先按整数微秒累计同名步骤，再转换到毫秒。旧版本只提供毫秒时按其原精度比较。阶段摘要另列微秒覆盖率和中位数 / P90，缺失与零用时分开。读取行属于共享加载，发布子项属于完成阶段。端到端计时继续从启动子进程到回收，包含 CLI 启动与退出。RSS 的阶段定位依赖 trace 写入时间和采样间隔，不能推断微秒级内存峰值。
 - 实测前核对输入摘要、每个阶段的产物摘要及工作线程数。文件路径按区分大小写的路径分量排序，在 Windows 和 Unix 上使用同一顺序。只复制配置和输入文件的内容，避免将原文件的只读属性带到要修改的副本。虚拟机在本地临时盘完成计时，不用共享目录做输出。分平台记录基线、候选、计时器、架构和内存指标。两轮样本只用于校准本机，不据此调整其他运行器的阈值。
