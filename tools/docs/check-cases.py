@@ -93,3 +93,8 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         subprocess.run([sys.executable, "cases/run.py", name, "--output", "demo-" + name,
                         "--cli", binary], cwd=work, check=True,
                        env=dict(os.environ, CARGO_TARGET_DIR=str(Path(work) / "target")))
+        if name == "review":
+            actual = json.loads((Path(work) / "demo-review/review-result.json").read_text(encoding="utf-8"))
+            expected = json.loads(Path(__file__).with_name("review-result.json").read_text(encoding="utf-8"))
+            if actual != expected:
+                raise RuntimeError(f"Quest replay differs from the shipped CLI and Lua reader: {actual}")

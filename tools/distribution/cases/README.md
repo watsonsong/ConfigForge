@@ -12,6 +12,8 @@ python3 cases/run.py review --output ore-review
 
 Compare `client.json` and `server.json` for direct references, then `impact.json` for indirect dependencies. Inspect `failure.json` for the invalid item 404. Compare `before.json` and `after.json` via `diff.json`. The generated Lua module must return `5001  2003  Health Herb`.
 
+`review-result.json` records the verified field change, runtime files and Lua readback. Compare the baseline and repaired exports in the same directory.
+
 先看两端引用和间接依赖，再看缺失道具 404 的报错和修复前后的快照差异。`Review.toml` 仅供快照使用。进入 `ore-review` 执行 `lua review.lua` 可以再次验证客户端读回。源码仓库从根目录运行 `python3 tools/distribution/cases/run.py review --cli target/debug/config-forge --output ore-review`。
 
 ## Sword / 铁剑

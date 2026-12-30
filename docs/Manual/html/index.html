@@ -425,6 +425,37 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 .swordDemo button[data-value="150"]{border-color:#ffbe80;color:#ffdaa4}
 .swordNext{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px}
 .swordNext a{color:#aef1df;font:600 14px system-ui}
+
+.questReview{padding:32px 0;overflow-wrap:anywhere;line-height:1.6}
+.questReview h2{margin:5px 0 8px;font-size:clamp(23px,3vw,32px);line-height:1.3}
+.questReview p{margin:8px 0 16px}
+.questReview [hidden]{display:none!important}
+.questReview button{font:600 14px/1.5 system-ui;cursor:pointer;padding:8px 12px;border:1px solid #bed6d4;background:white;color:#23485a;border-radius:8px}
+.questReview button:hover{border-color:#00776d}
+.questReview button[aria-pressed=true],.questReview .reviewNext{background:#086c64;border-color:#086c64;color:white}
+.reviewSteps,.reviewSides,.reviewActions,.reviewFiles,.reviewDiff{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reviewSteps button{flex:1 1 auto}
+.reviewCost{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 0;font:14px ui-monospace,monospace}
+.reviewCost select{padding:8px 10px;border:1px solid #78a9a7;color:#102d45;background:#fff;border-radius:7px;max-width:100%;font:600 15px system-ui}
+.reviewBody{padding:18px;background:#edf7f5;border:1px solid #c5ded9;border-radius:12px;margin:12px 0}
+.reviewBody p:last-child{margin-bottom:0}
+.reviewSides strong{margin-right:auto}
+.reviewBody ul{padding:0;margin:12px 0;list-style:none}
+.reviewBody li{display:grid;grid-template-columns:1fr 1.3fr 1.4fr;gap:6px;padding:7px 10px;font-size:14px}
+.reviewBody li.selected{background:#c8eee4;border-radius:6px;color:#07594f}
+.reviewBody li span,.reviewFiles span,.reviewError,.reviewOutput{font:14px/1.6 ui-monospace,monospace}
+.reviewFiles{margin:12px 0}
+.reviewFiles span,.reviewDiff ins,.reviewDiff del,.reviewError,.reviewOutput{border-radius:6px;padding:6px 10px;background:white}
+.reviewDiff del,.reviewError,.reviewError a{color:#90311b;background:#ffebdd}
+.reviewDiff ins{background:#c8eee4;color:#07594f;text-decoration:none}
+.reviewOutput{color:#aef1df;background:#102d45}
+.reviewActions{justify-content:space-between}
+@media(max-width:680px){
+  .reviewBody{padding:12px}
+  .reviewBody li{grid-template-columns:1fr;gap:0}
+  .reviewSides strong{width:100%}
+  .reviewSteps button{padding:6px 8px;font-size:13px}
+}
 </style>
 <link rel="sitemap" type="application/xml" href="https://watsonsong.github.io/ConfigForge/sitemap.xml">
 </head>
@@ -904,6 +935,84 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
     <a href="#design-0">用 CLI 导出并读回 →</a></div></fieldset></form>
   </div>
   <section class="proof"><div class="proofLinks"><a href="#editing-quest-5001"><strong>3 张表 · 4 处引用 ↗</strong>保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。</a><a href="#design-9c"><strong>34 种内置校验器 ↗</strong>发现权重求和漏检的空掉落池。</a><a href="#runtime"><strong>14 种导出类型 ↗</strong>用生成的 C# 或 C++ 代码查出任务消耗。</a></div></section>
+  <section class="questReview" aria-label="Quest 5001">
+    <small>QUEST 5001　/　标准工程实测回放</small>
+    <h2>只改一笔任务消耗，会影响谁？</h2>
+    <p>把第一笔消耗从铁矿石换成药草，保留原奖励。</p>
+    <div class="reviewSteps"><button type="button" data-step="试填 404 →">1 · 查引用</button><button type="button" data-step="改为 2003 →">2 · 定位报错</button><button type="button" data-step="查看增量导出 →">3 · 比较修复</button><button type="button" data-step="用 Lua 读回 →">4 · 增量导出</button><button type="button" data-step="重新体验 ↺">5 · 运行时</button></div>
+    <label class="reviewCost"><b>quests.csv:3</b> costs[0].item_id
+      <select>
+        <option value="2001">2001 · Iron Ore</option>
+        <option value="404">404 · 不存在的道具</option>
+        <option value="2003">2003 · Health Herb</option>
+      </select>
+    </label>
+    <div class="reviewBody" aria-live="polite">
+      <div data-panel>
+        <div class="reviewSides"><strong>2001 · Iron Ore</strong>
+          <button type="button" data-side="client">客户端 · 4</button>
+          <button type="button" data-side="server">服务端 · 3</button></div>
+        <ul><li  class="">
+    <b>game_rules</b>
+    <span>starter_item_ids[0]</span><span>game_rules_gameplay.csv:4</span></li><li  class="">
+    <b>loot_pools</b>
+    <span>item_id</span><span>loot_pools.csv:3</span></li><li  class="selected">
+    <b>quests · 5001</b>
+    <span>costs[0].item_id</span><span>quests.csv:3</span></li><li data-only="client" class="">
+    <b>quests · 5002</b>
+    <span>costs[0].item_id</span><span>quests.csv:4</span></li></ul>
+        <p data-only="client">客户端间接影响 5001 → <b>5002 / 5003</b> · 有依赖的任务未必需要改表。</p>
+        <p hidden data-only="server">任务 5002 仅客户端可见。这里展示服务端直接引用。</p>
+      </div>
+      <div data-panel hidden>
+        <b>预检未通过 · 客户端</b>
+        <p class="reviewError">2001 → 404　<a href="#error-codes-cf_validation_foreign_key">CF_VALIDATION_FOREIGN_KEY ↗</a></p>
+        道具表中没有这个 ID。预检失败，原有游戏数据保持不变。
+      </div>
+      <div data-panel hidden>
+        <b>快照差异 · 客户端</b>
+        <p class="reviewDiff"><del>− 2001 · Iron Ore</del> <ins>+ 2003 · Health Herb</ins></p>
+        复检通过。对比两次有效的客户端快照，仅此字段改变。奖励中的铁矿石仍然保留。
+      </div>
+      <div data-panel hidden>
+        <strong>4 个文件更新 · 37 个未重写</strong>
+        <div class="reviewFiles"><span>quests.bin</span><span>quests.json</span><span>quests.msgpack</span><span>quests.lua</span></div>
+        重新构建客户端。仅统计数据与 Lua 输出。其余文件的内容与修改时间均未变化。
+      </div>
+      <div data-panel hidden>
+        <b>Lua 读回客户端产物</b>
+        <p class="reviewOutput">5001　→　2003　→　Health Herb</p>
+        按任务 ID 查第一笔消耗，再按道具 ID 查名称。两次查询都经过生成的代码。
+      </div>
+    </div>
+    <div class="reviewActions"><button class="reviewNext" type="button"></button>
+      <a href="#editing-quest-5001">用 CLI 和 Lua 复现 →</a></div>
+    <script>(function mountReview(root) {
+  const cost = root.querySelector('select');
+  const steps = [...root.querySelectorAll('[data-step]')];
+  const panels = [...root.querySelectorAll('[data-panel]')];
+  const next = root.querySelector('.reviewNext');
+  const targets = [...root.querySelectorAll('[data-side]')];
+  let index;
+  function side(name) {
+    for (const button of targets) button.setAttribute('aria-pressed', button.dataset.side === name);
+    for (const item of root.querySelectorAll('[data-only]')) item.hidden = item.dataset.only !== name;
+  }
+  function show(i) {
+    index = i;
+    cost.selectedIndex = Math.min(i,2);
+    steps.forEach((step,n) => step.setAttribute('aria-pressed', n===i));
+    panels.forEach((panel,n) => panel.hidden = n!==i);
+    next.textContent = steps[i].dataset.step;
+    if (!i) side('client');
+  }
+  targets.forEach(button => button.onclick = () => side(button.dataset.side));
+  steps.forEach((button,i) => button.onclick = () => show(i));
+  cost.onchange = () => show(cost.selectedIndex);
+  next.onclick = () => show((index+1)%steps.length);
+  show(0);
+})(document.currentScript.parentElement)</script>
+  </section>
   <section class="explore splitDemo">
     <div><small>CLIENT / SERVER　双端校验</small>
       <h2>同一张表，为什么只在客户端报错？</h2>
@@ -1539,7 +1648,8 @@ python3 tools/benchmark_projects.py --xlsx --rows 500000 --jobs 4 --rebuild --ba
 <span class="hljs-built_in">cd</span> ore-review</code></pre>
 <p>看到 <code>PASS review</code> 时，目录里已经是修复版。下面按顺序复盘。手动重做时，先用 <code>quests-before.csv</code> 覆盖 <code>data/quests.csv</code>，再执行第 1 步。</p>
 <p><strong>1 · 保存客户端基线</strong>　快照需要可见主索引。脚本仅在 <code>Review.toml</code> 的元数据副本中，给按序号读取的两张名字表复用姓氏表的 <code>by_value</code> 索引。前后快照用同一配置。查询、校验和导出沿用原工程。</p>
-<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> snapshot <span class="hljs-attr">--project</span> Review.toml <span class="hljs-attr">--target</span> client &gt; before.json</code></pre>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client
+<span class="hljs-title">config-forge</span> snapshot <span class="hljs-attr">--project</span> Review.toml <span class="hljs-attr">--target</span> client &gt; before.json</code></pre>
 <p><strong>2 · 对照直接引用</strong>　客户端 4 处，服务端 3 处。任务 5002 仅客户端可见。两端都指向 <code>quests.csv</code> 第 3 行任务 5001 的 <code>costs[0].item_id</code>。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--table</span> items <span class="hljs-attr">--key</span> 2001 <span class="hljs-attr">--diagnostic-format</span> json &gt; client.json
 <span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> server <span class="hljs-attr">--table</span> items <span class="hljs-attr">--key</span> 2001 <span class="hljs-attr">--diagnostic-format</span> json &gt; server.json</code></pre>
@@ -1554,6 +1664,7 @@ python3 tools/benchmark_projects.py --xlsx --rows 500000 --jobs 4 --rebuild --ba
 <p><strong>6 · 从导出结果读回</strong>　重新构建，再运行 <code>review.lua</code>。Lua 从 1 开始计数。预期输出 <code>5001  2003  Health Herb</code>，验证的是新生成的客户端模块。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client
 lua review.lua</code></pre>
+<p>对比两次导出的客户端数据和 Lua 模块，4 个文件更新，37 个文件内容与修改时间未变。打开 <code>review-result.json</code> 查看清单。这里验证的是写盘结果，不能据此推断跳过了解析或校验。</p>
 <pre class="syntax"><code class="language-lua"><span class="hljs-built_in">package</span>.<span class="hljs-built_in">path</span> = <span class="hljs-string">&quot;out/client_lua/?.lua;out/client_lua/?/init.lua;&quot;</span> .. <span class="hljs-built_in">package</span>.<span class="hljs-built_in">path</span>
 <span class="hljs-keyword">local</span> game = <span class="hljs-built_in">require</span>(<span class="hljs-string">&quot;reference_game_config&quot;</span>)
 <span class="hljs-keyword">local</span> quest = game.quests().get_by_id(<span class="hljs-number">5001</span>)
@@ -16004,7 +16115,8 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <span class="hljs-built_in">cd</span> ore-review</code></pre>
 <p>After <code>PASS review</code> the copy contains the fix. To replay the steps below, first copy <code>quests-before.csv</code> over <code>data/quests.csv</code>.</p>
 <p><strong>1 · Capture the client baseline</strong>　Snapshots need visible primary indexes. Only the metadata copy used by <code>Review.toml</code> adds the surname table’s <code>by_value</code> index to two ordinal name pools. Use this view for both snapshots and the original project for queries, validation and export.</p>
-<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> snapshot <span class="hljs-attr">--project</span> Review.toml <span class="hljs-attr">--target</span> client &gt; before.json</code></pre>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client
+<span class="hljs-title">config-forge</span> snapshot <span class="hljs-attr">--project</span> Review.toml <span class="hljs-attr">--target</span> client &gt; before.json</code></pre>
 <p><strong>2 · Compare direct references</strong>　Four client references and three server references. Quest 5002 is client-only. Both targets point to quest 5001 at <code>quests.csv</code> row 3, <code>costs[0].item_id</code>.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client <span class="hljs-attr">--table</span> items <span class="hljs-attr">--key</span> 2001 <span class="hljs-attr">--diagnostic-format</span> json &gt; client.json
 <span class="hljs-title">config-forge</span> refs <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> server <span class="hljs-attr">--table</span> items <span class="hljs-attr">--key</span> 2001 <span class="hljs-attr">--diagnostic-format</span> json &gt; server.json</code></pre>
@@ -16019,6 +16131,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 <p><strong>6 · Read the export</strong>　Rebuild and run <code>review.lua</code>. Lua arrays start at 1. Expect <code>5001  2003  Health Herb</code> from the newly generated client module.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> ConfigForge.toml <span class="hljs-attr">--target</span> client
 lua review.lua</code></pre>
+<p>Compare the two client builds. 4 data or Lua files changed and 37 kept their contents and timestamps. See <code>review-result.json</code> for the list. File reuse alone does not show whether parsing or validation ran.</p>
 <pre class="syntax"><code class="language-lua"><span class="hljs-built_in">package</span>.<span class="hljs-built_in">path</span> = <span class="hljs-string">&quot;out/client_lua/?.lua;out/client_lua/?/init.lua;&quot;</span> .. <span class="hljs-built_in">package</span>.<span class="hljs-built_in">path</span>
 <span class="hljs-keyword">local</span> game = <span class="hljs-built_in">require</span>(<span class="hljs-string">&quot;reference_game_config&quot;</span>)
 <span class="hljs-keyword">local</span> quest = game.quests().get_by_id(<span class="hljs-number">5001</span>)

@@ -318,6 +318,44 @@ async function exerciseLesson() {
   }
 }
 
+function exerciseReview() {
+  const root = document.querySelector('.questReview');
+  const pick = selector => root.querySelector(selector);
+  const cost = pick('select');
+  const next = pick('.reviewNext');
+  const check = (index, value, token) => {
+    const visible = [...root.querySelectorAll('[data-panel]')].filter(el=>!el.hidden);
+    if (visible.length!==1 || visible[0]!==root.querySelectorAll('[data-panel]')[index] ||
+        cost.value!==value || !visible[0].textContent.includes(token) || root.scrollWidth>root.clientWidth+1)
+      throw Error('Quest review step '+index+' '+value);
+  };
+  check(0,'2001','quests.csv:3');
+  if (root.querySelectorAll('li:not([hidden])').length!==4) throw Error('Client references');
+  pick('[data-side=server]').click();
+  if (root.querySelectorAll('li:not([hidden])').length!==3 || !pick('li[data-only]').hidden)
+    throw Error('Server reference visibility');
+  next.click();
+  check(1,'404','CF_VALIDATION_FOREIGN_KEY');
+  if (!pick('.reviewError a').hash.endsWith('cf_validation_foreign_key')) throw Error('Diagnostic link');
+  cost.value = '2003';
+  cost.dispatchEvent(new Event('change'));
+  check(2,'2003','Health Herb');
+  next.click();
+  check(3,'2003','quests.lua');
+  if (root.querySelectorAll('.reviewFiles span').length!==4) throw Error('Quest files');
+  next.click();
+  check(4,'2003','Health Herb');
+  if (!pick('.reviewActions a').hash.endsWith('quest-5001')) throw Error('Review guide');
+  next.click();
+  check(0,'2001','5003');
+  if (pick('li[data-only]').hidden) throw Error('Review did not reset');
+  pick('[data-step]:last-child').click();
+  cost.value='404';
+  cost.dispatchEvent(new Event('change'));
+  check(1,'404','CF_VALIDATION_FOREIGN_KEY');
+  pick('[data-step]').click();
+}
+
 function exerciseCase() {
   const input = document.getElementById('query');
   const result = document.getElementById('result');
@@ -699,6 +737,7 @@ for (const edition of selected) {
         getComputedStyle(document.querySelector('.cfs-' + kind)).color);
       if (new Set(colors).size !== colors.length) throw Error('Missing CFS colors');
     }
+    if (${['Manual','en','zh-CN'].includes(edition)}) (${exerciseReview})();
     if (${isCase}) {
       if (${!edition.includes('/')} && !document.querySelector('form.swordDemo')) throw Error('No sword preview');
       await (${exerciseLesson})();

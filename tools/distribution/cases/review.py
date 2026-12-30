@@ -1,5 +1,6 @@
 """Change one quest cost and verify its provenance, semantic diff and Lua output."""
 import csv
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -23,6 +24,13 @@ def snapshot_project(work):
     (work / "Review.toml").write_text(project.replace('"meta/', '"review-meta/'), encoding="utf-8")
 
 
+def runtime_files(work):
+    # Reports and code are separate from the data loaded by the game.
+    out = work / "out"
+    return {p.relative_to(out).as_posix(): (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+            for folder in ("client_data", "client_lua") for p in (out / folder).rglob("*") if p.is_file()}
+
+
 def review(work, binary, lua):
     commands = json.loads((HERE / "review.json").read_text(encoding="utf-8"))
 
@@ -37,6 +45,8 @@ def review(work, binary, lua):
 
     snapshot_project(work)
     run("snapshot", "before.json")
+    run("build")
+    baseline = runtime_files(work)
     field = "costs[0].item_id"
     for target, count in (("client", 4), ("server", 3)):
         refs = run(target, target + ".json")["references"]
@@ -45,6 +55,8 @@ def review(work, binary, lua):
         if (len(refs) != count or ("quest_id=5002" in locations) != (target == "client")
                 or location["source_path"] != "quests.csv" or location["source_row_number"] != 3):
             raise RuntimeError(f"Unexpected {target} references: {refs}")
+        if target == "server":
+            server_keys = sorted(r["record_key"] for r in refs)
         print(f"{target}: {count} direct references")
     edges = run("impact", "impact.json")["impact"]["references"]
     indirect = [r["record"]["key"] for r in edges if r["depth"] == 2 and r["record"]["table"] == "quests"]
@@ -73,11 +85,14 @@ def review(work, binary, lua):
         path.write_bytes(b"".join(lines))
         if item == 404:
             errors = run("check", "failure.json", failure=True)["diagnostics"]
-            if not any(d["code"] == "CF_VALIDATION_FOREIGN_KEY" and d["record_key"] == "quest_id=5001"
+            failure = next((d for d in errors if d["code"] == "CF_VALIDATION_FOREIGN_KEY" and d["record_key"] == "quest_id=5001"
                        and d["current_value"] == "404" and d["location"]["field"] == field
                        and d["location"]["source_path"] == "quests.csv"
-                       and d["location"]["source_row_number"] == 3 for d in errors):
+                       and d["location"]["source_row_number"] == 3), None)
+            if failure is None:
                 raise RuntimeError(errors)
+            if runtime_files(work) != baseline:
+                raise RuntimeError("Failed preview modified shipped data")
             print(f"quests.csv:3 {field} = 404 → CF_VALIDATION_FOREIGN_KEY")
         else:
             run("check")
@@ -88,6 +103,19 @@ def review(work, binary, lua):
         raise RuntimeError(changes)
     print(f"quests 5001 {field}: 2001 → 2003", flush=True)
     run("build")
+    repaired = runtime_files(work)
+    if baseline.keys() != repaired.keys():
+        raise RuntimeError("Unexpected runtime file set after repair")
+    changed = sorted(name for name in baseline if baseline[name][0] != repaired[name][0])
+    if not changed or any(baseline[name] != repaired[name] for name in baseline if name not in changed):
+        raise RuntimeError("Expected quest updates without rewriting unchanged data")
+    print(f"Runtime files: {len(changed)} changed, {len(baseline)-len(changed)} unchanged")
     shutil.copyfile(HERE / "review.lua", work / "review.lua")
-    subprocess.run([lua, "review.lua"], cwd=work, check=True)
+    result = subprocess.check_output([lua, "review.lua"], cwd=work, encoding="utf-8").strip()
+    print(result)
+    summary = dict(serverKeys=server_keys, dependents=sorted(key[0] for key in indirect),
+                   code=failure["code"], invalid=failure["current_value"], quest=changes[0]["record"]["key"][0],
+                   change=changes[0]["fields"][0],
+                   changed=changed, unchanged=len(baseline)-len(changed), runtime=result.split("\t"))
+    (work / "review-result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print("PASS review")

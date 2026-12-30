@@ -202,6 +202,17 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 
 [review.json](../../tools/distribution/cases/review.json) 保存 CLI 参数，[review.lua](../../tools/distribution/cases/review.lua) 保存客户端读回代码。[双语步骤](../../tools/docs/review.mjs)和[运行脚本](../../tools/distribution/cases/review.py)共用两者。执行 [check-cases.py](../../tools/docs/check-cases.py) 会从实际示例包运行 `review`，检查目标差异、引用来源、二跳依赖、外键失败、单字段变更和 Lua 读回。更改名字表或快照主键要求时复核 `snapshot_project`。Wiki 码表从同页错误标题提取，首页和错误字典共用 `quest-5001` 锚点。
 
+[首页回放记录](../../tools/docs/review-result.json)只保存运行时观测结果，客户端引用明细直接读取已有的 `references.json`。变更标准工程后，在仓库根目录执行以下命令，检查差异后再更新记录。不要把每次运行的耗时、绝对路径或修改时间写入回放文件。
+
+```sh
+python3 tools/agent_work.py run -- sh -ec '
+  python3 tools/distribution/cases/run.py review --cli target/debug/config-forge --output "$AGENT_WORK/ore"
+  diff -u tools/docs/review-result.json "$AGENT_WORK/ore/review-result.json"
+'
+```
+
+若差异符合预期，在同一临时任务中用 `cp "$AGENT_WORK/ore/review-result.json" tools/docs/review-result.json` 替换 `diff` 命令。重建手册与 Pages，再执行 `check-cases.py`，确保解压后的真实脚本、网页回放和 Lua 输出一致。Chrome 回归覆盖两端引用切换、错误码链接、修复、文件更新、读回和重新开始。
+
 ### 试用入口与子命令
 
 - [下载路径](../../tools/docs/downloads.mjs)把仓库中的示例下载入口转换为构建期链接。仓库原文保留同次 main CI 的路径，独立 Pages 使用同目录示例，正式手册和 Wiki 使用固定标签的完整示例。修改下载文案时同步更新映射，并用 `check-public.py` 检查两种语言的实际目标。

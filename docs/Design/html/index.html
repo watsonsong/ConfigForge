@@ -1094,7 +1094,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p><strong>本地实现</strong>　30 对分章中有 24 对包含明确对应的小节，共 312 对小节。三组教程的 18 个实验通过讲义标识双向定位。关联查询、校验器与引擎接入按任务配对。没有对应步骤时切换入口提示将回到章首。五个英文案例均可返回英文案例列表，中文互动实验另列。</p>
 <p>刷新时优先恢复当前历史记录的小节和偏移。重新打开不带锚点的离线文件时，若浏览器允许本地存储且原小节仍存在，快速开始提供继续阅读入口。显式链接优先。只在本机保存小节标识，不保存表格输入或搜索词到本地存储。体积、耗时和验收条件见<a href="../../Tech/documentation-maintenance.md#阅读位置与双语映射">阅读位置与双语映射</a>。</p>
 <h3 id="design-0-第九阶段--从公开试用到接入自己的工程">第九阶段 · 从公开试用到接入自己的工程</h3>
-<p><strong>状态</strong>　基于 <code>cf0b6e9</code> 规划。9.1、9.2 已推送，9.3 已在本地实施。公开部署仍待验收。9.4 的互动部分留待后续。保留 README、Pages、Wiki、离线手册的分工和稳定地址。继续使用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成流程</a>。以下把首次上线、同版下载和游戏接入分开验收。</p>
+<p><strong>状态</strong>　基于 <code>cf0b6e9</code> 规划。9.1、9.2 已推送，9.3 已提交，9.4 已在本地实施。公开部署仍待验收。保留 README、Pages、Wiki、离线手册的分工和稳定地址。继续使用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成流程</a>。以下把首次上线、同版下载和游戏接入分开验收。</p>
 <h4 id="design-0-91--p0-让公开入口与可用构建一致">9.1 · P0 让公开入口与可用构建一致</h4>
 <p>规划时匿名检查发现，<a href="https://github.com/watsonsong/ConfigForge/blob/main/README.md">公开英文 README</a>和<a href="https://github.com/watsonsong/ConfigForge/blob/main/README.zh-CN.md">中文 README</a>首屏仍指向未上线的站点。<a href="https://watsonsong.github.io/ConfigForge/">Pages 首页</a>、英文首页、中文快速开始、站点地图和游戏案例 ZIP 返回 404。<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a>跳回仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新版</a>跳到发布列表。本地 README 已提供源码路径，铁剑脚本读回 JSON 和 Lua 均通过。提交和线上可用分开记录。</p>
 <p><a href="https://github.com/watsonsong/ConfigForge/actions/runs/52573467680">规划时的 main 推送构建</a>的 Windows x64 打包步骤失败，仍有部分附件。仅凭步骤名无法确定根因。<a href="https://github.com/watsonsong/ConfigForge/actions/runs/52544853573">当时的成功构建</a>对应 <code>d73ec017</code>，该提交的打包代码尚无当前 <code>examples.json</code> 和铁剑读回脚本。只引导读者寻找绿色构建会选到旧包。</p>
@@ -1128,6 +1128,8 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li><a href="../../../tools/docs/benchmark.json">公开样本</a>已改用<a href="../../Archive/2026-12-30-incremental.md">增量构建对照</a>中的 Excel 单工作表实测，三种格式一次导出。历史 CSV 样本与<a href="../../Archive/2026-12-30-throughput.md">宽表和多格式实测</a>保留在归档。用候选发布版本按<a href="../../Tech/build-benchmarks.md#更新公开样本">统一口径</a>复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。</li>
 <li><strong>验收</strong>　390 和 1280 像素宽度都能从首页看到一次影响分析、定位故障、打开修复和读回步骤。预览与下载包的实际输出核对一致。首屏保留一个可复现样本，详情按需展开，发布构建不自动重跑性能测试。</li>
 </ul>
+<p><strong>本地进展</strong>　双语首页和单文件手册使用<a href="../../../tools/docs/review.mjs">同一组件</a>。用户可切换客户端和服务端，选择原值、失效 ID 或修复值，逐步查看外键错误、快照差异、写盘清单和 Lua 结果。错误码直达字典，复现入口直达任务 5001。浏览器只回放由 CLI 和 Lua 核验的有限状态，不执行本地命令。</p>
+<p><strong>统计边界</strong>　任务案例只统计 <code>out/client_data</code> 和 <code>out/client_lua</code>。成功构建后按内容摘要识别变更，用时间戳核对其他文件未被改写。单字段变更只说明记录差异。不能据此推断只做了单表解析或跳过了跨表校验。Excel 的独立单表重建性能按<a href="../../Tech/build-benchmarks.md#更新公开样本">基准方法</a>单列。</p>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>

@@ -3,6 +3,7 @@ import { updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
 import { scenarios, swordPanel, editorIntro, caseSettings, caseView, pageName } from './game-cases.mjs';
+import { reviewPanel } from './review.mjs';
 import {userSource, evidence, highlights} from './reference.mjs';
 import { taskStart, chapters as manual, tutorials, navigationTitle } from './manual.mjs';
 import { renderPublic, sourceUrl } from './render-public.mjs';
@@ -184,6 +185,7 @@ function render({ user, chapters, output: relative }) {
     .replace('<!-- sword -->', () => swordPanel(false,'#design-0'))
     .replace('<!-- highlights -->', () => highlights(false, labData, key =>
       '#' + manual.find(([, , page]) => page === key)[1]))
+    .replace('<!-- quest-review -->', () => reviewPanel(false,labData,'#editing-quest-5001','#error-codes-cf_validation_foreign_key'))
     .replace('<!-- editor -->', () => editorIntro(false,'#first-project-'))
     .replace('<!-- game-cases -->', () => scenarios.map(([id, {zh}]) => {
       const [title, question] = zh[0].split(' · ');

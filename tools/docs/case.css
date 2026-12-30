@@ -38,3 +38,34 @@
 .swordDemo button[data-value="150"]{border-color:#ffbe80;color:#ffdaa4}
 .swordNext{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:16px}
 .swordNext a{color:#aef1df;font:600 14px system-ui}
+
+.questReview{padding:32px 0;overflow-wrap:anywhere;line-height:1.6}
+.questReview h2{margin:5px 0 8px;font-size:clamp(23px,3vw,32px);line-height:1.3}
+.questReview p{margin:8px 0 16px}
+.questReview [hidden]{display:none!important}
+.questReview button{font:600 14px/1.5 system-ui;cursor:pointer;padding:8px 12px;border:1px solid #bed6d4;background:white;color:#23485a;border-radius:8px}
+.questReview button:hover{border-color:#00776d}
+.questReview button[aria-pressed=true],.questReview .reviewNext{background:#086c64;border-color:#086c64;color:white}
+.reviewSteps,.reviewSides,.reviewActions,.reviewFiles,.reviewDiff{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reviewSteps button{flex:1 1 auto}
+.reviewCost{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 0;font:14px ui-monospace,monospace}
+.reviewCost select{padding:8px 10px;border:1px solid #78a9a7;color:#102d45;background:#fff;border-radius:7px;max-width:100%;font:600 15px system-ui}
+.reviewBody{padding:18px;background:#edf7f5;border:1px solid #c5ded9;border-radius:12px;margin:12px 0}
+.reviewBody p:last-child{margin-bottom:0}
+.reviewSides strong{margin-right:auto}
+.reviewBody ul{padding:0;margin:12px 0;list-style:none}
+.reviewBody li{display:grid;grid-template-columns:1fr 1.3fr 1.4fr;gap:6px;padding:7px 10px;font-size:14px}
+.reviewBody li.selected{background:#c8eee4;border-radius:6px;color:#07594f}
+.reviewBody li span,.reviewFiles span,.reviewError,.reviewOutput{font:14px/1.6 ui-monospace,monospace}
+.reviewFiles{margin:12px 0}
+.reviewFiles span,.reviewDiff ins,.reviewDiff del,.reviewError,.reviewOutput{border-radius:6px;padding:6px 10px;background:white}
+.reviewDiff del,.reviewError,.reviewError a{color:#90311b;background:#ffebdd}
+.reviewDiff ins{background:#c8eee4;color:#07594f;text-decoration:none}
+.reviewOutput{color:#aef1df;background:#102d45}
+.reviewActions{justify-content:space-between}
+@media(max-width:680px){
+  .reviewBody{padding:12px}
+  .reviewBody li{grid-template-columns:1fr;gap:0}
+  .reviewSides strong{width:100%}
+  .reviewSteps button{padding:6px 8px;font-size:13px}
+}

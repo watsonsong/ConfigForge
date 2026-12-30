@@ -1,3 +1,4 @@
+import { reviewPanel } from './review.mjs';
 import { metadata } from './sharing.mjs';
 import { checkSearch } from './check-search.mjs';
 import { pairHeadings } from './reading.mjs';
@@ -131,6 +132,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       if (!key) {
         const targets = en ? 'Why does a quest disappear on the server?' : '为什么同一个任务在服务端消失了？';
         article = article.replace('</p>', () => '</p>' + swordPanel(en,'quick-start/') + highlights(en,labData,page=>base+url(lang,page)) +
+          reviewPanel(en,labData,'editing/#quest-5001','errors/#cf_validation_foreign_key') +
           '<h2>'+targets+'</h2><p>'+(en ? 'Switch targets and break a prerequisite to see which side fails validation.' :
           '切换客户端和服务端，再试着制造失效的前置任务引用。')+'</p>' +
           demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +

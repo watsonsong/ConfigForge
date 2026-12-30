@@ -1,0 +1,31 @@
+{
+  "serverKeys": [
+    "<object>",
+    "pool_id=100,entry_id=1",
+    "quest_id=5001"
+  ],
+  "dependents": [
+    "5002",
+    "5003"
+  ],
+  "code": "CF_VALIDATION_FOREIGN_KEY",
+  "invalid": "404",
+  "quest": "5001",
+  "change": {
+    "after": "2003",
+    "before": "2001",
+    "path": "costs[0].item_id"
+  },
+  "changed": [
+    "client_data/binary/quests.bin",
+    "client_data/json/quests.json",
+    "client_data/msgpack/quests.msgpack",
+    "client_lua/reference_game_config/quests.lua"
+  ],
+  "unchanged": 37,
+  "runtime": [
+    "5001",
+    "2003",
+    "Health Herb"
+  ]
+}
