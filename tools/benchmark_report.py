@@ -7,17 +7,22 @@ import math
 from pathlib import Path
 import re
 
-from benchmark import CASES, trace_us
+from benchmark import CASES, trace_us, unique_object, validate_trace
 
 WORKLOADS = ("heavy", "multi", "text", "million", "large", "ten-million")
 STAGES = ("prepare_export_branches", "validate_data", "generate_data_artifacts", "finish_artifacts")
 
 
 def collect(directory, revision, cpu, rustc):
+    if not all(isinstance(s, str) and s.strip() for s in (revision, cpu, rustc)):
+        raise ValueError("missing benchmark metadata")
     report = dict(revision=revision, cpu=cpu, rustc=rustc, samples={})
     for case in WORKLOADS:
         with (directory / f"{case}.jsonl").open() as stream:
-            records = [json.loads(line) for line in stream]
+            records = [json.loads(line, object_pairs_hook=unique_object) for line in stream]
+        if any(not isinstance(r, dict) or any(type(r.get(k)) is not int for k in ("jobs", "sample"))
+               for r in records):
+            raise ValueError(f"{case}: malformed sample")
         expected = [(jobs, sample) for jobs in (1, 4) for sample in range(6)]
         if sorted((r["jobs"], r["sample"]) for r in records) != expected:
             raise ValueError(f"{case}: expected samples 0..5 for jobs 1 and 4")
@@ -35,12 +40,14 @@ def collect(directory, revision, cpu, rustc):
                     or type(record["seconds"]) not in (float, int)
                     or any(v is not None and (type(v) is not int or v < 0)
                            for v in (record["input_blocks"], record["output_blocks"]))
+                    or not record["input_bytes"] or not record["artifact_bytes"]
+                    or record["artifacts"] != (3 * record["tables"] + 2 if case == "multi" else record["tables"])
                     or record["iteration"] != 0
                     or (record["tables"], record["rows"], record["width"]) != CASES[case]
                     or (case == "heavy" and record["heavy_rules"] != "all")):
                 raise ValueError(f"{case}: unexpected workload or measurement mode")
             for field in ("binary_sha256", "artifacts_sha256"):
-                if not re.fullmatch("[a-f0-9]{64}", record[field]):
+                if not isinstance(record[field], str) or not re.fullmatch("[a-f0-9]{64}", record[field]):
                     raise ValueError(f"{case}: invalid {field}")
             for field in ("binary_sha256", "platform", "tables", "rows", "width", "input_bytes",
                           "artifacts", "artifact_bytes", "artifacts_sha256"):
@@ -54,14 +61,11 @@ def collect(directory, revision, cpu, rustc):
                     raise ValueError(f"{case}: invalid {field}")
                 series.setdefault(field, []).append(record[field])
             stages = {}
-            seen = set()
-            for stage in record["trace"]["stages"]:
-                name = stage["name"]
-                if name in seen:
-                    raise ValueError(f"{case}: duplicate stage {name}")
-                seen.add(name)
-                if stage["status"] == "succeeded":
-                    stages[name] = trace_us(stage) / 1000
+            for stage in validate_trace(record["trace"])["stages"]:
+                if stage.get("status") != "succeeded":
+                    raise ValueError(f"{case}: unsuccessful stage")
+                if stage["name"] in STAGES:
+                    stages[stage["name"]] = trace_us(stage) / 1000
             if not set(STAGES) <= stages.keys():
                 raise ValueError(f"{case}: missing successful stages")
             for name in STAGES:

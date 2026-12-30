@@ -78,10 +78,10 @@ class BenchmarkReportTest(unittest.TestCase):
                 dict(case=case, tables=tables, rows=rows, width=width, jobs=jobs, sample=i,
                      input_blocks=0, output_blocks=0, stderr_bytes=0, report_bytes=0,
                      iteration=0, binary_sha256="a"*64, artifacts_sha256="b"*64,
-                     input_bytes=100, artifacts=tables, artifact_bytes=300, platform="test",
+                     input_bytes=100, artifacts=3*tables+2 if case == "multi" else tables, artifact_bytes=300, platform="test",
                      seconds=6-i, peak_rss_bytes=jobs*100+i,
-                     trace=dict(stages=[dict(name=name, status="succeeded", duration_us=i * 1000)
-                                        for name in STAGES]))
+                     trace=dict(total_duration_us=24000, stages=[dict(name=name, started_at_us=j*6000, status="succeeded", duration_us=i * 1000)
+                                        for j, name in enumerate(STAGES)]))
                 for i in reversed(range(6)) for jobs in (4, 1)
             ]
             if case == "heavy":
@@ -95,6 +95,22 @@ class BenchmarkReportTest(unittest.TestCase):
 
     def collect(self):
         return collect(self.directory, "rev", "cpu", "rustc")
+
+    def test_consistently_empty_or_wrong_outputs(self):
+        for field in ("artifacts", "artifact_bytes", "input_bytes"):
+            self.file.write_text("\n".join(json.dumps(dict(r, **{field: 0})) for r in self.records))
+            with self.assertRaises(ValueError):
+                self.collect()
+        self.save()
+        self.file.write_text(self.file.read_text().replace('{"case"', '{"case":"bad","case"', 1))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.collect()
+
+    def test_publication_batches(self):
+        stage = dict(name="publication_write", started_at_us=0, duration_us=1, status="succeeded")
+        self.records[0]["trace"]["stages"].extend([stage, stage])
+        self.save()
+        self.collect()
 
     def test_rules_are_explicit_and_heavy_only(self):
         path = self.directory / "heavy.jsonl"
@@ -116,7 +132,9 @@ class BenchmarkReportTest(unittest.TestCase):
 
     def test_rejects_mixed_or_incomplete_series(self):
         trace = self.records[0]["trace"]["stages"]
-        for changes in (dict(trace=dict(stages=trace + trace[:1])), dict(interleave_ids=0),
+        for changes in (dict(trace=dict(total_duration_us=24000, stages=trace + trace[:1])),
+                        dict(trace=dict(total_duration_us=1, stages=trace)),
+                        dict(trace=dict(total_duration_us=24000, stages=[dict(trace[0], started_at_us=False), *trace[1:]])), dict(interleave_ids=0),
                         dict(unexpected=False), dict(iteration=False), dict(sample=0), dict(heavy_rules="all"), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
                         dict(output_format="bin"), dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
             with self.subTest(changes=changes):

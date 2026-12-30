@@ -542,4 +542,7 @@ cargo test --lib million_row_index_profile -- --ignored --nocapture
 
 The public report requires `heavy_rules` set to `all` on every heavy sample. Other workloads must omit it. Regenerate incomplete samples before aggregation.
 
-公开样本必须使用 benchmark.py 默认测量字段，只有 heavy 提供 heavy_rules=all。汇总拒绝额外字段、重复阶段和缺少成功阶段的记录，包括显式传入 interleave_ids=0 的记录。
+公开样本必须使用 benchmark.py 默认测量字段，只有 heavy 提供 heavy_rules=all。汇总拒绝额外字段、重复的非分批阶段和缺少成功阶段的记录，包括显式传入 interleave_ids=0 的记录。
+
+公开样本要求输入和产物字节数均为正。普通组每表一个 JSON，multi 每表三份数据，另有 Rust 和 TypeScript 各一份。采集与汇总均拒绝重复 JSON 键、重复的非分批阶段以及超出总耗时的微秒区间。公开组各阶段必须成功。
+publication_write、publication_sync 和 publication_prepare 可按批次出现多次，保留原始区间，不参与单阶段汇总。

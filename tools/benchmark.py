@@ -187,13 +187,31 @@ def trace_us(record, field="duration"):
     return value
 
 
-def read_trace(path):
-    trace = json.loads(path.read_bytes())
-    trace_us(trace, "total_duration")
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return obj
+
+
+def validate_trace(trace):
+    if not isinstance(trace, dict) or not isinstance(trace.get("stages"), list) or not trace["stages"]:
+        raise ValueError("missing trace stages")
+    total = trace_us(trace, "total_duration")
+    seen = set()
     for stage in trace["stages"]:
-        trace_us(stage, "started_at")
-        trace_us(stage)
+        if not isinstance(stage, dict) or not total or trace_us(stage, "started_at") + trace_us(stage) > total:
+            raise ValueError("invalid trace stage interval")
+        name = stage.get("name")
+        if not isinstance(name, str) or not name.strip() or (name in seen and name not in {
+                "publication_write", "publication_sync", "publication_prepare"}):
+            raise ValueError("invalid or duplicate stage")
+        seen.add(name)
     return trace
+
+
+def read_trace(path):
+    return validate_trace(json.loads(path.read_bytes(), object_pairs_hook=unique_object))
 
 
 def stage_samples(trace, samples, trace_written_ns):
