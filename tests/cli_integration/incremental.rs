@@ -996,6 +996,10 @@ fields=[{name="id",type="int",required=true}]
 [[tables.fragments]]
 name="extra"
 fields=[{name="comment",type="string"}]
+[[tables]]
+name="links"
+sources=[{provider="xlsx",path="links.xlsx",sheet="only"}]
+fields=[{name="id",type="int",required=true,foreign_key={target_table="items",target_index="pk"}}]
 "#,
     );
     for target in ["client", "server"] {
@@ -1016,6 +1020,7 @@ file_name="tables"
     fs::write(root.join("project.toml"), project).unwrap();
     let first = root.join("a.xlsx");
     let second = root.join("b.xlsx");
+    write_single(&root.join("links.xlsx"), 2);
     write_single(&first, 1);
     write_single(&second, 2);
     let run = || {
@@ -1045,10 +1050,29 @@ file_name="tables"
             assert_eq!(s["duration_ms"], duration / 1000);
             assert!(start + duration <= total);
         }
+        let duration = |name: &str| {
+            stages.iter().find(|s| s["name"] == name).unwrap()["duration_us"]
+                .as_u64()
+                .unwrap()
+        };
+        let children = duration("publication_inputs")
+            + duration("publication_inspect")
+            + duration("publication_records");
+        assert!(duration("publication_diff") >= children);
+        assert!(duration("finish_artifacts") >= duration("publication_diff"));
         let load = stages
             .iter()
             .find(|s| s["name"] == "load_shared_sources")
             .unwrap();
+        if hits == 1 {
+            assert!(
+                load["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("reused_dependencies=1"),
+                "{load}"
+            );
+        }
         assert!(
             load["detail"]
                 .as_str()
@@ -1074,6 +1098,14 @@ file_name="tables"
     write_single(&first, 3);
     write_single(&second, 3);
     run().assert().failure();
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    // Changing a key must revalidate a consumer even when its raw rows
+    // were reconstructed from a previously successful source index.
+    write_single(&second, 4);
+    run()
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("links"));
     assert_eq!(fs::read(&path).unwrap(), expected);
     write_single(&second, 2);
     let hint = fs::read_dir(root.join(".configforge"))

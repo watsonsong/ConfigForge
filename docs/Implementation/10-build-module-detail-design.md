@@ -200,8 +200,8 @@ link → plan_artifacts → read_shared
 
 - 公共摘要绑定版本、目标、标签、Meta 和项目信息。每个任务继续绑定类型、名称、目录和选项。改变解析、默认值、渲染或输出语义时升级 `mixed-v1`。不含自定义文件头的 Rust 或 Unreal C++ 任务按整组计划路径探测。生成器仍执行预检，仅跳过命中文件的渲染。
 - [工作簿探测](../../src/build/mixed_reuse/workbooks.rs)要求每个目标都满足上述混合导出条件，只有一个需要数据的任务且为默认 JSON，没有资源种类，所有数据源均为 XLSX 提供方。最多支持 128 个不同路径，每个文件的快照预算为 32 MiB 除以路径数。读取失败、长度变化或超限时，在登记任何工作簿命中之前回到原读取路径。上限仅约束压缩输入，不含解压、校验和产物内存。
-- 每个路径在本次构建中读取一次，完整字节计算 SHA-256，再按需从同一份字节打开一次工作簿。多张工作表共享读取器。任一页变化会使使用该文件的表重新检查。表摘要覆盖所有使用方的来源，包括片段和覆盖来源。按 `workbook-links-v1` 绑定表摘要、直接引用表名和内容，再叠加各目标公共摘要与任务配置。仅当所有使用方都命中才允许跳过该表。解释规则有变化时升级版本。
-- 对需要加载的多文件 Collection，只有指定工作表并声明了片段的基础来源才尝试[片段索引](../../src/data/xlsx/fragment.rs)。索引键绑定 `xlsx-index-v1`、包版本、来源路径、工作表、表头与起始行，另用 SHA-256 绑定键、完整工作簿摘要和索引内容。改变 XLSX 解释方式时升级该版本。命中只重建原始行。目标、片段标签、覆盖次序、主键和引用校验继续使用本次计划。
+- 快照批次只解析一次数据根目录。每个来源仍要做词法边界检查，解析完整路径并核对真实根目录，从已核对的路径读取，诊断保留原路径。不能确认时回退。每个路径在本次构建中读取一次，完整字节计算 SHA-256，再按需从同一份字节打开一次工作簿。多张工作表共享读取器。任一页变化会使使用该文件的表重新检查。表摘要覆盖所有使用方的来源，包括片段和覆盖来源。按 `workbook-links-v1` 绑定表摘要、直接引用表名和内容，再叠加各目标公共摘要与任务配置。仅当所有使用方都命中才允许跳过该表。解释规则有变化时升级版本。
+- 对需要加载的 Collection，尝试索引多文件表声明了片段的来源，以及该表直接引用或被引用的其他单文件表的来源。后者不要求片段标签，只扩展一层，不沿依赖图继续扩散。两类都只允许指定工作表的基础记录来源。详见[片段索引](../../src/data/xlsx/fragment.rs)。索引键绑定 `xlsx-index-v1`、包版本、来源路径、工作表、表头与起始行，另用 SHA-256 绑定键、完整工作簿摘要和索引内容。改变 XLSX 解释方式时升级该版本。命中只重建原始行。目标、片段标签、覆盖次序、主键和引用校验继续使用本次计划。
 - 从未打开的快照中限量解压 `xl/worksheets/sheet1.xml` 作为字节来源，最多 256 KiB。首次依照正常解析结果，在 XML 中按物理列顺序匹配全部表头和原文，仅保存偏移、长度、物理列号和行号，含表头最多 4096 格。任何值无法逐字匹配、工作簿已打开、输入变化、索引不合法或超限，都可直接使用正常读取器。恢复时检查偏移顺序、UTF-8 边界和表格形状，按本次快照的路径重建行列位置。受信本地提示的边界见[发布实现](07-artifact-module-detail-design.md)。
 - 依赖取自链接后的表外键、字段和嵌套或片段的固定引用，包含跨表比较使用的关系。允许字段 range、string_length、unique_within_list 和固定 foreign_key，允许表 compare、cross_table_compare、fragment_presence 和 arithmetic。对象表、有警告的表和带 continuous 或 group_count 的表始终加载。未知规则、动态分支引用回退到原路径。将未命中与必须加载的表作为起点，沿出边递归补齐真实行，环内表只访问一次。已命中的 JSON 仍可省去渲染。
 - 其余命中表保留空行占位和来源顺序，不执行行解析或逐行校验，不再按空行计算提示。所有登记的路径和正式文件摘要仍须在发布前复核。`load_shared_sources.detail` 记录不同路径数 `workbooks` 和实际省去行读取的表数 `skipped_tables`。后者按表名去重，与目标数无关。
@@ -231,7 +231,7 @@ link → plan_artifacts → read_shared
 
 ### 10.4a Build tracing / metrics
 
-`finish_artifacts` 仍为最后一项且包含发布子步骤。按完成顺序可见 `publication_diff`（含收尾和清单差异）、`publication_preflight`（事务和路径检查）、`publication_journal`（预写日志的编码、写入、同步和改名）、`publication_clone`（克隆路径）或 `publication_write`（批次写入，含混合批次内的克隆）、`publication_sync`（仅独立同步批次）、`publication_prepare`（剩余准备和摘要）、`publication_apply`（含提交决定）与 `publication_cleanup`。分批发布时写入、同步和复核可重复出现，按样本累加同名步骤。macOS 的独立同步计时包含批内预同步和逐文件完整同步。仅列出已完成的步骤，失败状态看父阶段，父子耗时不能相加。
+`finish_artifacts` 仍为最后一项且包含发布子步骤。按完成顺序可见 `publication_diff`（从开始收尾到生成差异，包含准备受保护输入 `publication_inputs`、并行检查路径和内容 `publication_inspect`、汇总文件及清单变更 `publication_records`）、`publication_preflight`（事务和路径检查）、`publication_journal`（预写日志的编码、写入、同步和改名）、`publication_clone`（克隆路径）或 `publication_write`（批次写入，含混合批次内的克隆）、`publication_sync`（仅独立同步批次）、`publication_prepare`（剩余准备和摘要）、`publication_apply`（含提交决定）与 `publication_cleanup`。分批发布时写入、同步和复核可重复出现，按样本累加同名步骤。macOS 的独立同步计时包含批内预同步和逐文件完整同步。仅列出已完成的步骤，失败状态看父阶段，父子耗时不能相加。
 
 当前实现不引入通用 DAG executor，但 `build_target_with_trace()` 会在阶段式 executor 的稳定边界记录轻量 trace；`build_target()` 仍作为兼容 wrapper 返回原有错误类型：
 

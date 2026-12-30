@@ -238,19 +238,47 @@ impl DataLoader {
         source: &DataSourcePlan,
         limit: u64,
     ) -> Option<(PathBuf, Vec<u8>)> {
-        use std::{fs::File, io::Read};
         let path = resolve_source_path(&self.data_root, source).ok()?;
+        let bytes = Self::snapshot_bytes(&path, limit)?;
+        Some((path, bytes))
+    }
+
+    // Scope the root to one batch of existing files. Resolve every leaf,
+    // including symlinks, before opening its checked canonical spelling.
+    // Ambiguous paths and errors use the ordinary diagnostic-producing loader.
+    pub(crate) fn snapshot_batch(
+        &self,
+        limit: u64,
+    ) -> Option<impl Fn(&DataSourcePlan) -> Option<(PathBuf, Vec<u8>)> + Sync> {
+        let root = lexical_normalize_path(&self.data_root);
+        let boundary = root.canonicalize().ok()?;
+        Some(move |source: &DataSourcePlan| {
+            let path = lexical_normalize_path(&root.join(&source.path));
+            if !path.starts_with(&root) {
+                return None;
+            }
+            let canonical = path.canonicalize().ok()?;
+            if !canonical.starts_with(&boundary) {
+                return None;
+            }
+            let bytes = Self::snapshot_bytes(&canonical, limit)?;
+            Some((path, bytes))
+        })
+    }
+
+    fn snapshot_bytes(path: &Path, limit: u64) -> Option<Vec<u8>> {
+        use std::{fs::File, io::Read};
         let meta = path.metadata().ok()?;
         if !meta.is_file() || meta.len() > limit {
             return None;
         }
         let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
-        File::open(&path)
+        File::open(path)
             .ok()?
             .take(meta.len() + 1)
             .read_to_end(&mut bytes)
             .ok()?;
-        (bytes.len() as u64 == meta.len()).then_some((path, bytes))
+        (bytes.len() as u64 == meta.len()).then_some(bytes)
     }
 
     pub(crate) fn parse_snapshot(

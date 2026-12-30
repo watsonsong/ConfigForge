@@ -31,6 +31,8 @@ pub(in crate::build) struct Workbooks {
     fragments: BTreeSet<String>,
     indexes: Option<crate::artifact::FragmentIndexes>,
     hits: AtomicUsize,
+    neighbors: BTreeSet<String>,
+    neighbor_hits: AtomicUsize,
 }
 
 struct Dependencies<'a> {
@@ -129,11 +131,12 @@ impl Workbooks {
         }
         // Bound total additional compressed input, including concurrent reads.
         let limit = 32 * 1024 * 1024 / paths.len() as u64;
+        let snapshot = loader.snapshot_batch(limit)?;
         let files = pool.install(|| {
             paths
                 .into_par_iter()
                 .map(|(key, s)| {
-                    let (path, bytes) = loader.snapshot(s, limit)?;
+                    let (path, bytes) = snapshot(s)?;
                     let digest = Sha256::digest(&bytes).into();
                     Some((
                         key.clone(),
@@ -197,12 +200,29 @@ impl Workbooks {
             .filter(|name| !required.contains(name.as_str()))
             .cloned()
             .collect();
-        let fragments = inputs
+        let fragments: BTreeSet<String> = inputs
             .iter()
             .filter(|(_, paths)| paths.len() > 1)
             .map(|(&name, _)| name.to_owned())
             .collect();
+        // Revalidating a fragment can require both its referenced tables
+        // and direct consumers. Reuse only their raw rows, never a prior
+        // validation verdict. Bound the index to one hop in either direction.
+        let mut neighbors = BTreeSet::new();
+        for (&name, refs) in &links {
+            if fragments.contains(name) {
+                neighbors.extend(
+                    refs.iter()
+                        .filter(|&&r| !fragments.contains(r))
+                        .map(|&r| r.to_owned()),
+                );
+            } else if refs.iter().any(|&r| fragments.contains(r)) {
+                neighbors.insert(name.to_owned());
+            }
+        }
         Some(Self {
+            neighbors,
+            neighbor_hits: AtomicUsize::new(0),
             fragments,
             hits: AtomicUsize::new(0),
             indexes: sink.fragment_indexes(),
@@ -220,9 +240,10 @@ impl Workbooks {
             ));
         }
         let book = &self.files[&source.path];
+        let neighbor = self.neighbors.contains(&source.table_name);
         if let Some(indexes) = &self.indexes
-            && self.fragments.contains(&source.table_name)
-            && !source.fragments.is_empty()
+            && (neighbor
+                || (self.fragments.contains(&source.table_name) && !source.fragments.is_empty()))
             && source.layout == crate::data::DataSourceLayout::CollectionRecords
             && source.role == crate::data::SourceRole::Base
             && let Some(sheet) = &source.sheet
@@ -251,7 +272,12 @@ impl Workbooks {
                 && binding(text) == hash
                 && let Some(table) = book.reader.read_fragment(source, &xml, text)
             {
-                self.hits.fetch_add(1, Ordering::Relaxed);
+                let counter = if neighbor {
+                    &self.neighbor_hits
+                } else {
+                    &self.hits
+                };
+                counter.fetch_add(1, Ordering::Relaxed);
                 return Ok(table);
             }
             let table = book.reader.read(source)?;
@@ -272,6 +298,12 @@ impl Workbooks {
         let count = self.files.len();
         self.files.clear();
         let mut detail = format!("workbooks={count}, skipped_tables={}", self.skipped.len());
+        if !self.neighbors.is_empty() {
+            detail.push_str(&format!(
+                ", reused_dependencies={}",
+                self.neighbor_hits.load(Ordering::Relaxed)
+            ));
+        }
         if !self.fragments.is_empty() {
             detail.push_str(&format!(
                 ", reused_fragments={}",

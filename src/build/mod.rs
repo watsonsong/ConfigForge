@@ -351,14 +351,19 @@ fn build_target_inner(
     let started = trace.started_at;
     let mut steps = Vec::new();
     let result = trace.record("finish_artifacts", detail, || {
-        let mut previous = std::time::Instant::now();
+        let diff_start = std::time::Instant::now();
+        let mut previous = diff_start;
         cpu_pool.install(|| {
             sink.finish_traced(&mut |name| {
                 let now = std::time::Instant::now();
                 steps.push(BuildTraceStage::timed(
                     name,
                     started,
-                    previous,
+                    if name == "publication_diff" {
+                        diff_start
+                    } else {
+                        previous
+                    },
                     now,
                     BuildTraceStageStatus::Succeeded,
                     None,

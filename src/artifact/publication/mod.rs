@@ -605,15 +605,41 @@ impl Publication {
             return Err(conflict(&self.root, "incremental output plan changed"));
         }
         let boundary = ConflictRoot::new(&self.root);
+        if !direct {
+            mark("publication_inputs");
+        }
         let inspected = ordered_results(entries, |_, entry| {
             let Some((target, task)) = &tasks[&entry.path] else {
                 return Ok(None);
             };
             let path = self.relative(&entry.path)?;
             let meta = check_output(&self.root, &path)?;
-            let key = checked_output_key(&boundary, &self.root, &path, &entry.path, meta.as_ref())?;
-            self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
             let dest = self.root.join(&path);
+            // The only owner on a fresh Unix publication is the lock.
+            // An absent destination cannot alias its inode. Still check
+            // every parent, protected input and the journal preflight.
+            let fresh = cfg!(unix)
+                && !direct
+                && meta.is_none()
+                && self.owners.len() == 1
+                && dest == entry.path;
+            if !fresh {
+                let key =
+                    checked_output_key(&boundary, &self.root, &path, &entry.path, meta.as_ref())?;
+                self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
+                // Windows input and ownership keys use the same folded
+                // canonical name. Never reuse a key across batches.
+                #[cfg(windows)]
+                if dest == entry.path {
+                    let ProtectedKeys::Paths(paths) = &protected;
+                    if paths.contains(&key) {
+                        return Err(conflict(&dest, "managed path overlaps a protected input"));
+                    }
+                } else {
+                    check_protected_output(&dest, &protected, meta.as_ref())?;
+                }
+            }
+            #[cfg(not(windows))]
             check_protected_output(&dest, &protected, meta.as_ref())?;
             let reused = self.reused_size(&entry.path).is_some();
             let sha256 = if reused {
@@ -624,7 +650,13 @@ impl Publication {
                 let source = if direct { &dest } else { &staged[&entry.path] };
                 checksum(source)?.ok_or_else(|| conflict(source, "missing generated file"))?
             };
-            let before = if direct { None } else { checksum(&dest)? };
+            // The destination already had its components and file type
+            // checked. Missing names are checked again during preflight.
+            let before = if direct || meta.is_none() {
+                None
+            } else {
+                checksum(&dest)?
+            };
             if reused && before.as_ref() != Some(&sha256) {
                 return Err(conflict(
                     &dest,
@@ -646,6 +678,9 @@ impl Publication {
                 },
             }))
         })?;
+        if !direct {
+            mark("publication_inspect");
+        }
         for (entry, file) in entries.iter_mut().zip(inspected) {
             let Some(InspectedFile {
                 target,
@@ -742,6 +777,7 @@ impl Publication {
         }
         changes.extend(manifests);
         if let Some(stage) = self.stage {
+            mark("publication_records");
             mark("publication_diff");
             if !changes.is_empty() {
                 transaction::commit(&self.root, changes, &sources, &self.protected, mark)?;

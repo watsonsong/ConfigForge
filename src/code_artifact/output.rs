@@ -55,7 +55,7 @@ pub(crate) fn write_code_to_sink(
     let mut writer = CheckedStreamingCodeWriter::new(stream, formatting);
     render(&mut writer)?;
     let stream = writer
-        .finish()
+        .finish_content()
         .map_err(|source| ConfigForgeError::WriteFile { path, source })?;
     stream.finish().map(|_| ())
 }

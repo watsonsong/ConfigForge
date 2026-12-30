@@ -557,3 +557,25 @@ fn fragment_index_restores_sparse_locations_and_rejects_bad_spans() {
             .is_none()
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn snapshot_batch_resolves_each_alias_and_honors_budget() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("data");
+    std::fs::create_dir(&root).unwrap();
+    let file = root.join("sources.xlsx");
+    let loader = DataLoader::new(&root);
+    let snapshot = loader.snapshot_batch(3).unwrap();
+    let source = source("only");
+    assert!(snapshot(&source).is_none());
+    std::fs::write(&file, b"abc").unwrap();
+    assert_eq!(snapshot(&source), Some((file.clone(), b"abc".to_vec())));
+    std::fs::write(&file, b"abcd").unwrap();
+    assert!(snapshot(&source).is_none());
+    let outside = tmp.path().join("outside.xlsx");
+    std::fs::write(&outside, b"abc").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(outside, &file).unwrap();
+    assert!(snapshot(&source).is_none());
+}

@@ -318,11 +318,13 @@ impl<W: Write> CheckedStreamingCodeWriter<W> {
         }
     }
 
-    pub fn finish(self) -> io::Result<W> {
+    // The artifact sink owns the final flush. Flushing here would spill
+    // small code outputs to disk immediately before stream.finish().
+    pub(super) fn finish_content(self) -> io::Result<W> {
         if let Some(error) = self.error {
             return Err(error);
         }
-        self.inner.finish()
+        self.inner.finish_content()
     }
 
     fn record(&mut self, result: io::Result<()>) {
@@ -492,7 +494,13 @@ impl<W: Write> StreamingCodeWriter<W> {
         Ok(())
     }
 
-    pub fn finish(mut self) -> io::Result<W> {
+    pub fn finish(self) -> io::Result<W> {
+        let mut output = self.finish_content()?;
+        output.flush()?;
+        Ok(output)
+    }
+
+    fn finish_content(mut self) -> io::Result<W> {
         if self.config.trailing_blank_line {
             self.ensure_trailing_blank_line();
         } else if self.config.trailing_newline {
@@ -501,7 +509,6 @@ impl<W: Write> StreamingCodeWriter<W> {
             self.pending_newlines = 0;
         }
         self.flush_pending_newlines()?;
-        self.output.flush()?;
         Ok(self.output)
     }
 
@@ -732,6 +739,32 @@ mod tests {
         let output = String::from_utf8(writer.finish().expect("writer should finish"))
             .expect("generated output should be utf8");
         assert_eq!(output, "let value = 1;\n\n");
+    }
+
+    #[test]
+    fn stream_owner_controls_the_only_flush() {
+        #[derive(Default)]
+        struct Count(usize, Vec<u8>);
+        impl Write for Count {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.1.write(bytes)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.0 += 1;
+                Ok(())
+            }
+        }
+        let mut sink =
+            CheckedStreamingCodeWriter::new(Count::default(), CodeWriterConfig::default());
+        sink.line("value");
+        let mut deferred = sink.finish_content().unwrap();
+        assert_eq!(deferred.0, 0);
+        deferred.flush().unwrap();
+        let mut ordinary = StreamingCodeWriter::new(Count::default(), CodeWriterConfig::default());
+        ordinary.line("value").unwrap();
+        let finished = ordinary.finish().unwrap();
+        assert_eq!(finished.0, 1);
+        assert_eq!(finished.1, deferred.1);
     }
 
     #[test]

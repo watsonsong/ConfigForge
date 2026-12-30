@@ -641,8 +641,8 @@ config-forge --project ConfigForge.toml --all-targets
 7. 按选定的写入模式处理产物。dry-run 返回写入计划，显式 trace 仍受路径检查约束。
 8. 如果传入 `--trace-tasks`，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 `failed`，未开始的后续阶段不会出现在 trace 中。单目标构建的 `run_exporters` 包含分支准备（`prepare_export_branches`）以及按需执行的归一化（`normalize_data`）、校验（`validate_data`）和数据产物生成（`generate_data_artifacts`）。分析总耗时时不要重复累加父子阶段。
    - 总耗时 `total_duration_us`、阶段起点 `started_at_us` 和耗时 `duration_us` 使用同一单调时钟，以整数微秒记录。原有同名 `_ms` 字段继续向下取整。小于 1 ms 的工作在旧字段中可能为零。
-   - 多目标的 `load_shared_sources` 包含按需读取的 `read_shared_rows`。当表由多个工作簿组成时，`reused_fragments` 统计从当前工作簿通过位置索引恢复的片段数，仍须合并和校验。它与整表跳过数 `skipped_tables` 分开统计。
-   - `open_publication` 记录发布状态打开过程。`finish_artifacts` 内的 `publication_hints` 记录提交后的本地提示处理，`publication_release` 记录释放暂存资源的时间。
+   - 多目标的 `load_shared_sources` 包含按需读取的 `read_shared_rows`。当表由多个工作簿组成时，`reused_fragments` 统计从当前工作簿通过位置索引恢复的片段数，仍须合并和校验。对这种表直接引用的表和直接引用它的表，`reused_dependencies` 统计同样通过位置索引恢复的基础来源数。两项均与整表跳过数 `skipped_tables` 分开统计。
+   - `open_publication` 记录发布状态打开过程。`publication_diff` 包含输入保护与收尾准备（`publication_inputs`）、逐文件检查（`publication_inspect`）和整理变更与清单（`publication_records`）。`finish_artifacts` 内的 `publication_hints` 记录提交后的本地提示处理，`publication_release` 记录释放暂存资源的时间。
 9. 未声明的任务不产生对应输出。例如 MetaOnly-only target 不读取 Data。
 
 ### 6.6.1 报告参数与资源控制

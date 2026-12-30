@@ -41,12 +41,24 @@ pub(crate) fn filesystem_path_is_within_root(path: &Path, root: &Path) -> bool {
 pub(crate) fn filesystem_aware_path_key(path: &Path) -> Option<PathBuf> {
     let mut suffix = Vec::new();
     let mut ancestor = path;
-    while !ancestor.exists() {
-        let file_name = ancestor.file_name()?;
-        suffix.push(file_name.to_owned());
+    let mut key = loop {
+        // On Windows an existence check before canonicalizing an existing
+        // input opens the same path twice. Keep the cheaper Unix stat for
+        // missing directory trees.
+        #[cfg(windows)]
+        match ancestor.canonicalize() {
+            Ok(path) => break path,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) if !ancestor.exists() => {}
+            Err(_) => return None,
+        }
+        #[cfg(not(windows))]
+        if ancestor.exists() {
+            break ancestor.canonicalize().ok()?;
+        }
+        suffix.push(ancestor.file_name()?.to_owned());
         ancestor = ancestor.parent()?;
-    }
-    let mut key = ancestor.canonicalize().ok()?;
+    };
     for component in suffix.iter().rev() {
         key.push(component);
     }
