@@ -451,7 +451,8 @@ pub(super) fn execute_multiple(
     })?;
     let mut books = None;
     let mut recipes = Vec::new();
-    let (mut sources, groups) = trace.record("load_shared_sources", None, || {
+    let load_stage = trace.stages.len();
+    let (mut sources, groups) = trace.record_group("load_shared_sources", |children| {
         let mut reads = plans
             .iter()
             .zip(tags)
@@ -513,13 +514,14 @@ pub(super) fn execute_multiple(
             groups.push(start..end);
             start = end;
         }
-        let sources = rayon::iter::Either::Right(
-            loader.read_shared(reads, pool, probe, &|s| books.as_ref().map(|b| b.read(s)))?,
-        );
+        let sources =
+            rayon::iter::Either::Right(children.record("read_shared_rows", None, || {
+                loader.read_shared(reads, pool, probe, &|s| books.as_ref().map(|b| b.read(s)))
+            })?);
         Ok((sources, groups))
     })?;
     if let Some(books) = &mut books {
-        trace.stages.last_mut().unwrap().detail = Some(books.finish_read());
+        trace.stages[load_stage].detail = Some(books.finish_read());
     }
     let mut output = TargetPipelineOutput {
         warnings: Vec::new(),

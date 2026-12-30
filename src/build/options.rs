@@ -63,6 +63,7 @@ pub struct BuildTrace {
     pub jobs: usize,
     pub serial: bool,
     pub total_duration_ms: u128,
+    pub total_duration_us: u128,
     pub stages: Vec<BuildTraceStage>,
 }
 
@@ -71,6 +72,8 @@ pub struct BuildTraceStage {
     pub name: String,
     pub started_at_ms: u128,
     pub duration_ms: u128,
+    pub started_at_us: u128,
+    pub duration_us: u128,
     pub status: BuildTraceStageStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -90,6 +93,7 @@ impl BuildTrace {
             jobs: execution.jobs,
             serial: execution.serial,
             total_duration_ms: 0,
+            total_duration_us: 0,
             stages: Vec::new(),
         }
     }
@@ -168,6 +172,29 @@ pub(crate) enum TraceWrite {
     CreateNew,
     Suppress,
     Replace,
+}
+
+impl BuildTraceStage {
+    pub(super) fn timed(
+        name: &str,
+        origin: std::time::Instant,
+        start: std::time::Instant,
+        end: std::time::Instant,
+        status: BuildTraceStageStatus,
+        detail: Option<String>,
+    ) -> Self {
+        let started_at_us = start.duration_since(origin).as_micros();
+        let duration_us = end.duration_since(start).as_micros();
+        Self {
+            name: name.to_owned(),
+            started_at_ms: started_at_us / 1000,
+            duration_ms: duration_us / 1000,
+            started_at_us,
+            duration_us,
+            status,
+            detail,
+        }
+    }
 }
 
 #[cfg(test)]

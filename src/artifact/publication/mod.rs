@@ -5,6 +5,8 @@
 mod reuse;
 mod transaction;
 
+pub(crate) use reuse::FragmentIndexes;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
@@ -87,7 +89,7 @@ fn digest(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -270,7 +272,7 @@ fn checked_output_key(
         return Ok(super::path::file_identity_key(meta));
     }
     #[cfg(not(unix))]
-    let _ = meta;
+    let _ = (root, relative, meta);
     batch_conflict_key(Some(boundary), dest)
 }
 
@@ -739,21 +741,25 @@ impl Publication {
             }
         }
         changes.extend(manifests);
-        if let Some(mut stage) = self.stage {
+        if let Some(stage) = self.stage {
             mark("publication_diff");
             if !changes.is_empty() {
-                transaction::commit(
-                    &self.root,
-                    stage.dir()?,
-                    changes,
-                    &sources,
-                    &self.protected,
-                    mark,
-                )?;
+                transaction::commit(&self.root, changes, &sources, &self.protected, mark)?;
             }
-            for (hints, records) in reuse_records {
-                hints.save(&records);
+            // Distinct target manifests have independent hint files. Only
+            // publish hints after the transaction and cleanup both succeed.
+            if reuse_records.len() > 1 && rayon::current_thread_index().is_some() {
+                reuse_records
+                    .into_par_iter()
+                    .for_each(|(hints, records)| hints.save(&records));
+            } else {
+                for (hints, records) in reuse_records {
+                    hints.save(&records);
+                }
             }
+            mark("publication_hints");
+            drop(stage);
+            mark("publication_release");
             Ok(Some(summary))
         } else {
             Ok(None)
@@ -1143,7 +1149,15 @@ mod tests {
             for &(name, value) in files {
                 sink.write_text(root.join(name), value).unwrap();
             }
-            pool.install(|| sink.finish()).unwrap()
+            pool.install(|| {
+                sink.finish_traced(&mut |step| {
+                    if step == "publication_journal" {
+                        let staging = root.join(STATE).join("staging");
+                        assert_eq!(fs::read_dir(staging).unwrap().count(), 0);
+                    }
+                })
+            })
+            .unwrap()
         };
         publish(&[("same", "a"), ("update", "b"), ("remove", "c")]);
         let result = publish(&[("update", "new"), ("same", "a"), ("add", "d")]);

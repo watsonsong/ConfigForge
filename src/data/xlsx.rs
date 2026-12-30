@@ -20,6 +20,7 @@ use crate::{
 
 use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceMetadata};
 
+mod fragment;
 mod numeric;
 
 type Workbook = Xlsx<BufReader<File>>;

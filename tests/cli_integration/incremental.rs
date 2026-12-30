@@ -914,28 +914,7 @@ required=true
     // the unchanged referencing sheet, without installing the new parent.
     let published = root.join("server/parents.json");
     let before = fs::read(&published).unwrap();
-    {
-        use std::io::{Cursor, Read, Write};
-        let mut input = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-        let mut out = zip::ZipWriter::new(fs::File::create(&parent).unwrap());
-        for i in 0..input.len() {
-            let mut item = input.by_index(i).unwrap();
-            out.start_file(
-                item.name().unwrap().as_ref(),
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
-            if item.name().unwrap().as_ref() == "xl/worksheets/sheet1.xml" {
-                let mut sheet = String::new();
-                item.read_to_string(&mut sheet).unwrap();
-                out.write_all(sheet.replace("<v>1</v>", "<v>2</v>").as_bytes())
-                    .unwrap();
-            } else {
-                std::io::copy(&mut item, &mut out).unwrap();
-            }
-        }
-        out.finish().unwrap();
-    }
+    write_single(&parent, 2);
     run()
         .assert()
         .failure()
@@ -968,4 +947,148 @@ required=true
     fs::write(&output, vec![b'x'; original.len()]).unwrap();
     run().assert().failure();
     assert_eq!(fs::read(output).unwrap(), vec![b'x'; original.len()]);
+}
+
+fn write_single(parent: &Path, id: u32) {
+    use std::io::{Cursor, Read, Write};
+    let mut input =
+        zip::ZipArchive::new(Cursor::new(include_bytes!("../fixtures/xlsx/single.xlsx"))).unwrap();
+    let mut out = zip::ZipWriter::new(fs::File::create(parent).unwrap());
+    for i in 0..input.len() {
+        let mut item = input.by_index(i).unwrap();
+        out.start_file(
+            item.name().unwrap().as_ref(),
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        if item.name().unwrap().as_ref() == "xl/worksheets/sheet1.xml" {
+            let mut sheet = String::new();
+            item.read_to_string(&mut sheet).unwrap();
+            out.write_all(
+                sheet
+                    .replace("<v>1</v>", &format!("<v>{id}</v>"))
+                    .as_bytes(),
+            )
+            .unwrap();
+        } else {
+            std::io::copy(&mut item, &mut out).unwrap();
+        }
+    }
+    out.finish().unwrap();
+}
+
+#[test]
+fn indexed_fragments_keep_merge_validation_and_publication_in_sync() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut project = String::from(
+        r#"
+[project]
+input="."
+[[tables]]
+name="items"
+polymorphic=true
+primary_index="pk"
+indexes=[{name="pk",fields=["id"],unique=true,primary=true}]
+sources=[{provider="xlsx",path="a.xlsx",sheet="only",fragments=[]},
+{provider="xlsx",path="b.xlsx",sheet="only",fragments=["extra"]}]
+fields=[{name="id",type="int",required=true}]
+[[tables.fragments]]
+name="extra"
+fields=[{name="comment",type="string"}]
+"#,
+    );
+    for target in ["client", "server"] {
+        project.push_str(&format!(
+            r#"
+[[targets]]
+name="{target}"
+[[targets.exports]]
+type="json"
+output="{target}"
+[[targets.exports]]
+type="rust"
+output="{target}"
+file_name="tables"
+"#
+        ));
+    }
+    fs::write(root.join("project.toml"), project).unwrap();
+    let first = root.join("a.xlsx");
+    let second = root.join("b.xlsx");
+    write_single(&first, 1);
+    write_single(&second, 2);
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "project.toml",
+            "--all-targets",
+            "--jobs",
+            "4",
+            "--trace-tasks",
+            "trace.json",
+        ]);
+        cmd
+    };
+    let check = |hits| {
+        run().assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        let total = trace["total_duration_us"].as_u64().unwrap();
+        assert_eq!(trace["total_duration_ms"], total / 1000);
+        let stages = trace["stages"].as_array().unwrap();
+        for s in stages {
+            let start = s["started_at_us"].as_u64().unwrap();
+            let duration = s["duration_us"].as_u64().unwrap();
+            assert_eq!(s["started_at_ms"], start / 1000);
+            assert_eq!(s["duration_ms"], duration / 1000);
+            assert!(start + duration <= total);
+        }
+        let load = stages
+            .iter()
+            .find(|s| s["name"] == "load_shared_sources")
+            .unwrap();
+        assert!(
+            load["detail"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("reused_fragments={hits}")),
+            "{load}"
+        );
+    };
+    check(0);
+    write_single(&first, 3);
+    check(1);
+    let path = root.join("client/items.json");
+    let expected = fs::read(&path).unwrap();
+    assert_eq!(expected, fs::read(root.join("server/items.json")).unwrap());
+    write_single(&first, 2);
+    run()
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("duplicate"));
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    // Changing the indexed input must invalidate it even when the old rows
+    // would have hidden the duplicate.
+    write_single(&first, 3);
+    write_single(&second, 3);
+    run().assert().failure();
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    write_single(&second, 2);
+    let hint = fs::read_dir(root.join(".configforge"))
+        .unwrap()
+        .flatten()
+        .find(|e| {
+            e.file_name().to_string_lossy().starts_with("reuse-")
+                && fs::read_to_string(e.path()).unwrap().contains("XLSX1 ")
+        })
+        .unwrap()
+        .path();
+    let text = fs::read_to_string(&hint).unwrap();
+    assert!(text.contains("spans"));
+    fs::write(&hint, text.replace("spans", "other")).unwrap();
+    fs::remove_file(&path).unwrap();
+    check(0);
+    assert_eq!(fs::read(&path).unwrap(), expected);
 }

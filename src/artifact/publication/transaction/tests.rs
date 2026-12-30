@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
-use crate::artifact::publication::{digest, stage};
+use crate::artifact::publication::digest;
 
 fn staged_file(source: &Source) -> &Path {
     let Source::File(path) = source else {
@@ -131,12 +131,10 @@ fn failure_preparing_last_copy_preserves_finals_and_reclaims_siblings() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (journal, sources) = fixture(root);
-    let stage = stage(root).unwrap();
     fs::remove_file(staged_file(&sources[&journal.changes.last().unwrap().path])).unwrap();
     assert!(
         commit(
             root,
-            &stage,
             journal.changes,
             &sources,
             &BTreeSet::new(),
@@ -208,7 +206,6 @@ fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (journal, sources) = fixture(root);
-    let stage = stage(root).unwrap();
     // Two failures and a valid replacement exercise journal-order error selection
     // and cleanup of independently prepared files.
     let first = &sources[&journal.changes[0].path];
@@ -222,7 +219,6 @@ fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
         .install(|| {
             commit(
                 root,
-                &stage,
                 journal.changes,
                 &sources,
                 &BTreeSet::new(),
@@ -284,7 +280,6 @@ fn parallel_preflight_reports_first_conflict_without_starting_a_transaction() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (journal, sources) = fixture(root);
-    let stage = stage(root).unwrap();
     for name in ["changed", "removed"] {
         fs::write(root.join(name), "external").unwrap();
     }
@@ -296,7 +291,6 @@ fn parallel_preflight_reports_first_conflict_without_starting_a_transaction() {
         .install(|| {
             commit(
                 root,
-                &stage,
                 journal.changes,
                 &sources,
                 &BTreeSet::new(),
@@ -349,14 +343,12 @@ fn inline_replacement_requires_matching_digest_and_rolls_back_file_siblings() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (journal, mut sources) = fixture(root);
-    let stage = stage(root).unwrap();
     sources.insert(
         "changed".into(),
         Source::Memory(b"wrong".to_vec().into_boxed_slice()),
     );
     let error = commit(
         root,
-        &stage,
         journal.changes,
         &sources,
         &BTreeSet::new(),
@@ -407,11 +399,9 @@ fn staged_mismatch_after_fresh_preparation_never_publishes() {
     journal.changes[1].before = None;
     fs::remove_file(root.join("changed")).unwrap();
     fs::write(staged_file(&sources[Path::new("added")]), vec![0; 100_000]).unwrap();
-    let directory = stage(root).unwrap();
     let mut steps = Vec::new();
     let error = commit(
         root,
-        &directory,
         journal.changes,
         &sources,
         &BTreeSet::new(),

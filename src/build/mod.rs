@@ -302,15 +302,17 @@ fn build_target_inner(
         .open_sink();
     *trace_write = TraceWrite::Suppress;
     sink.protect_paths(inputs.iter().cloned(), trace_path)?;
-    sink.set_publication(cpu_pool.install(|| {
-        Publication::open(
-            &project_file,
-            &names,
-            options.artifact_write_mode,
-            inputs,
-            trace_path,
-            lock,
-        )
+    sink.set_publication(trace.record("open_publication", None, || {
+        cpu_pool.install(|| {
+            Publication::open(
+                &project_file,
+                &names,
+                options.artifact_write_mode,
+                inputs,
+                trace_path,
+                lock,
+            )
+        })
     })?);
     let project_info = ArtifactProjectInfo::from(&project.project);
 
@@ -353,13 +355,14 @@ fn build_target_inner(
         cpu_pool.install(|| {
             sink.finish_traced(&mut |name| {
                 let now = std::time::Instant::now();
-                steps.push(BuildTraceStage {
-                    name: name.into(),
-                    started_at_ms: previous.duration_since(started).as_millis(),
-                    duration_ms: now.duration_since(previous).as_millis(),
-                    status: BuildTraceStageStatus::Succeeded,
-                    detail: None,
-                });
+                steps.push(BuildTraceStage::timed(
+                    name,
+                    started,
+                    previous,
+                    now,
+                    BuildTraceStageStatus::Succeeded,
+                    None,
+                ));
                 previous = now;
             })
         })

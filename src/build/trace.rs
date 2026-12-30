@@ -29,22 +29,22 @@ impl BuildTraceRecorder {
     where
         F: FnOnce() -> Result<T>,
     {
-        let started_at_ms = self.started_at.elapsed().as_millis();
         let stage_started = Instant::now();
         let result = operation();
-        let duration_ms = stage_started.elapsed().as_millis();
+        let end = Instant::now();
         let status = if result.is_ok() {
             BuildTraceStageStatus::Succeeded
         } else {
             BuildTraceStageStatus::Failed
         };
-        self.stages.push(BuildTraceStage {
-            name: name.to_owned(),
-            started_at_ms,
-            duration_ms,
+        self.stages.push(BuildTraceStage::timed(
+            name,
+            self.started_at,
+            stage_started,
+            end,
             status,
             detail,
-        });
+        ));
         result
     }
 
@@ -64,7 +64,8 @@ impl BuildTraceRecorder {
     }
 
     pub(super) fn finish(self, mut trace: BuildTrace) -> BuildTrace {
-        trace.total_duration_ms = self.started_at.elapsed().as_millis();
+        trace.total_duration_us = self.started_at.elapsed().as_micros();
+        trace.total_duration_ms = trace.total_duration_us / 1000;
         trace.stages = self.stages;
         trace
     }

@@ -5,7 +5,7 @@ mod model;
 mod path;
 mod publication;
 mod writer;
-pub(crate) use publication::Publication;
+pub(crate) use publication::{FragmentIndexes, Publication, hex};
 
 #[cfg(test)]
 mod tests;

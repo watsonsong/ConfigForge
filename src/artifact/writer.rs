@@ -263,6 +263,14 @@ impl ArtifactSink {
             .map_or(0, Publication::reused_count)
     }
 
+    pub(crate) fn fragment_indexes(&self) -> Option<super::FragmentIndexes> {
+        self.inner
+            .lock_state()
+            .publication
+            .as_ref()?
+            .fragment_indexes()
+    }
+
     pub(crate) fn enable_reuse(&self, target: &str) -> bool {
         self.inner
             .lock_state()

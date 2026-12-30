@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 struct Book {
@@ -27,6 +28,9 @@ pub(in crate::build) struct Workbooks {
     files: BTreeMap<PathBuf, Book>,
     covered: BTreeSet<String>,
     skipped: BTreeSet<String>,
+    fragments: BTreeSet<String>,
+    indexes: Option<crate::artifact::FragmentIndexes>,
+    hits: AtomicUsize,
 }
 
 struct Dependencies<'a> {
@@ -193,7 +197,15 @@ impl Workbooks {
             .filter(|name| !required.contains(name.as_str()))
             .cloned()
             .collect();
+        let fragments = inputs
+            .iter()
+            .filter(|(_, paths)| paths.len() > 1)
+            .map(|(&name, _)| name.to_owned())
+            .collect();
         Some(Self {
+            fragments,
+            hits: AtomicUsize::new(0),
+            indexes: sink.fragment_indexes(),
             files,
             covered,
             skipped,
@@ -208,6 +220,47 @@ impl Workbooks {
             ));
         }
         let book = &self.files[&source.path];
+        if let Some(indexes) = &self.indexes
+            && self.fragments.contains(&source.table_name)
+            && !source.fragments.is_empty()
+            && source.layout == crate::data::DataSourceLayout::CollectionRecords
+            && source.role == crate::data::SourceRole::Base
+            && let Some(sheet) = &source.sheet
+            && let Ok(plan) = serde_json::to_vec(&(
+                "xlsx-index-v1",
+                env!("CARGO_PKG_VERSION"),
+                &source.path,
+                sheet,
+                source.header_row,
+                source.data_start_row,
+            ))
+            && let Some(xml) = book.reader.fragment_xml()
+        {
+            let key = crate::artifact::hex(&Sha256::digest(plan));
+            let binding = |text: &str| {
+                crate::artifact::hex(
+                    &Sha256::new()
+                        .chain_update(&key)
+                        .chain_update(book.digest)
+                        .chain_update(text)
+                        .finalize(),
+                )
+            };
+            if let Some(entry) = indexes.get(&key)
+                && let Some((hash, text)) = entry.split_once(' ')
+                && binding(text) == hash
+                && let Some(table) = book.reader.read_fragment(source, &xml, text)
+            {
+                self.hits.fetch_add(1, Ordering::Relaxed);
+                return Ok(table);
+            }
+            let table = book.reader.read(source)?;
+            if let Some(text) = crate::data::WorkbookSnapshot::index_fragment(&xml, &table) {
+                let hash = binding(&text);
+                indexes.insert(key, format!("{hash} {text}"));
+            }
+            return Ok(table);
+        }
         book.reader.read(source)
     }
 
@@ -218,6 +271,13 @@ impl Workbooks {
     pub(in crate::build) fn finish_read(&mut self) -> String {
         let count = self.files.len();
         self.files.clear();
-        format!("workbooks={count}, skipped_tables={}", self.skipped.len())
+        let mut detail = format!("workbooks={count}, skipped_tables={}", self.skipped.len());
+        if !self.fragments.is_empty() {
+            detail.push_str(&format!(
+                ", reused_fragments={}",
+                self.hits.load(Ordering::Relaxed)
+            ));
+        }
+        detail
     }
 }

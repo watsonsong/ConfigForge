@@ -519,3 +519,41 @@ fn nontrivial_shared_strings_restart_with_calamine() {
         );
     }
 }
+
+#[test]
+fn fragment_index_restores_sparse_locations_and_rejects_bad_spans() {
+    let mut source = source("物品");
+    source.header_row = 3;
+    source.data_start_row = 5;
+    let path = fixture_root().join(&source.path);
+    let reader = WorkbookSnapshot::new(path.clone(), std::fs::read(&path).unwrap());
+    let xml = reader.fragment_xml().unwrap();
+    let table = reader.read(&source).unwrap();
+    // The workbook stores booleans as numbers. Never silently coerce
+    // non-verbatim values while building a positional index.
+    assert!(WorkbookSnapshot::index_fragment(&xml, &table).is_none());
+    let mut dictionary = String::new();
+    let mut columns = table.cell_sources[0].values().collect::<Vec<_>>();
+    columns.sort_by_key(|c| c.column_index);
+    for column in &columns {
+        dictionary.push_str(&column.source_column_name);
+    }
+    for row in &table.rows {
+        for column in &columns {
+            dictionary.push_str(&row[column.source_column_name.as_str()]);
+        }
+    }
+    let index = WorkbookSnapshot::index_fragment(&dictionary, &table).unwrap();
+    assert_eq!(
+        reader.read_fragment(&source, &dictionary, &index).unwrap(),
+        table
+    );
+    assert!(reader.read_fragment(&source, "", &index).is_none());
+    let mut value: serde_json::Value = serde_json::from_str(&index).unwrap();
+    value["spans"][0][1] = usize::MAX.into();
+    assert!(
+        reader
+            .read_fragment(&source, &dictionary, &value.to_string())
+            .is_none()
+    );
+}

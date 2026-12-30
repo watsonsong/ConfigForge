@@ -7,8 +7,8 @@ use std::io::Write;
 
 use super::{
     BTreeMap, BTreeSet, Deserialize, File, MANIFESTS, Path, PathBuf, Result, STATE, Serialize,
-    TempDir, check_output, check_protected, checksum, conflict, directory, fs, internal, io,
-    io_error, metadata, protected_keys, read_state, regular, valid_digest,
+    check_output, check_protected, checksum, conflict, directory, fs, internal, io, io_error,
+    metadata, protected_keys, read_state, regular, valid_digest,
 };
 
 const BATCH: usize = 64;
@@ -531,8 +531,11 @@ fn remove_journal(root: &Path, name: &str) -> Result<()> {
 }
 
 pub(super) fn save(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file =
-        tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io_error(path))?;
+    let file = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io_error(path))?;
+    persist(file, path, bytes)
+}
+
+fn persist(mut file: tempfile::NamedTempFile, path: &Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes).map_err(io_error(path))?;
     file.as_file().sync_all().map_err(io_error(path))?;
     file.persist(path).map_err(|e| io_error(path)(e.error))?;
@@ -560,7 +563,6 @@ pub(super) fn recover(root: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> 
 
 pub(super) fn commit(
     root: &Path,
-    stage: &TempDir,
     changes: Vec<Change>,
     sources: &BTreeMap<PathBuf, Source>,
     protected: &BTreeSet<PathBuf>,
@@ -569,9 +571,17 @@ pub(super) fn commit(
     if changes.is_empty() {
         return Ok(());
     }
+    // Use the pending journal's unique temporary name for sibling paths.
+    // Inline transactions need no staging directory or ownership marker.
+    let pending = root.join(PENDING);
+    let file = tempfile::Builder::new()
+        .prefix("build-")
+        .rand_bytes(16)
+        .tempfile_in(pending.parent().unwrap())
+        .map_err(io_error(&pending))?;
     let journal = Journal {
         version: 1,
-        id: stage
+        id: file
             .path()
             .file_name()
             .unwrap()
@@ -581,7 +591,7 @@ pub(super) fn commit(
     };
     journal.validate(root, protected, true)?;
     mark("publication_preflight");
-    save(&root.join(PENDING), &serde_json::to_vec(&journal)?)?;
+    persist(file, &pending, &serde_json::to_vec(&journal)?)?;
     mark("publication_journal");
     publish(root, &journal, journal.prepare(root, sources, mark), mark)
 }

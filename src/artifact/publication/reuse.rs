@@ -12,6 +12,32 @@ use std::{
 
 use super::{Publication, Record, STATE, digest, regular};
 
+const INDEX_LIMIT: usize = 128 * 1024;
+const INDEX_SEPARATOR: &str = "\nXLSX1 ";
+type IndexMap = BTreeMap<String, String>;
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FragmentIndexes(std::sync::Arc<std::sync::Mutex<IndexMap>>);
+
+impl FragmentIndexes {
+    pub(crate) fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().ok()?.get(key).cloned()
+    }
+
+    pub(crate) fn insert(&self, key: String, value: String) {
+        if let Ok(mut map) = self.0.lock() {
+            let size = map
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .map(|(k, v)| k.len() + v.len() + 6)
+                .sum::<usize>();
+            if size + key.len() + value.len() + 8 <= INDEX_LIMIT {
+                map.insert(key, value);
+            }
+        }
+    }
+}
+
 const MAGIC: &str = "ConfigForge reuse v1\n";
 const LIMIT: usize = 4 * 1024 * 1024;
 
@@ -19,6 +45,7 @@ const LIMIT: usize = 4 * 1024 * 1024;
 pub(super) struct Reuse {
     path: Option<PathBuf>,
     previous: BTreeSet<String>,
+    indexes: FragmentIndexes,
     original: Option<String>,
     pending: BTreeMap<PathBuf, Vec<u8>>,
     hits: BTreeMap<PathBuf, usize>,
@@ -52,6 +79,12 @@ impl Reuse {
         let Some(body) = data.strip_prefix(MAGIC) else {
             return;
         };
+        let (body, appendix) = body.split_once(INDEX_SEPARATOR).unwrap_or((body, ""));
+        if appendix.len() <= INDEX_LIMIT
+            && let Ok(indexes) = serde_json::from_str::<IndexMap>(appendix)
+        {
+            self.indexes = FragmentIndexes(std::sync::Arc::new(std::sync::Mutex::new(indexes)));
+        }
         if body.lines().all(super::valid_digest) {
             self.previous = body.lines().map(str::to_owned).collect();
         }
@@ -84,6 +117,15 @@ impl Reuse {
             data.push_str(&key);
             data.push('\n');
         }
+        if let Ok(indexes) = self.indexes.0.lock()
+            && !indexes.is_empty()
+            && let Ok(body) = serde_json::to_string(&*indexes)
+            && body.len() <= INDEX_LIMIT
+            && data.len() + INDEX_SEPARATOR.len() + body.len() <= LIMIT
+        {
+            data.push_str(INDEX_SEPARATOR);
+            data.push_str(&body);
+        }
         if tmp.write_all(data.as_bytes()).is_err() {
             return;
         }
@@ -100,6 +142,10 @@ impl Reuse {
 }
 
 impl Publication {
+    pub(in crate::artifact) fn fragment_indexes(&self) -> Option<FragmentIndexes> {
+        Some(self.reuse.values().next()?.indexes.clone())
+    }
+
     pub(in crate::artifact) fn enable_reuse(&mut self, target: &str) -> bool {
         if self.stage.is_none() {
             return false;
