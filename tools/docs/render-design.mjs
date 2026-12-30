@@ -1,3 +1,4 @@
+import { metadata, site } from './sharing.mjs';
 import { updateReadmes } from './readme.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { readerStyle, readerScript, renderCode } from './reader.mjs';
@@ -224,10 +225,10 @@ ${asset('design.js')}</script>
 `;
 
   if (user) {
-    html = html.replace('</head>', `<meta name="description" content="ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。">
-<link rel="canonical" href="https://watsonsong.github.io/ConfigForge/">
-<link rel="sitemap" type="application/xml" href="https://watsonsong.github.io/ConfigForge/sitemap.xml">
-</head>`).replaceAll('设计手册', '用户手册').replace('设计文档目录', '用户手册目录')
+    html = html.replace(/<title>.*?<\/title>/, () => metadata('ConfigForge · 互动教程与用户手册',
+      'ConfigForge 游戏配置工具，校验 Excel 与 CSV，生成客户端和服务端数据与类型安全的访问代码。',site,'zh-CN'))
+      .replace('</head>', `<link rel="sitemap" type="application/xml" href="${site}sitemap.xml">\n</head>`)
+      .replaceAll('设计手册', '用户手册').replace('设计文档目录', '用户手册目录')
       .replace('class="wordmark" href="#lab-bare"', 'class="wordmark" href="#home" aria-label="ConfigForge 首页"')
       .replace('<body>', '<body data-start="design-0">')
       .replace(/<a class="meta".*?<\/a>/, '<span class="meta">开发版 · 本地预览</span>');

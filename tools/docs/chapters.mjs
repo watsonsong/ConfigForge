@@ -1,3 +1,4 @@
+import { metadata } from './sharing.mjs';
 import { checkSearch } from './check-search.mjs';
 import { pairHeadings } from './reading.mjs';
 import { readerStyle, readerScript, renderCode, indexArticle } from './reader.mjs';
@@ -151,12 +152,8 @@ if (location.protocol === 'file:') {
 </script>`;
       const html = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} · ConfigForge</title>
-<meta name="description" content="${escape(summary)}">
-<link rel="canonical" href="${canonical}">
+${metadata(title+' · ConfigForge',summary,canonical,lang)}
 ${alternate}
-<meta property="og:title" content="${escape(title)} · ConfigForge"><meta property="og:url" content="${canonical}">
-<meta property="og:description" content="${escape(summary)}">
 <link rel="stylesheet" href="${base}guides.css"></head>
 <body><header><a class="brand" href="${en ? base + lang + '/' : base}"><img src="${base}configforge-icon.svg" width="34" height="34" alt="">ConfigForge</a><a href="${base+lang}/">${en?'Guides':'指南'}</a>${switcher}<a href="${repo}/releases/latest">${en?'Download':'下载'} ↓</a></header>
 <div class="frame"><main><small>${escape(en && label.startsWith('开发') ? 'Development preview' : label)}</small><h1>${escape(title)}</h1>

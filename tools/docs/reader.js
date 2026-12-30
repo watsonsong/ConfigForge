@@ -71,6 +71,7 @@
     const copy = make(bar,'button',copyLabel);
     copy.setAttribute('aria-live','polite');
     wrapper.append(pre);
+    pre.tabIndex = 0;
     copy.onclick = async () => {
       const text = code.textContent;
       let ok = false;
@@ -79,6 +80,7 @@
         ok = true;
       } catch {
         const selection = getSelection();
+        pre.focus({preventScroll:true});
         selection.selectAllChildren(code);
         try { ok = document.execCommand('copy'); } catch {}
         if (ok) selection.removeAllRanges();
@@ -179,6 +181,7 @@
       field.value = url.href;
       field.setAttribute('aria-label',label('手动复制在线链接','Copy this online link'));
       make(shareNotice,'button',label('关闭','Close')).onclick = ()=>shareNotice.replaceChildren();
+      field.focus();
       field.select();
     }
   }
@@ -371,6 +374,11 @@
     if (e.isComposing) return;
     if (e.key === 'Enter') hit?.click();
     if (e.key === 'ArrowDown' && hit) { e.preventDefault(); hit.focus(); }
+  };
+  results.onkeydown = e => {
+    if (e.isComposing || !['ArrowDown','ArrowUp'].includes(e.key)) return;
+    const next = e.key==='ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling || input;
+    if (next) { e.preventDefault(); next.focus(); }
   };
   window.addEventListener('keydown',e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {e.preventDefault(); open();}

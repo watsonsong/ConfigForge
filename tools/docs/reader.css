@@ -68,3 +68,20 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 .packageCheck summary{cursor:pointer;color:#066e69;font-weight:600}
 .packageCheck label,.packageCheck input{display:block;max-width:100%;margin:10px 0}
 .packageCheck pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;color:#dff8f5;background:#102d45}
+
+:where(.finderResults a,.codePanel pre,.findDocs,.shareTopic,.switchDocs,.codeTools button):focus-visible{outline:3px solid #0b998e;outline-offset:-3px}
+@media(max-width:600px){
+  .codePanel pre{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+  main table{max-width:100%}
+}
+@media print{
+  body{background:white}
+  header,nav,.outline,.buttons,.packageCheck,.shareNotice:not(:empty){display:none}
+  .frame,main{display:block;width:100%;max-width:none;margin:0;padding:0}
+  .codePanel{break-inside:auto}
+  .codePanel pre,main pre,main code{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
+  main table{display:table;table-layout:fixed;width:100%;font-size:9pt;overflow:visible}
+  main table :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:4px}
+  tr{break-inside:avoid}
+  h1,h2,h3{break-after:avoid}
+}

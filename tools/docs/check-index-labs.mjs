@@ -1,3 +1,4 @@
+import { scenarios } from './game-cases.mjs';
 import { buildFlags } from './cli-reference.mjs';
 // Exercise the generated offline page with real form, navigation and reset events.
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -394,6 +395,15 @@ async function exerciseReader(edition, flags) {
     if (!current.includes('read_sword.lua 15') || current.includes('unsafe.sh')) throw Error('Unexpected commands');
     if ((await check({})).includes('read_sword')) throw Error('Stale command list');
   }
+  if (edition.endsWith('/parameters') || edition.endsWith('/cli')) {
+    const tables = [...document.querySelectorAll('table')];
+    if (edition.endsWith('/parameters') && tables.length<10) throw Error('Missing parameter tables');
+    if (document.documentElement.scrollWidth>innerWidth || tables.some(t=>t.getBoundingClientRect().right>innerWidth+1))
+      throw Error('Wide reference '+edition);
+    if (innerWidth<600 && [...document.querySelectorAll('pre')].some(pre=>pre.scrollWidth>pre.clientWidth+1))
+      throw Error('Command does not wrap');
+    if (edition.endsWith('/parameters')) return;
+  }
   const copy = pick('.codeTools button');
   if (!copy) throw Error('Missing copy button');
   let copied;
@@ -403,7 +413,32 @@ async function exerciseReader(edition, flags) {
   await copy.onclick();
   if (!copied || copied !== copy.parentElement.nextElementSibling.querySelector('code').textContent)
     throw Error('Clipboard text differs');
-  pick('.findDocs').click();
+  const press = (el,key,ctrlKey=false) => el.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey,bubbles:true,cancelable:true}));
+  if (edition.endsWith('/cli') || edition==='Manual') {
+    if (edition==='Manual') {
+      location.hash='design-6---jobs';
+      window.dispatchEvent(new Event('hashchange'));
+    }
+    const write = navigator.clipboard.writeText;
+    const exec = document.execCommand;
+    navigator.clipboard.writeText = async () => {throw Error('Clipboard disabled');};
+    document.execCommand = () => false;
+    const sample = [...document.querySelectorAll('.codeTools button')].find(button=>button.offsetWidth);
+    await sample.onclick();
+    const code = sample.closest('.codePanel').querySelector('code');
+    if (!getSelection().containsNode(code,true) || !getSelection().toString()) throw Error('Manual code selection');
+    getSelection().removeAllRanges();
+    const share = edition==='Manual' ? pick('#design-6---jobs .shareTopic') : pick('#--jobs .shareTopic');
+    share.click();
+    await Promise.resolve();
+    const field = pick('.shareNotice input');
+    if (document.activeElement!==field || field.selectionStart!==0 || field.selectionEnd!==field.value.length ||
+        !field.value.endsWith('/cli/#--jobs')) throw Error('Manual link selection');
+    pick('.shareNotice button').click();
+    navigator.clipboard.writeText = write;
+    document.execCommand = exec;
+  }
+  press(window,'k',true);
   const dialog = pick('.docFinder');
   const query = text => {
     const input = dialog.querySelector('input');
@@ -415,6 +450,16 @@ async function exerciseReader(edition, flags) {
     for (let i=0;i<30 && !window.configForgeSearch;i++) await new Promise(resolve=>setTimeout(resolve,10));
     if (!window.configForgeSearch) throw Error('Missing local search index');
   }
+  const input = dialog.querySelector('input');
+  if (document.activeElement!==input) throw Error('Search shortcut');
+  const firstHit = query('item');
+  press(input,'ArrowDown');
+  if (document.activeElement!==firstHit) throw Error('Focus first result');
+  press(firstHit,'ArrowDown');
+  if (document.activeElement!==firstHit.nextElementSibling) throw Error('Focus next result');
+  press(document.activeElement,'ArrowUp');
+  press(document.activeElement,'ArrowUp');
+  if (document.activeElement!==input) throw Error('Return to search input');
   if (!query('@range') || !query('--dry-run') || !pick('.finderResults mark')) throw Error('Full-text search');
   if (query('no_such_code_6578')) throw Error('Stale hits');
   if (edition !== 'Design') {
@@ -504,11 +549,16 @@ async function exerciseReader(edition, flags) {
   }
 }
 
-const cases = ['en', 'zh-CN'].flatMap(lang =>  [lang, lang + '/leveling', lang + '/loot', lang + '/targets', lang + '/inventory', lang + '/quests']).concat('en/cli','zh-CN/cli','en/quick-start','zh-CN/quick-start','en/runtime','zh-CN/runtime','en/tutorial','en/index-tutorial','en/modeling');
+const games = ['en','zh-CN'].flatMap(lang=>[lang,...scenarios.map(([id])=>lang+'/'+id)])
+  .concat('en/tutorial','en/index-tutorial');
+const cases = [...games,'en/modeling',...['parameters','cli','quick-start','runtime']
+  .flatMap(page=>['en/'+page,'zh-CN/'+page])];
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
   writeFileSync(path.join(dir,name),readFileSync(new URL(name, site)));
-writeFileSync(path.join(dir, 'guides.css'), readFileSync(new URL('guides.css', site)));
+const css = readFileSync(new URL('guides.css', site),'utf8');
+writeFileSync(path.join(dir,'guides.css'),css);
+const printCSS = css.replaceAll('@media print','@media all');
 writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
 const editions = process.argv.includes('--manual-only') ? ['Manual'] :
   process.argv.includes('--cli-only') ? ['Manual', ...cases.filter(name=>name.endsWith('/cli'))] :
@@ -533,9 +583,17 @@ for (const edition of selected) {
     if (${isCase}) {
       if (${!edition.includes('/')} && !document.querySelector('form.swordDemo')) throw Error('No sword preview');
       await (${exerciseLesson})();
-      if (${edition !== 'en/modeling' && !edition.endsWith('/cli') && !edition.endsWith('/runtime') && !edition.endsWith('/quick-start')}) (${exerciseCase})();
+      if (${games.includes(edition)}) (${exerciseCase})();
     } else (${exercise})();
     await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))});
+    if (${edition.endsWith('/parameters') || edition.endsWith('/cli')}) {
+      const style = document.createElement('style');
+      style.textContent = ${JSON.stringify(printCSS)};
+      document.head.append(style);
+      if (document.querySelector('header').offsetWidth || document.querySelector('nav').offsetWidth ||
+          document.querySelector('.codeTools')?.offsetWidth || document.documentElement.scrollWidth>innerWidth)
+        throw Error('Print controls or overflow');
+    }
     parent.postMessage('LABS_OK', '*');
   } catch(e) { parent.postMessage('LABS_FAILED ' + e.stack, '*'); }})();
   </script></body>`));

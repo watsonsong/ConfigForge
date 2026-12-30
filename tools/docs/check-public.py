@@ -23,7 +23,7 @@ class Page(HTMLParser):
     def __init__(self, file):
         super().__init__()
         self.article, self.shares = None, []
-        self.peers = {}
+        self.peers, self.preview = {}, {}
         self.ids, self.links, self.languages = set(), [], {}
         self.canonical = self.description = self.language = None
         self.feed(file.read_text(encoding="utf8"))
@@ -49,6 +49,10 @@ class Page(HTMLParser):
         if tag == "a":
             if "href" in attrs:
                 self.links.append(attrs["href"])
+        if tag == "meta":
+            key = attrs.get("property", attrs.get("name", ""))
+            if key.startswith(("og:", "twitter:")):
+                self.preview[key] = attrs["content"]
         if tag == "meta" and attrs.get("name") == "description":
             self.description = attrs.get("content")
         if tag == "link" and attrs.get("rel") == "canonical":
@@ -61,6 +65,10 @@ def check_site(folder, version):
     site = "https://watsonsong.github.io/ConfigForge/"
     pages = {urljoin(site, f.parent.relative_to(folder).as_posix() + "/"): Page(f)
              for f in folder.rglob("index.html")}
+    image = "configforge-banner.png"
+    header = (folder / image).read_bytes()[:24]
+    assert header.startswith(b"\x89PNG\r\n\x1a\n")
+    assert int.from_bytes(header[16:20], "big") == 1280 and int.from_bytes(header[20:24], "big") == 640
     assert pages[site].shares
     for chapter, anchor in pages[site].shares:
         assert anchor in pages[site + chapter].ids, (chapter, anchor)
@@ -139,6 +147,11 @@ def check_site(folder, version):
                 assert any(urljoin(url, link) == site + "game-systems.zip" for link in pages[url].links)
     for url, page in pages.items():
         assert page.canonical == url and page.description, url
+        meta = page.preview
+        assert meta["og:url"] == url and meta["og:description"] == page.description, url
+        assert meta["og:title"] and meta["og:image:alt"] and meta["twitter:card"] == "summary_large_image"
+        assert meta["og:image"] == meta["twitter:image"] == site + image
+        assert meta["og:locale"] == ("en_US" if page.language == "en" else "zh_CN")
         if url != site:
             assert set(page.languages) == {"zh-CN", "en"}
             for lang, other in page.languages.items():
@@ -177,10 +190,14 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     for slug, anchor in [("", "lab-sword"), ("en/", ""), ("zh-CN/", ""),
                          ("en/quick-start/", "read-back-the-exported-sword"),
                          ("zh-CN/quick-start/", "读回刚刚导出的铁剑"),
+                         ("en/cli/", "--jobs"), ("zh-CN/cli/", "--jobs"),
                          ("en/errors/", "fieldrange_violation"), ("zh-CN/errors/", "fieldrange_violation")]:
         page = (public / "pages" / slug / "index.html").read_bytes()
         check_page(site+slug, site+slug, "ConfigForge "+version, anchor,
                    get=lambda url: (url, page))
+    wiki_cli = "https://github.com/watsonsong/ConfigForge/wiki/CLI"
+    sample = b'<title>ConfigForge</title><h3 id="user-content---jobs">--jobs</h3>ConfigForge 1.2.3'
+    check_page(wiki_cli, wiki_cli, "ConfigForge "+version, "--jobs", get=lambda url: (url, sample))
     for target, marker, anchor in [(site, version, ""), (site+"en/", "v99.0.0", ""),
                                    (site+"en/", version, "missing-topic")]:
         try:
@@ -189,8 +206,30 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
             continue
         raise AssertionError("A wrong landing page, version or anchor passed")
     check_archive((public / "pages/game-systems.zip").read_bytes(), version, False)
-    for name in ("Home.md", "Home-en.md"):
-        assert "ConfigForge "+version in (public / "wiki" / name).read_text(encoding="utf8")
+    wiki = public / "wiki"
+    base = "https://github.com/watsonsong/ConfigForge/wiki/"
+    sidebar = (wiki / "_Sidebar.md").read_text(encoding="utf8")
+    for home, prefix in (("Home", ""), ("Home-en", "EN-")):
+        body = (wiki / (home + ".md")).read_text(encoding="utf8")
+        assert "ConfigForge "+version in body
+        for key in ("CLI", "Errors", "Editing", "Runtime"):
+            link = "(" + base + prefix + key + ")"
+            assert link in sidebar and link in body.split("## ")[0], link
+        params = (wiki / (prefix+"Parameters.md")).read_text(encoding="utf8")
+        assert "<details>" in params and base + prefix + "Parameters#rootassets)" in params
+        for source in wiki.glob("*.md"):
+            if source.name.startswith("_") or (source.stem.startswith("EN-") or source.stem=="Home-en") != bool(prefix):
+                continue
+            footer = source.read_text(encoding="utf8").rsplit("---", 1)[-1]
+            assert base + home + ")" in footer, source
+            target = re.search(r"\]\((https://watsonsong.github.io/ConfigForge/[^)]+)\)", footer)[1]
+            url, anchor = urldefrag(target)
+            if anchor:
+                assert not prefix and f'id="{anchor}"' in released, source
+            else:
+                assert url.startswith(site + ("en/" if prefix else "zh-CN/")), source
+                assert (public / "pages" / url.removeprefix(site) / "index.html").is_file(), source
+    assert "ConfigForge "+version in (wiki / "_Footer.md").read_text(encoding="utf8")
     env["DOCS_VERSION"] = "1.2.4"
     rejected = subprocess.run(command, env=env, capture_output=True)
     assert rejected.returncode and b"differs from tagged manual" in rejected.stderr

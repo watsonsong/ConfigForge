@@ -48,7 +48,7 @@ def check_page(url, expected, marker, anchor="", get=fetch):
     page = Page(data)
     if "ConfigForge" not in "".join(page.title) or marker not in "".join(page.text):
         raise ValueError(f"Unexpected title or missing {marker} on {url}")
-    if anchor and anchor not in page.ids:
+    if anchor and anchor not in page.ids and not (url.startswith(REPO+"/wiki/") and "user-content-"+anchor in page.ids):
         raise ValueError(f"Missing #{anchor} on {url}")
 
 
@@ -78,8 +78,19 @@ def verify(tag):
         check_page(home+"quick-start/", home+"quick-start/", marker,
                    "read-back-the-exported-sword" if lang=="en" else "读回刚刚导出的铁剑")
         check_page(home+"errors/", home+"errors/", marker, "fieldrange_violation")
-    for path in ("/wiki", "/wiki/Home-en"):
-        check_page(REPO+path, REPO+path, marker)
+        check_page(home+"cli/", home+"cli/", marker, "--jobs")
+        for chapter in ("Editing", "Runtime"):
+            url = home + chapter.lower() + "/"
+            check_page(url, url, marker)
+        prefix = "EN-" if lang == "en" else ""
+        wiki = REPO + "/wiki"
+        index = wiki + ("/Home-en" if prefix else "")
+        check_page(index, index, marker)
+        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters"):
+            url = wiki + "/" + prefix + chapter
+            check_page(url, url, marker, {"CLI": "--jobs", "Parameters": "rootassets"}.get(chapter, ""))
+    if not fetch(SITE+"configforge-banner.png")[1].startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Missing share image")
     check_page(REPO+"/releases/latest", REPO+"/releases/tag/"+tag, tag)
     check_archive(fetch(SITE+"game-systems.zip")[1], version, False)
     check_archive(fetch(f"{REPO}/releases/download/{tag}/config-forge-{version}-examples.zip")[1], version, True)

@@ -13,6 +13,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "ajv": "8.20.0",
     "highlight.js": "11.11.1",
     "marked": "18.1.2",
