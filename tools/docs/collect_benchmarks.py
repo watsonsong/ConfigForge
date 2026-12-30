@@ -40,21 +40,40 @@ def excel(path, case):
     return dict(meta, samples=samples)
 
 
-def collect(args):
-    books = [excel(args.input / f"public-{case}.jsonl", case) for case in ("xlsx", "mixed-xlsx")]
-    if len({(b["binary_sha256"], b["jobs"]) for b in books}) != 1:
-        raise ValueError("Use the same CLI and job count")
+# Keep aligned with the four tools/microbench/benches runners.
+CRITERION_CASES = {
+    "encoding/bin", "encoding/json", "encoding/messagepack", "encoding/resolve",
+    "encoding/resolve_distinct", "encoding/resolve_varied", "encoding/sha256_1mib",
+    "normalized/nested", "normalized/scalar",
+    "parsing/ints_64", "parsing/mixed", "parsing/object_pair", "parsing/objects_16",
+    "rules/combined", "rules/dense_fk", "rules/grouped_sum", "rules/shuffled_index", "rules/sparse_fk",
+}
+
+
+def criterion(directory):
     micro = {}
-    for path in sorted((args.input / "public-micro").glob("*/*/new/sample.json")):
+    for path in sorted((directory).glob("*/*/new/sample.json")):
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         for field in ("times", "iters"):
             if (not isinstance(data[field], list) or len(data[field]) != 30
                     or not all(type(x) in (int, float) and math.isfinite(x) and x > 0
                                and (field != "iters" or int(x) == x) for x in data[field])):
                 raise ValueError(f"Invalid Criterion samples in {path}")
-        micro["/".join(path.parts[-4:-2])] = data
-    if {key.split("/")[0] for key in micro} != {"normalized", "rules", "encoding", "parsing"}:
-        raise ValueError("Run all four benchmark suites in a fresh Criterion directory")
+        key = "/".join(path.parts[-4:-2])
+        if key in micro:
+            raise ValueError(f"Duplicate Criterion case: {key}")
+        micro[key] = data
+    if micro.keys() != CRITERION_CASES:
+        raise ValueError(f"Criterion mismatch: missing={sorted(CRITERION_CASES - micro.keys())}, "
+                         f"unknown={sorted(micro.keys() - CRITERION_CASES)}")
+    return micro
+
+
+def collect(args):
+    books = [excel(args.input / f"public-{case}.jsonl", case) for case in ("xlsx", "mixed-xlsx")]
+    if len({(b["binary_sha256"], b["jobs"]) for b in books}) != 1:
+        raise ValueError("Use the same CLI and job count")
+    micro = criterion(args.input / "public-micro")
     return dict(revision=args.revision, cpu=args.cpu, platform=args.platform, paired=args.paired,
                 columns=["sample", "variant", "phase", "seconds", "peak_rss_bytes"], books=books, criterion=micro)
 

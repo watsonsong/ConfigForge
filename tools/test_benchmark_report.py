@@ -116,6 +116,26 @@ class BenchmarkReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             self.collect()
 
+    def test_public_micro_cases(self):
+        from docs.collect_benchmarks import criterion, CRITERION_CASES
+        sample = Path(__file__).parent / "docs/benchmark.json"
+        cases = json.loads(sample.read_bytes())["criterion"]
+        self.assertEqual(cases.keys(), CRITERION_CASES)
+        for key, data in cases.items():
+            path = self.directory / key / "new/sample.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(data))
+        self.assertEqual(criterion(self.directory), cases)
+        path = self.directory / "rules/combined"
+        with self.assertRaises(ValueError):
+            criterion(self.directory / "rules")
+        path.rename(self.directory / "rules/unknown")
+        with self.assertRaises(ValueError):
+            criterion(self.directory)
+        (self.directory / "rules/unknown/new/sample.json").unlink()
+        with self.assertRaises(ValueError):
+            criterion(self.directory)
+
     def test_public_workbook(self):
         from docs.collect_benchmarks import excel
         rows = [dict(self.records[0], case="xlsx", output_format="mixed", tables=1,
