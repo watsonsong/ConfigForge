@@ -35,7 +35,7 @@ def check_lessons(work):
     try:
         for field, value, code in [("quest_type", "stroy", "CF_DATA_INVALID_TYPE"),
                                    ("costs[1].item_id", "404", "CF_VALIDATION_FOREIGN_KEY"),
-                                   ("costs[1].amount", "0", "field.range_violation")]:
+                                   ("costs[1].amount", "0", "CF_VALIDATION_RANGE_VIOLATION")]:
             row = rows[3].copy()
             row[rows[0].index(field)] = value
             with path.open("w", encoding="utf8", newline="") as f:

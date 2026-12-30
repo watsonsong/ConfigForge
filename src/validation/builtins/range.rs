@@ -256,7 +256,7 @@ impl<'meta> RangeValidator<'meta> {
             )
         });
         let mut issue = ValidationIssue::new(
-            "field.range_violation",
+            crate::diagnostic::code::CF_VALIDATION_RANGE_VIOLATION,
             self.severity,
             self.validator_name.clone(),
             message,

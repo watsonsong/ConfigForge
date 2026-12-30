@@ -125,7 +125,7 @@ fn validate_full_data_set(
         }
     }
     report.extend(super::diagnostic::error_issues_from_result(
-        "foreign_key.integrity",
+        crate::diagnostic::code::CF_VALIDATION_FOREIGN_KEY,
         "foreign_key",
         super::foreign_key::validate_foreign_keys_full(meta, &view),
         DiagnosticLocation::default(),
@@ -370,7 +370,7 @@ fn finish_target_validation<'meta, 'data>(
 ) -> Result<TargetValidation<'meta, 'data>> {
     report.extend(
         super::diagnostic::error_issues_from_result(
-            "foreign_key.integrity",
+            crate::diagnostic::code::CF_VALIDATION_FOREIGN_KEY,
             "foreign_key",
             super::foreign_key::validate_foreign_keys_for_target(meta, &export_view, target_tags),
             DiagnosticLocation::default(),

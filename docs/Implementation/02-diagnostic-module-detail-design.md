@@ -117,7 +117,7 @@ pub type Result<T> = std::result::Result<T, ConfigForgeError>;
 - Data high-value validation：invalid type、missing required field、invalid enum、invalid foreign key、invalid asset ref、duplicate key。
 - Build：target not found、input required、export task failed。
 - 文件与解析：`CF_IO_READ_FAILED`、`CF_IO_WRITE_FAILED`、`CF_PROJECT_PARSE_FAILED`、`CF_META_PARSE_FAILED`、`CF_DATA_PARSE_CSV_FAILED`、`CF_OUTPUT_SERIALIZE_FAILED`。
-- Legacy validator/data code：`field.range_violation`、`validator.*`、`field.*`、`foreign_key.*`、`asset.reference` 等以 deprecated metadata 形式保留，保证报告层能继续给出 title/explanation/hint fallback。
+- 内置校验规则使用 CF_VALIDATION_*。字段类型、枚举和资源引用复用 CF_DATA_*。CLI、编辑器和设计师报告使用同一目录查询标题、说明及修复建议。
 
 新增内置 code 的规则：优先复用已有 code；只有语义不同才新增。新增 code 必须补 metadata，并至少有 catalog test 或 producer test 覆盖。
 

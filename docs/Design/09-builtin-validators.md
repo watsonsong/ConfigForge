@@ -268,7 +268,7 @@ message = "skill class name must use UpperCamelCase"
 
 ### 9.7.6 诊断
 
-推荐 code：`validator.regex_mismatch`
+推荐 code：`CF_VALIDATION_REGEX_MISMATCH`
 
 诊断应包含：
 
@@ -333,9 +333,9 @@ unit = "unicode_scalar"
 
 推荐 code：
 
-- `validator.string_too_short`
-- `validator.string_too_long`
-- `validator.string_length_mismatch`
+- `CF_VALIDATION_STRING_TOO_SHORT`
+- `CF_VALIDATION_STRING_TOO_LONG`
+- `CF_VALIDATION_STRING_LENGTH_MISMATCH`
 
 ## 9.9 `sum` validator
 
@@ -406,9 +406,9 @@ epsilon = 0.000001
 推荐 code：
 
 - `CF_VALIDATION_SUM_INPUT`（空值或运算溢出，已有类型错误沿用原诊断）
-- `validator.sum_mismatch`
-- `validator.sum_too_small`
-- `validator.sum_too_large`
+- `CF_VALIDATION_SUM_MISMATCH`
+- `CF_VALIDATION_SUM_TOO_SMALL`
+- `CF_VALIDATION_SUM_TOO_LARGE`
 
 ## 9.10 `monotonic` validator
 
@@ -459,8 +459,8 @@ strict = true
 
 推荐 code：
 
-- `validator.monotonic_violation`
-- `validator.monotonic_duplicate_order_key`
+- `CF_VALIDATION_MONOTONIC_VIOLATION`
+- `CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY`
 
 诊断应包含：
 
@@ -515,7 +515,7 @@ when = { all = [
 
 ### 9.11.5 诊断
 
-推荐 code：`validator.required_when_missing`
+推荐 code：`CF_VALIDATION_REQUIRED_WHEN_MISSING`
 
 ## 9.12 `compare` validator
 
@@ -569,8 +569,8 @@ right = "max_level"
 
 推荐 code：
 
-- `validator.compare_failed`
-- `validator.compare_operand_missing`
+- `CF_VALIDATION_COMPARE_FAILED`
+- `CF_VALIDATION_COMPARE_OPERAND_MISSING`
 
 ## 9.13 `range` 的增强建议
 

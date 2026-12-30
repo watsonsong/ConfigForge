@@ -1,6 +1,6 @@
 {
   "inventory": {
-    "file": "materials", "row": 3, "field": "stack.max_stack", "bad": "0", "error": "field.range_violation",
+    "file": "materials", "row": 3, "field": "stack.max_stack", "bad": "0", "error": "CF_VALIDATION_RANGE_VIOLATION",
     "zh": ["道具与背包 · 1001 块铁矿石要占几格？", "同一张道具表合并材料、武器和护甲。只有材料有堆叠上限。背包收到铁矿石 2001 时，先补满已有堆叠，再用空格。", "上限必须至少为 1，否则无法分堆。恢复 999 后，1001 块矿石分成 999 和 2。铁剑没有堆叠字段，每把占一格。容量不足时保持原背包不变。"],
     "en": ["Inventory · How many slots for 1,001 ore?", "Materials, weapons and armor share one item table. Only materials have a stack limit. Top up an existing stack of iron ore (2001) before using an empty slot.", "A zero limit prevents splitting a stack. Restore 999. Expect stacks of 999 and 2. Each sword takes one slot. A full bag rejects a grant without changing its contents."]
   },
@@ -15,12 +15,12 @@
     "en": ["Progression · Which level at 350 XP?", "Group rows by class. Find the highest threshold at or below current XP and the next strictly higher threshold. Use the difference to display progress.", "Class 2 already reaches level 2 at 150. Restore the level 3 threshold to 400. At 350 XP class 1 reaches level 3 and class 2 level 2. Another 50 XP brings class 2 to its last configured level."]
   },
   "loot": {
-    "file": "loot_pools", "row": 3, "field": "weight", "bad": "51", "error": "validator.sum_mismatch",
+    "file": "loot_pools", "row": 3, "field": "weight", "bad": "51", "error": "CF_VALIDATION_SUM_MISMATCH",
     "zh": ["副本掉落 · 等级、权重与互斥奖励", "先按等级找候选，再按权重抽取。池 100 中矿石和木材同组，药草单独成组。抽到矿石后，下一次要排除整个组。", "把首项权重从 50 改为 51 后合计为 101，违反本池的合计规则。恢复后，20 级可抽到矿石和药草，23 级池 100 为空，池 200 仍有两项。固定票号只用于测试，游戏需要在剩余权重范围内均匀取票。"],
     "en": ["Dungeon loot · Eligibility, weights and exclusion", "Filter by level before drawing. Ore and wood share a reward group in pool 100. Herbs form another group. Drawing ore must exclude wood from the next draw.", "Raising the first weight from 50 to 51 produces 101 instead of 100. Restore 50. At level 20 draw ore and herbs. At 23 pool 100 is empty and pool 200 has two candidates. Fixed tickets are for tests. In a game draw uniformly within the remaining weight."]
   },
   "quests": {
-    "file": "quests", "row": 3, "field": "prerequisite_quest_ids", "bad": "[5002]", "error": "validator.no_cycle",
+    "file": "quests", "row": 3, "field": "prerequisite_quest_ids", "bad": "[5002]", "error": "CF_VALIDATION_NO_CYCLE",
     "zh": ["任务解锁 · 完成新手任务后能接什么？", "客户端任务 5002 和 5003 都要求完成 5001。倒排索引找出受影响的后继，再核对全部前置、玩家等级、职业和完成记录。", "让 5001 反过来依赖 5002 会形成环。恢复空列表后，2 级职业 2 完成 5001 时能接 5002，职业 3 达到 3 级才能接 5003。进度由游戏保存，重复通知不能重复解锁。"],
     "en": ["Quest unlocks · What opens after the first quest?", "Client quests 5002 and 5003 require 5001. Look up successors, then check all prerequisites, level, class and completion state.", "Making 5001 depend on 5002 creates a cycle. Restore the empty list. A level 2 player of class 2 can start 5002 after 5001. Quest 5003 requires class 3 and level 3. The game owns progress and must handle repeat notifications."]
   }

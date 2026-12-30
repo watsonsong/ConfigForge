@@ -163,7 +163,7 @@ impl<'meta> RegexValidator<'meta> {
             )
         });
         let mut issue = ValidationIssue::new(
-            "validator.regex_mismatch",
+            crate::diagnostic::code::CF_VALIDATION_REGEX_MISMATCH,
             self.severity,
             self.validator_name.clone(),
             message,

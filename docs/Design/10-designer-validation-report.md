@@ -177,7 +177,7 @@ DesignerValidationReport
 | `id` | 报告层生成 | 稳定序号，例如 `E0001` / `W0003`，用于 QA 沟通。 |
 | `severity` | `DiagnosticSeverity` | `error` / `warning`。 |
 | `blocking` | severity 推导 | error 为 true，warning 为 false。 |
-| `code` | Diagnostic code | 例如 `validator.sum_mismatch`。 |
+| `code` | Diagnostic code | 例如 `CF_VALIDATION_SUM_MISMATCH`。 |
 | `validator` | `ValidationIssue.validator` | validator kind/name 或领域 source；JSON issue 没有独立 source 字段。 |
 | `message` | Diagnostic message | 面向 CLI 的原始消息。 |
 | `friendly_title` | 报告层生成 | 简短人类标题，例如“掉落池权重总和不等于 100”。由 code 映射或 fallback message。 |
@@ -241,7 +241,7 @@ Generated at: 2026-06-07T12:34:56Z
 每条 issue 在 HTML/Markdown 中建议展示为：
 
 ```text
-[E0003] ERROR validator.sum_mismatch
+[E0003] ERROR CF_VALIDATION_SUM_MISMATCH
 表：drops
 字段：weight
 分组：pool=common
@@ -311,7 +311,7 @@ Generated at: 2026-06-07T12:34:56Z
 
 ### Errors
 
-- `validator.sum_mismatch` `drops.weight` data/drops.csv:18 — pool `common` sum is 97, expected 100.
+- `CF_VALIDATION_SUM_MISMATCH` `drops.weight` data/drops.csv:18 — pool `common` sum is 97, expected 100.
 ```
 
 ### 10.7.3 JSON
@@ -347,7 +347,7 @@ schema 示例（省略部分字段）：
       "id": "E0001",
       "severity": "error",
       "blocking": true,
-      "code": "validator.sum_mismatch",
+      "code": "CF_VALIDATION_SUM_MISMATCH",
       "table": "drops",
       "field": "weight",
       "source_path": "data/drops.csv",
@@ -394,14 +394,14 @@ Catalog 条目：
 当前 code catalog 覆盖：
 
 - required/type/enum/unique/FK 基础规则；
-- `field.range_violation`；
-- `validator.regex_mismatch`；
-- `validator.string_*`；
-- `validator.required_when_*`；
-- `validator.compare_*`；
-- `validator.sum_*`；
-- `validator.monotonic_*`；
-- `asset.reference`。
+- `CF_VALIDATION_RANGE_VIOLATION`；
+- `CF_VALIDATION_REGEX_MISMATCH`；
+- `CF_VALIDATION_STRING_*`；
+- `CF_VALIDATION_REQUIRED_WHEN_*`；
+- `CF_VALIDATION_COMPARE_*`；
+- `CF_VALIDATION_SUM_*`；
+- `CF_VALIDATION_MONOTONIC_*`；
+- `CF_DATA_INVALID_ASSET_REF`。
 
 未知 code 仍必须展示，title/explanation/hint fallback 到原始 message/hint。
 

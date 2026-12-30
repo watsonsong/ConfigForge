@@ -125,7 +125,7 @@ impl<'meta> CompiledValidator<'meta> for RequiredWhenValidator<'meta> {
 impl<'meta> RequiredWhenValidator<'meta> {
     fn config_issue(&self, ctx: &ValidationContext<'meta, '_>) -> ValidationIssue {
         let mut issue = ValidationIssue::new(
-            "validator.required_when_hidden_field",
+            crate::diagnostic::code::CF_VALIDATION_REQUIRED_WHEN_HIDDEN_FIELD,
             ValidationSeverity::Error,
             self.validator_name.clone(),
             format!(
@@ -157,7 +157,7 @@ impl<'meta> RequiredWhenValidator<'meta> {
             )
         });
         let mut issue = ValidationIssue::new(
-            "validator.required_when_missing",
+            crate::diagnostic::code::CF_VALIDATION_REQUIRED_WHEN_MISSING,
             self.severity,
             self.validator_name.clone(),
             message,

@@ -18,7 +18,7 @@ function mountLessons(data) {
           const id = Number(fields.get('item_id')), amount = Number(fields.get('amount'));
           const field = costIssue(data,id,amount);
           if (field) error = 'costs[1].' + field + ' · ' +
-            (field === 'amount' ? 'field.range_violation' : 'CF_VALIDATION_FOREIGN_KEY');
+            (field === 'amount' ? 'CF_VALIDATION_RANGE_VIOLATION' : 'CF_VALIDATION_FOREIGN_KEY');
           else result = 'costs[1] → ' + data.items.find(row => row.id === id).name + ' × ' + amount;
           break;
         }

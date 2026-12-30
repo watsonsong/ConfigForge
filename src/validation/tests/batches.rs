@@ -106,7 +106,7 @@ fn sums_preserve_unsigned_limits_and_warning_locations_across_batches() {
     let report = compare(&data);
     assert_eq!(report.issues.len(), 1);
     let warning = &report.issues[0];
-    assert_eq!(warning.code, "validator.sum_mismatch");
+    assert_eq!(warning.code, "CF_VALIDATION_SUM_MISMATCH");
     assert_eq!(warning.severity, ValidationSeverity::Warning);
     assert_eq!(warning.related_locations.len(), 2050);
     assert_eq!(warning.related_locations[0].row_index, Some(1));

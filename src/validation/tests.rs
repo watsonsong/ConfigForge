@@ -5148,13 +5148,13 @@ fn sum_validator_checks_grouped_int_totals() {
 
     assert!(validate_data_set(&linked_meta, &valid).is_ok());
     let message = validate_error(validate_data_set(&linked_meta, &invalid));
-    assert!(message.contains("validator.sum_mismatch"));
+    assert!(message.contains("CF_VALIDATION_SUM_MISMATCH"));
     assert!(message.contains("group `pool=common`"));
     let report = validation_report_error(validate_data_set(&linked_meta, &invalid));
     let issue = report
         .issues
         .iter()
-        .find(|issue| issue.code == "validator.sum_mismatch")
+        .find(|issue| issue.code == "CF_VALIDATION_SUM_MISMATCH")
         .unwrap();
     assert_eq!(issue.location.field.as_deref(), Some("weight"));
     assert_eq!(issue.current_value.as_deref(), Some("99"));
@@ -5223,7 +5223,7 @@ fn sum_validator_supports_float_epsilon_and_target_row_filter() {
         .is_ok()
     );
     let message = validate_error(validate_normalized_data_set(&linked_meta, &normalized));
-    assert!(message.contains("validator.sum_too_large"));
+    assert!(message.contains("CF_VALIDATION_SUM_TOO_LARGE"));
 }
 
 #[test]
@@ -5338,7 +5338,7 @@ fn monotonic_validator_checks_increasing_strict_sequence() {
 
     assert!(validate_data_set(&linked_meta, &valid).is_ok());
     let message = validate_error(validate_data_set(&linked_meta, &invalid));
-    assert!(message.contains("validator.monotonic_violation"));
+    assert!(message.contains("CF_VALIDATION_MONOTONIC_VIOLATION"));
 }
 
 #[test]
@@ -5435,7 +5435,7 @@ fn monotonic_validator_reports_duplicate_order_key_unless_skipped() {
         ],
     )]);
     let message = validate_error(validate_data_set(&linked_meta, &data_set));
-    assert!(message.contains("validator.monotonic_duplicate_order_key"));
+    assert!(message.contains("CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY"));
 
     let skip_meta = MetaModel::from_toml_str(
         r#"
@@ -5524,7 +5524,7 @@ fn monotonic_validator_respects_target_row_filter() {
         .is_ok()
     );
     let message = validate_error(validate_normalized_data_set(&linked_meta, &normalized));
-    assert!(message.contains("validator.monotonic_violation"));
+    assert!(message.contains("CF_VALIDATION_MONOTONIC_VIOLATION"));
 }
 
 #[test]
@@ -5880,7 +5880,7 @@ fn no_cycle_uses_visible_rows_and_indexed_list_sources() {
     let report = validation_report_error(validate_data_set(&linked, &data));
     assert_eq!(report.issues.len(), 1, "{report:?}");
     let issue = &report.issues[0];
-    assert_eq!(issue.code, "validator.no_cycle");
+    assert_eq!(issue.code, "CF_VALIDATION_NO_CYCLE");
     assert!(issue.message.contains("1 → 2 → 1"));
     assert_eq!(issue.location.field.as_deref(), Some("parts[1]"));
     assert_eq!(
@@ -6020,7 +6020,7 @@ fn nested_string_rule_checks_default_and_rejects_wrong_scope() {
         vec![BTreeMap::from([("reward".into(), "{}".into())])],
     )]);
     let report = validation_report_error(validate_data_set(&linked, &data));
-    assert_eq!(report.issues[0].code, "validator.regex_mismatch");
+    assert_eq!(report.issues[0].code, "CF_VALIDATION_REGEX_MISMATCH");
     assert_eq!(report.issues[0].current_value.as_deref(), Some("bad"));
     let invalid = MetaModel::from_toml_str(&schema.replace("regex", "no_cycle")).unwrap();
     let linked = invalid.link().unwrap();

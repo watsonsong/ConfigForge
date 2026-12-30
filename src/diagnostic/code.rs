@@ -36,6 +36,29 @@ pub const CF_DATA_SOURCE_SCHEMA_INVALID: &str = "CF_DATA_SOURCE_SCHEMA_INVALID";
 pub const CF_DATA_SOURCE_PATH_ESCAPE: &str = "CF_DATA_SOURCE_PATH_ESCAPE";
 pub const CF_DATA_DUPLICATE_HEADER: &str = "CF_DATA_DUPLICATE_HEADER";
 
+pub const CF_VALIDATION_COLOR_VIOLATION: &str = "CF_VALIDATION_COLOR_VIOLATION";
+pub const CF_VALIDATION_COMPARE_FAILED: &str = "CF_VALIDATION_COMPARE_FAILED";
+pub const CF_VALIDATION_COMPARE_OPERAND_MISSING: &str = "CF_VALIDATION_COMPARE_OPERAND_MISSING";
+pub const CF_VALIDATION_FIELD_UNIQUE: &str = "CF_VALIDATION_FIELD_UNIQUE";
+pub const CF_VALIDATION_INDEX_DENSE: &str = "CF_VALIDATION_INDEX_DENSE";
+pub const CF_VALIDATION_INDEX_UNIQUE: &str = "CF_VALIDATION_INDEX_UNIQUE";
+pub const CF_VALIDATION_INDEX_VISIBILITY: &str = "CF_VALIDATION_INDEX_VISIBILITY";
+pub const CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY: &str =
+    "CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY";
+pub const CF_VALIDATION_MONOTONIC_VIOLATION: &str = "CF_VALIDATION_MONOTONIC_VIOLATION";
+pub const CF_VALIDATION_NO_CYCLE: &str = "CF_VALIDATION_NO_CYCLE";
+pub const CF_VALIDATION_RANGE_VIOLATION: &str = "CF_VALIDATION_RANGE_VIOLATION";
+pub const CF_VALIDATION_REGEX_MISMATCH: &str = "CF_VALIDATION_REGEX_MISMATCH";
+pub const CF_VALIDATION_REQUIRED_WHEN_HIDDEN_FIELD: &str =
+    "CF_VALIDATION_REQUIRED_WHEN_HIDDEN_FIELD";
+pub const CF_VALIDATION_REQUIRED_WHEN_MISSING: &str = "CF_VALIDATION_REQUIRED_WHEN_MISSING";
+pub const CF_VALIDATION_STRING_LENGTH_MISMATCH: &str = "CF_VALIDATION_STRING_LENGTH_MISMATCH";
+pub const CF_VALIDATION_STRING_TOO_LONG: &str = "CF_VALIDATION_STRING_TOO_LONG";
+pub const CF_VALIDATION_STRING_TOO_SHORT: &str = "CF_VALIDATION_STRING_TOO_SHORT";
+pub const CF_VALIDATION_SUM_MISMATCH: &str = "CF_VALIDATION_SUM_MISMATCH";
+pub const CF_VALIDATION_SUM_TOO_LARGE: &str = "CF_VALIDATION_SUM_TOO_LARGE";
+pub const CF_VALIDATION_SUM_TOO_SMALL: &str = "CF_VALIDATION_SUM_TOO_SMALL";
+pub const CF_VALIDATION_VECTOR_VIOLATION: &str = "CF_VALIDATION_VECTOR_VIOLATION";
 pub const CF_VALIDATION_DUPLICATE_LIST_ELEMENT: &str = "CF_VALIDATION_DUPLICATE_LIST_ELEMENT";
 pub const CF_VALIDATION_GROUP_COUNT: &str = "CF_VALIDATION_GROUP_COUNT";
 pub const CF_VALIDATION_SYMMETRIC_RELATION: &str = "CF_VALIDATION_SYMMETRIC_RELATION";
@@ -106,7 +129,6 @@ pub struct DiagnosticCodeMetadata {
     pub explanation: &'static str,
     pub default_hint: Option<&'static str>,
     pub since: &'static str,
-    pub deprecated: bool,
 }
 
 impl DiagnosticCodeMetadata {
@@ -126,21 +148,6 @@ impl DiagnosticCodeMetadata {
             explanation,
             default_hint,
             since,
-            deprecated: false,
-        }
-    }
-
-    const fn legacy_error(
-        code: &'static str,
-        domain: &'static str,
-        title: &'static str,
-        explanation: &'static str,
-        default_hint: Option<&'static str>,
-        since: &'static str,
-    ) -> Self {
-        Self {
-            deprecated: true,
-            ..Self::error(code, domain, title, explanation, default_hint, since)
         }
     }
 }
@@ -838,8 +845,8 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         Some("查看对应配置项是否已实现，或调整为当前版本支持的声明方式。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "field.range_violation",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_RANGE_VIOLATION,
         "validation",
         "数值超出允许范围",
         "该字段值不满足 range validator 配置的上下界。",
@@ -848,182 +855,164 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         ),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.range_violation",
-        "validation",
-        "数值超出允许范围",
-        "该字段值不满足 range validator 配置的上下界。",
-        Some(
-            "检查当前值、min/max/exclusive_min/exclusive_max 配置，确认数据是否填错或规则是否需要调整。",
-        ),
-        "0.1.0",
-    ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.no_cycle",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_NO_CYCLE,
         "validation",
         "检测到循环依赖",
         "沿指定外键追踪时回到了同一条记录。",
         Some("按闭环路径核对相关记录的依赖字段。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.regex_mismatch",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_REGEX_MISMATCH,
         "validation",
         "文本格式不符合命名规则",
         "该字段值没有匹配 regex validator 配置的正则表达式。",
         Some("按规则调整字段文本，或确认 pattern/match_mode/case_sensitive 配置是否正确。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.string_too_short",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_STRING_TOO_SHORT,
         "validation",
         "文本长度过短",
         "该字段文本长度小于 string_length validator 配置的最小长度。",
         Some("补充文本内容，或调整 min / exact 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.string_too_long",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_STRING_TOO_LONG,
         "validation",
         "文本长度过长",
         "该字段文本长度大于 string_length validator 配置的最大长度。",
         Some("缩短文本内容，或调整 max / exact 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.string_length_mismatch",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_STRING_LENGTH_MISMATCH,
         "validation",
         "文本长度不等于期望值",
         "该字段文本长度不等于 string_length validator 配置的 exact 长度。",
         Some("调整文本长度，或确认 exact 配置是否符合需求。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.required_when_missing",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_REQUIRED_WHEN_MISSING,
         "validation",
         "条件满足时缺少必填字段",
         "required_when validator 的 when 条件已满足，但目标字段为空。",
         Some("补充目标字段，或检查 when 条件与字段可见性配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.compare_failed",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_COMPARE_FAILED,
         "validation",
         "字段间比较关系不成立",
         "compare validator 检查的两个字段不满足配置的比较操作。",
         Some("检查左右字段值，确认 op 方向和空值策略是否正确。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.compare_operand_missing",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_COMPARE_OPERAND_MISSING,
         "validation",
         "字段比较缺少操作数",
         "compare validator 需要参与比较的字段值，但当前行缺少对应值。",
         Some("补齐参与比较的字段，或启用 skip_if_either_empty。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.sum_mismatch",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SUM_MISMATCH,
         "validation",
         "分组总和不等于期望值",
         "sum validator 计算出的字段总和与 equals 配置不一致。",
         Some("检查该组每行数值、group_by 字段和 epsilon 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.sum_too_small",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SUM_TOO_SMALL,
         "validation",
         "分组总和过小",
         "sum validator 计算出的字段总和小于 min 配置。",
         Some("增加该组数值，或检查 min / group_by 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.sum_too_large",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_SUM_TOO_LARGE,
         "validation",
         "分组总和过大",
         "sum validator 计算出的字段总和大于 max 配置。",
         Some("降低该组数值，或检查 max / group_by 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.monotonic_violation",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_MONOTONIC_VIOLATION,
         "validation",
         "序列单调性被破坏",
         "monotonic validator 按 order_by 排序后发现字段值不满足递增/递减规则。",
         Some("检查当前行和上一行的排序键与字段值，确认 direction/strict 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "validator.monotonic_duplicate_order_key",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY,
         "validation",
         "排序键重复",
         "monotonic validator 遇到重复 order_by 值，且未允许 skip_equal_order_key。",
         Some("修正重复排序键，或确认是否应该启用 skip_equal_order_key。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "field.required",
-        "data",
-        "必填字段缺失",
-        "字段声明 required 且没有 default，但当前数据未提供值。",
-        Some("补齐该字段，或在 Meta 中配置 default / 调整 required。"),
-        "0.1.0",
-    ),
-    DiagnosticCodeMetadata::legacy_error(
-        "field.type",
-        "data",
-        "字段类型解析失败",
-        "源数据无法按 Meta 字段类型解析。",
-        Some("检查单元格内容是否符合字段类型、枚举值或复合值格式。"),
-        "0.1.0",
-    ),
-    DiagnosticCodeMetadata::legacy_error(
-        "field.enum",
-        "data",
-        "枚举值非法",
-        "字段值不在 Meta 声明的 enum values 中。",
-        Some("改为合法枚举值，或确认 Meta enum 是否需要新增值。"),
-        "0.1.0",
-    ),
-    DiagnosticCodeMetadata::legacy_error(
-        "field.unique",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_FIELD_UNIQUE,
         "data",
         "唯一性约束冲突",
         "字段或索引要求唯一，但当前数据存在重复 key。",
         Some("修改重复行的 key 字段，或确认 unique/index 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "index.unique",
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INDEX_UNIQUE,
         "data",
         "唯一性约束冲突",
         "字段或索引要求唯一，但当前数据存在重复 key。",
         Some("修改重复行的 key 字段，或确认 unique/index 配置。"),
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "foreign_key.missing",
-        "data",
-        "外键引用无效",
-        "当前字段引用的目标表记录不存在或不满足 target-aware 外键规则。",
-        Some("检查引用值、目标表主键/唯一索引，以及当前 target 下目标记录是否可见。"),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_COLOR_VIOLATION,
+        "validation",
+        "颜色不符合限制",
+        "颜色通道或颜色空间不满足声明。",
+        None,
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "foreign_key.invalid",
-        "data",
-        "外键引用无效",
-        "当前字段引用的目标表记录不存在或不满足 target-aware 外键规则。",
-        Some("检查引用值、目标表主键/唯一索引，以及当前 target 下目标记录是否可见。"),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_VECTOR_VIOLATION,
+        "validation",
+        "向量不符合限制",
+        "向量分量或长度不满足声明。",
+        None,
         "0.1.0",
     ),
-    DiagnosticCodeMetadata::legacy_error(
-        "asset.reference",
-        "data",
-        "资源引用无效",
-        "asset 字段无法通过 asset_kind 和 search_paths 解析到合法资源。",
-        Some("检查资源路径、文件是否存在、asset_kind 规则和 target tags。"),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INDEX_DENSE,
+        "validation",
+        "稠密索引无效",
+        "索引键不满足稠密存储要求。",
+        None,
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_INDEX_VISIBILITY,
+        "validation",
+        "索引字段不可见",
+        "索引引用了当前导出目标不可见的字段。",
+        None,
+        "0.1.0",
+    ),
+    DiagnosticCodeMetadata::error(
+        CF_VALIDATION_REQUIRED_WHEN_HIDDEN_FIELD,
+        "validation",
+        "条件字段不可见",
+        "条件校验引用了当前目标不可见的字段。",
+        None,
         "0.1.0",
     ),
 ];
@@ -1074,7 +1063,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_contains_first_stable_codes_and_legacy_validation_codes() {
+    fn catalog_contains_stable_data_and_validation_codes() {
         assert_eq!(
             metadata_for(CF_GENERATOR_UNKNOWN_TYPE).map(|metadata| metadata.domain),
             Some("generator")
@@ -1095,7 +1084,14 @@ mod tests {
             metadata_for(CF_META_INVALID_VALIDATOR_CONFIG).map(|metadata| metadata.domain),
             Some("meta")
         );
-        assert!(metadata_for("field.type").is_some_and(|metadata| metadata.deprecated));
-        assert!(metadata_for("validator.sum_mismatch").is_some_and(|metadata| metadata.deprecated));
+        assert_eq!(
+            metadata_for(CF_VALIDATION_SUM_MISMATCH).unwrap().domain,
+            "validation"
+        );
+        assert!(
+            DIAGNOSTIC_CODE_METADATA
+                .iter()
+                .all(|m| m.code.starts_with("CF_"))
+        );
     }
 }

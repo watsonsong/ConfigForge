@@ -521,7 +521,7 @@ Shipping / region / platform 规则不建议写成硬编码 target 名称；应�
 
 ### 诊断
 
-资源引用校验统一使用 `asset.reference`，包含 target、table、field_path、source row 和 resolver 失败信息。
+资源引用校验统一使用 `CF_DATA_INVALID_ASSET_REF`，包含 target、table、field_path、source row 和 resolver 失败信息。
 
 ## 8.7 Asset Manifest 导出
 

@@ -224,7 +224,7 @@ impl<'meta> ColorValidator<'meta> {
             )
         });
         let mut issue = ValidationIssue::new(
-            "field.color_violation",
+            crate::diagnostic::code::CF_VALIDATION_COLOR_VIOLATION,
             self.severity,
             self.validator_name.clone(),
             message,

@@ -276,19 +276,19 @@ fn builds_empty_report() {
 fn assigns_stable_ids_after_deterministic_sort() {
     let mut validation = ValidationReport::new();
     validation.push(issue(
-        "validator.regex_mismatch",
+        "CF_VALIDATION_REGEX_MISMATCH",
         ValidationSeverity::Warning,
         "z",
         3,
     ));
     validation.push(issue(
-        "validator.sum_mismatch",
+        "CF_VALIDATION_SUM_MISMATCH",
         ValidationSeverity::Error,
         "a",
         4,
     ));
     validation.push(issue(
-        "validator.compare_failed",
+        "CF_VALIDATION_COMPARE_FAILED",
         ValidationSeverity::Error,
         "a",
         3,
@@ -299,7 +299,7 @@ fn assigns_stable_ids_after_deterministic_sort() {
     assert_eq!(report.summary.error_count, 2);
     assert_eq!(report.summary.warning_count, 1);
     assert_eq!(report.issues[0].id, "E0001");
-    assert_eq!(report.issues[0].code, "validator.compare_failed");
+    assert_eq!(report.issues[0].code, "CF_VALIDATION_COMPARE_FAILED");
     assert_eq!(report.issues[1].id, "E0002");
     assert_eq!(report.issues[2].id, "W0001");
 }
@@ -308,7 +308,7 @@ fn assigns_stable_ids_after_deterministic_sort() {
 fn uses_catalog_and_issue_hint_priority() {
     let mut validation = ValidationReport::new();
     let mut known = issue(
-        "validator.regex_mismatch",
+        "CF_VALIDATION_REGEX_MISMATCH",
         ValidationSeverity::Error,
         "items",
         2,
@@ -334,7 +334,7 @@ fn uses_catalog_and_issue_hint_priority() {
 fn renders_all_formats_with_escaping() {
     let mut validation = ValidationReport::new();
     let mut item = issue(
-        "validator.regex_mismatch",
+        "CF_VALIDATION_REGEX_MISMATCH",
         ValidationSeverity::Error,
         "items",
         2,
@@ -345,7 +345,7 @@ fn renders_all_formats_with_escaping() {
 
     let json = render_designer_validation_report(&report, DesignerReportFormat::Json).unwrap();
     assert!(json.contains("\"metadata\""));
-    assert!(json.contains("validator.regex_mismatch"));
+    assert!(json.contains("CF_VALIDATION_REGEX_MISMATCH"));
 
     let markdown =
         render_designer_validation_report(&report, DesignerReportFormat::Markdown).unwrap();

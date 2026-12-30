@@ -741,7 +741,7 @@ fn build_validation_report_export_writes_html_artifact() {
     let html = fs::read_to_string(report_path).expect("HTML report should be readable");
     assert!(html.contains("Client Validation"));
     assert!(html.contains("PASS WITH WARNINGS"));
-    assert!(html.contains("field.range_violation"));
+    assert!(html.contains("CF_VALIDATION_RANGE_VIOLATION"));
 }
 
 #[test]
@@ -883,7 +883,7 @@ fn cycle_and_struct_issues_block_export_and_identify_source_fields() {
     );
     let issues = json["diagnostics"].as_array().unwrap();
     assert!(
-        issues.iter().any(|i| i["code"] == "validator.no_cycle"
+        issues.iter().any(|i| i["code"] == "CF_VALIDATION_NO_CYCLE"
             && i["message"].as_str().unwrap().contains("1 → 2 → 1")),
         "{json}"
     );

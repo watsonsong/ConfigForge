@@ -285,14 +285,17 @@ impl SumConfig {
         if let Some(equals) = self.equals
             && !matches(equals)
         {
-            return Some(("validator.sum_mismatch", format!("expected sum `{equals}`")));
+            return Some((
+                crate::diagnostic::code::CF_VALIDATION_SUM_MISMATCH,
+                format!("expected sum `{equals}`"),
+            ));
         }
         if let Some(min) = self.min
             && actual < min
             && !matches(min)
         {
             return Some((
-                "validator.sum_too_small",
+                crate::diagnostic::code::CF_VALIDATION_SUM_TOO_SMALL,
                 format!("expected sum at least `{min}`"),
             ));
         }
@@ -301,7 +304,7 @@ impl SumConfig {
             && !matches(max)
         {
             return Some((
-                "validator.sum_too_large",
+                crate::diagnostic::code::CF_VALIDATION_SUM_TOO_LARGE,
                 format!("expected sum at most `{max}`"),
             ));
         }

@@ -104,7 +104,7 @@ try {
     writeFileSync(path.join(landing,'items.csv'), swordCsv.replace(',15', ',' + attack) + '\n');
     if (attack === 150) {
       assert.throws(() => execFileSync(binary,args,{cwd:temp,stdio:'pipe'}),
-        e => e.status === 1 && /field.range_violation.*attack/.test(e.stderr.toString()));
+        e => e.status === 1 && /CF_VALIDATION_RANGE_VIOLATION.*attack/.test(e.stderr.toString()));
     } else {
       run(args,temp);
       const data = JSON.parse(readFileSync(path.join(landing,'out/items.json'),'utf8'));

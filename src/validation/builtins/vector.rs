@@ -224,7 +224,7 @@ impl<'meta> VectorValidator<'meta> {
             )
         });
         let mut issue = ValidationIssue::new(
-            "field.vector_violation",
+            crate::diagnostic::code::CF_VALIDATION_VECTOR_VIOLATION,
             self.severity,
             self.validator_name.clone(),
             message,

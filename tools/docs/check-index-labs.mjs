@@ -38,7 +38,7 @@ function exercise() {
       throw Error('Missing caption hierarchy');
     const demo = el('home').querySelector('.swordDemo');
     demo.querySelector('[data-value="150"]').click();
-    if (!demo.innerText.includes('field.range_violation')) throw Error('Sword range check');
+    if (!demo.innerText.includes('CF_VALIDATION_RANGE_VIOLATION')) throw Error('Sword range check');
     demo.querySelector('[data-value="15"]').click();
     if (!demo.innerText.includes('get_by_id(1001) → Iron Sword +15')) throw Error('Sword readback');
     const cases = document.querySelectorAll('[data-case]');
@@ -296,14 +296,14 @@ async function exerciseLesson() {
   };
   if (form('sword')) {
     change('sword','attack','15','+15');
-    change('sword','attack','150','field.range_violation');
-    change('sword','attack','abc','field.range_violation');
+    change('sword','attack','150','CF_VALIDATION_RANGE_VIOLATION');
+    change('sword','attack','abc','CF_VALIDATION_RANGE_VIOLATION');
     change('sword','attack','16','+16');
   }
   if (form('kind')) {
     change('kind','quest_type','stroy','CF_DATA_INVALID_TYPE');
     change('kind','quest_type','side','Valid');
-    change('cost','amount',0,'field.range_violation');
+    change('cost','amount',0,'CF_VALIDATION_RANGE_VIOLATION');
     change('cost','amount',3,'× 3');
     change('cost','item_id',404,'CF_VALIDATION_FOREIGN_KEY');
     change('fragments','attributes',false,'skill requires attributes');
@@ -518,7 +518,7 @@ async function exerciseReader(edition, flags, commands) {
   dialog.close();
   if (edition === 'Manual') {
     pick('.findDocs').click();
-    query('field.range_violation').click();
+    query('CF_VALIDATION_RANGE_VIOLATION').click();
     route();
     if (!location.hash.endsWith('fieldrange_violation') || dialog.open || document.body.classList.contains('landing'))
       throw Error('Search result navigation');

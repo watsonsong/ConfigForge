@@ -22,7 +22,7 @@ Run from the parent of sword/. Row two holds data immediately after the header.
 
 {{swordBuild}}
 
-Check `sword/out/items.json` for ID 1001 and `"attack": "15"` in rows. Change 15 to 150 and retry. Expect `field.range_violation` on row 2. Restore 15 and rerun. Add `--dry-run` to check without writing. Reload the output in your game.
+Check `sword/out/items.json` for ID 1001 and `"attack": "15"` in rows. Change 15 to 150 and retry. Expect `CF_VALIDATION_RANGE_VIOLATION` on row 2. Restore 15 and rerun. Add `--dry-run` to check without writing. Reload the output in your game.
 
 ### Read back the exported sword
 
@@ -163,7 +163,7 @@ In a copy of `standard/data/loot_pools.csv`, change the first weight on line 3 f
 
 {{checks}}
 
-Pool 100 now totals 101. Each weight is positive, but `validator.sum_mismatch` identifies the broken group. Restore 50 and repeat. The rule below belongs to the loot table in `standard/meta/gameplay.toml`.
+Pool 100 now totals 101. Each weight is positive, but `CF_VALIDATION_SUM_MISMATCH` identifies the broken group. Restore 50 and repeat. The rule below belongs to the loot table in `standard/meta/gameplay.toml`.
 
 {{poolRule}}
 
@@ -558,7 +558,7 @@ In `standard/data/quests.csv` locate quest 5002 on line 4. Change one cell at a 
 | Column | Change | Expected result | Restore |
 | --- | --- | --- | --- |
 | `costs[1].item_id` | 2002 → 404 | `CF_VALIDATION_FOREIGN_KEY` at the second element | 2002 |
-| `costs[1].amount` | 3 → 0 | `field.range_violation` at the same element | 3 |
+| `costs[1].amount` | 3 → 0 | `CF_VALIDATION_RANGE_VIOLATION` at the same element | 3 |
 
 A valid item ID cannot repair an invalid quantity. The first cost remains unchanged. The following lines come from the TypeScript harness. They compare quest 5001's first cost with a direct lookup of item 2001.
 
@@ -572,7 +572,7 @@ The standard quest table names its prerequisite relation `prerequisite_quest`. Q
 
 {{questRules}}
 
-Run the [quest example](https://watsonsong.github.io/ConfigForge/en/quests/) to reproduce `validator.no_cycle`. For a multi-column key such as class and level, pass both components in index order. For a tagged reference, select the branch first. [Inspect both origin branches](https://watsonsong.github.io/ConfigForge/en/runtime/).
+Run the [quest example](https://watsonsong.github.io/ConfigForge/en/quests/) to reproduce `CF_VALIDATION_NO_CYCLE`. For a multi-column key such as class and level, pass both components in index order. For a tagged reference, select the branch first. [Inspect both origin branches](https://watsonsong.github.io/ConfigForge/en/runtime/).
 
 ## Group-Coverage | Detect missing groups
 

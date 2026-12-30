@@ -224,8 +224,12 @@ impl<'a> CompiledValidator<'a> for GraphRule<'a> {
             let previous = cached.cycle_issues.clone();
             let first = issues.len();
             for (offset, path) in graph.cycles().iter().enumerate() {
-                let mut issue =
-                    run.path_issue(graph, path, "validator.no_cycle", "acyclic dependencies");
+                let mut issue = run.path_issue(
+                    graph,
+                    path,
+                    crate::diagnostic::code::CF_VALIDATION_NO_CYCLE,
+                    "acyclic dependencies",
+                );
                 let message = self.config.message.as_deref().unwrap_or(
                     if matches!(self.check, Check::Depth(_)) {
                         "cannot compute depth on cyclic dependencies"

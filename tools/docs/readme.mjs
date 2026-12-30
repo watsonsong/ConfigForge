@@ -21,7 +21,7 @@ function showcase(en) {
       !landingCfs.includes('export json')) throw Error('Check README against the sword project');
   const lookup = code(query);
   const result = code('sword.attack') + ' → **' + attack + '**';
-  const error = code('field.range_violation');
+  const error = code('CF_VALIDATION_RANGE_VIOLATION');
   const {headers,rows,intro,method,setup,sampleLabel,rowCount,heavyTime,parallel} = measurements(en);
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');

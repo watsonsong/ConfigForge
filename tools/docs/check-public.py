@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         assert "github.io/ConfigForge/game-systems.zip" not in text and "/releases/latest" not in text, name
         if name.startswith("README"):
             assert "tools/distribution/try_sword.py" in text and "docs/Manual/html/index.html" in text
-            assert "field.range_violation" in text and "Ctrl/⌘ + K" in text
+            assert "CF_VALIDATION_RANGE_VIOLATION" in text and "Ctrl/⌘ + K" in text
     bundle_docs(tmp, "dev-123456789abc")
     dev = (tmp / "index.html").read_text(encoding="utf8")
     assert "/actions/" in dev and "/blob/123456789abc/" in dev

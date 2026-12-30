@@ -734,7 +734,7 @@ epsilon=1
         report
             .issues
             .iter()
-            .any(|issue| issue.code == "validator.sum_too_small"
+            .any(|issue| issue.code == "CF_VALIDATION_SUM_TOO_SMALL"
                 && issue.context["group"] == "category=b")
     );
 }
@@ -1047,7 +1047,7 @@ empty_as_default=true
     );
     assert_eq!(r.issues.len(), 5, "{r:#?}");
     let get = |code: &str| r.issues.iter().find(|i| i.code == code).unwrap();
-    let pair = get("validator.compare_failed");
+    let pair = get("CF_VALIDATION_COMPARE_FAILED");
     assert_eq!(pair.context["report.title"], "第 2 项");
     assert_eq!(pair.explanation.as_deref(), Some("6 > 5"));
     assert_eq!(

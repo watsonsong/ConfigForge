@@ -95,7 +95,7 @@ impl Rule {
     fn code(self) -> &'static str {
         use crate::diagnostic::code;
         match self {
-            Self::Pair => "validator.compare_failed",
+            Self::Pair => crate::diagnostic::code::CF_VALIDATION_COMPARE_FAILED,
             Self::Same => code::CF_VALIDATION_SAME_LENGTH,
             Self::Contains => code::CF_VALIDATION_LIST_CONTAINS,
             Self::Count => code::CF_VALIDATION_GROUP_COUNT,

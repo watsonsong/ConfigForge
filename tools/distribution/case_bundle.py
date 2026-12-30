@@ -154,7 +154,7 @@ def check_sword(root, binary, lua=None):
     try:
         csv.write_bytes(original.replace(b",15", b",150"))
         bad = subprocess.run(build, cwd=root, capture_output=True)
-        if bad.returncode != 1 or b"field.range_violation" not in bad.stderr:
+        if bad.returncode != 1 or b"CF_VALIDATION_RANGE_VIOLATION" not in bad.stderr:
             raise ValueError(f"Expected invalid attack to fail: {bad.stderr}")
         csv.write_bytes(original.replace(b",15", b",16"))
         subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)

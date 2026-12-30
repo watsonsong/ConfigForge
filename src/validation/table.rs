@@ -73,7 +73,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         let location = field_location(meta, field, None);
         collect_table_check(
             &mut report,
-            "field.unsupported_type",
+            crate::diagnostic::code::CF_META_UNKNOWN_FIELD_TYPE,
             "type",
             validate_supported_field_type(meta, field),
             location.clone(),
@@ -81,7 +81,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         if !table_view.has_verified_scalars() {
             collect_table_check(
                 &mut report,
-                "field.type",
+                crate::diagnostic::code::CF_DATA_INVALID_TYPE,
                 "type",
                 validate_field_values_view(meta, table_view, field, target_tags),
                 location.clone(),
@@ -90,7 +90,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         // Uniqueness must see the entire visible table, including earlier batches.
         collect_table_check(
             &mut report,
-            "field.unique",
+            crate::diagnostic::code::CF_VALIDATION_FIELD_UNIQUE,
             "unique",
             validate_field_uniqueness_view(table_view, field),
             location,
@@ -152,7 +152,7 @@ pub(super) fn validate_normalized_table_view_with_report(
                 };
                 collect_table_check(
                     &mut report,
-                    "index.visibility",
+                    crate::diagnostic::code::CF_VALIDATION_INDEX_VISIBILITY,
                     "unique",
                     Err(table_schema_error(
                         format!(
@@ -177,7 +177,7 @@ pub(super) fn validate_normalized_table_view_with_report(
             if is_primary_index {
                 collect_table_check(
                     &mut report,
-                    "index.visibility",
+                    crate::diagnostic::code::CF_VALIDATION_INDEX_VISIBILITY,
                     "unique",
                     Err(table_schema_error(
                         format!(
@@ -204,7 +204,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         if index.meta.storage.as_deref() == Some("dense") {
             collect_table_check(
                 &mut report,
-                "index.dense",
+                crate::diagnostic::code::CF_VALIDATION_INDEX_DENSE,
                 "dense",
                 validate_dense_span(table_view, index),
                 DiagnosticLocation {
@@ -221,7 +221,7 @@ pub(super) fn validate_normalized_table_view_with_report(
             {
                 collect_table_check(
                     &mut report,
-                    "index.interval",
+                    crate::diagnostic::code::CF_VALIDATION_INVALID_INTERVAL,
                     "interval",
                     validate_intervals(table_view, index),
                     DiagnosticLocation {
@@ -234,7 +234,7 @@ pub(super) fn validate_normalized_table_view_with_report(
         }
         collect_table_check(
             &mut report,
-            "index.unique",
+            crate::diagnostic::code::CF_VALIDATION_INDEX_UNIQUE,
             "unique",
             validate_index_uniqueness_view(meta, table_view, index),
             DiagnosticLocation {

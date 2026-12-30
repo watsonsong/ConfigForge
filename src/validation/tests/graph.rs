@@ -92,7 +92,7 @@ fn depth_rejects_cycles_once_even_if_cycle_rule_warns() {
     for rules in [RULES, &warning] {
         let report = graph_report(rules, &["[1]"]);
         assert_eq!(report.issues.len(), 1);
-        assert_eq!(report.issues[0].code, "validator.no_cycle");
+        assert_eq!(report.issues[0].code, "CF_VALIDATION_NO_CYCLE");
         assert!(report.has_error());
     }
     let depth = "[[tables.validators]]\nkind='max_depth'\nmax=0\nrelations=['ingredients']";
@@ -117,7 +117,12 @@ fn incomplete_graph_preserves_fk_errors_and_independent_cycle_proofs() {
             .iter()
             .any(|i| i.code == CF_DATA_INVALID_FOREIGN_KEY)
     );
-    assert!(report.issues.iter().any(|i| i.code == "validator.no_cycle"));
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|i| i.code == "CF_VALIDATION_NO_CYCLE")
+    );
 }
 
 #[test]

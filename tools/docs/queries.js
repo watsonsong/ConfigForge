@@ -43,7 +43,7 @@ function mountSword(form) {
       ? 'items.json\n' + JSON.stringify({id,name,attack}) +
         '\n\ngame/items.lua\nget_by_id(' + id + ') → ' + name + ' +' + attack
       : (en ? 'Export stopped · items.csv row 2' : '停止导出 · items.csv 第 2 行') +
-        '\nattack · field.range_violation\n' + (en ? 'Enter an integer from 1 to 99.' : '请输入 1 到 99 的整数。');
+        '\nattack · CF_VALIDATION_RANGE_VIOLATION\n' + (en ? 'Enter an integer from 1 to 99.' : '请输入 1 到 99 的整数。');
   }
   for (const button of form.querySelectorAll('[data-value]')) button.onclick = () => {
     field.value = button.dataset.value;

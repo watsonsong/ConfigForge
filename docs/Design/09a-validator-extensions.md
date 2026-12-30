@@ -19,11 +19,11 @@
 
 ## 逐项检查任务消耗
 
-在标准工程副本的 `data/quests.csv` 第 4 行，单独把任务 5002 的 `costs[1].item_id` 从 2002 改为 404，客户端应报告 `CF_VALIDATION_FOREIGN_KEY`。恢复后再将 `costs[1].amount` 从 3 改为 0，检查 `field.range_violation`，最后恢复 3。两次都用[改表指南](../Manual/editing.md)中的客户端预检命令，核对诊断里的数组下标。读回方式见[关联查询](../Manual/runtime-integration.md#从结构体列表查询关联记录)。
+在标准工程副本的 `data/quests.csv` 第 4 行，单独把任务 5002 的 `costs[1].item_id` 从 2002 改为 404，客户端应报告 `CF_VALIDATION_FOREIGN_KEY`。恢复后再将 `costs[1].amount` 从 3 改为 0，检查 `CF_VALIDATION_RANGE_VIOLATION`，最后恢复 3。两次都用[改表指南](../Manual/editing.md)中的客户端预检命令，核对诊断里的数组下标。读回方式见[关联查询](../Manual/runtime-integration.md#从结构体列表查询关联记录)。
 
 ## 检查任务前置环
 
-任务 5002 的前置任务是 5001。若再让 5001 依赖 5002，两个 ID 都存在，却会形成环。用[任务案例](../../tools/distribution/cases/README.md)的 `quests` 命令复现 `validator.no_cycle`，修复后再查可解锁任务。
+任务 5002 的前置任务是 5001。若再让 5001 依赖 5002，两个 ID 都存在，却会形成环。用[任务案例](../../tools/distribution/cases/README.md)的 `quests` 命令复现 `CF_VALIDATION_NO_CYCLE`，修复后再查可解锁任务。
 
 ## 公共约定
 
@@ -47,7 +47,7 @@ right = "originalPrice"
 ```
 
 - `fields` 必须为至少两个不同列表。每行最多一条错误，列出全部长度，以第一个字段作为对照。三列全空通过，需要至少一个商品时另加 `list_length`。
-- `compare.mode` 缺省为原标量模式。逐项模式只接受两列列表，长度不等就停止逐项检查并报长度错误。若同一行已有同级或更严重的等长错误覆盖两列，仅展示后者，保留规则来源和修改建议。若只配逐项比较，长度不等时同样产生 `CF_VALIDATION_SAME_LENGTH`。两列等长时逐项失败沿用 `validator.compare_failed`。不得用短列截断后判成功。两列都空通过。每个失败位置报告序号、两值和算符。
+- `compare.mode` 缺省为原标量模式。逐项模式只接受两列列表，长度不等就停止逐项检查并报长度错误。若同一行已有同级或更严重的等长错误覆盖两列，仅展示后者，保留规则来源和修改建议。若只配逐项比较，长度不等时同样产生 `CF_VALIDATION_SAME_LENGTH`。两列等长时逐项失败沿用 `CF_VALIDATION_COMPARE_FAILED`。不得用短列截断后判成功。两列都空通过。每个失败位置报告序号、两值和算符。
 - 原价 [80, 60]，现价 [70, 65]，提示“第 2 件商品现价 65 高于原价 60，请核对第二项价格或商品顺序”。若商品数量为 3，还需独立提示两列价格均缺一项。
 
 ```toml
@@ -187,9 +187,9 @@ report = { title = "互斥事件优先级相同", explanation = "{source_key} �
 
 | 场景 | 报告中的错误码 | 可使用的业务变量 |
 |---|---|---|
-| 子集或互斥冲突 | `validator.compare_failed` | `{op}`、`{conflicts}` |
+| 子集或互斥冲突 | `CF_VALIDATION_COMPARE_FAILED` | `{op}`、`{conflicts}` |
 | 匹配行数越界 | `CF_VALIDATION_GROUP_COUNT` | `{group}`、`{actual}`、`{expected}` |
-| 首末行数值越界或排序键重复 | `field.range_violation`、`CF_VALIDATION_POSITION_DUPLICATE` | `{group}`、`{order_value}` |
+| 首末行数值越界或排序键重复 | `CF_VALIDATION_RANGE_VIOLATION`、`CF_VALIDATION_POSITION_DUPLICATE` | `{group}`、`{order_value}` |
 | 双向关系或端点比较失败 | `CF_VALIDATION_SYMMETRIC_RELATION`、`CF_VALIDATION_CROSS_TABLE_COMPARE` | `{group}`、`{source_key}`、`{target_key}` |
 | 奖励分派失败 | `CF_VALIDATION_FOREIGN_KEY` | `{discriminator}`、`{target_table}` |
 

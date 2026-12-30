@@ -18,7 +18,7 @@ Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and g
 | Step | Item 1001 · Iron Sword |
 | --- | --- |
 | Define the DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
-| Validate CSV | Setting attack to 150 on row 2 triggers `field.range_violation`. Set attack to **15** to pass. |
+| Validate CSV | Setting attack to 150 on row 2 triggers `CF_VALIDATION_RANGE_VIOLATION`. Set attack to **15** to pass. |
 | Generate data and code | `items.json` + `game/items.lua` · includes a primary-key lookup |
 | Read in Lua | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
 
@@ -54,7 +54,7 @@ Without Lua or its script, if `cases/read_sword.py` is listed, run `python3 case
 
 | Task | Start here |
 | --- | --- |
-| Look up an error | Download the raw [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `field.range_violation`. Fix the value and preview again. |
+| Look up an error | Download the raw [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `CF_VALIDATION_RANGE_VIOLATION`. Fix the value and preview again. |
 | Find references | Search the manual for `refs` to find uses of Iron Ore 2001. |
 | Run game examples | Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`. |
 | Edit .cfs files | Install the [VS Code extension](editors/vscode/README.md) from the same CI run. Search the manual for `VSIX`. |

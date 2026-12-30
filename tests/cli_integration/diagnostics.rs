@@ -159,7 +159,7 @@ fn diagnostic_report_failure_preserves_validation_and_attempts_other_reports() {
     assert!(
         issues
             .iter()
-            .any(|issue| issue["code"] == "field.range_violation")
+            .any(|issue| issue["code"] == "CF_VALIDATION_RANGE_VIOLATION")
     );
     assert!(
         issues
@@ -170,7 +170,7 @@ fn diagnostic_report_failure_preserves_validation_and_attempts_other_reports() {
         &fs::read(temp.path().join("report/validation-report.json")).unwrap(),
     )
     .unwrap();
-    assert_eq!(report["issues"][0]["code"], "field.range_violation");
+    assert_eq!(report["issues"][0]["code"], "CF_VALIDATION_RANGE_VIOLATION");
     assert_eq!(issues.len(), 2);
 }
 
@@ -182,7 +182,7 @@ fn diagnostic_trace_failure_preserves_primary_error() {
     let result = diagnostic_run(&project, &["--trace-tasks", trace.to_str().unwrap()]);
     let issues = result["diagnostics"].as_array().unwrap();
     assert_eq!(issues.len(), 2);
-    assert_eq!(issues[0]["code"], "field.range_violation");
+    assert_eq!(issues[0]["code"], "CF_VALIDATION_RANGE_VIOLATION");
     assert_eq!(issues[1]["code"], "CF_IO_WRITE_FAILED");
 }
 
@@ -291,7 +291,7 @@ fn diagnostic_asset_regex_warning_reaches_cli_and_report() {
     assert_ne!(asset["target"], "11");
     let regex = issues
         .iter()
-        .find(|issue| issue["code"] == "validator.regex_mismatch")
+        .find(|issue| issue["code"] == "CF_VALIDATION_REGEX_MISMATCH")
         .unwrap();
     assert_eq!(regex["current_value"], "11");
     assert!(regex["expected"].as_str().unwrap().contains("Icon_"));

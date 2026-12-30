@@ -27,7 +27,7 @@ def main():
         print((root / SWORD).read_text(encoding="utf-8"), flush=True)
         subprocess.run([binary, "--project", SWORD, *SHARED[SWORD]], cwd=root, check=True)
         check_sword(root, binary, lua)
-        print("PASS Iron Sword 1001 · 15 → 150 (field.range_violation) → 16 → 15")
+        print("PASS Iron Sword 1001 · 15 → 150 (CF_VALIDATION_RANGE_VIOLATION) → 16 → 15")
         print("Verified JSON" + (" + generated Lua get_by_id(1001)" if lua else " (Lua not installed)"))
 
 

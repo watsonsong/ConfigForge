@@ -80,7 +80,10 @@ max = 9007199254740992
 "#,
     );
     let issues = report["issues"].as_array().unwrap();
-    for code in ["validator.sum_mismatch", "field.range_violation"] {
+    for code in [
+        "CF_VALIDATION_SUM_MISMATCH",
+        "CF_VALIDATION_RANGE_VIOLATION",
+    ] {
         let issue = issues.iter().find(|i| i["code"] == code).unwrap();
         assert_eq!(issue["current_value"], "9007199254740993");
     }

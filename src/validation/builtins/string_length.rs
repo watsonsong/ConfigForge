@@ -146,7 +146,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
                         ctx,
                         visible_row.row_index,
                         visible_row.source_row_number,
-                        "validator.string_length_mismatch",
+                        crate::diagnostic::code::CF_VALIDATION_STRING_LENGTH_MISMATCH,
                         format!("length is `{actual}`, expected exactly `{exact}`"),
                     ));
                 }
@@ -160,7 +160,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
-                    "validator.string_too_short",
+                    crate::diagnostic::code::CF_VALIDATION_STRING_TOO_SHORT,
                     format!("length is `{actual}`, below min `{min}`"),
                 ));
                 continue;
@@ -173,7 +173,7 @@ impl<'meta> CompiledValidator<'meta> for StringLengthValidator<'meta> {
                     ctx,
                     visible_row.row_index,
                     visible_row.source_row_number,
-                    "validator.string_too_long",
+                    crate::diagnostic::code::CF_VALIDATION_STRING_TOO_LONG,
                     format!("length is `{actual}`, exceeds max `{max}`"),
                 ));
             }

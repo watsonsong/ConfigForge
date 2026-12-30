@@ -257,7 +257,7 @@ function preview() {
       caption:'items · 1001', status:ok ? '通过' : '整数检查失败', warning:!ok,
       rows:[['id','name','attack'],['1001','铁剑',attack || '空值']],
       label:ok ? '导出预览' : '停止导出',
-      output:ok ? JSON.stringify({id:'1001',name:'Iron Sword',attack}) : 'items.csv 第 2 行 · attack · field.range_violation · 需要 1～99 的整数',
+      output:ok ? JSON.stringify({id:'1001',name:'Iron Sword',attack}) : 'items.csv 第 2 行 · attack · CF_VALIDATION_RANGE_VIOLATION · 需要 1～99 的整数',
       explanation:ok ? '游戏模拟 · get_by_id(1001) · 铁剑　攻击力 +' + attack : '修正后再读取新数据。'
     });
   }

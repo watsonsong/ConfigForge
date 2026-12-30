@@ -167,7 +167,7 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
             "quests",
             r#""[2001]","[]""#,
             r#""[2001]","[5002]""#,
-            "validator.no_cycle",
+            "CF_VALIDATION_NO_CYCLE",
         ),
         (
             "quests",
@@ -175,7 +175,12 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
             "[2001,2001]",
             "CF_VALIDATION_DUPLICATE_LIST_ELEMENT",
         ),
-        ("quests", ",100,50,", ",-100,50,", "field.range_violation"),
+        (
+            "quests",
+            ",100,50,",
+            ",-100,50,",
+            "CF_VALIDATION_RANGE_VIOLATION",
+        ),
         (
             "class_levels",
             "1,2,145,45,16,11,100\n",
@@ -218,7 +223,12 @@ fn standard_examples_reject_invalid_game_data_and_allow_new_levels() {
             ",4001,,5",
             "CF_VALIDATION_FOREIGN_KEY",
         ),
-        ("materials", ",5,999", ",5,0", "field.range_violation"),
+        (
+            "materials",
+            ",5,999",
+            ",5,0",
+            "CF_VALIDATION_RANGE_VIOLATION",
+        ),
         (
             "materials",
             ",5,999",

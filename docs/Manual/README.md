@@ -68,7 +68,7 @@ config-forge --project sword/ConfigForge.cfs --target client
 ```
 
 1. 打开 `sword/out/items.json`，找到编号 1001 的记录，确认 `rows` 中有 `"attack": "15"`。这份 JSON 把整数写成字符串。
-2. 把 CSV 的 15 改为 150，保存并重跑。应提示 `field.range_violation`，定位到第 2 行的 attack。上次成功的文件仍可能存在，以本次退出状态为准。
+2. 把 CSV 的 15 改为 150，保存并重跑。应提示 `CF_VALIDATION_RANGE_VIOLATION`，定位到第 2 行的 attack。上次成功的文件仍可能存在，以本次退出状态为准。
 3. 改回 15，重新导出。给命令追加 `--dry-run` 可只做预检。游戏需要重新加载数据才会生效。
 
 ## 读回刚刚导出的铁剑

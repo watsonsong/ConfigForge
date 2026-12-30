@@ -18,7 +18,7 @@
 | 步骤 | 道具 1001 · Iron Sword |
 | --- | --- |
 | 定义 DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
-| 校验 CSV | 第 2 行将攻击力填为 150，触发 `field.range_violation`，改回 **15** 后通过 |
+| 校验 CSV | 第 2 行将攻击力填为 150，触发 `CF_VALIDATION_RANGE_VIOLATION`，改回 **15** 后通过 |
 | 生成数据与代码 | `items.json` + `game/items.lua` · 含主键查询 |
 | 游戏读取 | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |
 
@@ -54,7 +54,7 @@ lua cases/read_sword.lua 15
 
 | 任务 | 入口 |
 | --- | --- |
-| 查错误码 | 下载 [index.html](docs/Manual/html/index.html) 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 `field.range_violation`。修复后重新预检。 |
+| 查错误码 | 下载 [index.html](docs/Manual/html/index.html) 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 `CF_VALIDATION_RANGE_VIOLATION`。修复后重新预检。 |
 | 查引用 | 在手册搜索 `refs`，查看哪些表引用铁矿石 2001。 |
 | 运行游戏案例 | 在含 `examples.json` 的解压目录按[案例说明](tools/distribution/cases/README.md)运行。 |
 | 编辑 .cfs | 从同一次 CI 安装 [VS Code 插件](editors/vscode/README.md)，在手册搜索 `VSIX`。 |

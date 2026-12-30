@@ -100,7 +100,7 @@ impl<'meta> CompiledValidator<'meta> for MonotonicValidator<'meta> {
                             ctx,
                             group_key,
                             &ordered_row,
-                            "validator.monotonic_duplicate_order_key",
+                            crate::diagnostic::code::CF_VALIDATION_MONOTONIC_DUPLICATE_ORDER_KEY,
                             format!(
                                 "duplicate order key `{}` with previous row {}",
                                 ordered_row.order_value,
@@ -125,7 +125,7 @@ impl<'meta> CompiledValidator<'meta> for MonotonicValidator<'meta> {
                             ctx,
                             group_key,
                             &current_row.ordered,
-                            "validator.monotonic_violation",
+                            crate::diagnostic::code::CF_VALIDATION_MONOTONIC_VIOLATION,
                             format!(
                                 "value `{}` at order `{}` violates previous value `{}` at order `{}`",
                                 current_row.value,

@@ -1,4 +1,4 @@
-// English remediation text only. IDs, categories, versions and legacy status come from Rust.
+// English remediation text only. IDs, categories, and versions come from Rust.
 const fixes = [
   [/IO_READ_FAILED|SOURCE_READ_FAILED/, 'Check that the input exists and is readable. Verify the selected sheet and input directory.'],
   [/IO_WRITE_FAILED/, 'Check the output directory, write permissions and whether another program has locked the file.'],
@@ -14,13 +14,13 @@ const fixes = [
   [/ALIAS_COLLISION/, 'Check whether the two paths resolve to the same file through symbolic or hard links. Assign independent outputs.'],
   [/ARTIFACT_PATH_COLLISION|PUBLICATION_CONFLICT/, 'Check all tasks writing the reported path. Separate their destinations and retry the build.'],
   [/ARTIFACT_WRITE_STATE/, 'Check the export task for incomplete or repeated writes to the same artifact.'],
-  [/INVALID_TYPE|field.type/, 'Check the cell against the declared type, numeric bounds and list syntax.'],
-  [/MISSING_REQUIRED|field.required|REQUIRED_WHEN/i, 'Supply a value in the required column. Check the condition and selected target.'],
-  [/INVALID_ENUM|field.enum/, 'Use a declared enum member. Check spelling and case.'],
+  [/INVALID_TYPE/, 'Check the cell against the declared type, numeric bounds and list syntax.'],
+  [/MISSING_REQUIRED|REQUIRED_WHEN/i, 'Supply a value in the required column. Check the condition and selected target.'],
+  [/INVALID_ENUM/, 'Use a declared enum member. Check spelling and case.'],
   [/META_INVALID_FOREIGN_KEY/, 'Verify the referenced table, key types, field order and uniqueness of the target index.'],
-  [/FOREIGN_KEY|foreign_key/, 'Check the referenced key and verify that the destination record is visible after target filtering.'],
-  [/INVALID_ASSET_REF|asset.reference/, 'Check the asset kind, search roots, path spelling and target tags.'],
-  [/DUPLICATE_KEY|\.unique$/, 'Compare the conflicting rows and assign distinct values for the full unique key.'],
+  [/FOREIGN_KEY/, 'Check the referenced key and verify that the destination record is visible after target filtering.'],
+  [/INVALID_ASSET_REF/, 'Check the asset kind, search roots, path spelling and target tags.'],
+  [/DUPLICATE_KEY|(FIELD|INDEX)_UNIQUE$/, 'Compare the conflicting rows and assign distinct values for the full unique key.'],
   [/SOURCE_SCHEMA_INVALID|INVALID_SOURCE_DECLARATION/, 'Check the provider, sheet, header row and field names against the table definition.'],
   [/SOURCE_PATH_ESCAPE/, 'Resolve the path relative to the input root and keep the source inside that directory.'],
   [/DUPLICATE_HEADER/, 'Rename duplicate header cells and update field mappings.'],
@@ -34,7 +34,7 @@ const fixes = [
   [/POSITION_DUPLICATE|duplicate_order_key/, 'Assign distinct ordering keys within each group.'],
   [/SAME_LENGTH/, 'Align the lengths of the related lists and check for empty elements.'],
   [/LIST_CONTAINS/, 'Compare the supplied elements with the required list membership.'],
-  [/LIST_LENGTH|string_/, 'Check the configured length limits and the actual length of the value.'],
+  [/LIST_LENGTH|STRING_/, 'Check the configured length limits and the actual length of the value.'],
   [/MUTUALLY_EXCLUSIVE/, 'Clear incompatible fields that are set together.'],
   [/AT_LEAST_ONE/, 'Supply at least one of the alternative fields.'],
   [/EXACTLY_ONE/, 'Keep exactly one alternative populated.'],
@@ -44,7 +44,7 @@ const fixes = [
   [/REFERENCE_QUERY/, 'Verify the reverse lookup fields, source table and referenced key.'],
   [/PLACEHOLDER/, 'Compare the placeholder names and counts across the related strings.'],
   [/compare/i, 'Check both operands, their types and the comparison direction on the matching records.'],
-  [/SUM|sum_/, 'Recalculate the sum for the failing group. Check missing inputs, weights and configured limits.'],
+  [/SUM/, 'Recalculate the sum for the failing group. Check missing inputs, weights and configured limits.'],
   [/ARITHMETIC/, 'Check missing operands and integer overflow in intermediate products and sums.'],
   [/FRAGMENT/, 'Check which fragments the source enables and their requires and excludes rules.'],
   [/DATE_RANGE|INVALID_INTERVAL/, 'Check endpoint order, data types and inclusive or exclusive bounds.'],
@@ -58,9 +58,13 @@ const fixes = [
   [/DEFAULT_VALUE/, 'Use a default matching the field type and declared constraints.'],
   [/ASSET_KIND_DECLARATION/, 'Check the asset kind name, search paths and sidecar settings.'],
   [/UNSUPPORTED_FEATURE/, 'Check the reported limitation and use a supported combination of field and index options.'],
-  [/range_violation/, 'Compare the value with both bounds and check whether each endpoint is included.'],
-  [/no_cycle/, 'Follow dependencies back to the first repeated key. Remove or redirect the edge that closes the cycle.'],
-  [/regex_mismatch/, 'Check the complete string against the configured pattern, including whitespace and escaping.'],
-  [/monotonic/, 'Sort by the configured order key and check adjacent values in each group.']
+  [/COLOR_VIOLATION/, 'Check the color space and the allowed range of each channel.'],
+  [/VECTOR_VIOLATION/, 'Check each vector component and the permitted length.'],
+  [/INDEX_DENSE/, 'Check key continuity and the declared dense index range.'],
+  [/INDEX_VISIBILITY/, 'Include every indexed field in the selected target.'],
+  [/RANGE_VIOLATION/, 'Compare the value with both bounds and check whether each endpoint is included.'],
+  [/NO_CYCLE/, 'Follow dependencies back to the first repeated key. Remove or redirect the edge that closes the cycle.'],
+  [/REGEX_MISMATCH/, 'Check the complete string against the configured pattern, including whitespace and escaping.'],
+  [/MONOTONIC/, 'Sort by the configured order key and check adjacent values in each group.']
 ];
 export const englishHint = code => fixes.find(([pattern]) => pattern.test(code))?.[1];

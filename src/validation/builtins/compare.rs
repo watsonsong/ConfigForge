@@ -132,7 +132,7 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
                         visible_row.row_index,
                         visible_row.source_row_number,
                         paths,
-                        "validator.compare_operand_missing",
+                        crate::diagnostic::code::CF_VALIDATION_COMPARE_OPERAND_MISSING,
                         "has empty operand".to_owned(),
                     ));
                     continue;
@@ -146,7 +146,7 @@ impl<'meta> CompiledValidator<'meta> for CompareValidator<'meta> {
                         visible_row.row_index,
                         visible_row.source_row_number,
                         paths,
-                        "validator.compare_failed",
+                        crate::diagnostic::code::CF_VALIDATION_COMPARE_FAILED,
                         format!(
                             "expected `{}` {} `{}`, got `{left}` and `{right}`",
                             lhs,
