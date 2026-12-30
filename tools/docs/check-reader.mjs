@@ -25,7 +25,7 @@ const examples = {
   csv:'id,name\n1,"A, B"',po:'msgid "Hello"',markdown:'## Item',
   rust:'fn check() -> bool { true }',cpp:'int main() { return 0; }',
   lua:'local item = items.get_by_id(2001)', csharp:'public class Sword {}',java:'class Item {}',ts:'const x: number = 1;',
-  cfs:'collection items { id: uint32; }'
+  cfs:'collection items { id: u32; }'
 };
 for (const [lang,text] of Object.entries(examples)) {
   const html = renderCode({lang,text});

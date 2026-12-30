@@ -90,7 +90,7 @@ absolute CLI path. Validate reads saved inputs with --dry-run. Build writes outp
 
 Open [editor_project](../../tests/fixtures/editor_project) as the worktree.
 Use default entry discovery. In ConfigForge.cfs, check the items outline,
-complete a type after a colon, request signature help in @range and hover over
+complete a type after a colon or inside `list<`, request signature help in a leading `@range` and hover over
 id. Change by_id(id) to by_id(idd) and apply the suggested fix. Jump from State
 to Types.yaml. With YAML enabled, find references from the enum and rename
 it in a disposable copy. Run both client tasks there. Excel preview, data

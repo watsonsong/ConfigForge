@@ -42,3 +42,29 @@ impl ConfigFrontend for CfsFrontend {
         Ok(domain::meta(c))
     }
 }
+
+// Keep the shared Meta model and all non-CFS frontends in their native spelling.
+const WIDTHS: &[(&str, &str)] = &[
+    ("i32", "int32"),
+    ("u32", "uint32"),
+    ("i64", "int64"),
+    ("u64", "uint64"),
+];
+
+pub(crate) fn cfs_scalar(model: &str) -> &str {
+    WIDTHS
+        .iter()
+        .find(|(_, full)| *full == model)
+        .map_or(model, |(short, _)| short)
+}
+
+pub(crate) fn cfs_type_reserved(name: &str) -> bool {
+    name == "list" || model_scalar(name) != name
+}
+
+fn model_scalar(source: &str) -> &str {
+    WIDTHS
+        .iter()
+        .find(|(short, _)| *short == source)
+        .map_or(source, |(_, full)| full)
+}

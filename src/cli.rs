@@ -23,7 +23,7 @@ use crate::{
 #[command(
     name = "config-forge",
     version = option_env!("CONFIG_FORGE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
-    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Start the CFS language server with config-forge lsp --stdio. Generate TOML and YAML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
+    after_help = "Check project prerequisites with config-forge doctor --help. Query incoming references with config-forge refs --help. Browse rules with config-forge validators --help. Format CFS files with config-forge fmt --help. Start the CFS language server with config-forge lsp --stdio. Generate TOML and YAML schemas with config-forge schema --help.\n\nAI agents: read skills/config-forge/SKILL.md relative to the executable directory in the distribution package."
 )]
 #[command(about = "Validate and export designer-authored game data", long_about = None)]
 struct Cli {
@@ -313,7 +313,17 @@ struct Lsp {
     #[arg(long, conflicts_with = "check_project")]
     index_data: Option<PathBuf>,
 }
+#[derive(Parser)]
+#[command(bin_name = "config-forge fmt", about = "Format a CFS module in place")]
+struct Format {
+    /// Fail if the file needs formatting, without writing it.
+    #[arg(long)]
+    check: bool,
+    file: PathBuf,
+}
+
 enum Request {
+    Format(Format),
     Lsp(Lsp),
     Inputs(Inputs),
     Frontends,
@@ -328,7 +338,9 @@ enum Request {
 }
 impl Request {
     fn parse(args: &[std::ffi::OsString]) -> Result<Self, clap::Error> {
-        if args.get(1).is_some_and(|s| s == "lsp") {
+        if args.get(1).is_some_and(|s| s == "fmt") {
+            Format::try_parse_from(&args[1..]).map(Self::Format)
+        } else if args.get(1).is_some_and(|s| s == "lsp") {
             Lsp::try_parse_from(&args[1..]).map(Self::Lsp)
         } else if args.get(1).is_some_and(|s| s == "inputs") {
             Inputs::try_parse_from(&args[1..]).map(Self::Inputs)
@@ -354,6 +366,7 @@ impl Request {
     }
     fn execute(self, registry: &crate::FrontendRegistry) -> anyhow::Result<bool> {
         match self {
+            Self::Format(cli) => lsp::format_file(&cli.file, cli.check),
             Self::Inputs(cli) => {
                 let (_, audit) = crate::ProjectConfig::inspect_imports(
                     &cli.project,
@@ -520,9 +533,11 @@ pub fn run_main() -> ExitCode {
         Request::Snapshot(c) => c.diagnostic_format,
         Request::Diff(c) => c.diagnostic_format,
         Request::Impact(c) => c.diagnostic_format,
-        Request::Lsp(_) | Request::Inputs(_) | Request::Frontends | Request::Schema(_) => {
-            CliDiagnosticFormat::Human
-        }
+        Request::Format(_)
+        | Request::Lsp(_)
+        | Request::Inputs(_)
+        | Request::Frontends
+        | Request::Schema(_) => CliDiagnosticFormat::Human,
         Request::Build(c) => c.diagnostic_format,
         Request::Validators(c) => c.diagnostics(),
         Request::Refs(c) => c.diagnostic_format,

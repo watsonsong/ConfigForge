@@ -223,12 +223,10 @@ impl Workspace {
 // edits that round-trip through the actual frontend at the intended field.
 fn add_kind(uri: &Uri, doc: &Document, field: &AssetField, name: &str) -> Option<(Range, String)> {
     let file = path(uri)?;
-    let end = doc.offset(field.range.end)?;
     let start = doc.offset(field.range.start)?;
     let prefix = &doc.text[..start];
     let quoted = prefix.ends_with(['"', '\'']);
-    let end = end + usize::from(quoted);
-    let tail = doc.text.get(end..)?;
+
     let mut point = field.range.end;
     point.character += u32::from(quoted);
     let insert = Range::new(point, point);
@@ -240,7 +238,11 @@ fn add_kind(uri: &Uri, doc: &Document, field: &AssetField, name: &str) -> Option
     };
     let mut edits = vec![];
     if doc.cfs {
-        edits.push((insert, format!(" @asset_kind({value})")));
+        let name_start = field.declaration?.start;
+        edits.push((
+            Range::new(name_start, name_start),
+            format!("@asset_kind({value}) "),
+        ));
     } else if file.extension()?.eq_ignore_ascii_case("toml") {
         edits.push((insert, format!(", asset_kind = {value}")));
         edits.push((insert, format!("{eol}asset_kind = {value}")));
@@ -257,6 +259,7 @@ fn add_kind(uri: &Uri, doc: &Document, field: &AssetField, name: &str) -> Option
         ));
     }
     for (range, text) in edits {
+        let tail = doc.text.get(doc.offset(range.end)?..)?;
         let candidate = format!("{}{text}{tail}", &doc.text[..doc.offset(range.start)?]);
         let parsed = Module::parse(&file, &candidate, doc.cfs);
         if parsed.schema.asset_fields.iter().any(|f| {

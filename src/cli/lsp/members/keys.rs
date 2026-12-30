@@ -82,7 +82,7 @@ impl Keys {
                 name: field.name.clone(),
                 ty: field.field_type.clone(),
                 scalar: scalar.into(),
-                range: pos.range(&key, scalar, 0),
+                range: pos.field_type_range(&key, scalar),
             },
         );
     }

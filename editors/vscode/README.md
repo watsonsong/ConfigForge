@@ -3,6 +3,8 @@
 Install the standalone `configforge-cfs-<version>.vsix` from the same release or CI run as the CLI using **Extensions → … → Install from VSIX**. The examples ZIP includes an identical copy. For development builds, match the run ID even when the extension version is unchanged. Open the offline manual in the platform archive for a guided exercise.
 
 Open a ConfigForge `.cfs` file or select **ConfigForge CFS** as the language.
+
+Use the matching CLI for CFS fields such as `@range(1, 99) attack: u32;` and `ids: list<u32>;`. Type `list-field` for a snippet or trigger completion inside `list<`. Put annotations before the field name. TOML and YAML keep their own type names.
 Use Ctrl+Space to insert a declaration such as `collection`. Tab moves between
 placeholders. Toggle line comments with the editor's Toggle Line Comment command.
 

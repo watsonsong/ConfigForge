@@ -10,6 +10,6 @@ rules { a <= b; }`]) {
 }
 const html = highlightCfs(cfsExample);
 for (const [kind, word] of Object.entries({keyword:'import', storage:'collection', entity:'@range',
-    comment:'/// Unique item identifier', variable:'id', support:'uint32', constant:'100', string:'"Types.yaml"'}))
+    comment:'/// Unique item identifier', variable:'id', support:'u32', constant:'100', string:'"Types.yaml"'}))
   assert(html.includes('class="cfs-' + kind + '">' + word + '</span>'), word);
 console.log('Verified CFS grammar scopes, HTML escaping and source text');

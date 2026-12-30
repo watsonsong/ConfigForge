@@ -94,15 +94,14 @@ fn utf16_incremental_edits_and_diagnostic_lifecycle() {
 
 #[test]
 fn incomplete_fields_local_types_and_parameter_hints() {
-    let text =
-        "enum 状态 { Ready }\nstruct Item {\n  id: uint32 @range(1, \n  mode: \n  // comment";
+    let text = "enum 状态 { Ready }\nstruct Item {\n  @range(1, \n  mode: \n  // comment";
     let replies = exchange(vec![
         open(text),
         query(1, "completion", 3, 8),
-        query(2, "signatureHelp", 2, 23),
+        query(2, "signatureHelp", 2, 12),
         query(3, "completion", 4, 12),
         query(4, "documentSymbol", 0, 0),
-        query(5, "completion", 2, 14),
+        query(5, "completion", 2, 3),
     ]);
     let labels = |i: usize| {
         replies[i]["result"]
@@ -113,7 +112,7 @@ fn incomplete_fields_local_types_and_parameter_hints() {
             .collect::<Vec<_>>()
     };
     assert!(labels(1).contains(&"状态"));
-    assert!(labels(1).contains(&"uint32"));
+    assert!(labels(1).contains(&"u32"));
     assert_eq!(replies[2]["result"]["activeParameter"], 1, "{replies:?}");
     assert!(labels(3).is_empty());
     assert_eq!(replies[4]["result"][0]["name"], "状态");
@@ -180,7 +179,7 @@ fn nine_format_pairs_use_source_ranges_and_direct_bindings() {
         for (lang, source) in [
             (
                 "cfs",
-                format!("import \"{file}\";\nstruct Test {{ mode: State[]; }}"),
+                format!("import \"{file}\";\nstruct Test {{ mode: list<State>; }}"),
             ),
             (
                 "yaml",
@@ -380,7 +379,7 @@ fn rename_preview_is_versioned_and_only_touches_bound_types() {
     let toml = root.join("Items.toml");
     std::fs::write(&yaml, "enums: {State: [Ready]}").unwrap();
     std::fs::write(&toml,"imports=['Types.yaml']\n[[structs]]\nname='Inventory'\nfields=[{name='State',type='State[]'}]").unwrap();
-    let source = "import \"Types.yaml\"; import \"Items.toml\";\n// State\nstruct Item { State: string = \"State\"; mode: State; }";
+    let source = "import \"Types.yaml\"; import \"Items.toml\";\n// State\nstruct Item { State: string = \"State\"; mode: list<State>; }";
     let messages = exchange(vec![
         opened(&main, "cfs", source),
         opened(&other, "cfs", "enum State { Busy }"),
@@ -629,8 +628,8 @@ validators=[{kind="cross_table_compare",relation="item",left="amount",op="<=",ri
     let source = r#"import "Parent.yaml"; import "Child.toml";
 collection goods {
     source csv("items.csv");
-    id: int @ref(items);
-    icon: asset @asset_kind(Icon);
+    @ref(items) id: int;
+    @asset_kind(Icon) icon: asset;
     primary unique index by_id(id);
 }"#;
     std::fs::write(root.join("Parent.yaml"), parent).unwrap();
@@ -784,8 +783,8 @@ tables:
     let goods = r#"import "Model.yaml";
 collection goods {
     source csv("goods.csv");
-    id: int @ref(items);
-    art: asset @asset_kind(Sprite);
+    @ref(items) id: int;
+    @asset_kind(Sprite) art: asset;
     primary unique index by_id(id);
 }"#;
     let project = r#"imports=["Model.yaml","Goods.cfs"]
@@ -964,7 +963,7 @@ fn member_completion_while_typing() {
     for (lang, text, candidates) in [
         (
             "cfs",
-            "import \"Models.cfs\"; collection goods { source csv(\"goods.csv\"); id: int @ref(",
+            "import \"Models.cfs\"; collection goods { source csv(\"goods.csv\"); @ref(",
             vec!["goods", "items"],
         ),
         (
@@ -1115,7 +1114,7 @@ fn member_import_fixes_and_ambiguity() {
     std::fs::write(root.join("Model.cfs"), defs).unwrap();
     std::fs::write(root.join("Other.cfs"), defs).unwrap();
     std::fs::write(root.join("Bridge.cfs"), "import \"Model.cfs\";").unwrap();
-    let body = "struct Cost { picture: asset @asset_kind(Icon); id: int @ref(items); }";
+    let body = "struct Cost { @asset_kind(Icon) picture: asset; @ref(items) id: int; }";
     let source = format!("import \"Bridge.cfs\";\r\n{body}");
     let messages = exchange(vec![opened(&uri, "cfs", &source), actions(&uri, 1)]);
     assert_eq!(last_diagnostics(&messages, &uri).len(), 2);
@@ -1336,6 +1335,10 @@ fn asset_kind_insertions_round_trip_across_formats() {
             "import \"Resources.cfs\"; struct Art { icon: asset; }",
         ),
         (
+            "cfs",
+            "import \"Resources.cfs\"; struct Art { @required(true) icon: asset; }",
+        ),
+        (
             "yaml",
             "imports: [Resources.cfs]\nstructs: {Art: {fields: {icon: asset}}}",
         ),
@@ -1421,7 +1424,7 @@ fn check_primary_indexes_and_asset_rules_after_unsaved_changes() {
     let uri = file_uri(&root.join("ConfigForge.cfs"));
     let defs = file_uri(&root.join("Types.cfs"));
     let text = r#"import "Types.cfs";
-struct Item { key: string @ref(items); icon: asset @asset_kind(Icon) = "ui/star"; }"#;
+struct Item { @ref(items) key: string; @asset_kind(Icon) icon: asset = "ui/star"; }"#;
     let initial = r#"collection items { source csv("items.csv"); id: int; }
 asset_kind Icon { name_prefixes = ["T_"]; }"#;
     let fixed = r#"collection items { source csv("items.csv"); id: string; primary unique index pk(id); }
@@ -1634,11 +1637,11 @@ assets { require_existing = true; search_paths = [{name=game,root="art"}]; }
 asset_kind Icon { search_paths = [game]; require_sidecars = ["{path}.meta"]; }
 collection items {
     source csv("items.csv");
-    id: uint32;
+    id: u32;
     state: State;
     color: Color;
-    art: asset @asset_kind(Icon);
-    parent: uint32 @ref(items);
+    @asset_kind(Icon) art: asset;
+    @ref(items) parent: u32;
     primary unique index pk(id);
 }
 "#,
@@ -1700,7 +1703,7 @@ collection items {
 
     let schema = fs::read_to_string(&entry)
         .unwrap()
-        .replace("art: asset ", "art: asset[] ");
+        .replace("art: asset;", "art: list<asset>;");
     fs::write(&entry, schema).unwrap();
     fs::write(
         root.join("items.csv"),
@@ -1821,8 +1824,8 @@ fn saved_nested_errors_identify_each_list_occurrence_and_enum() {
         r#"
 collection extra {
     source csv("extra.csv");
-    id: uint32;
-    states: State[];
+    id: u32;
+    states: list<State>;
     primary unique index pk(id);
 }
 "#,
@@ -1985,4 +1988,34 @@ fn zed_nested_project_paths_load_only_selected_entries() {
         );
     }
     assert!(answer(&replies, 3).is_null());
+}
+
+#[test]
+fn cfs_list_completion_and_short_fix_use_source_spellings() {
+    let text = "enum State { Ready }\nstruct Item { modes: list<";
+    let result = exchange(vec![open(text), query(1, "completion", 1, 26)]);
+    let labels: Vec<_> = answer(&result, 1)
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect();
+    assert!(
+        labels.contains(&"State") && labels.contains(&"u32"),
+        "{labels:?}"
+    );
+    assert!(!labels.contains(&"list") && !labels.contains(&"uint32"));
+
+    let schema = "collection items { id: u32; primary unique index pk(id); }\ncollection uses { @ref(items) item: string; }";
+    let results = exchange(vec![open(schema), actions(URI, 2)]);
+    let fix = answer(&results, 2)
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fix| fix["title"] == "Change source field type to u32")
+        .unwrap();
+    let fixed = apply_suggestion(schema, fix);
+    assert!(fixed.contains("@ref(items) item: u32;"));
+    let checked = exchange(vec![open(&fixed)]);
+    assert!(last_diagnostics(&checked, URI).is_empty());
 }

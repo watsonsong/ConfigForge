@@ -150,6 +150,13 @@ jobs:
           lua5.4 -v
       - name: Run unit, integration, and runtime tests
         run: cargo test --locked
+      - name: Verify CFS formatting on both editor projects
+        run: |
+          for file in tests/fixtures/editor*/ConfigForge.cfs; do
+            cp "$file" "$RUNNER_TEMP/fixture.cfs"
+            target/debug/config-forge fmt "$RUNNER_TEMP/fixture.cfs"
+            target/debug/config-forge fmt --check "$RUNNER_TEMP/fixture.cfs"
+          done
       - name: Check documented CLI and manual examples
         run: npm run docs:cli --prefix tools/docs
       - name: Check packaged commands, sword readback and ten runtime examples

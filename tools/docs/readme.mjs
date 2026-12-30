@@ -15,7 +15,7 @@ function showcase(en) {
   const manual = '[index.html](docs/Manual/html/index.html)';
   const source = t('#从源码试用铁剑','#try-the-sword-from-source');
   const [id,name,attack] = swordCsv.split('\n')[1].split(',');
-  const field = landingCfs.match(/attack: [^;]+;/)[0];
+  const field = landingCfs.match(/@range\([^)]*\)\s+attack: [^;]+;/)[0];
   const query = sourceFile('read_sword.lua').match(/^local sword = .+$/m)[0];
   if (!query.endsWith('get_by_id('+id+')') || !landingCfs.includes('export lua_table') ||
       !landingCfs.includes('export json')) throw Error('Check README against the sword project');

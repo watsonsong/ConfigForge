@@ -31,20 +31,22 @@ CSV 第一行是列名、第二行立即有数据时使用上面的设置。若�
 ```cfs
 enum Rarity { Common, Rare }
 struct Stats {
-    attack: uint32 @range(1, 99);
-    defense: uint32 @required(false) = 0;
+    @range(1, 99) attack: u32;
+    @required(false) defense: u32 = 0;
 }
 ```
 
-字段依次写名称、冒号、类型、注解和可选默认值，末尾加分号。用 `rarity: Rarity;` 引用枚举，`stats: Stats;` 复用结构，`ids: uint32[];` 表示列表。空值、空列表和数字 0 的语义不同，默认值不会纠正越界值。
+字段先写文档注释和注解，再写名称、冒号、类型和可选默认值，末尾加分号。用 `rarity: Rarity;` 引用枚举，`stats: Stats;` 复用结构，`ids: list<u32>;` 表示列表。空值、空列表和数字 0 的语义不同，默认值不会纠正越界值。
 
 | 需求 | 写法 | 注意 |
 | --- | --- | --- |
-| 自然整数 | `int`、`uint` | 需要固定宽度时使用显式位数，既有拼写 `i64` 仍可用 |
-| 编号、计数 | `uint32`、`uint64` | 负数要改用有符号类型 |
-| 有符号值、比例、开关 | `int32`、`int64`、`float`、`bool` | 先核对目标语言表示范围 |
+| 自然整数 | `int`、`uint` | 需要固定宽度时使用显式位数 |
+| 编号、计数 | `u32`、`u64` | 负数要改用有符号类型 |
+| 有符号值、比例、开关 | `i32`、`i64`、`float`、`bool` | 先核对目标语言表示范围 |
 | 普通字符串、翻译、资源 | `string`、`text`、`asset` | 资源字段可加 `@asset_kind(Icon)`，配套声明 `assets` 和 `asset_kind Icon` |
 | 引擎值 | `color`、`vector2`、`vector3`、`vector4` | 整数向量使用 `vector2_int`、`vector3_int`、`vector4_int`。见[引擎类型映射](../Design/13-engine-mappings.md) |
+
+**升级旧 CFS 文件。** 将 `int32`、`uint32`、`int64`、`uint64` 改为 `i32`、`u32`、`i64`、`u64`，将 `T[]` 改为 `list<T>`。例如 `ids: uint32[] @required(true);` 改为 `@required(true) ids: list<u32>;`。保留注解顺序和默认值，列表元素可以是枚举或结构，不能直接嵌套列表。以上写法仅适用于 CFS 的类型位置。TOML、YAML、字段路径、表格数据和字符串原样保留。先用配套 CLI 加 `--dry-run` 检查工程。
 
 ## 表、片段与索引
 
@@ -53,10 +55,10 @@ struct Stats {
 ```cfs
 collection drops {
     source csv("drops.csv");
-    pool_id: uint32;
-    entry_id: uint32;
-    item_id: uint32 @ref(items);
-    weight: uint32 @required(true);
+    pool_id: u32;
+    entry_id: u32;
+    @ref(items) item_id: u32;
+    @required(true) weight: u32;
     primary unique index by_entry(pool_id, entry_id);
     index by_pool(pool_id) { kind = weighted; weight = "weight"; }
 }
@@ -64,11 +66,11 @@ collection drops {
 
 同一池内不能重复使用条目号，不同池可以。抽取时用池号分组，权重必须来自必填整数字段。`primary` 写在 `unique` 前。索引按[查询需求](index-cookbook.md)选择，再核对[各语言支持范围](../Design/04a-index.md)。
 
-材料与武器共用编号但字段不同，可用 `polymorphic collection`。内联片段写作 `fragment weapon { attack: uint32; }`，复用已定义结构写作 `fragment weapon: Stats;`。只选一种声明。见[多来源与片段示例](../Design/03-configuration.md#configforge-dsl)。
+材料与武器共用编号但字段不同，可用 `polymorphic collection`。内联片段写作 `fragment weapon { attack: u32; }`，复用已定义结构写作 `fragment weapon: Stats;`。只选一种声明。见[多来源与片段示例](../Design/03-configuration.md#configforge-dsl)。
 
 ## 注解与业务规则
 
-注解可以放在字段名之前或类型之后。以下各行独立使用，避免给同一字段重复声明同类规则。
+注解只放在字段名前，多个注解按书写顺序执行。以下各行独立使用，避免给同一字段重复声明同类规则。
 
 | 写法 | 检查或投影 |
 | --- | --- |

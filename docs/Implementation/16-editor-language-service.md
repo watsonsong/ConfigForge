@@ -325,3 +325,12 @@ python3 tools/agent_work.py run -- bash tools/distribution/editor-smoke.sh "$PWD
 **迁移评估**　现阶段保留 JavaScript。JSDoc 已能检查上述模块的空值、分支和参数约束，沿用原有打包和宿主加载流程。全量迁移会同时改变模块解析、开发构建和测试装载，当前没有足够收益。若协议结构频繁变化，或多处动态对象需要重复断言，再按模块评估迁移。其余 JavaScript 模块尚未纳入严格检查。
 
 **发布验收**　[兼容性测试](../../editors/vscode/compatibility.cjs)保留 0.1.0 的 14 个公开命令及信任限制、11 个设置的类型、默认值、范围和可选值。新增命令标题和设置全名须出现在扩展 README。打包后比较解包清单与源码清单，在真实宿主核对命令列表和各设置默认值。命令列表检查不代表逐条执行所有交互命令。运行步骤见[测试矩阵](../Tech/test-ci-matrix.md)。R6 已在 macOS arm64 验证，其他平台结果以 CI 为准。
+
+## CFS 前端与编辑器迁移清单
+
+对应 [CFS 语法迁移](../Design/03-configuration.md#cfs-语法迁移)。沿用本仓 Rust 前端和 CLI，不增加外部语言服务或仓库依赖。
+
+- **前端。** 在 [lexer](../../src/frontend/cfs/lexer.rs) 中保留 UTF-8 字节范围、注释和原文字面量。递归下降解析前置注解、字段和类型参数。将短类型名和列表转换为现有领域节点，保留声明位置、显式属性和默认值优先级。遇到字段错误时同步到同层分号或块尾，顶层错误跳过当前声明。构建失败不生成，编辑模式保留可用节点。
+- **索引与格式化。** 将 `list<ItemCost>` 的引用范围精确落在 `ItemCost`，跨格式重命名不改动容器和字符串。调整 [hints](../../src/cli/lsp/hints.rs) 的类型位置、注解参数和半截输入，更新 [format](../../src/cli/lsp/format.rs) 的尖括号规则。保留注释与换行风格，验证模型等价、格式化幂等。
+- **客户端。** 同步 TextMate、snippets、Tree-sitter 和 Zed 查询。编辑器共享 CLI 的名称解析与诊断。未安装 CLI 时检查静态高亮和模板，安装后用未保存文本测诊断清除、补全、跳转和重命名。
+- **验收。** Rust 改动跑 `cargo fmt --check`、`cargo test --locked` 以及可用时的 `cargo lint`。检查 [LSP 测试](../../tests/lsp.rs) 中的中文、非 BMP 字符、CRLF、过期版本、跨格式引用和未闭合泛型。执行 `npm test --prefix editors/vscode`、扩展宿主冒烟、`python3 editors/zed/prepare.py --check` 和两种插件的打包验证，按[文档维护流程](../Tech/documentation-maintenance.md)复验手册、站点及发行样例。

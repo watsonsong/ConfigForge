@@ -78,7 +78,15 @@ impl Workspace {
             || matches!(new, "true" | "false" | "null")
             || (current.space == Space::Type
                 && (PrimitiveFieldType::parse(new).is_some()
-                    || matches!(new, "MetaModel" | "LinkedMetaModel")))
+                    || matches!(new, "MetaModel" | "LinkedMetaModel")
+                    || (crate::frontend::cfs_type_reserved(new)
+                        && current.ranges.keys().any(|file| {
+                            docs.get(file).is_some_and(|d| d.cfs)
+                                || path(file).is_some_and(|p| {
+                                    p.extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("cfs"))
+                                })
+                        }))))
         {
             return Err("Choose a non-reserved ConfigForge identifier");
         }

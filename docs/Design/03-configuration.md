@@ -99,13 +99,13 @@ polymorphic collection items {
     source xlsx("Items/Weapons.xlsm", "Weapons") with [weapon, attributes];
 
     /// 道具唯一编号
-    item_id: uint32 @range(1, 4294967295);
+    @range(1, 4294967295) item_id: u32;
     primary unique index by_id(item_id);
 
     fragment attributes: CombatAttributes;
     fragment weapon {
         @ref(weapon_types)
-        weapon_type_id: uint32;
+        weapon_type_id: u32;
     }
     rules { weapon requires attributes; }
 }
@@ -120,8 +120,8 @@ polymorphic collection items {
 | `enum Mode { Ready, Busy }`、`struct Stats { hp: int; }` | 保留声明顺序。普通注释用 //，声明上方的连续 /// 合成多行 desc |
 | `collection items`、`object settings`、`table items` | 前两者指定 kind，table 可显式赋值。polymorphic 可修饰 collection |
 | `source csv("items.csv");`、`override_source xlsx("local.xlsx", "Rows");` | 追加到 sources 或 override_sources。完整参数可通过 sources 或 override_sources 列表赋值 |
-| `score: int @required(false) = 0;` | 类型可用列表后缀 []。文件 defaults 只影响本文件，显式值优先 |
-| `@export_any(client)`、`@length(min = 1, when_any = [client])`、`@ref(items, excludes = [equipment])` | 注解可放在字段前或类型后。字段其它参数可用同名注解传单个值 |
+| `@required(false) score: int = 0;` | 列表用 `list<T>`。文件 defaults 只影响本文件，显式值优先 |
+| `@export_any(client)`、`@length(min = 1, when_any = [client])`、`@ref(items, excludes = [equipment])` | 注解只放在字段名前。字段其它参数可用同名注解传单个值 |
 | `@validate(range(min = 0, max = 9))` | 完整字段校验，按书写顺序展开。与同类简写冲突时报告两处位置 |
 | `primary unique index by_id(item_id);` | 设置 primary_index、primary 和 unique。高级索引可写 `index by_pool(pool) { kind = weighted; weight = "weight"; }` |
 | `validate custom(threshold = 7);` | 表级通用校验，支持扩展参数。也可放入 rules 块，与简写混排 |
@@ -951,3 +951,19 @@ config-forge schema yaml-project > schemas/configforge-yaml-project.schema.json
 在 CFS 文件使用「格式化文档」统一缩进和空格。在 `[configforge-cfs]` 中设置 `"editor.semanticHighlighting.enabled": false` 可保留基础染色。
 
 在示例根目录执行 `config-forge --project editor/ConfigForge.cfs --all-targets --dry-run`，检查 CFS 表能否引用 YAML 枚举并读取 CSV。导航按工程复用索引，写入前后仍按磁盘状态校验。资源文件与表格修改共用回滚流程，原生已完成的移动由调用方负责。参见[语言服务实现与后续计划](../Implementation/16-editor-language-service.md)。
+
+## CFS 语法迁移
+
+**2026-12-30 · 源语法切换。** 按[语法参考](../Manual/dsl.md)改写 CFS 文件。解析器拒绝旧写法，工具和输入配套升级。TOML、YAML、表格、生成目标和运行时接口沿用各自契约。
+
+| 旧 CFS | 当前写法 | 等价条件 |
+| --- | --- | --- |
+| `id: uint32 @range(1, 100);` | `@range(1, 100) id: u32;` | 固定位宽整数采用 `i32`、`u32`、`i64`、`u64`，范围和符号不变 |
+| `costs: ItemCost[];` | `costs: list<ItemCost>;` | 保留列表元素类型、顺序和索引规则，不开放直接嵌套列表或映射 |
+| `score: int @required(false) = 0;` | `@required(false) score: int = 0;` | 自然整数仍用 `int`、`uint`。输入必填策略与缺值时的默认值分开处理 |
+
+字段保持 `name: Type;`，默认值写在类型之后。连续 `///` 在前，随后是按原求值顺序排列的前置注解。保留 Unicode 名称、`float`、`text`、`asset`、枚举、片段、数据源、外键和规则。此次不引入可空输出类型。保留 TOML 和 YAML 的类型拼写，避免对表头、字符串或资源路径做全局替换。
+
+类型名 `list`、`i32`、`u32`、`i64` 和 `u64` 在 CFS 中保留。字段仍可同名。列表元素可以是标量、枚举或结构。类型错误和引用指向元素名称。CFS 字段路径中的 `[]` 仍表示遍历元素。
+
+用[前端测试](../../tests/cfs.rs)核对合并模型、校验器顺序和混合导入。按[前端与编辑器迁移清单](../Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单)同步 CLI、插件、示例和离线手册。升级时对照实际导出值与生成类型，源码位置和输入摘要随文本更新。回退时一起恢复源文件和工具版本。

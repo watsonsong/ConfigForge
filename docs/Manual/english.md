@@ -60,7 +60,7 @@ Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/
 
 Start with a copy of the sword project at attack 15.
 
-1. Add `price: uint32;` after `attack` in `sword/ConfigForge.cfs`.
+1. Add `price: u32;` after `attack` in `sword/ConfigForge.cfs`.
 2. Append `,price` to the header and `,80` to the data row in `sword/items.csv`. Editing the sheet alone leaves the schema and generated code unaware of the new field.
 3. Repeat the export above. Check for `"price": "80"` on item 1001 in `sword/out/items.json`. Recompile generated code for statically typed clients.
 
@@ -86,7 +86,9 @@ Defaults apply to this file. Use `source csv("items.csv");` inside a collection 
 
 {{dsl1}}
 
-Fields take a name, type, optional annotations and an optional default. Use `rarity: Rarity;` for an enum, `stats: Stats;` for a struct and `ids: uint32[];` for a list. Range endpoints are inclusive. Use `@length(min = 1)` for length and `@export_any(client)` for visibility.
+Write annotations before the field name, then a colon, a type and an optional default. Use `rarity: Rarity;` for an enum, `stats: Stats;` for a struct and `ids: list<u32>;` for a list. Range endpoints are inclusive. Use `@length(min = 1)` for length and `@export_any(client)` for visibility.
+
+**Upgrading CFS files.** Use `i32`, `u32`, `i64` and `u64` for fixed-width integers. Rewrite `ids: uint32[] @required(true);` as `@required(true) ids: list<u32>;`. Preserve annotation order. Lists can contain enums or structs. Directly nested lists are unsupported. Keep TOML, YAML, field paths and table data unchanged. Check the migrated project with the matching CLI and `--dry-run`.
 
 ### Tables, references and indexes
 

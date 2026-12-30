@@ -13,7 +13,7 @@ target client {
 collection items {
     source csv("items.csv");
     /// Unique item identifier
-    id: uint32 @range(1, 100);
+    @range(1, 100) id: u32;
     state: State;
     primary unique index by_id(id);
 }

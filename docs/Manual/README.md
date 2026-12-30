@@ -60,9 +60,9 @@ defaults { csv(data_start_row = 2); }
 
 collection items {
     source csv("items.csv");
-    id: uint32;
+    id: u32;
     name: string;
-    attack: uint32 @range(1, 99);
+    @range(1, 99) attack: u32;
     primary unique index by_id(id);
 }
 ```
@@ -107,7 +107,7 @@ python3 cases/read_sword.py 16
 
 在铁剑示例的副本上操作，先确认攻击力为 15。
 
-1. 在 `sword/ConfigForge.cfs` 的 `attack` 声明下添加 `price: uint32;`。
+1. 在 `sword/ConfigForge.cfs` 的 `attack` 声明下添加 `price: u32;`。
 2. 在 `sword/items.csv` 表头和数据行末尾分别追加 `,price` 和 `,80`。只改表格时，旧的字段定义和已生成的代码都不知道这个字段。
 3. 重跑上面的导出命令。在 `sword/out/items.json` 里编号为 1001 的记录中确认 `"price": "80"`。使用静态类型的游戏还要重新编译生成代码。
 
@@ -146,7 +146,7 @@ config-forge --project editor/ConfigForge.cfs --all-targets --dry-run
 
 1. **TOML** 打开 standard/ConfigForge.toml，跟随 imports 查看 meta/items.toml。找到表的字段和索引，再对照 data 中的 CSV。用 `config-forge schema project` 获取项目 Schema。希望自己建表时照着[最小工程](first-project.md#最小用户工作流)创建。
 2. **YAML** 打开 yaml/ConfigForge.yaml。在 tables → items → fields 下查看 id 的范围和 state 的类型。把 yaml/items.csv 的第二个编号改为 101，重跑 YAML 预检命令，应定位到 id 越界。恢复为 2 再预检。YAML 名称用映射键表示，编辑器关联 `config-forge schema yaml-project` 的输出。
-3. **CFS** 打开 editor/ConfigForge.cfs。对照 `id: uint32 @range(1, 100);` 和 YAML 的范围声明。两个工程分别导入各自的 Types.yaml，同一行 CSV 在两个独立目录中各有一份。改其中一份不会修改另一份。详见[跨格式导入](../Design/03-configuration.md#文件导入与可见性)。
+3. **CFS** 打开 editor/ConfigForge.cfs。对照 `@range(1, 100) id: u32;` 和 YAML 的范围声明。两个工程分别导入各自的 Types.yaml，同一行 CSV 在两个独立目录中各有一份。改其中一份不会修改另一份。详见[跨格式导入](../Design/03-configuration.md#文件导入与可见性)。
 
 只有 TOML 默认入口可省略。项目片段按文件后缀选择语法。在多个文件中共享枚举时，让使用它的文件直接导入定义。单独的 Meta 可用 `schema meta` 或 `schema yaml-meta`。CFS 用语言服务和 CLI 校验。
 

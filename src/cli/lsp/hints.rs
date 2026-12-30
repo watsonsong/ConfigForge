@@ -96,9 +96,12 @@ pub(super) fn complete(prefix: &str, names: &[String]) -> Value {
     );
     let options: &[&str] = match statement {
         [.., ":"] if field => {
-            return types(names);
+            return types(names, true, true);
         }
-        [.., "@"] if field => ANNOTATIONS,
+        [.., ":", "list", "<"] if field => {
+            return types(names, true, false);
+        }
+        [.., "@"] if field && !statement.contains(&":") => ANNOTATIONS,
         [.., "required", "="] | [.., "required", "("] => &["true", "false"],
         ["source" | "override_source"] => &["csv", "xlsx"],
         ["primary"] => &["unique", "index"],
@@ -176,14 +179,23 @@ pub(super) fn signature(prefix: &str) -> Value {
     Value::Null
 }
 
-pub(super) fn types(names: &[String]) -> Value {
+pub(super) fn types(names: &[String], cfs: bool, allow_list: bool) -> Value {
     Value::Array(
         TYPES
             .iter()
+            .map(|&name| {
+                if cfs {
+                    crate::frontend::cfs_scalar(name)
+                } else {
+                    name
+                }
+            })
             .map(|s| json!({"label":s,"kind":25}))
+            .chain(allow_list.then(|| json!({"label":"list","kind":25,"detail":"list<T>"})))
             .chain(
                 names
                     .iter()
+                    .filter(|name| !cfs || !crate::frontend::cfs_type_reserved(name))
                     .map(|s| json!({"label":s,"kind":7,"detail":"ConfigForge type"})),
             )
             .collect(),

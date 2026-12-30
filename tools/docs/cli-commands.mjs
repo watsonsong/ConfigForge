@@ -55,6 +55,11 @@ const steps = {
     'Look for definitions in the project schema. Other document types are meta, validator, yaml-project and yaml-meta. No project is required. For CFS use the language server.',
     {args:['schema','project']}
   ],
+  fmt: [
+    '格式化单个 CFS 文件。--check 只检查，格式不符或无法安全格式化时返回非零。',
+    'Format one CFS file in place. --check leaves the file untouched and fails on differences or invalid syntax.',
+    {args:['fmt',sword[1]]}, {args:['fmt','--check',sword[1]]}
+  ],
   lsp: [
     '单次检查已保存的铁剑工程。正常时 JSON 中 diagnostics 为空，校验失败返回 1。--index-data 生成含路径和数据的本地索引。--stdio 由编辑器启动，会持续等待协议消息。三种模式互斥。',
     'Check the saved sword project once. Expect an empty diagnostics array and exit 0. Validation errors return 1. --index-data emits a local index with paths and values. Editors start --stdio and keep the session open for protocol messages. Choose one mode.',

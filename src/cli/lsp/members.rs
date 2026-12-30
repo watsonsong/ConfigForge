@@ -31,6 +31,7 @@ pub(super) struct AssetField {
     pub name: String,
     pub ty: String,
     pub range: Range,
+    pub declaration: Option<Range>,
     pub kind: Option<String>,
     pub literal: Option<(Range, String)>,
 }
@@ -209,10 +210,9 @@ impl Index {
                     field.field_type.as_str(),
                 );
                 if (field.is_asset_scalar() || field.asset_kind.is_some())
-                    && let Some(range) = pos.range(
+                    && let Some(range) = pos.field_type_range(
                         &format!("{owner}/fields/{}/type", field.name),
                         &field.field_type,
-                        0,
                     )
                 {
                     let literal = defaults
@@ -222,6 +222,11 @@ impl Index {
                         name: field.name.clone(),
                         ty: field.field_type.clone(),
                         range,
+                        declaration: pos.range(
+                            &format!("{owner}/fields/{}", field.name),
+                            &field.name,
+                            0,
+                        ),
                         kind: field.asset_kind.clone(),
                         literal,
                     });
@@ -232,7 +237,10 @@ impl Index {
                     &format!("{owner}/fields/{name}"),
                     name,
                     {
-                        let mut text = format!("field {owner}.{name}: {}", field.field_type);
+                        let mut text = format!(
+                            "field {owner}.{name}: {}",
+                            pos.display_type(&field.field_type)
+                        );
                         if field.required {
                             text.push_str(" (required)")
                         }

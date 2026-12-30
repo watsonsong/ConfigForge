@@ -157,7 +157,18 @@ pub(super) fn diagnostics(text: &str, error: crate::ConfigForgeError) -> Vec<Val
             .take(column)
             .map(char::len_utf16)
             .sum::<usize>();
-        let end = start + chars.next().map_or(0, char::len_utf16);
+        // Highlight the offending identifier, including non-ASCII names.
+        // At punctuation or EOF keep a single character or an empty range.
+        let mut end = start;
+        if let Some(first) = chars.next() {
+            end += first.len_utf16();
+            if first == '_' || first.is_alphabetic() {
+                end += chars
+                    .take_while(|c| *c == '_' || c.is_alphanumeric())
+                    .map(char::len_utf16)
+                    .sum::<usize>();
+            }
+        }
         diagnostics.push(json!({
             "source": "ConfigForge", "code": d.code, "severity": 1, "message": d.message,
             "range": {

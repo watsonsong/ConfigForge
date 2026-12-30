@@ -221,7 +221,7 @@ fn every_format_pair_accepts_mutual_imports_and_preserves_declarations() {
         (
             "cfs",
             "import \"FILE\";\n",
-            "struct Options { states: Mode[]; }",
+            "struct Options { states: list<Mode>; }",
             "enum Mode { On }",
         ),
     ];

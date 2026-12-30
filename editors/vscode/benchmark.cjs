@@ -44,8 +44,8 @@ async function measure(count, run) {
 async function benchmark(root, binary, rows) {
   const schema = 'project { name = "Bench"; input = "."; }\n' +
     'enum Mode { Ready, Busy }\n' +
-    'collection items { source csv("items.csv"); id: uint32; mode: Mode; primary unique index pk(id); }\n' +
-    'collection uses { source csv("uses.csv"); id: uint32; item_id: uint32 @ref(items); primary unique index pk(id); }\n';
+    'collection items { source csv("items.csv"); id: u32; mode: Mode; primary unique index pk(id); }\n' +
+    'collection uses { source csv("uses.csv"); id: u32; @ref(items) item_id: u32; primary unique index pk(id); }\n';
   await fs.writeFile(path.join(root, 'ConfigForge.cfs'), schema);
   const csv = async (name, field, value) => fs.writeFile(path.join(root, name + '.csv'),
     'id,' + field + '\n,\n' + Array.from({ length: rows }, (_, i) => (i+1) + ',' + value(i+1) + '\n').join(''));

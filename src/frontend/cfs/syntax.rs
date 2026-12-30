@@ -44,14 +44,14 @@ pub(in crate::frontend) fn parse(source: &SourceFile<'_>) -> Result<Node> {
         source,
         tokens: lexer::lex(source)?,
         i: 0,
+        diagnostics: Vec::new(),
     };
     let at = p.token().at;
     let mut entries = Vec::new();
-    let mut diagnostics = Vec::new();
     while !p.is("") {
         let start = p.i;
         if let Err(e) = p.declaration(&mut entries) {
-            diagnostics.extend(e.diagnostics());
+            p.diagnostics.extend(e.diagnostics());
             // Resume after the complete top-level statement, never within a malformed body.
             p.i = start;
             let mut level = 0;
@@ -68,8 +68,8 @@ pub(in crate::frontend) fn parse(source: &SourceFile<'_>) -> Result<Node> {
             }
         }
     }
-    if !diagnostics.is_empty() {
-        return Err(ConfigForgeError::from_diagnostics(diagnostics));
+    if !p.diagnostics.is_empty() {
+        return Err(ConfigForgeError::from_diagnostics(p.diagnostics));
     }
     Ok(map(at, entries))
 }
@@ -78,6 +78,7 @@ struct Parser<'a> {
     source: &'a SourceFile<'a>,
     tokens: Vec<Token<'a>>,
     i: usize,
+    diagnostics: Vec<crate::Diagnostic>,
 }
 
 impl<'a> Parser<'a> {

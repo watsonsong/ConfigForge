@@ -53,7 +53,7 @@ export function caseView(en) {
 export function swordPanel(en, walkthrough) {
   const [id,name,attack] = swordCsv.split('\n')[1].split(',');
   const t = (zh,us) => en ? us : zh;
-  const field = landingCfs.match(/attack: [^;]+;/)[0];
+  const field = landingCfs.match(/@range\([^)]*\)\s+attack: [^;]+;/)[0];
   const lookup = sourceFile('read_sword.lua').match(/get_by_id\(\d+\)/)[0];
   if (!field.includes('@range(1, 99)') || lookup !== 'get_by_id('+id+')')
     throw Error('Sword preview must match the DSL and generated lookup');

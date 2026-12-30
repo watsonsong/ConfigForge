@@ -687,6 +687,15 @@ config-forge schema yaml-meta > configforge-yaml-meta.schema.json
 
 `validators list --format json` 提供可阅读的规则目录。这里的 `schema validator` 生成机器可验证的单条规则约束。两者都独立于生成游戏数据表文档的 `schema_doc` 任务。
 
+### CFS 格式化
+
+`fmt` 与编辑器共用格式化器，命令行采用四空格缩进和末尾换行。只处理单个 CFS 文件，保留声明顺序和注释。解析失败或改写前后模型不一致时拒绝写入。加 `--check` 只检查，格式不符时返回非零。
+
+```sh
+config-forge fmt ConfigForge.cfs
+config-forge fmt --check ConfigForge.cfs
+```
+
 ### 6.6.4 CFS 语言服务
 
 ```sh

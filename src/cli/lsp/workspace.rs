@@ -361,7 +361,7 @@ impl Workspace {
             if self.modules[uri].invalid {
                 names.extend(probe.module.definitions.into_iter().map(|d| d.name));
             }
-            let mut items = hints::types(&names.into_iter().collect::<Vec<_>>());
+            let mut items = hints::types(&names.into_iter().collect::<Vec<_>>(), false, false);
             if (!probe.open.is_empty() || !probe.close.is_empty())
                 && let Some(list) = items.as_array_mut()
             {

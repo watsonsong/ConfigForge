@@ -77,7 +77,9 @@ def check_snippets(dest):
         elif prefix in {"source", "xlsx", "index"}:
             body = "collection example {" + body + "}"
         elif body.startswith("@"):
-            body = "struct Example { value: uint32 " + body + "; }"
+            body = "struct Example { " + body + " value: u32; }"
+        elif prefix == "list-field":
+            body = "struct Example { " + body + " }"
         samples.append(body)
     sample = OUTPUT / "snippets.cfs"
     sample.write_text("\n".join(samples))
@@ -94,7 +96,7 @@ def check(dest):
         result = tree("query", query, *examples, capture=True)
         assert "capture:" in result, query
         if query.stem == "outline":
-            assert "items" in result and "state" in result, result
+            assert "items" in result and "state" in result and "list<Recipient>" in result, result
     for task in json.loads((HERE / "tasks.json").read_text()):
         assert task["command"] == "config-forge"
         assert task["args"][:4] == ["--project", "ConfigForge.cfs", "--target", "client"]

@@ -47,8 +47,14 @@
     "prefix": "struct",
     "body": [
       "struct ${1:Stats} {",
-      "\t${2:hp}: ${3:uint32};",
+      "\t${2:hp}: ${3:u32};",
       "}"
+    ]
+  },
+  "CFS list field": {
+    "prefix": "list-field",
+    "body": [
+      "${1:ids}: list<${2:u32}>;"
     ]
   },
   "CFS collection": {
@@ -56,7 +62,7 @@
     "body": [
       "collection ${1:items} {",
       "\tsource csv(\"$1.csv\");",
-      "\t${2:id}: uint32;",
+      "\t${2:id}: u32;",
       "\tprimary unique index by_id($2);",
       "}"
     ]

@@ -210,6 +210,11 @@ impl Workspace {
             if check.suggestions.is_empty()
                 && let Some((range, ty)) = check.issue.and_then(|i| i.change)
             {
+                let ty = if doc.cfs {
+                    crate::frontend::cfs_scalar(&ty).to_owned()
+                } else {
+                    ty
+                };
                 offer(format!("Change source field type to {ty}"), range, ty);
             }
             for replacement in check.suggestions {

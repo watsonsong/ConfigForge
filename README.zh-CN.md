@@ -17,7 +17,7 @@
 
 | 步骤 | 道具 1001 · Iron Sword |
 | --- | --- |
-| 定义 DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
+| 定义 DSL | `@range(1, 99) attack: u32;` · `primary unique index by_id(id);` |
 | 校验 CSV | 第 2 行将攻击力填为 150，触发 `CF_VALIDATION_RANGE_VIOLATION`，改回 **15** 后通过 |
 | 生成数据与代码 | `items.json` + `game/items.lua` · 含主键查询 |
 | 游戏读取 | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |

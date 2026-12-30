@@ -17,7 +17,7 @@ Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and g
 
 | Step | Item 1001 · Iron Sword |
 | --- | --- |
-| Define the DSL | `attack: uint32 @range(1, 99);` · `primary unique index by_id(id);` |
+| Define the DSL | `@range(1, 99) attack: u32;` · `primary unique index by_id(id);` |
 | Validate CSV | Setting attack to 150 on row 2 triggers `CF_VALIDATION_RANGE_VIOLATION`. Set attack to **15** to pass. |
 | Generate data and code | `items.json` + `game/items.lua` · includes a primary-key lookup |
 | Read in Lua | `local sword = require("game").items().get_by_id(1001)` → `sword.attack` → **15** |

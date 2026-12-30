@@ -365,7 +365,7 @@ async function checkImports() {
     main.uri, pos, 'NewState');
   assert.equal(rename.get(main.uri)[0].newText, 'NewState');
   assert.equal(rename.get(yaml)[0].newText, 'NewState');
-  const fieldPos = main.positionAt(main.getText().indexOf('id: uint32'));
+  const fieldPos = main.positionAt(main.getText().indexOf('id: u32'));
   const indexPos = main.positionAt(main.getText().indexOf('(id)') + 1);
   const targets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', main.uri, indexPos);
   assert(targets.some(d => d.uri.fsPath === main.uri.fsPath && d.range.start.isEqual(fieldPos)));
@@ -379,7 +379,7 @@ async function checkImports() {
   assert.deepEqual(field.get(main.uri).map(e => [main.getText(e.range), e.newText]),
     [['id', 'item_id'], ['id', 'item_id']]);
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', main.uri, indexPos);
-  assert(hover.some(h => h.contents.some(c => (c.value || c).includes('uint32'))));
+  assert(hover.some(h => h.contents.some(c => (c.value || c).includes('u32'))));
   const typo = new vscode.WorkspaceEdit();
   const tokenRange = main.getWordRangeAtPosition(indexPos);
   typo.replace(main.uri, tokenRange, 'idd');
@@ -395,11 +395,11 @@ async function checkImports() {
   assert.equal(main.getText(tokenRange), 'id');
   const sample = new vscode.WorkspaceEdit();
   sample.insert(main.uri, main.positionAt(main.getText().length),
-    '\nasset_kind Icon {}\nstruct Art { icon: asset; item: string @ref(items); }\n');
+    '\nasset_kind Icon {}\nstruct Art { icon: asset; @ref(items) item: string; }\n');
   assert(await vscode.workspace.applyEdit(sample));
   const errors = () => vscode.languages.getDiagnostics(main.uri).filter(d => d.source === 'ConfigForge');
   for (const [issue, title] of [['requires asset_kind', 'Use asset kind Icon'],
-    ['Incompatible foreign key', 'Change source field type to uint32']]) {
+    ['Incompatible foreign key', 'Change source field type to u32']]) {
     await eventually(() => errors().some(d => d.message.includes(issue)), 'Missing ' + issue);
     const problem = errors().find(d => d.message.includes(issue));
     const choices = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
@@ -409,7 +409,7 @@ async function checkImports() {
     await eventually(() => !errors().some(d => d.message.includes(issue)), 'Stale ' + issue);
   }
   await eventually(() => errors().length === 0, 'Unexpected schema diagnostic');
-  assert(main.getText().includes('item: uint32 @ref(items)'));
+  assert(main.getText().includes('@ref(items) item: u32'));
   const types = await vscode.workspace.openTextDocument(yaml);
   await vscode.window.showTextDocument(types);
   const change = new vscode.WorkspaceEdit();
@@ -430,7 +430,7 @@ async function addWorkbookList(root, entry, raw) {
   const payload = JSON.parse(raw);
   payload.icons = ['Moon.svg', 'Star.svg', 'Moon.svg'];
   await fs.writeFile(entry, (await fs.readFile(entry, 'utf8')).replace('struct Bundle {',
-    'struct Bundle {\n    icons: asset[] @asset_kind(Icon);'));
+    'struct Bundle {\n    @asset_kind(Icon) icons: list<asset>;'));
   await fs.writeFile(book, await rewrite(await fs.readFile(book), [
     { sheet: 'Bundles', row: 3, column: 3, before: raw, after: JSON.stringify(payload) }
   ]));
@@ -448,7 +448,7 @@ async function checkRename() {
   const root = await fs.realpath(folder.uri.fsPath);
   assert(process.env.AGENT_WORK && root === path.join(await fs.realpath(process.env.AGENT_WORK), 'editor'));
   const entry = path.join(root, 'ConfigForge.cfs');
-  await fs.appendFile(entry, '\nenum Local { North, South }\ncollection local {\n source csv("local.csv");\n id: uint32;\n mode: Local;\n primary unique index pk(id);\n}\n');
+  await fs.appendFile(entry, '\nenum Local { North, South }\ncollection local {\n source csv("local.csv");\n id: u32;\n mode: Local;\n primary unique index pk(id);\n}\n');
   const local = path.join(root, 'local.csv');
   await fs.writeFile(local, 'id,mode\n,\n1,North\n');
   async function load() {
@@ -520,7 +520,7 @@ async function checkRename() {
   const { reindex } = require('./navigation.cjs');
   const art = name => path.join(root, 'art', name);
   const asset = art('Moon.svg');
-  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
+  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: u32;\n @asset_kind(Icon) icons: list<asset>;\n primary unique index pk(id);\n}\n');
   await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
   await addWorkbookList(root, entry, cell('sheet_bundles', 'payload.recipients[0].icon', 'Moon.svg').rawCell);
   index = await load();
@@ -904,7 +904,7 @@ async function checkExplorer() {
   await fs.mkdir(file('Icons'));
   await fs.mkdir(file('Textures'));
   await fs.writeFile(file('Icons.meta'), 'identity');
-  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: uint32;\n icons: asset[] @asset_kind(Icon);\n primary unique index pk(id);\n}\n');
+  await fs.appendFile(entry, '\ncollection gallery {\n source csv("gallery.csv");\n id: u32;\n @asset_kind(Icon) icons: list<asset>;\n primary unique index pk(id);\n}\n');
   await fs.writeFile(path.join(root, 'gallery.csv'), 'id,icons\n,\n1,"[""Moon.svg"",""Star.svg"",""Moon.svg""]"\n');
   const data = await invoke(folder, entry, undefined, '--index-data');
   const raw = data.views[0].rows.find(r => r.table === 'sheet_bundles').cells.find(c => c.field === 'payload').value;

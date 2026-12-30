@@ -49,6 +49,9 @@ impl Parser<'_> {
             }
         };
         let name = self.name()?;
+        if matches!(group, "enums" | "structs") && super::super::cfs_type_reserved(name.text) {
+            return Err(error(self.source, name.at, "reserved CFS type name", None));
+        }
         if group == "enums" {
             self.expect("{")?;
             while !self.eat("}") {
@@ -96,18 +99,11 @@ impl Parser<'_> {
             if matches!(kind, "tables" | "structs" | "fragments")
                 && (self.next_is(":") || self.is("@"))
             {
-                self.annotations(&mut props)?;
-                let name = self.name()?;
-                self.expect(":")?;
-                let ty = self.field_type()?;
-                self.put(&mut props, "type", ty.at, ty)?;
-                self.annotations(&mut props)?;
-                if self.eat("=") {
-                    let value = self.value()?;
-                    self.put(&mut props, "default", value.at, value)?;
+                let start = self.i;
+                if let Err(e) = self.field(out, props) {
+                    self.diagnostics.extend(e.diagnostics());
+                    self.recover_field(start);
                 }
-                self.expect(";")?;
-                self.named(out, "fields", name, map(name.at, props))?;
                 continue;
             }
             match (kind, t.text) {
@@ -207,14 +203,78 @@ impl Parser<'_> {
         Ok(())
     }
 
+    // Delimiters are balanced by the strict lexer. Re-scan from the field
+    // start so semicolons inside a malformed option cannot end the field.
+    fn recover_field(&mut self, start: usize) {
+        self.i = start;
+        let mut depth = 0usize;
+        while !self.is("") {
+            match self.token().text {
+                "}" if depth == 0 => break,
+                ";" if depth == 0 => {
+                    self.take();
+                    break;
+                }
+                "{" | "[" | "(" => depth += 1,
+                "}" | "]" | ")" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            self.take();
+        }
+    }
+
+    fn field(&mut self, out: &mut Map, mut props: Map) -> Result<()> {
+        self.annotations(&mut props)?;
+        let name = self.name()?;
+        self.expect(":")?;
+        let ty = self.field_type()?;
+        self.put(&mut props, "type", ty.at, ty)?;
+        if self.is("@") {
+            return Err(self.fail("move annotations before the field name"));
+        }
+        if self.eat("=") {
+            let value = self.value()?;
+            self.put(&mut props, "default", value.at, value)?;
+        }
+        self.expect(";")?;
+        self.named(out, "fields", name, map(name.at, props))
+    }
+
     fn field_type(&mut self) -> Result<Node> {
         let name = self.name()?;
-        let mut ty = name.text.to_owned();
-        while self.eat("[") {
-            self.expect("]")?;
-            ty.push_str("[]")
+        let list = name.text == "list";
+        let element = if list {
+            self.expect("<")?;
+            if self.is("list") {
+                return Err(self.fail("nested CFS lists are not supported"));
+            }
+            self.name()?
+        } else {
+            name
+        };
+        let short = super::super::cfs_scalar(element.text);
+        if short != element.text {
+            return Err(error(
+                self.source,
+                element.at,
+                format!("use {short} instead of {} in CFS", element.text),
+                None,
+            ));
         }
-        Ok(string(name.at, ty))
+        if self.is("[") {
+            return Err(self.fail(format!("use list<{short}> instead of {short}[] in CFS")));
+        }
+        if self.is("<") {
+            return Err(self.fail("only list<T> accepts a type argument in CFS"));
+        }
+        let scalar = super::super::model_scalar(short);
+        // The semantic reference points to the element, even across a line break.
+        if list {
+            self.expect(">")?;
+            Ok(string(element.at, format!("{scalar}[]")))
+        } else {
+            Ok(string(element.at, scalar))
+        }
     }
 
     pub(super) fn validator(&mut self) -> Result<Node> {

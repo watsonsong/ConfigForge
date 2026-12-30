@@ -6,6 +6,8 @@
 
 [DSL 语法参考](Manual/dsl.md) · [English field guide](Manual/english.md) · 本地构建时从手册和标准工程插入示例。
 
+[CFS 语法迁移](Design/03-configuration.md#cfs-语法迁移) · [前端与编辑器迁移清单](Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单)
+
 发布版从[用户手册](Manual/html/index.html)开始，安装与操作步骤见[快速开始](Manual/README.md)。开发版保留[完整设计手册](Design/html/index.html#design-0)。
 
 [前端注册与加载](Implementation/03-project-module-detail-design.md#33-文件前端) · [跨格式导入规则](Design/03-configuration.md#文件导入与可见性)

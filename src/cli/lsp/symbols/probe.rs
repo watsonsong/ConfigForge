@@ -137,7 +137,7 @@ fn repair_cfs(path: &Path, prefix: &str) -> Option<Module> {
     while stack.contains(&')') || stack.contains(&']') {
         repaired.push(stack.pop()?);
     }
-    for suffix in [";", " probe_field: int;"] {
+    for suffix in [";", ">;", " probe_field: int;"] {
         let text = format!("{repaired}{suffix}{}", "}".repeat(stack.len()));
         let m = Module::parse(path, &text, true);
         if !m.invalid {

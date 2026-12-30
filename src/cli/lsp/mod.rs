@@ -12,6 +12,7 @@ pub(super) use check::check_project;
 pub(super) use data::index_data;
 mod document;
 mod format;
+pub(super) use format::format_file;
 mod hints;
 mod members;
 mod symbols;
@@ -112,7 +113,7 @@ impl Session {
                 "experimental":{"configforgeDataRename":1},
                 "positionEncoding":"utf-16",
                 "textDocumentSync":{"openClose":true,"change":2},
-                "completionProvider":{"triggerCharacters":[":","@","=","(",",","[",".","\"","'"]},
+                "completionProvider":{"triggerCharacters":[":","<","@","=","(",",","[",".","\"","'"]},
                 "signatureHelpProvider":{"triggerCharacters":["(",","]},
                 "definitionProvider":true,"referencesProvider":true,
                 "hoverProvider":true,"documentSymbolProvider":true,

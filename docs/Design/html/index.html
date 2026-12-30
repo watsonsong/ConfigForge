@@ -1487,13 +1487,13 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
     <span class="cfs-keyword">source</span> <span class="cfs-support">xlsx</span>(<span class="cfs-string">"Items/Weapons.xlsm"</span>, <span class="cfs-string">"Weapons"</span>) <span class="cfs-keyword">with</span> [weapon, attributes];
 
     <span class="cfs-comment">/// 道具唯一编号</span>
-    <span class="cfs-variable">item_id</span>: <span class="cfs-support">uint32</span> <span class="cfs-entity">@range</span>(<span class="cfs-constant">1</span>, <span class="cfs-constant">4294967295</span>);
+    <span class="cfs-entity">@range</span>(<span class="cfs-constant">1</span>, <span class="cfs-constant">4294967295</span>) <span class="cfs-variable">item_id</span>: <span class="cfs-support">u32</span>;
     <span class="cfs-storage">primary</span> <span class="cfs-storage">unique</span> <span class="cfs-storage">index</span> <span class="cfs-entity">by_id</span>(item_id);
 
     <span class="cfs-storage">fragment</span> <span class="cfs-entity">attributes</span>: CombatAttributes;
     <span class="cfs-storage">fragment</span> <span class="cfs-entity">weapon</span> {
         <span class="cfs-entity">@ref</span>(weapon_types)
-        <span class="cfs-variable">weapon_type_id</span>: <span class="cfs-support">uint32</span>;
+        <span class="cfs-variable">weapon_type_id</span>: <span class="cfs-support">u32</span>;
     }
     <span class="cfs-keyword">rules</span> { weapon <span class="cfs-keyword">requires</span> attributes; }
 }</code></pre>
@@ -1526,12 +1526,12 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <td>追加到 sources 或 override_sources。完整参数可通过 sources 或 override_sources 列表赋值</td>
 </tr>
 <tr>
-<td><code>score: int @required(false) = 0;</code></td>
-<td>类型可用列表后缀 []。文件 defaults 只影响本文件，显式值优先</td>
+<td><code>@required(false) score: int = 0;</code></td>
+<td>列表用 <code>list&lt;T&gt;</code>。文件 defaults 只影响本文件，显式值优先</td>
 </tr>
 <tr>
 <td><code>@export_any(client)</code>、<code>@length(min = 1, when_any = [client])</code>、<code>@ref(items, excludes = [equipment])</code></td>
-<td>注解可放在字段前或类型后。字段其它参数可用同名注解传单个值</td>
+<td>注解只放在字段名前。字段其它参数可用同名注解传单个值</td>
 </tr>
 <tr>
 <td><code>@validate(range(min = 0, max = 9))</code></td>
@@ -2502,6 +2502,35 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 </ul>
 <p>在 CFS 文件使用「格式化文档」统一缩进和空格。在 <code>[configforge-cfs]</code> 中设置 <code>&quot;editor.semanticHighlighting.enabled&quot;: false</code> 可保留基础染色。</p>
 <p>在示例根目录执行 <code>config-forge --project editor/ConfigForge.cfs --all-targets --dry-run</code>，检查 CFS 表能否引用 YAML 枚举并读取 CSV。导航按工程复用索引，写入前后仍按磁盘状态校验。资源文件与表格修改共用回滚流程，原生已完成的移动由调用方负责。参见<a href="../../Implementation/16-editor-language-service.md">语言服务实现与后续计划</a>。</p>
+<h2 id="design-3-cfs-语法迁移">CFS 语法迁移</h2>
+<p><strong>2026-12-30 · 源语法切换。</strong> 按<a href="../../Manual/dsl.md">语法参考</a>改写 CFS 文件。解析器拒绝旧写法，工具和输入配套升级。TOML、YAML、表格、生成目标和运行时接口沿用各自契约。</p>
+<table>
+<thead>
+<tr>
+<th>旧 CFS</th>
+<th>当前写法</th>
+<th>等价条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id: uint32 @range(1, 100);</code></td>
+<td><code>@range(1, 100) id: u32;</code></td>
+<td>固定位宽整数采用 <code>i32</code>、<code>u32</code>、<code>i64</code>、<code>u64</code>，范围和符号不变</td>
+</tr>
+<tr>
+<td><code>costs: ItemCost[];</code></td>
+<td><code>costs: list&lt;ItemCost&gt;;</code></td>
+<td>保留列表元素类型、顺序和索引规则，不开放直接嵌套列表或映射</td>
+</tr>
+<tr>
+<td><code>score: int @required(false) = 0;</code></td>
+<td><code>@required(false) score: int = 0;</code></td>
+<td>自然整数仍用 <code>int</code>、<code>uint</code>。输入必填策略与缺值时的默认值分开处理</td>
+</tr>
+</tbody></table>
+<p>字段保持 <code>name: Type;</code>，默认值写在类型之后。连续 <code>///</code> 在前，随后是按原求值顺序排列的前置注解。保留 Unicode 名称、<code>float</code>、<code>text</code>、<code>asset</code>、枚举、片段、数据源、外键和规则。此次不引入可空输出类型。保留 TOML 和 YAML 的类型拼写，避免对表头、字符串或资源路径做全局替换。</p>
+<p>类型名 <code>list</code>、<code>i32</code>、<code>u32</code>、<code>i64</code> 和 <code>u64</code> 在 CFS 中保留。字段仍可同名。列表元素可以是标量、枚举或结构。类型错误和引用指向元素名称。CFS 字段路径中的 <code>[]</code> 仍表示遍历元素。</p>
+<p>用<a href="../../../tests/cfs.rs">前端测试</a>核对合并模型、校验器顺序和混合导入。按<a href="../../Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单">前端与编辑器迁移清单</a>同步 CLI、插件、示例和离线手册。升级时对照实际导出值与生成类型，源码位置和输入摘要随文本更新。回退时一起恢复源文件和工具版本。</p>
 </article>
 <article id="design-4"><p class="source"><a href="../04-meta-model.md">Markdown 源文档：04-meta-model.md</a></p><h1 id="design-4-04-meta-模型设计">04. Meta 模型设计</h1>
 <h2 id="design-4-文档导航">文档导航</h2>
@@ -5594,6 +5623,10 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <span class="hljs-title">config-forge</span> schema yaml-project &gt; configforge-yaml-project.schema.json
 <span class="hljs-title">config-forge</span> schema yaml-meta &gt; configforge-yaml-meta.schema.json</code></pre>
 <p><code>validators list --format json</code> 提供可阅读的规则目录。这里的 <code>schema validator</code> 生成机器可验证的单条规则约束。两者都独立于生成游戏数据表文档的 <code>schema_doc</code> 任务。</p>
+<h3 id="design-6-cfs-格式化">CFS 格式化</h3>
+<p><code>fmt</code> 与编辑器共用格式化器，命令行采用四空格缩进和末尾换行。只处理单个 CFS 文件，保留声明顺序和注释。解析失败或改写前后模型不一致时拒绝写入。加 <code>--check</code> 只检查，格式不符时返回非零。</p>
+<pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-built_in">fmt</span> ConfigForge.cfs
+<span class="hljs-title">config-forge</span> <span class="hljs-built_in">fmt</span> <span class="hljs-attr">--check</span> ConfigForge.cfs</code></pre>
 <h3 id="design-6-664-cfs-语言服务">6.6.4 CFS 语言服务</h3>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> lsp <span class="hljs-attr">--stdio</span></code></pre>
 <p>供编辑器启动，无需传入工程路径。进程等待标准输入的 LSP 消息，标准输出只写协议帧。客户端先发送 initialize，使用 UTF-16 位置同步打开的文档，以 shutdown 请求和 exit 通知结束。服务分析 CFS、TOML 和 YAML 配置及相对导入。通过 workspaceFolders 或 rootUri 限定工程范围，可在 initializationOptions.projects 传入入口文件 URI 数组。未打开的依赖从磁盘读取，客户端通过 workspace/didChangeWatchedFiles 通知变更。不读取数据源，不生成产物。<a href="#design-3-310-yaml-与-cfs-编辑器配置">VS Code 配置和使用</a>。</p>
@@ -11356,7 +11389,7 @@ route();
     return hits.sort((a,b)=>a.rank-b.rank);
   };
 }
-  const commandFlags = {"doctor":["--project","--target","--all-targets","--tag","--scope","--diagnostic-format","--restrict-imports","--isolate-inputs"],"refs":["--project","--target","--tag","--table","--key","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"snapshot":["--project","--target","--tag","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"diff":["--baseline","--current","--depth","--fail-on-change","--diagnostic-format"],"impact":["--current","--table","--key","--depth","--diagnostic-format"],"validators":["--format","--diagnostic-format","--scope"],"schema":[],"lsp":["--stdio","--check-project","--index-data"]};
+  const commandFlags = {"doctor":["--project","--target","--all-targets","--tag","--scope","--diagnostic-format","--restrict-imports","--isolate-inputs"],"refs":["--project","--target","--tag","--table","--key","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"snapshot":["--project","--target","--tag","--jobs","--serial","--diagnostic-format","--restrict-imports","--isolate-inputs"],"diff":["--baseline","--current","--depth","--fail-on-change","--diagnostic-format"],"impact":["--current","--table","--key","--depth","--diagnostic-format"],"validators":["--format","--diagnostic-format","--scope"],"schema":[],"fmt":["--check"],"lsp":["--stdio","--check-project","--index-data"]};
   const glossary = [["工程","project","projectconfig"],["配置文件 schema","configuration schema","config_schema"],["工程配置","project config","projectconfig"],["版权信息","copyright"],["meta / 元定义","meta"],["meta 文件","meta file","metafile"],["meta 文档","meta document","metadocument"],["meta 模型","meta model","metamodel"],["配置导入","config import"],["描述","description","desc"],["table","tablemeta"],["表类型","table kind","tablekind"],["对象表","object table","objecttable"],["集合表","collection table","collectiontable"],["字段","field","fieldmeta"],["字段名","field name","fieldname","name"],["字段路径","field path","fieldpath","field_path"],["字段类型","field type","fieldtype"],["字段默认值","default value","default"],["必填","required"],["导出字段","runtime field","runtimefield"],["基础类型","primitive type","primitivefieldtype"],["整数","integer","int"],["浮点数","float"],["布尔值","boolean","bool"],["普通文本","string"],["国际化文本","text"],["资源引用","asset reference","assetref","asset"],["内置值类型","builtin value type","builtinvaluetype"],["颜色","color"],["颜色通道策略","color channel policy","colorchannelpolicy","color_channel"],["颜色空间","color space","colorspace","color_space"],["二维向量","vector2"],["三维向量","vector3"],["四维向量","vector4"],["整数二维向量","vector2int"],["整数三维向量","vector3int"],["整数四维向量","vector4int"],["枚举","enum","enumdef"],["枚举值","enum value","enumvalue","enumvariant"],["命名结构体","named struct","namedstruct","structdef"],["结构体字段","struct field","structfield","fieldmeta"],["列表","list","read_list_len","readlistlength"],["数组 / payload array","array / payload array","enter_index","enterindex","max_array_length"],["结构体列表","struct list"],["结构体依赖图","struct dependency graph","structdependencygraph"],["数据源","source","sourceref"],["二维 sheet","source sheet","sourcesheet"],["sheet 行","sheet row","sheetrow"],["sheet 列","sheet column","sheetcolumn"],["sheet 单元格","sheet cell","sheetcell"],["source 位置","source location","rowsource","rowsourcemetadata","rowsourceinfo","cellsourceinfo","diagnosticlocation"],["工作表","worksheet","sheet","source_sheet"],["原始数据","raw source data","rawsourcedata"],["解析值","resolved value","resolvedtable","resolvedvalue"],["未映射行/列","unmapped row / column","unmappedrow","unmappedcolumn"],["表头","header","sheetheader"],["表头映射","header mapping","headermapping"],["复合值书写方式","value layout","valuelayout","layout"],["标量单元格","scalar cell","scalar_cell"],["json 单元格","json cell","json_cell"],["展开值","expanded value","expanded_value"],["数据值","data value","datavalue"],["数据集","data set","dataset"],["全量校验范围","full dataset"],["表数据","table data","tabledata"],["对象数据","object data","objectdata"],["集合数据","collection data","collectiondata"],["记录","record","recorddata"],["常量对象","constant object","objectdata"],["缺失","missing"],["空值","empty"],["导出视图","export view"],["类型化导出视图","typed export view","typedexportview"],["已校验导出视图","validated export view","validatedexportview"],["导出上下文","export context","exportcontext"],["导出 tag","export tag","exporttag"],["导出过滤","export filter","exportfilter"],["源顺序集合","source-ordered collection","sourceorderedcollection"],["保留源顺序","preserve source order","preserve_source_order"],["索引","index","indexmeta"],["主索引","primary index","primaryindex","primary_index"],["唯一索引","unique index","uniqueindex"],["非唯一索引","non-unique index","nonuniqueindex"],["单字段索引","single-field index","singlefieldindex"],["复合索引","composite index","compositeindex"],["有序索引","ordered index","ordered"],["组内排序","group ordering","order_by"],["加权索引","weighted index"],["互斥组","exclusion group","distinct_by"],["区间索引","interval index"],["倒排索引","inverted index"],["条件索引","partial index","where"],["稠密索引","dense index"],["权重前缀和","weight prefix sum"],["反向关联","reverse relation","reverse_field"],["外键","foreign key","foreignkey","foreign_key"],["外键目标","foreign key target","foreignkeytarget"],["多数据源","multi-source","sources","override_sources"],["基础 source","base source","sources"],["覆盖 source","override source","override_sources"],["拆分合并","split merge","splitmerge"],["覆盖应用","override apply","overrideapply"],["行级覆盖","row-level override","rowoverride"],["字段级覆盖","field-level override","fieldoverride"],["source 冲突","source conflict","sourceconflict"],["多态记录","polymorphic record","polymorphicrecord"],["多态集合表","polymorphic collection table","polymorphiccollectiontable"],["公共字段","common field","commonfield"],["fragment / 片段","fragment","fragmentmeta"],["fragment 查询","fragment query","has_fragment","get_fragment"],["校验","validation","validate"],["校验器","validator"],["内置校验器","built-in validator","builtinvalidator"],["配置校验器","configured validator","configuredvalidator"],["校验作用域","validation scope","validationscope"],["字段级校验","field validation","fieldvalidator"],["记录级校验","record validation","recordvalidator"],["集合级校验","collection validation","collectionvalidator"],["多集合校验","multi-collection validation","multicollectionvalidator"],["导出级校验","export validation","exportvalidator"],["校验视图","validation view"],["诊断","diagnostic"],["诊断码","diagnostic code","diagnosticcode"],["诊断严重级别","diagnostic severity","diagnosticseverity"],["诊断收集器","diagnostic collector","diagnosticcollector"],["诊断报告器","diagnostic reporter","diagnosticreporter"],["相关位置","related location","relatedlocation"],["导出","export"],["导出目标","export target","exporttarget"],["导出任务实例","export task instance","normalizedexporttask"],["生成器类型标识","generator type id","type_id"],["生成器别名","generator alias","aliases"],["生成器描述符","generator descriptor","generatordescriptor"],["artifact 生成器","artifact generator","artifactgenerator"],["生成器输入需求","generator requirements","generatorrequirements"],["生成器能力 facet","generator facet","codeartifactoptions"],["运行时表格式","runtime table format","runtimetableformat"],["运行时数据格式","runtime data format"],["json 导出","json export","jsondataexporter"],["lua 内嵌数据生成器","lua embedded data generator","luatableexporter"],["messagepack 导出","messagepack export","messagepackdataexporter"],["聚合数据生成器","aggregate data generator","artifactgenerator"],["pot 导出器","gettext pot exporter","gettextpotexporter"],["翻译注释","translator comment","translatorcomment"],["资源清单导出器","asset manifest exporter","assetmanifestexporter"],["代码生成器","code generator","codegenerator"],["类型映射","type mapping","typemapping"],["目标类型","target type","targettypename"],["导出产物","export artifact","exportartifact"],["产物清单","artifact manifest","artifactmanifest"],["产物写入器","artifact writer","artifactwriter"],["产物写入策略","artifact write mode","artifactwritemode"],["临时提交写入","temp commit write"],["直接写入","direct write","direct"],["cli 构建","cli build"],["产物预览","dry run"],["附加报告路径","report output"],["插件","plugin"],["生成器注册表","generator registry","generatorregistry"],["任务执行器","task executor","taskexecutor"],["执行计划","execution plan","executionplan"],["导出计划","export plan","exportplan"],["计算任务","cpu-bound task","cpuboundtask"],["i/o 任务","i/o-bound task","ioboundtask"]];
   const english = () => document.documentElement.lang === 'en';
   const local = document.querySelector('#contents');

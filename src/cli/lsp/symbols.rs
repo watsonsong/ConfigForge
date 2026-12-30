@@ -50,10 +50,29 @@ pub(super) fn frontend(path: &Path) -> Option<&'static dyn ConfigFrontend> {
 
 pub(super) struct Positions<'a> {
     lines: Vec<&'a str>,
+    cfs: bool,
     config: &'a ProjectConfig,
 }
 
 impl Positions<'_> {
+    pub(super) fn display_type(&self, ty: &str) -> String {
+        if !self.cfs {
+            return ty.into();
+        }
+        match crate::meta::list_element_type_name(ty) {
+            Some(element) => format!("list<{}>", crate::frontend::cfs_scalar(element)),
+            None => crate::frontend::cfs_scalar(ty).into(),
+        }
+    }
+    pub(super) fn field_type_range(&self, key: &str, ty: &str) -> Option<Range> {
+        let spelling = if self.cfs {
+            crate::frontend::cfs_scalar(crate::meta::list_element_type_name(ty).unwrap_or(ty))
+        } else {
+            ty
+        };
+        self.range(key, spelling, 0)
+    }
+
     pub(super) fn range(&self, key: &str, name: &str, occurrence: usize) -> Option<Range> {
         let location = self.config.declaration_sources.get(key)?.get(occurrence)?;
         self.locate(location, name, true)
@@ -123,6 +142,10 @@ impl Module {
             }
         };
         let pos = Positions {
+            cfs: cfs
+                || path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("cfs")),
             lines: text.split('\n').collect(),
             config: &config,
         };
@@ -190,7 +213,7 @@ impl Module {
             let fields = d
                 .fields
                 .iter()
-                .map(|f| format!("{}: {}", f.name, f.field_type))
+                .map(|f| format!("{}: {}", f.name, pos.display_type(&f.field_type)))
                 .collect::<Vec<_>>()
                 .join("; ");
             define(

@@ -57,7 +57,7 @@ async function check() {
   });
   const syntax = await registry.loadGrammar(grammar.scopeName);
   const example = fs.readFileSync('../../tests/fixtures/editor_project/ConfigForge.cfs', 'utf8');
-  const extra = ['// @ref(false)', 'struct 属性 {', 'hp: float = -1.2e+3;', 'flag: bool = true;',
+  const extra = ['// @ref(false)', 'struct 属性 {', 'ids: list<i64>;', 'hp: float = -1.2e+3;', 'flag: bool = true;',
     String.raw`text: string = "a\"//b";`, '"unfinished', 'enum Mode { Ready }'];
   // VS Code passes lines without terminators, regardless of checkout settings.
   for (const eol of ['\n', '\r\n']) {
@@ -71,7 +71,7 @@ async function check() {
     }
     for (const [token, scope] of Object.entries({
       import: 'keyword.control', items: 'entity.name.type', 属性: 'entity.name.type',
-      Mode: "entity.name.type", uint32: "support.type", csv: 'support.function', '@range': 'entity.other.attribute-name',
+      Mode: "entity.name.type", u32: "support.type", list: "support.type", i64: "support.type", csv: 'support.function', '@range': 'entity.other.attribute-name',
       '/// Unique item identifier': 'comment.line.documentation', '// @ref(false)': 'comment.line.double-slash',
       '//b': 'string.quoted.double', true: 'constant.language.boolean', '-1.2e+3': 'constant.numeric'
     })) assert.equal(scopes.get(token), scope + '.cfs', token);

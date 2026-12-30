@@ -65,12 +65,13 @@ fn three_language_cycle_keeps_direct_visibility_and_utf8_locations() {
     )
     .unwrap();
     fs::write(dir.path().join("types.yaml"), "imports: [items.cfs]").unwrap();
-    let input = "import \"types.yaml\";\r\nstruct Stats {\r\n  /// 状态\r\n  mode: Mode[];\r\n}";
+    let input =
+        "import \"types.yaml\";\r\nstruct Stats {\r\n  /// 状态\r\n  mode: list<Mode>;\r\n}";
     fs::write(&child, input).unwrap();
     let err = MetaModel::from_path(&root).unwrap_err();
     let d = &err.diagnostics()[0];
     assert_eq!(d.location.source_row_number, Some(4));
-    assert_eq!(d.location.source_column_number, Some(9));
+    assert_eq!(d.location.source_column_number, Some(14));
     assert!(d.hint.as_ref().unwrap().contains("root.toml"));
     assert_eq!(
         d.related_locations[0].source_path,
@@ -90,10 +91,10 @@ enum Kind { Ready, Busy, }
 polymorphic collection items {
     source xlsx("Items.xlsm", "Items") with [weapon];
     /// 编号
-    @range(1, 4294967295) id: uint32 @ref(items, excludes = [weapon]);
+    @range(1, 4294967295) @ref(items, excludes = [weapon]) id: u32;
     primary unique index by_id(id);
     fragment stats: Stats;
-    fragment weapon { level: int @required(false) = 0; }
+    fragment weapon { @required(false) level: int = 0; }
     rules {
         weapon requires stats;
         weapon.level <= id;
@@ -141,7 +142,7 @@ target server {
     export custom { output = "Out"; options = { ref = 9007199254740993, range = [1, 2] }; }
 }
 struct Price {
-    value: int @validate(first()) @range(1, 9) @validate(last(check = true));
+    @validate(first()) @range(1, 9) @validate(last(check = true)) value: int;
 }"#;
     let config = parse(input).unwrap();
     assert_eq!(
@@ -168,13 +169,13 @@ fn malformed_input_and_unsupported_formulas_are_rejected() {
         "collection t { rules { a * b + c + d <= 10; } }",
         "collection t { rules { a + b <= 1.25; } }",
         "collection t { rules { a + b <= 9223372036854775808; } }",
-        "struct S { x: int @range(0,9) @validate(range(min=0)); }",
+        "struct S { @range(0,9) @validate(range(min=0)) x: int; }",
         "struct S { x: int; x: int; }",
         "import \"broken;",
         "project { name = [1, 2};",
         "enum E { A, A }",
         "project { name = \"a\"; name = \"b\"; }",
-        "struct S { x: int @unknown(true); }",
+        "struct S { @unknown(true) x: int; }",
     ] {
         let e = parse(text).unwrap_err();
         assert!(
@@ -185,4 +186,105 @@ fn malformed_input_and_unsupported_formulas_are_rejected() {
     let e = parse("struct A { x: ; }\nstruct B { y: ; }").unwrap_err();
     assert_eq!(e.diagnostics().len(), 2);
     assert_eq!(e.diagnostics()[1].location.source_row_number, Some(2));
+}
+
+#[test]
+fn fixed_width_and_list_types_match_the_shared_model() {
+    let config = parse(
+        r#"
+struct Cost {
+    /// 编号
+    @range(1, 99) id: u32;
+    delta: i32;
+    total: i64;
+    serial: u64;
+    ids: list<u32>=[1, 2];
+    nested: list<
+        CostEntry
+    >;
+    text_value: string = "uint32[] @range(1,2)";
+}
+struct CostEntry { value: int; }
+"#,
+    )
+    .unwrap();
+    let fields = &config.structs[0].fields;
+    assert_eq!(fields[0].desc.as_deref(), Some("编号"));
+    assert_eq!(
+        fields
+            .iter()
+            .map(|f| f.field_type.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "uint32",
+            "int32",
+            "int64",
+            "uint64",
+            "uint32[]",
+            "CostEntry[]",
+            "string"
+        ]
+    );
+    assert_eq!(
+        fields[6].default.as_ref().unwrap().as_str(),
+        Some("uint32[] @range(1,2)")
+    );
+}
+
+#[test]
+fn obsolete_or_unsupported_field_forms_have_actionable_errors() {
+    for (field, hint) in [
+        ("n: uint32;", "use u32"),
+        ("n: int32;", "use i32"),
+        ("n: int64;", "use i64"),
+        ("n: list<uint64>;", "use u64"),
+        ("n: Entry[];", "list<Entry>"),
+        ("n: u32 @range(0, 9);", "before the field name"),
+        ("n: list<list<int>>;", "nested"),
+        ("n: map<int, int>;", "only list"),
+        ("n: list<int, int>;", "expected '>'"),
+        ("n: list<>;", "identifier"),
+        ("n: list<int;", "expected '>'"),
+    ] {
+        let error = parse(&format!("struct Example {{\n  {field}\n}}")).unwrap_err();
+        let d = &error.diagnostics()[0];
+        assert_eq!(d.location.source_row_number, Some(2));
+        assert!(d.message.contains(hint), "{field}: {d:?}");
+    }
+    let errors =
+        parse("struct A { a: uint32; b: list<>; c: int @range(0,1) } struct B { d: int64; }")
+            .unwrap_err();
+    assert_eq!(errors.diagnostics().len(), 4);
+    for name in ["list", "i32", "u32", "i64", "u64"] {
+        assert!(parse(&format!("struct {name} {{ x: int; }}")).is_err());
+    }
+}
+
+#[test]
+fn fmt_check_is_read_only_and_rejects_invalid_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Items.cfs");
+    let run = |flags: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_config-forge"))
+            .arg("fmt")
+            .args(flags)
+            .arg(&path)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    let input = "struct A{ids:list < u32 >;}";
+    fs::write(&path, input).unwrap();
+    assert!(!run(&["--check"]));
+    assert_eq!(fs::read_to_string(&path).unwrap(), input);
+    assert!(run(&[]));
+    assert!(run(&["--check"]));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "struct A {\n    ids: list<u32>;\n}\n"
+    );
+    fs::write(&path, "struct A{").unwrap();
+    assert!(!run(&[]));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "struct A{");
 }

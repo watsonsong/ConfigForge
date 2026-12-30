@@ -84,7 +84,20 @@ fn scan<'a>(source: &SourceFile<'a>, editing: bool) -> Result<Vec<Token<'a>>> {
                     while chars.next_if(|(_, x)| x.is_ascii_digit()).is_some() {}
                 }
             } else if "<>=!".contains(c) {
-                chars.next_if(|(_, x)| *x == '=');
+                // In list<T>=value, the closing angle and default are separate tokens.
+                let mut preceding = tokens
+                    .iter()
+                    .rev()
+                    .map(|t| t.text)
+                    .filter(|s| !s.starts_with("//"));
+                if c != '>'
+                    || !matches!(
+                        (preceding.next(), preceding.next(), preceding.next()),
+                        (Some(_), Some("<"), Some("list"))
+                    )
+                {
+                    chars.next_if(|(_, x)| *x == '=');
+                }
             } else if !editing && "({[".contains(c) {
                 if stack.len() >= 48 {
                     return Err(error(source, at, "CFS nesting exceeds 48", None));

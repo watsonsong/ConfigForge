@@ -13,7 +13,7 @@ target client {
 collection items {
     source csv("items.csv");
     /// Unique item identifier
-    id: uint32 @range(1, 100);
+    @range(1, 100) id: u32;
     state: State;
     primary unique index by_id(id);
 }
@@ -30,49 +30,50 @@ asset_kind Icon {
 
 collection links {
     source xlsx("links.xlsx", "Links");
-    id: uint32;
-    item_id: uint32 @ref(items);
+    id: u32;
+    @ref(items) item_id: u32;
     state: State;
-    icon: asset @asset_kind(Icon);
+    @asset_kind(Icon) icon: asset;
     primary unique index pk(id);
 }
 
 collection uses {
     source csv("uses.csv");
-    id: uint32;
-    link_id: uint32 @ref(links);
-    icon: asset @asset_kind(Icon);
+    id: u32;
+    @ref(links) link_id: u32;
+    @asset_kind(Icon) icon: asset;
     primary unique index pk(id);
 }
 
 enum Destination { Item, Link }
 
 struct Recipient {
-    kind: Destination @required(true);
-    key: uint32 @validate(foreign_key(discriminator = kind, cases = [
+    @required(true) kind: Destination;
+    @validate(foreign_key(discriminator = kind, cases = [
         { value = Item, target_table = items },
         { value = Link, target_table = links }
-    ]));
+    ]))
+    key: u32;
     state: State;
-    icon: asset @asset_kind(Icon);
+    @asset_kind(Icon) icon: asset;
 }
 
 struct Bundle {
-    recipients: Recipient[];
+    recipients: list<Recipient>;
 }
 
 collection bundles {
     source csv("bundles.csv");
-    id: uint32;
-    links: uint32[] @foreign_key({target_table = links});
+    id: u32;
+    @foreign_key({target_table = links}) links: list<u32>;
     payload: Bundle;
     primary unique index pk(id);
 }
 
 collection sheet_bundles {
     source xlsx("bundles.xlsx", "Bundles");
-    id: uint32;
-    links: uint32[] @foreign_key({target_table = links});
+    id: u32;
+    @foreign_key({target_table = links}) links: list<u32>;
     payload: Bundle;
     primary unique index pk(id);
 }
