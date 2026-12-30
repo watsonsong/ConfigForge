@@ -8,6 +8,7 @@ mod cpp;
 mod cpp_unreal;
 mod csharp;
 mod gettext_pot;
+mod go;
 #[cfg(test)]
 mod index_tests;
 mod input;

@@ -109,6 +109,10 @@ function = "globalTranslate"
 returns = "optional"
 
 [[targets.exports]]
+type = "go"
+output = "out/client_code/go"
+
+[[targets.exports]]
 type = "rust"
 output = "out/client_code/rust"
 file_name = "reference_game_config"
@@ -233,6 +237,10 @@ output = "out/server_data/msgpack"
 [[targets.exports]]
 type = "bin"
 output = "out/server_data/binary"
+
+[[targets.exports]]
+type = "go"
+output = "out/server_code/go"
 
 [[targets.exports]]
 type = "rust"

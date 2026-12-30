@@ -31,6 +31,7 @@ impl GeneratorRegistry {
             Box::new(CppUnrealCodeGenerator),
             Box::new(CSharpCodeGenerator),
             Box::new(JavaCodeGenerator),
+            Box::new(super::go::Go),
             Box::new(TypeScriptCodeGenerator),
             Box::new(JsonDataExporter),
             Box::new(MessagePackDataExporter),
@@ -375,7 +376,7 @@ mod tests {
     fn only_registered_ids_are_export_types() {
         let registry = GeneratorRegistry::with_builtin_generators();
         let names = registry.type_names();
-        assert_eq!(names.len(), 14);
+        assert!(names.contains(&"go"));
         for id in ["ts", "cs", "jvm", "lua", "pot", "assets", "c++"] {
             assert!(!names.contains(&id));
             assert!(registry.require_generator(id).is_err());

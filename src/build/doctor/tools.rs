@@ -12,6 +12,7 @@ pub(super) type Outcome = Result<String, (String, String)>;
 
 pub(super) fn required(language: &str, profile: Option<&str>) -> &'static [&'static str] {
     match language {
+        "go" => &["go"],
         "lua_table" => &["lua"],
         "typescript" => &["node", "tsc"],
         "csharp" if profile == Some("godot") => &["Godot"],
@@ -88,6 +89,7 @@ fn run(path: &Path, args: &[&str], root: &Path) -> Result<String, String> {
     let mut child = Command::new(path)
         .args(args)
         .current_dir(root)
+        .env("GOTOOLCHAIN", "local")
         .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
         .env("DOTNET_NOLOGO", "1")
         .stdin(Stdio::null())
@@ -126,6 +128,7 @@ fn run(path: &Path, args: &[&str], root: &Path) -> Result<String, String> {
 
 fn check(path: &Path, tool: &str, root: &Path) -> Result<String, String> {
     let flag = match tool {
+        "go" => "version",
         "lua" => "-v",
         "java" | "javac" => "-version",
         _ => "--version",
@@ -137,6 +140,16 @@ fn check(path: &Path, tool: &str, root: &Path) -> Result<String, String> {
     };
     let output = run(path, &args, root)?;
     let version = output.lines().next().unwrap_or_default();
+    if tool == "go"
+        && !version
+            .split_whitespace()
+            .nth(2)
+            .and_then(|v| v.strip_prefix("go1."))
+            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|n| n >= 26)
+    {
+        return Err(format!("expected Go 1.26+, got {version}"));
+    }
     if tool == "dotnet" {
         let major = version
             .split('.')

@@ -1,0 +1,54 @@
+name: Go acceptance
+on:
+  push:
+    branches: [ci/go-acceptance-20261230]
+permissions:
+  contents: read
+env:
+  RUST_VERSION: "1.101.0"
+  CONFIG_FORGE_TEST_PROFILE: quick
+jobs:
+  go-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-26]
+        go: ['1.26.12', '1.27.5']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+      GOPROXY: "off"
+      CONFIG_FORGE_REQUIRE_TOOLS: go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Go unit and compliance
+        shell: bash
+        run: |
+          test -z "$(gofmt -l runtime/go tools/distribution/cases/go_check.go tests/fixtures/go)"
+          go version
+          go -C runtime/go vet ./...
+          go -C runtime/go test -count=1 -cover ./...
+          cargo test --locked --test go_runtime_compliance
+      - name: Offline Go examples
+        env:
+          CGO_ENABLED: "0"
+        shell: bash
+        run: python3 tools/distribution/check_go.py target/debug/config-forge${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Race detection and fuzz smoke
+        if: runner.os == 'Linux'
+        run: |
+          go -C runtime/go test -race ./...
+          go -C runtime/go test -fuzz=FuzzRead -fuzztime=10s
+          python3 tools/distribution/check_go.py target/debug/config-forge --race

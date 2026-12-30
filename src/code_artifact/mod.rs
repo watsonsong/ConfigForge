@@ -516,6 +516,7 @@ impl Default for I18nOptions {
 #[cfg(test)]
 pub(crate) fn default_module_name(language: &str) -> Option<&'static str> {
     language_defaults(language).map(|(canonical, _, _)| match canonical {
+        "go" => "gamecfg",
         "typescript" => "configForgeGenerated",
         "csharp" => "ConfigForge.Generated",
         "java" => "configforge.generated",
@@ -528,13 +529,14 @@ fn language_defaults(language: &str) -> Option<(&'static str, NamingConfig, Code
         "rust" => "rust",
         "cpp" => "cpp",
         "cpp_unreal" => "cpp_unreal",
+        "go" => "go",
         "typescript" => "typescript",
         "csharp" => "csharp",
         "java" => "java",
         _ => return None,
     };
     let naming = match canonical {
-        "rust" => NamingConfig {
+        "rust" | "go" => NamingConfig {
             type_name: CaseStyle::PascalCase,
             enum_value: CaseStyle::PascalCase,
             field: CaseStyle::SnakeCase,

@@ -23,6 +23,7 @@ def contents(version):
         lang: dict(zip(("json", "messagepack", "bin"), readers))
         for lang, readers in MODULES.items()
     }
+    formats["go"] = {"json": "reader.go", "bin": "reader.go", "messagepack": "messagepack.go"}
     manifest = dict(package="runtime", version=version, runtimeReaderContract="1.0",
                     languages=formats)
     files = {
@@ -38,6 +39,8 @@ def contents(version):
         for source in sources:
             files[source.relative_to(ROOT).as_posix()] = source.read_bytes()
 
+    for name in ("go.mod", "reader.go", "messagepack.go"):
+        include("go", name)
     include("cpp", "CMakeLists.txt")
     include("cpp", "cmake/ConfigForgeRuntimeConfig.cmake.in")
     for module in ("core", *MODULES["cpp"]):

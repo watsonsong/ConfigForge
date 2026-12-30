@@ -57,6 +57,10 @@ output="out/messagepack"
 type="lua_table"
 output="out/lua_table"
 [[targets.exports]]
+type = "go"
+output = "out/go"
+
+[[targets.exports]]
 type="rust"
 output="out/rust"
 file_name="WidthConfig"

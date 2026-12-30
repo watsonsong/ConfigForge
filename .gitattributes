@@ -1,3 +1,6 @@
 # Keep bundled Skill text identical to the standalone archive on every platform.
 skills/config-forge/**/*.md text eol=lf
 skills/config-forge/**/*.yaml text eol=lf
+
+*.go text eol=lf
+go.mod text eol=lf
