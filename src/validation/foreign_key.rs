@@ -82,7 +82,7 @@ pub(super) fn validate_foreign_keys_full(
                 target_index,
                 None,
             );
-            validate_foreign_key_source_rows(source_view, foreign_key, target_keys)
+            validate_foreign_key_source_rows(source_view, foreign_key, target_keys, None)
         });
     }
     errors.finish()
@@ -92,6 +92,7 @@ pub(super) fn validate_foreign_keys_for_target(
     meta: &LinkedMetaModel<'_>,
     export_view: &ExportValidationView<'_, '_>,
     target_tags: &TargetTags,
+    pool: Option<&rayon::ThreadPool>,
 ) -> Result<()> {
     let mut errors = ValidationErrors::default();
     let mut target_key_cache = ForeignKeyTargetKeyCache::new(ForeignKeyTargetViewScope::Target);
@@ -176,7 +177,7 @@ pub(super) fn validate_foreign_keys_for_target(
                 target_index,
                 Some(target_table_view),
             );
-            validate_foreign_key_source_rows(source_table_view, foreign_key, target_keys)
+            validate_foreign_key_source_rows(source_table_view, foreign_key, target_keys, pool)
         });
     }
     errors.finish()

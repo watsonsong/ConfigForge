@@ -58,6 +58,16 @@ impl WorkbookCache {
     }
 }
 
+pub(super) fn workbook_reader<'a>(
+    first: &DataSourcePlan,
+    path: &'a Path,
+    bytes: &'a [u8],
+) -> Result<impl FnMut(&DataSourcePlan) -> Result<DataTable> + use<'a>> {
+    let mut workbook = Xlsx::new(std::io::Cursor::new(bytes))
+        .map_err(|error| read_error(first, path, first.sheet.as_deref(), error))?;
+    Ok(move |source: &DataSourcePlan| read_sheet(&mut workbook, source, path))
+}
+
 pub(super) fn snapshot(source: &DataSourcePlan, path: &Path, bytes: &[u8]) -> Result<DataTable> {
     let mut workbook = Xlsx::new(std::io::Cursor::new(bytes))
         .map_err(|error| read_error(source, path, source.sheet.as_deref(), error))?;

@@ -65,7 +65,7 @@ impl DataLoader {
     pub(crate) fn read_sources_with_reader(
         &self,
         plan: &SourceReadPlan,
-        reader: impl Fn(&DataSourcePlan) -> Result<DataTable>,
+        mut reader: impl FnMut(&DataSourcePlan) -> Result<DataTable>,
     ) -> Result<RawSourceData> {
         let mut loaded = Vec::new();
         for (source_index, source) in plan.sources().iter().enumerate() {
@@ -192,6 +192,27 @@ impl DataLoader {
         self.read_sources_with_reader_and_pool(plan, pool, |source| {
             self.load_snapshot(source, limit, |bytes| reuse(&source.table_name, bytes))
         })
+    }
+
+    // The build has checked that every source names the same XLSX.
+    // Keep a single bounded package alive and open it once on a miss.
+    pub(crate) fn read_workbook(
+        &self,
+        plan: &SourceReadPlan,
+        pool: &rayon::ThreadPool,
+        reuse: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<RawSourceData> {
+        let first = &plan.sources()[0];
+        let Some((path, bytes)) = self.snapshot(first, 32 * 1024 * 1024) else {
+            return self.read_sources_with_pool(plan, pool);
+        };
+        if reuse(&bytes) {
+            return self.read_sources_with_reader(plan, |source| {
+                Ok(DataTable::new(&source.table_name, Vec::<DataRow>::new()))
+            });
+        }
+        let mut read = super::xlsx::workbook_reader(first, &path, &bytes)?;
+        self.read_sources_with_reader(plan, &mut read)
     }
 
     /// The bytes used for incremental identity must be the same ones parsed

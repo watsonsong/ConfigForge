@@ -21,7 +21,37 @@ pub(super) fn validate_foreign_key_source_rows(
     view: &ExportTableView<'_, '_>,
     foreign_key: &LinkedForeignKeyMeta<'_>,
     target_keys: &ForeignKeyTargetKeySet<'_>,
+    pool: Option<&rayon::ThreadPool>,
 ) -> Result<()> {
+    // Probe only the success case in parallel. Revisit failures serially
+    // to retain all diagnostics, source locations and their original order.
+    if let Some(pool) = pool
+        && pool.current_num_threads() > 1
+        && view.visible_rows.len() >= 16384
+        && let [field] = foreign_key.fields.as_slice()
+        && foreign_key_list_source_field(foreign_key).is_none()
+    {
+        use rayon::prelude::*;
+        let valid = pool.install(|| {
+            view.visible_rows
+                .par_iter()
+                .with_min_len(4096)
+                .all(|visible| {
+                    let Some(row) = view.table.rows.get(visible.row_index) else {
+                        return false;
+                    };
+                    let key = raw_cell_ref(row, &field.meta.name);
+                    if key.trim().is_empty() {
+                        foreign_key.allow_empty
+                    } else {
+                        target_keys.contains_single(key)
+                    }
+                })
+        });
+        if valid {
+            return Ok(());
+        }
+    }
     let mut errors = ValidationErrors::default();
     for (i, visible) in view.visible_rows.iter().enumerate() {
         let Some(row) = view.visible_raw_row(i) else {

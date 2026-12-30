@@ -78,7 +78,37 @@ def make_workbook(root, rows, mixed=False):
             out.write(b'</sheetData></worksheet>')
 
 
-def make_targets(root, rows, mode, paired):
+def make_two_sheets(root, rows):
+    make_workbook(root, rows, True)
+    project = root / "ConfigForge.toml"
+    text = project.read_text()
+    other = text[text.index("[[tables]]"):]
+    project.write_text(text + other.replace('name = "items"', 'name = "other"').replace('sheet = "Items"', 'sheet = "Other"'))
+    path = root / "data/items.xlsx"
+    changes = {
+        "[Content_Types].xml": ("</Types>", '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'),
+        "xl/_rels/workbook.xml.rels": ("</Relationships>", '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'),
+        "xl/workbook.xml": ("</sheets>", '<sheet name="Other" sheetId="2" r:id="rId3"/>'),
+    }
+    with ZipFile(path) as src, ZipFile(path.with_suffix(".tmp"), "w", compression=ZIP_DEFLATED) as dst:
+        for part in src.infolist():
+            if part.filename in changes:
+                tag, extra = changes[part.filename]
+                xml = src.read(part).decode().replace(tag, extra + tag)
+                dst.writestr(part, xml)
+            else:
+                entry = ZipInfo(part.filename, part.date_time)
+                entry.compress_type = ZIP_DEFLATED
+                with src.open(part.filename) as inp, dst.open(entry, "w") as out:
+                    shutil.copyfileobj(inp, out)
+        copy = ZipInfo("xl/worksheets/sheet2.xml")
+        copy.compress_type = ZIP_DEFLATED
+        with src.open("xl/worksheets/sheet1.xml") as inp, dst.open(copy, "w") as out:
+            shutil.copyfileobj(inp, out)
+    path.with_suffix(".tmp").replace(path)
+
+
+def make_targets(root, rows, mode, paired, linked=False):
     """Same CSV and schema, with or without a tag-dependent field."""
     generate(root, "deep", 1, rows, 13, output_format="json")
     project = root / "ConfigForge.toml"
@@ -95,6 +125,20 @@ def make_targets(root, rows, mode, paired):
         declaration = tables.split("[[tables]]")[1]
         tables += "\n[[tables]]" + declaration.replace("items", "other")
         shutil.copyfile(root / "data/items.csv", root / "data/other.csv")
+    if linked:
+        tables = tables.replace('name = "id", type = "int"', 'name = "id", type = "int", foreign_key = {target_table = "catalog"}', 1)
+        tables += """
+[[tables]]
+name = "catalog"
+sources = [{path = "catalog.csv"}]
+fields = [{name = "id", type = "int"}]
+primary_index = "by_id"
+indexes = [{name = "by_id", fields = ["id"], unique = true}]
+"""
+        with (root / "data/catalog.csv").open("w") as stream:
+            stream.write("id\nID\n")
+            for i in range(max(3, rows + 1)):
+                stream.write(f"{i}\n")
     project.write_text(project_config + "".join(targets) + "[[structs]]" + tables)
 
 
@@ -148,7 +192,9 @@ def run(args):
         if real:
             copy_inputs(args.game_config, source)
         elif args.targets:
-            make_targets(source, args.rows, args.targets, args.target_update)
+            make_targets(source, args.rows, args.targets, args.target_update, args.linked)
+        elif args.two_sheets:
+            make_two_sheets(source, args.rows)
         else:
             make_workbook(source, args.rows, args.mixed_xlsx)
         size = sum(p.stat().st_size for p in source.rglob("*") if p.is_file())
@@ -166,6 +212,10 @@ def run(args):
                             else:
                                 update_game_copy(root)
                         case = "game-config" if real else (f"targets-{args.targets}" if args.targets else "xlsx")
+                        if args.two_sheets:
+                            case = "two-sheets"
+                        if args.linked:
+                            case += "-linked"
                         if args.mixed_xlsx:
                             case = "mixed-xlsx"
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
@@ -174,6 +224,8 @@ def run(args):
                             files = project_snapshot(root)
                             if args.targets:
                                 names = ("items", "other") if args.target_update else ("items",)
+                                if args.linked:
+                                    names += ("catalog",)
                                 if set(files) != {f"{t}/{n}.json" for t in ("server", "client") for n in names}:
                                     raise SystemExit("Unexpected target output set")
                                 same = files["server/items.json"][0] == files["client/items.json"][0]
@@ -196,13 +248,14 @@ def run(args):
                             content = {k: v[0] for k, v in files.items()}
                             digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
                         else:
-                            digest = data_digest(root, 1, "mixed")
+                            count = 2 if args.two_sheets else 1
+                            digest = data_digest(root, count, "mixed")
                             times = {p.relative_to(root).as_posix(): p.stat().st_mtime_ns
                                      for p in (root / "out").rglob("*") if p.is_file()}
                             if iteration and previous != times:
                                 raise SystemExit("Unchanged XLSX outputs were rewritten")
                             previous = times
-                            result.update(tables=1, rows=args.rows, width=10, output_format="mixed")
+                            result.update(tables=count, rows=args.rows, width=10, output_format="mixed")
                         if reference.setdefault(iteration == 2, digest) != digest:
                             raise SystemExit("Output paths or contents differ")
                         print(json.dumps(dict(case=case, phase=("new", "rebuild", "updated")[iteration],
@@ -217,6 +270,8 @@ if __name__ == "__main__":
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
     inputs.add_argument("--targets", choices=["same", "split"], help="Two targets with identical or distinct tags")
+    inputs.add_argument("--two-sheets", action="store_true", help="Two mixed sheets sharing one workbook")
+    parser.add_argument("--linked", action="store_true", help="Reference a catalog from nested structs and lists")
     inputs.add_argument("--mixed-xlsx", action="store_true", help="Shared strings, Unicode, boolean, decimal and cached formula cells")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
     parser.add_argument("--target-update", action="store_true", help="Edit a nested field in one of two shared tables")
@@ -228,6 +283,8 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
     parser.add_argument("--baseline-binary", type=Path, required=True)
     options = parser.parse_args()
+    if options.linked and not options.targets:
+        parser.error("--linked requires --targets")
     if options.target_update and not options.targets:
         parser.error("--target-update requires --targets")
     if options.game_update and not options.game_config:

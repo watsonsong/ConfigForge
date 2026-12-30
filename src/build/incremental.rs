@@ -30,12 +30,13 @@ fn eligible(model: &MetaModel) -> bool {
             .all(|v| v.kind == "range" && v.severity == ValidationSeverity::Error)
             && f.asset_kind.is_none()
             && f.default.is_none()
-            && f.field_type.trim_end_matches("[]") != "asset"
+            && f.foreign_key_scalar_type_name() != "asset"
     }
     model.asset_kinds.is_empty()
         && model.structs.iter().all(|s| {
-            s.foreign_keys.is_empty()
-                && s.fields.iter().all(|f| local(f) && f.foreign_key.is_none())
+            s.foreign_keys.iter().all(|fk| {
+                fk.target_table.is_some() && fk.discriminator.is_none() && fk.cases.is_none()
+            }) && s.fields.iter().all(local)
         })
         && model.tables.iter().all(|t| {
             t.kind == TableKind::Collection
@@ -65,10 +66,33 @@ fn dependencies(
         .iter()
         .filter(|t| t.is_exported_for(tags))
         .map(|t| {
-            t.resolved_foreign_keys()
+            let mut targets = t
+                .resolved_foreign_keys()
                 .iter()
                 .map(|fk| positions.get(fk.target_table).copied())
-                .collect::<Option<Vec<_>>>()
+                .collect::<Option<Vec<_>>>()?;
+            // Follow both inline and list members. Include hidden links
+            // conservatively, and visit each struct once per source table.
+            let mut seen = BTreeSet::new();
+            let mut pending = vec![t.fields.as_slice()];
+            while let Some(fields) = pending.pop() {
+                for field in fields {
+                    let Some(s) = model.struct_meta(field.foreign_key_scalar_type_name()) else {
+                        continue;
+                    };
+                    if !seen.insert(&s.name) {
+                        continue;
+                    }
+                    for fk in &s.foreign_keys {
+                        targets.push(*positions.get(fk.target_table.as_deref()?)?);
+                    }
+                    for fk in s.fields.iter().filter_map(|f| f.foreign_key.as_ref()) {
+                        targets.push(*positions.get(fk.target_table.as_str())?);
+                    }
+                    pending.push(&s.fields);
+                }
+            }
+            Some(targets)
         })
         .collect::<Option<Vec<_>>>()?;
     if positions.len() != edges.len() || edges.len() != plan.sources().len() {
@@ -143,6 +167,64 @@ impl Recipe {
     }
 }
 
+fn has_struct_links(model: &MetaModel) -> bool {
+    model
+        .structs
+        .iter()
+        .any(|s| !s.foreign_keys.is_empty() || s.fields.iter().any(|f| f.foreign_key.is_some()))
+}
+
+// All projections must agree on the read plan. A miss in any target
+// loads the real source and the complete dependency closure for the group.
+pub(super) fn shared_related(
+    model: &MetaModel,
+    targets: &[NormalizedTargetConfig],
+    tags: &[TargetTags],
+    plans: &[Option<SourceReadPlan>],
+    sink: &ArtifactSink,
+    loader: &DataLoader,
+    pool: &rayon::ThreadPool,
+) -> Option<crate::Result<RawSourceData>> {
+    let plan = plans.first()?.as_ref()?;
+    if !eligible(model)
+        || !plans.windows(2).all(|p| p[0] == p[1])
+        || !plan
+            .sources()
+            .iter()
+            .all(|s| s.provider == DataProvider::Csv)
+    {
+        return None;
+    }
+    let edges = dependencies(model, &tags[0], plan)?;
+    if edges.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let recipes = targets
+        .iter()
+        .zip(tags)
+        .map(|(target, tags)| Recipe::new("shared-related-v1", model, target, tags))
+        .collect::<Option<Vec<_>>>()?;
+    if !targets.iter().all(|t| sink.enable_reuse(&t.name)) {
+        return None;
+    }
+    Some(read_related(
+        loader,
+        plan,
+        pool,
+        &edges,
+        32 * 1024 * 1024,
+        |_| Sha256::new(),
+        |name, key| {
+            let digest = key.finalize();
+            let mut hit = true;
+            for recipe in &recipes {
+                hit &= recipe.probe(sink, name, recipe.key(name).chain_update(digest));
+            }
+            hit
+        },
+    ))
+}
+
 // A shared read can disappear only when *every* consumer has a valid
 // binding. On a partial miss parse the exact bytes that were fingerprinted.
 pub(super) fn shared<'a>(
@@ -153,6 +235,7 @@ pub(super) fn shared<'a>(
     sink: &'a ArtifactSink,
 ) -> Option<impl Fn(&DataSourcePlan, &[u8]) -> bool + Sync + use<'a>> {
     if !eligible(model)
+        || has_struct_links(model)
         || model
             .tables
             .iter()
@@ -208,9 +291,13 @@ pub(super) fn prepare<'a>(
         Some(tags),
     )
     .ok()?;
-    // Preserve shared workbook loading for projects with multiple sheets.
     let mut paths = BTreeSet::new();
-    if !plan.sources().iter().all(|s| paths.insert(&s.path)) {
+    let workbook = plan.sources().len() > 1
+        && plan
+            .sources()
+            .iter()
+            .all(|s| s.provider == DataProvider::Xlsx && s.path == plan.sources()[0].path);
+    if !workbook && !plan.sources().iter().all(|s| paths.insert(&s.path)) {
         return None;
     }
     let edges = dependencies(model, tags, &plan)?;
@@ -228,6 +315,24 @@ pub(super) fn prepare<'a>(
         read_sources: Some(Box::new(move || {
             let probe = |name: &str, key: Sha256| runtime.probe(sink, name, key);
             let recipe = |name: &str| runtime.key(name);
+            if workbook {
+                // Every sheet depends on the entire package, including
+                // shared strings, relationships, styles and other sheets.
+                return loader.read_workbook(&plan, pool, |bytes| {
+                    let digest = Sha256::digest(bytes);
+                    let mut all = true;
+                    for source in plan.sources() {
+                        let name = &source.table_name;
+                        all &= probe(
+                            name,
+                            recipe(name)
+                                .chain_update(b"workbook-v1")
+                                .chain_update(digest),
+                        );
+                    }
+                    all
+                });
+            }
             if edges.iter().all(Vec::is_empty) {
                 return loader.read_independent(&plan, pool, limit, |name, bytes| {
                     probe(name, recipe(name).chain_update(bytes))

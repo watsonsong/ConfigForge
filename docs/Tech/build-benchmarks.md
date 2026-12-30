@@ -252,6 +252,25 @@ python3 tools/benchmark_projects.py --targets split --rows 50000 --target-update
 
 `--mixed-xlsx` 包含简单共享字符串、内联 Unicode、布尔、小数、前导零文本和带缓存公式。与纯整数表分开统计。`--target-update` 复制第二张独立表，在第三轮修改第一张表的嵌套文本。检查两个目标的改动集合、输入投影、时间戳和内容摘要。各版本均需使用同一套脚本。
 
+### 第十阶段复测
+
+[第十阶段实测](../Archive/2026-12-30-rules.md)记录顺序与乱序千万行、发布安装、带结构体外键的增量和整本工作簿复用。沿用上一节的 `BASE` 和候选版本路径，两个版本共用本次脚本。为避免额外的磁盘与 CPU 干扰，分开运行编译、CLI 批次和 Criterion。每个场景执行 6 对，第 0 对预热。发布组连续执行 3 批，按每个版本 15 个正式样本汇总。最终版本的 GameConfig 另追加 6 批，合并 45 对评估 P90，首次、重建和改一格分别统计。
+
+```bash
+for rule in fk index grouped sum all; do
+  python3 tools/benchmark.py heavy --heavy-shape 10 100000 --heavy-rules "$rule" --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+done
+python3 tools/benchmark.py heavy --heavy-shape 10 100000 --heavy-rules index --interleave-ids --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py heavy --heavy-shape 10 100000 --interleave-ids --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets split --linked --target-update --rows 20000 --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets same --linked --target-update --rows 20000 --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --two-sheets --rows 50000 --rebuild --baseline-binary "$BASE"
+```
+
+`--linked` 给 Bonus.id 增加对 catalog 的固定引用，覆盖子对象与数组。第三轮修改一张引用表，检查两个目标的更新内容和未改变文件。双工作表组使用同一 XLSX 的两个混合数据页，每页各生成三种产物。按表名和目录校验六份产物及重建时间戳。发布复测沿用上一节普通工程和 GameConfig 参数，分别观察 `publication_apply`、`finish_artifacts` 和墙钟的分位数。独立同步只在部分批次记录，缺失不能解释为未落盘。
+
 ### Criterion 微基准试用
 
 保留 Python 子进程基准作为产品指标。对照需要独立启动 CLI、控制输出目录状态、复核产物与时间戳并采集进程峰值 RSS。首页同时保留首次导出和原目录重建两个口径。
@@ -265,6 +284,15 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench validat
 ```
 
 [验证用例](../../tools/microbench/benches/validation.rs)在计时外链接模型、建立数据并执行一次成功检查。分别用 2,048 行整数与 512 行含子结构体和数组的数据调用公开的完整校验入口。每组预热 1 秒、目标测量 2 秒、30 个样本。这里不经过 CLI 的分批导出捷径。仅将可独立构造、可验证的 CPU 热点纳入微基准，端到端收益仍用上面的 CLI 对照确认。
+
+[规则组](../../tools/microbench/benches/rules.rs)通过公开的目标校验 API 分别测量乱序主键、分组求和、密集和稀疏外键以及组合规则。每表 16,384 行，有外键的场景包含 4 张表。复用局部 4 线程池，先检查结果无诊断，再以固定迭代采样模式测 30 个样本。夹具创建、模型链接、建池、序列化和文件系统不计时。此入口仍做完整解析，整数位图读取已解析数字，求和读取已解析标量。分批导出使用原始单元格的路径需参考上面的 CLI 数据。
+
+```bash
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench rules -- --save-baseline before
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench rules -- --baseline before
+```
+
+若基线版本尚无规则组，在隔离的基线副本中放入同一份 tools/microbench。对照时使用同一 CARGO_TARGET_DIR，核对两次实际编译的主库源码路径。计时只作回归排查，仍需验证正常输入、失败诊断和落盘结果。
 
 ## Rust 运行时索引基准
 

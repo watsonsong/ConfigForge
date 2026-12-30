@@ -124,6 +124,26 @@ fn mixed_within(i: i128, f: f64, epsilon: Number) -> bool {
     }
 }
 
+pub(super) fn verified_number(
+    view: &ExportTableView<'_, '_>,
+    index: usize,
+    field: &crate::meta::LinkedFieldMeta<'_>,
+    raw: &str,
+) -> Result<Option<Number>, ()> {
+    let path = &field.meta.name;
+    match crate::data::typed_value::parse_scalar_field_value(
+        &view.table.name,
+        index + 1,
+        path,
+        field,
+        raw,
+    ) {
+        Ok(ScalarValue::Int(n)) => Ok(Some(Number::Int(n))),
+        Ok(ScalarValue::UInt(n)) => Ok(Some(Number::UInt(n))),
+        Ok(ScalarValue::Float(n)) => Ok(Some(Number::Float(n))),
+        _ => Err(()),
+    }
+}
 pub(super) fn numeric_field(
     view: &ExportTableView<'_, '_>,
     index: usize,
@@ -145,18 +165,7 @@ pub(super) fn numeric_field(
             if view.has_verified_scalars() {
                 // Reuse the resolver's signed/unsigned split, including values above i64::MAX.
                 let field = view.meta.field(path).ok_or(())?;
-                return match crate::data::typed_value::parse_scalar_field_value(
-                    &view.table.name,
-                    index + 1,
-                    path,
-                    field,
-                    raw,
-                ) {
-                    Ok(ScalarValue::Int(n)) => Ok(Some(Number::Int(n))),
-                    Ok(ScalarValue::UInt(n)) => Ok(Some(Number::UInt(n))),
-                    Ok(ScalarValue::Float(n)) => Ok(Some(Number::Float(n))),
-                    _ => Err(()),
-                };
+                return verified_number(view, index, field, raw);
             }
             match view.meta.field(path).and_then(scalar_field_kind) {
                 Some(ScalarFieldKind::Int) => raw.parse().ok().map(Number::Int),

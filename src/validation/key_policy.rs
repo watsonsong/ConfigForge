@@ -46,6 +46,42 @@ pub(super) fn distinct_integer_keys(
     ) {
         return false;
     }
+    // Large verified or resolved integer columns have already passed type/range checks.
+    // One bit per candidate ID avoids sorting, even for shuffled rows.
+    // On sparse/negative values fall back to the full-width sort below.
+    if view.visible_rows.len() >= 4096
+        && (view.has_verified_scalars() || view.resolved_table().is_some())
+    {
+        let mut words = vec![0u64; view.visible_rows.len().div_ceil(8)];
+        let mut complete = true;
+        for i in 0..view.visible_rows.len() {
+            let key = if view.has_verified_scalars() {
+                view.raw_cell(i, name).and_then(|s| s.parse::<usize>().ok())
+            } else {
+                match view.resolved_value(i, name).map(|v| &v.value) {
+                    Some(DataValue::Scalar(ScalarValue::Int(n))) => usize::try_from(*n).ok(),
+                    Some(DataValue::Scalar(ScalarValue::UInt(n))) => usize::try_from(*n).ok(),
+                    _ => None,
+                }
+            };
+            let Some(key) = key else {
+                complete = false;
+                break;
+            };
+            let Some(word) = words.get_mut(key / 64) else {
+                complete = false;
+                break;
+            };
+            let bit = 1u64 << (key % 64);
+            if *word & bit != 0 {
+                return false;
+            }
+            *word |= bit;
+        }
+        if complete {
+            return true;
+        }
+    }
     let mut keys = Vec::with_capacity(view.visible_rows.len());
     for i in 0..view.visible_rows.len() {
         let parsed;

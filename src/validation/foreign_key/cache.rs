@@ -74,8 +74,38 @@ impl<'data> ForeignKeyTargetKeyCache<'data> {
 }
 
 pub(super) enum ForeignKeyTargetKeySet<'data> {
+    Decimal(Vec<u64>),
     Single(HashSet<&'data str>),
     Composite(HashSet<Vec<&'data str>>),
+}
+
+// Raw FK identity is textual. Only the unique decimal spelling may use
+// a bit number. In particular "+1", "01" and "1" must remain distinct.
+fn decimal_slot(text: &str) -> Option<(usize, u64)> {
+    if !text.as_bytes().first()?.is_ascii_digit() || (text.starts_with('0') && text.len() > 1) {
+        return None;
+    }
+    let n = text.parse::<usize>().ok()?;
+    Some((n / 64, 1u64 << (n % 64)))
+}
+
+fn decimal_keys(
+    table: &DataTable,
+    view: Option<&ExportTableView<'_, '_>>,
+    name: &str,
+    count: usize,
+) -> Option<Vec<u64>> {
+    // Bound speculative storage by visible rows, never by the largest ID.
+    if count < 4096 {
+        return None;
+    }
+    let mut bits = vec![0; count.div_ceil(8)];
+    for i in 0..count {
+        let index = view.map_or(i, |v| v.visible_rows[i].row_index);
+        let (word, bit) = decimal_slot(raw_cell_ref(table.rows.get(index)?, name))?;
+        *bits.get_mut(word)? |= bit;
+    }
+    Some(bits)
 }
 
 impl<'data> ForeignKeyTargetKeySet<'data> {
@@ -88,6 +118,11 @@ impl<'data> ForeignKeyTargetKeySet<'data> {
         let count = target_table_view.map_or(target_table.rows.len(), |v| v.visible_rows.len());
         if target_index.fields.len() == 1 {
             let field = &target_index.fields[0];
+            if let Some(bits) =
+                decimal_keys(target_table, target_table_view, &field.meta.name, count)
+            {
+                return Self::Decimal(bits);
+            }
             let mut keys = HashSet::with_capacity(count);
             for_each_target_row(target_table, target_table_view, |row| {
                 keys.insert(raw_cell_ref(row, &field.meta.name));
@@ -104,6 +139,8 @@ impl<'data> ForeignKeyTargetKeySet<'data> {
 
     pub(super) fn contains_single(&self, key: &str) -> bool {
         match self {
+            Self::Decimal(bits) => decimal_slot(key)
+                .is_some_and(|(word, bit)| bits.get(word).is_some_and(|w| w & bit != 0)),
             Self::Single(keys) => keys.contains(key),
             Self::Composite(_) => false,
         }
@@ -111,7 +148,7 @@ impl<'data> ForeignKeyTargetKeySet<'data> {
 
     pub(super) fn contains_composite(&self, key: &[&str]) -> bool {
         match self {
-            Self::Single(_) => false,
+            Self::Decimal(_) | Self::Single(_) => false,
             Self::Composite(keys) => keys.contains(key),
         }
     }
@@ -226,6 +263,53 @@ mod tests {
             assert!(!keys.contains_single("1"));
         }
         assert_eq!(cache.build_count(), 2);
+    }
+
+    #[test]
+    fn decimal_bitmap_uses_visible_rows_and_exact_spelling() {
+        let model = linked_items_meta();
+        let linked = model.link().unwrap();
+        let meta = linked.table("items").unwrap();
+        let index = meta.index("by_id").unwrap();
+        let mut table = DataTable::new(
+            "items",
+            (0..4097)
+                .map(|n| DataRow::from([("id".into(), n.to_string())]))
+                .collect(),
+        );
+        let visible = (0..4097)
+            .filter(|&i| i != 3)
+            .map(|i| VisibleRow {
+                row_index: i,
+                source_row_number: None,
+            })
+            .collect();
+        let view = ExportTableView::new(meta, &table, BTreeSet::from(["id"]), visible, None);
+        let keys = ForeignKeyTargetKeySet::build(&table, index, Some(&view));
+        assert!(matches!(keys, ForeignKeyTargetKeySet::Decimal(_)));
+        for key in ["0", "1", "63", "64", "4096"] {
+            assert!(keys.contains_single(key));
+        }
+        for key in [
+            "3",
+            "00",
+            "01",
+            "+1",
+            " 1",
+            "-1",
+            "",
+            "32768",
+            "18446744073709551616",
+        ] {
+            assert!(!keys.contains_single(key));
+        }
+        assert!(!keys.contains_composite(&["1"]));
+        for key in ["+1", "01", "-1", "9999999999"] {
+            table.rows[4096].insert("id".into(), key.into());
+            let keys = ForeignKeyTargetKeySet::build(&table, index, None);
+            assert!(matches!(keys, ForeignKeyTargetKeySet::Single(_)));
+            assert!(keys.contains_single(key));
+        }
     }
 
     #[test]

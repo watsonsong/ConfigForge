@@ -375,7 +375,12 @@ fn finish_target_validation<'meta, 'data>(
         super::diagnostic::error_issues_from_result(
             crate::diagnostic::code::CF_VALIDATION_FOREIGN_KEY,
             "foreign_key",
-            super::foreign_key::validate_foreign_keys_for_target(meta, &export_view, target_tags),
+            super::foreign_key::validate_foreign_keys_for_target(
+                meta,
+                &export_view,
+                target_tags,
+                pool,
+            ),
             DiagnosticLocation::default(),
         )
         .into_iter()

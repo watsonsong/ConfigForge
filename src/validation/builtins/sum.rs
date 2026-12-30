@@ -125,9 +125,93 @@ impl<'meta> CompiledValidator<'meta> for SumValidator<'meta> {
 }
 
 impl SumValidator<'_> {
+    // A verified, flat table needs no path resolution. Bind the numeric
+    // column once, and borrow raw group keys (including leading zeroes).
+    fn scalar_totals(
+        &self,
+        view: &crate::validation::ExportTableView<'_, '_>,
+        group: Option<&str>,
+    ) -> bool {
+        let path = &self.config.field;
+        let Some(field) = view.meta.field(path) else {
+            return false;
+        };
+        let mut totals = std::collections::BTreeMap::new();
+        for (i, visible) in view.visible_rows.iter().enumerate() {
+            let Some(row) = view.table.rows.get(visible.row_index) else {
+                return false;
+            };
+            let key = group
+                .and_then(|name| row.get(name))
+                .map_or("", String::as_str);
+            let total = totals.entry(key).or_insert(self.config.zero);
+            let raw = row.get(path).map_or("", String::as_str);
+            if raw.trim().is_empty() {
+                if self.config.skip_empty {
+                    continue;
+                }
+                return false;
+            }
+            let Ok(Some(value)) = super::numeric::verified_number(view, i, field, raw) else {
+                return false;
+            };
+            let Some(next) = total.checked_add(value) else {
+                return false;
+            };
+            *total = next;
+        }
+        totals.values().all(|&n| self.config.violation(n).is_none())
+    }
+
+    // Fully resolved views may contain defaults or decoded values. Use the
+    // same exported group text as row_key, never the original CSV cell.
+    fn resolved_totals(&self, rows: &[crate::data::ResolvedRow], group: Option<&str>) -> bool {
+        use crate::data::{DataValue, ScalarValue};
+        let mut totals = std::collections::BTreeMap::new();
+        for row in rows {
+            let key = match group {
+                Some(name) => {
+                    let Some(key) = row.get(name).and_then(|v| v.scalar_export_text()) else {
+                        return false;
+                    };
+                    key
+                }
+                None => std::borrow::Cow::Borrowed(""),
+            };
+            let value = match row.get(&self.config.field).map(|v| &v.value) {
+                Some(DataValue::Scalar(ScalarValue::Int(n))) => Number::Int(*n),
+                Some(DataValue::Scalar(ScalarValue::UInt(n))) => Number::UInt(*n),
+                Some(DataValue::Scalar(ScalarValue::Float(n))) if n.is_finite() => {
+                    Number::Float(*n)
+                }
+                _ => return false,
+            };
+            let total = totals.entry(key).or_insert(self.config.zero);
+            let Some(next) = total.checked_add(value) else {
+                return false;
+            };
+            *total = next;
+        }
+        totals.values().all(|&n| self.config.violation(n).is_none())
+    }
+
     // Keep only one running total per group in input order. Rebuild the normal
     // groups on any issue, including warnings, to retain all related locations.
     fn totals_pass(&self, view: &crate::validation::ExportTableView<'_, '_>) -> bool {
+        if !self.config.field.contains('.') {
+            let mut groups = self.config.group_by.names();
+            let group = groups.next();
+            if groups.next().is_none() && group.is_none_or(|name| !name.contains('.')) {
+                if view.has_verified_scalars() {
+                    return self.scalar_totals(view, group);
+                }
+                if let Some(table) = view.resolved_table()
+                    && table.rows.len() == view.visible_rows.len()
+                {
+                    return self.resolved_totals(&table.rows, group);
+                }
+            }
+        }
         let mut totals = std::collections::BTreeMap::new();
         let field = &self.config.field;
         for (i, row) in view.visible_rows.iter().enumerate() {

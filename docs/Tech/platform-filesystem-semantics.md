@@ -77,7 +77,7 @@ Symlink 与 junction 处理目标是“同一实际父目录下的同名 artifac
 
 - 对已存在父目录 canonicalize，解析 symlink / junction。
 - 对不存在 suffix 不 canonicalize，也不创建目录探测。
-- 工程发布会拒绝受管产物相对路径中的 symlink / junction。生成阶段可跨文件系统暂存，提交前在正式文件同目录为差异文件创建独立副本。macOS 使用 `rustix 1.1.7` 的 `fs` 特性，从已打开的暂存文件通过安全接口 `fclonefileat(NOOWNERCOPY)` 尝试同卷写时复制，避免硬链接导致内容联动。跨卷、不支持或克隆失败时，沿用其他平台的 `File::create_new` 和 `io::copy`。两条路径都同步副本并重新核对 SHA-256，失败仍按日志回滚。
+- 工程发布会拒绝受管产物相对路径中的 symlink / junction。生成阶段可跨文件系统暂存，提交前在正式文件同目录为差异文件创建独立副本。macOS 使用 `rustix 1.1.7` 的 `fs` 特性，从已打开的暂存文件通过安全接口 `fclonefileat(NOOWNERCOPY)` 尝试同卷写时复制，避免硬链接导致内容联动。跨卷、不支持或克隆失败时，沿用其他平台的 `File::create_new` 和 `io::copy`。两条路径都同步副本并重新核对 SHA-256，失败仍按日志回滚。macOS 安装新增文件时优先用 `renameat_with(NOREPLACE)` 原子拒绝预检后出现的同名路径。不支持独占改名时回到检查后再改名的通用流程。外部写入者仍不受项目锁约束。
 - 如果两个 output root 分别是 symlink 与真实目录，且计划写同一 suffix，应在写入前报 path conflict。
 
 ## 7. 与 dry-run / 并发写入的关系

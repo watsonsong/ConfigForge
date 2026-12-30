@@ -117,6 +117,24 @@ fn sums_preserve_unsigned_limits_and_warning_locations_across_batches() {
 }
 
 #[test]
+fn grouped_sums_keep_distinct_authored_integer_spellings() {
+    let mut data = data();
+    data.tables[1].rows[0].insert("category".into(), "01".into());
+    let report = compare(&data);
+    assert_eq!(report.issues.len(), 2);
+    let mut counts = report
+        .issues
+        .iter()
+        .map(|issue| {
+            assert_eq!(issue.code, "CF_VALIDATION_SUM_MISMATCH");
+            issue.related_locations.len()
+        })
+        .collect::<Vec<_>>();
+    counts.sort_unstable();
+    assert_eq!(counts, [1, 2049]);
+}
+
+#[test]
 fn late_duplicates_raw_foreign_keys_and_overflow_keep_all_diagnostics() {
     let mut data = data();
     let last = data.tables[0].rows.last_mut().unwrap();
@@ -264,4 +282,65 @@ fields=[{name="z",type="int32",required=true},{name="flag",type="bool"},{name="a
             _ => panic!("diagnostic mismatch for {name}"),
         }
     }
+}
+
+#[test]
+fn parallel_raw_fk_probes_and_typed_unique_keys_keep_serial_diagnostics() {
+    let model = MetaModel::from_toml_str(
+        r#"
+[[tables]]
+name="items"
+sources=[{path="items.csv"}]
+primary_index="pk"
+indexes=[{name="pk",fields=["id"],unique=true}]
+fields=[{name="id",type="int"}]
+[[tables]]
+name="drops"
+sources=[{path="drops.csv"}]
+fields=[{name="id",type="int",foreign_key={target_table="items",allow_empty=false}}]
+"#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let tags = TargetTags::empty();
+    let assets = AssetsConfig::default();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let serial = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    let rows = (0..16384)
+        .map(|n| DataRow::from([("id".into(), n.to_string())]))
+        .collect::<Vec<_>>();
+    let mut data = DataSet::new(vec![
+        DataTable::new("items", rows.clone()),
+        DataTable::new("drops", rows),
+    ]);
+    let compare = |data: &DataSet| {
+        let full = validate_target_for_export(&linked, &assets, &tags, data, &serial).unwrap();
+        let fast = validate_batched_export(&linked, &assets, &tags, data, &pool).unwrap();
+        match (full, fast) {
+            (TargetValidation::Valid(a), TargetValidation::Valid(b)) => {
+                assert_eq!(a.report(), b.report());
+                0
+            }
+            (TargetValidation::Rejected(a), TargetValidation::Rejected(b)) => {
+                assert_eq!(a, b);
+                a.issues.len()
+            }
+            _ => panic!("validation mismatch"),
+        }
+    };
+    assert_eq!(compare(&data), 0);
+    for (i, bad) in [(0, "+1"), (8192, "01"), (16383, "20000")] {
+        data.tables[1].rows[i].insert("id".into(), bad.into());
+    }
+    assert_eq!(compare(&data), 3);
+    data.tables[0].rows[16383].insert("id".into(), "01".into());
+    assert_eq!(compare(&data), 3);
+    data.tables[0].rows[16383].insert("id".into(), "-1".into());
+    assert_eq!(compare(&data), 3);
 }

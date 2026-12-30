@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from benchmark import generate
-from benchmark_projects import copy_inputs, make_targets, make_workbook, project_snapshot
+from benchmark_projects import copy_inputs, make_targets, make_two_sheets, make_workbook, project_snapshot
 
 
 class ProjectBenchmarkTests(unittest.TestCase):
@@ -64,6 +64,23 @@ class ProjectBenchmarkTests(unittest.TestCase):
             make_targets(pair, 3, "same", True)
             self.assertEqual((pair / "ConfigForge.toml").read_text().count("[[tables]]"), 2)
             self.assertEqual((pair / "data/items.csv").read_bytes(), (pair / "data/other.csv").read_bytes())
+
+    def test_shared_workbook_and_linked_struct_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_two_sheets(root, 4)
+            with ZipFile(root / "data/items.xlsx") as archive:
+                self.assertIsNone(archive.testzip())
+                book = ET.fromstring(archive.read("xl/workbook.xml"))
+                self.assertEqual([n.get("name") for n in book.findall(".//{*}sheet")], ["Items", "Other"])
+                self.assertEqual(archive.read("xl/worksheets/sheet1.xml"), archive.read("xl/worksheets/sheet2.xml"))
+            linked = root / "linked"
+            linked.mkdir()
+            make_targets(linked, 4, "split", True, True)
+            config = (linked / "ConfigForge.toml").read_text()
+            self.assertEqual(config.count("[[tables]]"), 3)
+            self.assertIn('foreign_key = {target_table = "catalog"}', config)
+            self.assertEqual((linked / "data/catalog.csv").read_text().splitlines()[2:], list("01234"))
 
     def test_deep_rows_include_lists_and_changing_nested_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

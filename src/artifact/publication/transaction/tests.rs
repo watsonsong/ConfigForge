@@ -425,3 +425,37 @@ fn staged_mismatch_after_fresh_preparation_never_publishes() {
         assert!(!root.join(path).exists());
     }
 }
+
+#[test]
+fn fresh_apply_joins_before_rollback_and_keeps_manifests_last() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (mut journal, sources) = fixture(root);
+    journal.changes.remove(2);
+    for change in &mut journal.changes {
+        if change.before.take().is_some() {
+            fs::remove_file(root.join(&change.path)).unwrap();
+        }
+    }
+    journal.prepare(root, &sources, &mut |_| {}).unwrap();
+    let manifest = journal.paths(root, 2);
+    let second = journal.paths(root, 1);
+    fs::write(&second.dest, "external").unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let error = pool.install(|| journal.apply_all(root)).unwrap_err();
+    assert!(error.to_string().contains("destination changed"));
+    assert!(journal.paths(root, 0).dest.exists());
+    assert_eq!(fs::read_to_string(&second.dest).unwrap(), "external");
+    assert!(!manifest.dest.exists() && manifest.new.exists());
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    assert!(journal.rollback(root).is_err());
+    assert!(root.join(PENDING).exists());
+    assert!(!journal.paths(root, 0).dest.exists());
+    assert_eq!(fs::read_to_string(&second.dest).unwrap(), "external");
+    fs::remove_file(second.dest).unwrap();
+    recover(root, &BTreeSet::new()).unwrap();
+    assert!(!root.join(PENDING).exists());
+}

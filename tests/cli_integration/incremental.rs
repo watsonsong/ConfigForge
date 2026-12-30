@@ -184,10 +184,23 @@ fn damaged_workbook_does_not_reuse_or_replace_the_last_good_export() {
     fs::write(&workbook, bytes).unwrap();
     assert_eq!(build(root, &[]), 6);
 
-    // A shared path must keep the normal workbook cache and full row loading.
+    // Both tables now read the same sheet. Bind all six outputs to the
+    // package and verify that even a same-size edit invalidates both.
     fs::write(path, cfg.replace(r#"{path = "second.csv"}"#, source)).unwrap();
     assert_eq!(build(root, &[]), 0);
-    assert_eq!(build(root, &[]), 0);
+    let snapshot = || {
+        ["first", "second"]
+            .map(|name| fs::read(root.join(format!("out/json/{name}.json"))).unwrap())
+    };
+    let good = snapshot();
+    assert_eq!(good[0], before);
+    assert_eq!(build(root, &[]), 6);
+    assert_eq!(snapshot(), good);
+    fs::write(&workbook, vec![0; bytes.len()]).unwrap();
+    command(root).assert().failure();
+    assert_eq!(snapshot(), good);
+    fs::write(&workbook, bytes).unwrap();
+    assert_eq!(build(root, &[]), 6);
 }
 
 fn relations(root: &Path, cycle: bool) {
@@ -502,4 +515,160 @@ fields = [{{name = "stats", type = "Stats"}}]
     )
     .unwrap();
     assert_eq!(hits(&[]), 0);
+}
+
+#[test]
+fn nested_struct_links_invalidate_every_consumer_and_preserve_good_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let project = root.join("project.toml");
+    let config = r#"
+[project]
+input="."
+[[targets]]
+name="client"
+[[targets.exports]]
+type="json"
+output="client"
+[[targets]]
+name="server"
+[[targets.exports]]
+type="json"
+output="server"
+[[structs]]
+name="Part"
+fields=[{name="id",type="int",foreign_key={target_table="catalog"}}]
+[[structs]]
+name="Bundle"
+fields=[{name="parts",type="Part[]"}]
+[[tables]]
+name="items"
+sources=[{path="items.csv"}]
+fields=[{name="bundle",type="Bundle"}]
+[[tables]]
+name="catalog"
+sources=[{path="catalog.csv"}]
+primary_index="pk"
+indexes=[{name="pk",fields=["id"],unique=true}]
+fields=[{name="id",type="int"}]
+[[tables]]
+name="other"
+sources=[{path="other.csv"}]
+fields=[{name="id",type="int"}]
+"#;
+    fs::write(&project, config).unwrap();
+    let valid = "bundle\nBundle\n\"{\"\"parts\"\":[{\"\"id\"\":1}]}\"\n";
+    let items = root.join("items.csv");
+    let catalog = root.join("catalog.csv");
+    fs::write(&items, valid).unwrap();
+    fs::write(&catalog, "id\nID\n1\n").unwrap();
+    fs::write(root.join("other.csv"), "id\nID\n3\n").unwrap();
+    assert_eq!(build(root, &[]), 0);
+    assert_eq!(build(root, &[]), 3);
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "project.toml",
+            "--all-targets",
+            "--jobs",
+            "4",
+            "--trace-tasks",
+            "trace.json",
+        ]);
+        cmd
+    };
+    let hits = || {
+        run().assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        trace["stages"].as_array().unwrap().last().unwrap()["detail"]
+            .as_str()
+            .map_or(0, |s| {
+                s.strip_prefix("reused_files=")
+                    .unwrap()
+                    .parse::<usize>()
+                    .unwrap()
+            })
+    };
+    assert_eq!(hits(), 0);
+    assert_eq!(hits(), 6);
+    let path = root.join("server/items.json");
+    let saved = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(hits(), 5);
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    fs::write(&catalog, "id\nID\n2\n").unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    fs::write(&catalog, "id\nID\n1\n2\n").unwrap();
+    assert_eq!(hits(), 2);
+    fs::write(&items, valid.replace(":1", ":2")).unwrap();
+    assert_eq!(hits(), 4);
+    assert_ne!(fs::read(&path).unwrap(), saved);
+    fs::write(&items, valid.replace(":1", ":9")).unwrap();
+    run().assert().failure();
+    fs::write(&items, valid).unwrap();
+    let composite = config
+        .replace(
+            r#"fields=[{name="id",type="int",foreign_key={target_table="catalog"}}]"#,
+            r#"fields=[{name="id",type="int"},{name="level",type="int"}]
+[[structs.foreign_keys]]
+name="ref"
+fields=["id","level"]
+target_table="catalog"
+target_index="pk""#,
+        )
+        .replace(
+            r#"indexes=[{name="pk",fields=["id"],unique=true}]
+fields=[{name="id",type="int"}]"#,
+            r#"indexes=[{name="pk",fields=["id","level"],unique=true}]
+fields=[{name="id",type="int"},{name="level",type="int"}]"#,
+        );
+    fs::write(&project, composite).unwrap();
+    fs::write(&items, valid.replace(":1", ":1,\"\"level\"\":5")).unwrap();
+    fs::write(&catalog, "id,level\nID,Level\n1,5\n").unwrap();
+    assert_eq!(build(root, &[]), 0);
+    assert_eq!(build(root, &[]), 3);
+    fs::write(&catalog, "id,level\nID,Level\n1,6\n").unwrap();
+    command(root).assert().failure();
+}
+
+#[test]
+fn multi_sheet_rebuild_checks_the_package_and_recovers_missing_outputs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let book = root.join("sources.xlsx");
+    let bytes = include_bytes!("../fixtures/xlsx/sources.xlsx");
+    fs::write(&book, bytes).unwrap();
+    fs::write(root.join("project.toml"),r#"
+[project]
+input="."
+[[targets]]
+name="client"
+[[targets.exports]]
+type="json"
+output="out"
+[[tables]]
+name="items"
+sources=[{provider="xlsx",path="sources.xlsx",sheet="物品",header_row=3,data_start_row=5}]
+fields=[{name="id",type="int"},{name="name",type="string"},{name="enabled",type="bool"},{name="amount",type="float"},{name="computed",type="int"},{name="empty",type="string"}]
+[[tables]]
+name="other"
+sources=[{provider="xlsx",path="sources.xlsx",sheet="override"}]
+fields=[{name="id",type="int"},{name="name",type="string"}]
+"#).unwrap();
+    assert_eq!(build(root, &[]), 0);
+    assert_eq!(build(root, &[]), 2);
+    let output = root.join("out/other.json");
+    let good = fs::read(&output).unwrap();
+    assert!(String::from_utf8_lossy(&good).contains("updated"));
+    fs::remove_file(&output).unwrap();
+    assert_eq!(build(root, &[]), 1);
+    assert_eq!(fs::read(&output).unwrap(), good);
+    fs::write(&book, &bytes[..bytes.len() / 2]).unwrap();
+    command(root).assert().failure();
+    assert_eq!(fs::read(&output).unwrap(), good);
+    fs::write(&book, bytes).unwrap();
+    assert_eq!(build(root, &[]), 2);
 }

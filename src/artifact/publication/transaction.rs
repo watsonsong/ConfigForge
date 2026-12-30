@@ -263,9 +263,47 @@ impl Journal {
         Ok(())
     }
 
+    fn apply_all(&self, root: &Path) -> Result<()> {
+        let mut start = 0;
+        // A fresh artifact has no backup dependency. Wait for every
+        // worker before moving any manifest, or starting rollback.
+        if self.changes.iter().all(|change| change.before.is_none()) {
+            start = self
+                .changes
+                .iter()
+                .take_while(|c| !internal(&c.path))
+                .count();
+            super::ordered_results(&self.changes[..start], |i, _| self.apply(root, i))?;
+        }
+        for index in start..self.changes.len() {
+            self.apply(root, index)?;
+        }
+        Ok(())
+    }
+
     fn apply(&self, root: &Path, index: usize) -> Result<()> {
         let paths = self.paths(root, index);
         let change = &self.changes[index];
+        #[cfg(target_os = "macos")]
+        if change.before.is_none() && change.after.is_some() {
+            use rustix::{
+                fs::{CWD, RenameFlags, renameat_with},
+                io::Errno,
+            };
+            if metadata(&paths.old)?.is_some() {
+                return Err(conflict(&paths.dest, "destination changed during commit"));
+            }
+            // Atomically refuse a name occupied after preflight. Filesystems
+            // without exclusive rename retain the checked portable path.
+            match renameat_with(CWD, &paths.new, CWD, &paths.dest, RenameFlags::NOREPLACE) {
+                Ok(()) => return Ok(()),
+                Err(Errno::EXIST) => {
+                    return Err(conflict(&paths.dest, "destination changed during commit"));
+                }
+                Err(Errno::NOTSUP | Errno::INVAL | Errno::NOSYS) => {}
+                Err(e) => return Err(io_error(&paths.dest)(e.into())),
+            }
+        }
         if checksum(&paths.dest)? != change.before || metadata(&paths.old)?.is_some() {
             return Err(conflict(&paths.dest, "destination changed during commit"));
         }
@@ -424,9 +462,7 @@ fn publish(
     let pending = root.join(PENDING);
     let committed = root.join(COMMITTED);
     let result = prepared.and_then(|()| {
-        for index in 0..journal.changes.len() {
-            journal.apply(root, index)?;
-        }
+        journal.apply_all(root)?;
         fs::rename(&pending, &committed).map_err(io_error(&pending))
     });
     if let Err(error) = result {

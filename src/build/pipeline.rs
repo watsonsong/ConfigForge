@@ -468,6 +468,17 @@ pub(super) fn execute_multiple(
                     .transpose()
             })
             .collect::<Result<Vec<_>>>()?;
+        let loader = DataLoader::new(data_root.unwrap_or(Path::new(".")));
+        if let Some(result) =
+            super::incremental::shared_related(raw_meta, targets, tags, &reads, sink, &loader, pool)
+        {
+            let mut raw = Some(result?);
+            let sources = (0..reads.len()).map(move |_| Ok(raw.take()));
+            return Ok((
+                rayon::iter::Either::Left(sources),
+                std::iter::once(0..reads.len()).collect::<Vec<_>>(),
+            ));
+        }
         let probe = super::incremental::shared(raw_meta, targets, tags, &reads, sink);
         // Adjacent identical plans can share both the merge and defaults.
         // Never reorder targets or change the first failing target.
@@ -482,8 +493,7 @@ pub(super) fn execute_multiple(
             groups.push(start..end);
             start = end;
         }
-        let sources =
-            DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool, probe)?;
+        let sources = rayon::iter::Either::Right(loader.read_shared(reads, pool, probe)?);
         Ok((sources, groups))
     })?;
     let mut output = TargetPipelineOutput {
