@@ -41,6 +41,10 @@ func main() {
 		check(ok && level.MinExp() == 100)
 		group := g.Items().ByRarity(2)
 		check(len(group) == 4 && group[3].ID() == 4001)
+		group[0] = group[3]
+		check(g.Items().ByRarity(2)[0].ID() == 2001 && len(g.Items().ByRarity(-1)) == 0)
+		_, foundMissing := g.Items().ByID(-1)
+		check(!foundMissing)
 		ids := g.GameRules().StarterItemIds()
 		ids[0] = 0
 		check(g.GameRules().StarterItemIds()[0] == 2001)

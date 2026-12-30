@@ -356,33 +356,38 @@ fn indexes(
         }
         let key = format!("key{n}{a}");
         w.line(format!("type {key} struct{{{}}}", args.join(";")));
-        let ty = format!("map[{key}][]{row}");
+        // Keep only row offsets in indexes. Rows may contain large inline fragments.
+        let value = if i.unique { "int" } else { "[]int" };
+        let ty = format!("map[{key}]{value}");
         members.push(format!("x{a} {ty}"));
-        init.push(format!("t.x{a}=make({ty})"));
+        let capacity = if i.unique { ", len(rows)" } else { "" };
+        init.push(format!("t.x{a}=make({ty}{capacity})"));
         let cond = if checks.is_empty() {
             "true".into()
         } else {
             checks.join("&&")
         };
-        let dup = if i.unique {
+        let insert = if i.unique {
             format!(
-                "if len(t.x{a}[k])>0{{return nil,cf.Duplicate({:?})}}",
+                "if _,exists:=t.x{a}[k];exists{{return nil,cf.Duplicate({:?})}};t.x{a}[k]=pos",
                 t.name
             )
         } else {
-            String::new()
+            format!("t.x{a}[k]=append(t.x{a}[k],pos)")
         };
         build.push(format!(
-            "if {cond}{{k:={key}{{{}}};{dup};t.x{a}[k]=append(t.x{a}[k],r)}}",
+            "if {cond}{{k:={key}{{{}}};{insert}}}",
             vals.join(",")
         ));
         let lookup = format!("t.x{a}[{key}{{{}}}]", keys.join(","));
         let method = if i.unique {
             format!(
-                "({row},bool){{s:={lookup};if len(s)==0{{return {row}{{}},false}};return s[0],true}}"
+                "({row},bool){{pos,ok:={lookup};if !ok{{return {row}{{}},false}};return t.rows[pos],true}}"
             )
         } else {
-            format!("[]{row}{{return cf.Copy({lookup})}}")
+            format!(
+                "[]{row}{{offsets:={lookup};if len(offsets)==0{{return nil}};result:=make([]{row},len(offsets));for j,pos:=range offsets{{result[j]=t.rows[pos]}};return result}}"
+            )
         };
         w.line(format!("func(t *{table}){a}({}){method}", args.join(",")))
     }
@@ -391,7 +396,7 @@ fn indexes(
     for s in init {
         w.line(s)
     }
-    w.line("for _,r:=range rows{_=r");
+    w.line("for pos,r:=range rows{_=pos;_=r");
     for s in build {
         w.line(s)
     }

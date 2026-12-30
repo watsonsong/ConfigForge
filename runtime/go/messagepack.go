@@ -16,12 +16,12 @@ func (v Value) be(n int) uint64 {
 }
 
 // Only the named payload subset written by the ConfigForge exporter.
-func (v Value) unpack(depth int) any {
-	if depth > 64 || v.budget <= 0 || len(v.buf) == 0 {
+func (v Value) unpack(depth int, tokens *int) any {
+	if depth > 64 || *tokens <= 0 || len(v.buf) == 0 {
 		v.fail("DECODE")
 		return nil
 	}
-	v.budget--
+	*tokens--
 	t := v.be(1)
 	var n uint64
 	var kind byte
@@ -57,25 +57,25 @@ func (v Value) unpack(depth int) any {
 		}
 		return string(b)
 	}
-	if n > uint64(v.budget) {
+	if n > uint64(*tokens) || n > maxCount || n > uint64(len(v.buf)) {
 		v.fail("DECODE")
 		return nil
 	}
 	if kind == 'a' {
-		var a []any
+		a := make([]any, 0, min(n, 128<<10))
 		for ; n > 0 && v.err == nil; n-- {
-			a = append(a, v.unpack(depth+1))
+			a = append(a, v.unpack(depth+1, tokens))
 		}
 		return a
 	}
 	m := map[string]any{}
 	for ; n > 0 && v.err == nil; n-- {
-		k, ok := v.unpack(depth + 1).(string)
+		k, ok := v.unpack(depth+1, tokens).(string)
 		if !ok {
 			v.fail("DECODE")
 			break
 		}
-		m[k] = v.unpack(depth + 1)
+		m[k] = v.unpack(depth+1, tokens)
 	}
 	return m
 }

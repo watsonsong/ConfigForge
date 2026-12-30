@@ -138,3 +138,29 @@ func TestInvalidWire(t *testing.T) {
 	_, e = Object(input([]byte{0xc1}, "messagepack"), "x", 0, Text)
 	want(t, e, "UNSUPPORTED")
 }
+
+// A record's field names and delimiters are not list elements. Exercising the
+// original shared-counter boundary takes only a small, synthetic payload.
+func TestSeparateBudgets(t *testing.T) {
+	const count = 1 << 16
+	jsonRecord := `{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8}`
+	if !validSize([]byte("[" + strings.Repeat(jsonRecord+",", count-1) + jsonRecord + "]")) {
+		t.Fatal("structural budget rejected wide records")
+	}
+	if validSize([]byte(strings.Repeat(",", maxTokens+1))) {
+		t.Fatal("unbounded JSON syntax")
+	}
+	v := Value{path: "rows", cursor: &cursor{budget: 1, buf: []byte{0x91, 0x81, 0xa1, 'x', 0xa1, '7'}}}
+	tokens := 4
+	v.raw = v.unpack(0, &tokens)
+	got := List(func(row Value) int64 { return Int(row.Child("x")) })(v)
+	if v.err != nil || len(got) != 1 || got[0] != 7 || tokens != 0 || v.budget != 0 {
+		t.Fatalf("separate budgets: %+v %v", v.cursor, got)
+	}
+	List(Int)(v)
+	want(t, v.err, "DECODE")
+	v = Value{path: "rows", cursor: &cursor{budget: 1, buf: []byte{0x91, 0xa1, '7'}}}
+	tokens = 1
+	v.unpack(0, &tokens)
+	want(t, v.err, "DECODE")
+}

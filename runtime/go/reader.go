@@ -22,7 +22,11 @@ const AdapterVersion = "0.1.0"
 const Distribution = "source-module"
 const MessagePackSupport = "limited"
 const maxFile = 128 << 20
+
+// The decoded element budget counts rows and list members. Named encodings
+// also carry keys and delimiters, which have a separate parsing budget.
 const maxCount = 1 << 20
+const maxTokens = 4 << 20
 
 type Error struct {
 	Code, Path string
@@ -273,6 +277,14 @@ func List[T any](read func(Value) T) func(Value) []T {
 		}
 		v.budget -= int(n)
 		var result []T
+		// Do not reserve a huge slice based only on a malformed wire length.
+		if n > 0 && v.err == nil {
+			capacity := min(int(n), 128<<10)
+			if v.bin {
+				capacity = min(capacity, len(v.buf))
+			}
+			result = make([]T, 0, capacity)
+		}
 		for i := 0; i < int(n) && v.err == nil; i++ {
 			c := v
 			c.path += fmt.Sprintf("[%d]", i)
@@ -312,7 +324,8 @@ func open(l Loader, name string, rev uint64) (Value, error) {
 		}
 	case "messagepack":
 		v.buf = b
-		v.raw = v.unpack(0)
+		tokens := maxTokens
+		v.raw = v.unpack(0, &tokens)
 		if len(v.buf) != 0 {
 			v.fail("DECODE")
 		}
@@ -407,7 +420,7 @@ func validSize(data []byte) bool {
 		case ',', ':':
 			count++
 		}
-		if depth > 64 || count > maxCount {
+		if depth > 64 || count > maxTokens {
 			return false
 		}
 	}

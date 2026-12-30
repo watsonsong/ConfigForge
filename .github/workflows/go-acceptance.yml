@@ -36,7 +36,7 @@ jobs:
       - name: Go unit and compliance
         shell: bash
         run: |
-          test -z "$(gofmt -l runtime/go tools/distribution/cases/go_check.go tests/fixtures/go)"
+          test -z "$(gofmt -l runtime/go tools/distribution/cases/go_check.go tests/fixtures/go tools/go_acceptance)"
           go version
           go -C runtime/go vet ./...
           go -C runtime/go test -count=1 -cover ./...
@@ -52,3 +52,9 @@ jobs:
           go -C runtime/go test -race ./...
           go -C runtime/go test -fuzz=FuzzRead -fuzztime=10s
           python3 tools/distribution/check_go.py target/debug/config-forge --race
+      - name: Load 100k extra items with both generated consumers
+        if: runner.os == 'Linux' && matrix.go == '1.27.5'
+        run: |
+          python3 tools/go_acceptance/run.py "$RUNNER_TEMP/large" --cli target/debug/config-forge --extra 100000 --samples 2
+          test "$(wc -l < "$RUNNER_TEMP/large/results.jsonl")" -eq 10
+          cat "$RUNNER_TEMP/large/results.jsonl"
