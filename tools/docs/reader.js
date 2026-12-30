@@ -129,9 +129,10 @@
           (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
            url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
         a.href = /* ci */null;
-      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
+      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length).split('#')[0];
       const chapter = chapters.get(route);
-      if (chapter) a.href = '#'+chapter.id;
+      const id = chapter && chapter.id + (url.hash ? '-' + decodeURIComponent(url.hash.slice(1)) : '');
+      if (id && document.getElementById(id)) a.href = '#'+id;
       else if (route==='zh-CN/') {
         a.href = '#design-0';
         a.textContent = '打开本地手册 →';
@@ -150,21 +151,30 @@
   const hashId = () => {
     try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
   };
+  const language = switcher?.textContent;
+  let reading;
   function translate(current) {
     if (!switcher) return;
+    reading = current;
+    const section = current?.matches('h2,h3,h4,h5,h6');
+    const equivalent = local ? peers[current?.id] : current?.dataset.peer;
+    const fallback = section && !equivalent;
+    const caption = local ? label('English','中文') : language;
+    const text = caption + (fallback ? label(' · 章首',' · Top') : '');
+    if (switcher.textContent !== text) switcher.textContent = text;
+    switcher.title = fallback ? label('暂无对应小节，切换到英文章首','No matching section. Open the Chinese chapter at the top.') :
+      label('切换到对应的英文内容','Read this topic in Chinese');
     if (!local) {
       const next = new URL(original);
-      next.hash = current?.dataset.peer || '';
+      next.hash = equivalent || '';
       switcher.href = next.href;
       return;
     }
     const parent = current?.closest('article,.lesson');
-    const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
+    const target = equivalent || peers[parent?.id] || 'en-quick-start';
     switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
       new URL('en/',canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
-    switcher.textContent = label('English','中文');
-    switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');
   }
   const shareNotice = make(document.body,'div','','shareNotice');
   shareNotice.setAttribute('role','status');
@@ -242,6 +252,50 @@
   }
   window.addEventListener('scroll',track,{passive:true});
   translate(document.getElementById(hashId()));
+  // Keep the offset in this history entry only. A new visit with a deep link
+  // must never inherit the scroll position of a previous visit to the file.
+  if (switcher) {
+    const file = local && location.protocol === 'file:';
+    const key = 'configforge.reading:' + location.pathname;
+    function remember() {
+      if (!reading?.getClientRects().length) return;
+      const node = reading.id ? reading : reading.closest('article,.lesson');
+      if (!node?.id) return;
+      const position = {hash:location.hash, id:node.id, top:node.getBoundingClientRect().top, width:innerWidth};
+      try { history.replaceState({...history.state,position},''); } catch {}
+    }
+    function resume() {
+      const pos = history.state?.position;
+      if (!pos || pos.hash !== location.hash) return;
+      const node = document.getElementById(pos.id);
+      if (!node?.getClientRects().length) return;
+      if (pos.width === innerWidth) window.scrollBy(0,node.getBoundingClientRect().top-pos.top);
+      else node.scrollIntoView();
+      translate(node);
+    }
+    document.addEventListener('click',e=>{
+      if (e.target.closest('a[href]')) remember();
+    },true);
+    window.addEventListener('pagehide',()=>{
+      remember();
+      const pos = history.state?.position;
+      if (file && pos && pos.hash === location.hash && pos.id !== 'design-0') {
+        try { localStorage.setItem(key,pos.id); } catch {}
+      }
+    });
+    window.addEventListener('pageshow',()=>setTimeout(resume,0));
+    window.addEventListener('hashchange',resume);
+    if (file && !location.hash) {
+      let last;
+      try { last = document.getElementById(localStorage.getItem(key)); } catch {}
+      const heading = last?.matches('article,.lesson') ? last.querySelector('h1') : last;
+      if (heading?.matches('h1,h2,h3,h4,h5,h6') && last.closest('article,.lesson')) {
+        const link = make(document.getElementById('design-0'),'a','继续阅读 / Resume · '+heading.textContent,'resumeDocs');
+        link.href = '#'+last.id;
+        document.querySelector('#design-0 h1').after(link);
+      }
+    }
+  }
   const trigger = make(document.querySelector('header'),'button','','findDocs');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog = make(document.body,'dialog','','docFinder');
@@ -253,7 +307,7 @@
   const count = make(dialog,'div','','finderStatus');
   count.setAttribute('role','status');
   const results = make(dialog,'div','','finderResults');
-  let rankRows, loading = false, restoreScroll = 0;
+  let rankRows, indexedLanguage, loading = false, restoreScroll = 0;
   function updateLabels() {
     trigger.textContent = label('搜索','Search');
     trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
@@ -265,7 +319,7 @@
   updateLabels();
   window.addEventListener('hashchange', () => {
     translate(document.getElementById(hashId()));
-    if (local) { rankRows = null; updateLabels(); }
+    if (local) updateLabels();
   });
   function search() {
     const q = input.value.trim().toLowerCase();
@@ -340,7 +394,10 @@
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (local && !rankRows) rankRows = finder(embedded(),glossary,commandFlags);
+    if (local && indexedLanguage !== document.documentElement.lang) {
+      rankRows = finder(embedded(),glossary,commandFlags);
+      indexedLanguage = document.documentElement.lang;
+    }
     search();
     if (loading || local) return;
     loading = true;

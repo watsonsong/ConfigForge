@@ -89,6 +89,9 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
       const md = new Marked({gfm:true});
       const titles = new Map();
       const counts = new Map();
+      const lessons = new Map();
+      const owned = new Set([...(entry?.source || '').matchAll(/<!-- lesson ([\w-]+) -->/g)].map(m=>'lab-'+m[1]));
+      let section;
       const headings = [];
       md.use({renderer:{
         code:renderCode,
@@ -98,6 +101,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           counts.set(name, n + 1);
           const id = name + (n ? '-' + n : '');
           titles.set(id,text);
+          section = id;
           if (depth === 2) headings.push('<a href="#' + id + '">' + escape(text.replaceAll('`','')) + '</a>');
           return '<h' + depth + ' id="' + id + '">' + this.parser.parseInline(tokens) + '</h' + depth + '>';
         },
@@ -110,14 +114,17 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           } else if (href.startsWith(site + lang + '/')) {
             href = base + href.slice(site.length);
           } else if (href.startsWith(site + '#')) {
-            if (!anchorSet.has(href.split('#')[1])) throw Error('Missing lab ' + href);
+            const lab = href.split('#')[1];
+            if (!anchorSet.has(lab)) throw Error('Missing lab ' + href);
+            // Ignore links into other courses and the chapter footer.
+            if (owned.has(lab) && section && !lessons.has(lab)) lessons.set(lab,section);
             href = base + href.slice(site.length);
           }
           return '<a href="' + escape(href) + '">' + this.parser.parseInline(tokens) + '</a>';
         }
       }});
       let article = md.parse(body);
-      if (key) records.set(relative, {key, relative, title:escape(title), content:article, headings:titles,
+      if (key) records.set(relative, {key, relative, title:escape(title), content:article, headings:titles, lessons,
         group: groups.find(([,keys]) => keys[0] === key)?.[0] ||
           (key === cases.keys().next().value ? (en ? 'Game examples' : '工程案例') : '')});
       if (en) article = englishLesson(key, article, labData);
@@ -129,7 +136,8 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +
           `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en));
       }
-      if (cases.has(key)) article = article.replace('</p>', () => '</p>' + demo(key, en, labData));
+      if (cases.has(key)) article = '<p><a href="../#'+(en?'runnable-game-examples':'工程案例')+'">'+
+        (en?'All game examples':'全部游戏案例')+' ↑</a></p>' + article.replace('</p>', () => '</p>' + demo(key, en, labData));
       indexArticle(searchRows,relative,title,article,cases.has(key));
       const paragraphs = [...article.matchAll(/<p>(.*?)<\/p>/gs)]
         .map(match => match[1].replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim());
@@ -172,7 +180,8 @@ ${key ? `<nav><b>${en?'Game examples':'工程案例'}</b>${nav(cases.keys())}${g
   }
   for (const key of names) {
     const cn = url('zh-CN',key), us = url('en',key);
-    const pairs = pairHeadings(key, records.get(cn).headings, records.get(us).headings);
+    const pairs = pairHeadings(key, records.get(cn), records.get(us));
+    records.get(cn).pairs = pairs;
     for (const path of [cn,us]) {
       const peer = path === cn ? pairs : new Map([...pairs].map(([a,b])=>[b,a]));
       const file = path + 'index.html';

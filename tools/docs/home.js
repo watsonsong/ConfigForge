@@ -29,7 +29,15 @@ function setupHome() {
     byId('caseLink').href = offline ? '#'+page.id : page.dataset.page;
     mountCase(spec,labData[spec.field]);
   }
-  caseButtons.forEach(button => button.onclick = () => chooseCase(button));
+  caseButtons.forEach(button => {
+    button.onclick = () => chooseCase(button);
+    for (const lang of ['zh-CN','en']) {
+      const article = byId(lang+'-'+button.dataset.case);
+      article?.querySelector('a[href="#case-gallery"]')?.addEventListener('click',()=>{
+        if (button.getAttribute('aria-pressed') !== 'true') chooseCase(button);
+      });
+    }
+  });
   chooseCase(caseButtons[0]);
   const inspect = byId('inspectItem');
   for (const row of labData.items) inspect.add(new Option(row.id + ' · ' + row.name, row.id));

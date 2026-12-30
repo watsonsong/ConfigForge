@@ -58,7 +58,17 @@ function exercise() {
         if (lang==='zh-CN' && document.querySelector('.switchDocs').hash !== '#en-'+id)
           throw Error('Offline language peer '+id);
       }
-      el('en-'+id).querySelector('[href="#case-gallery"]').click();
+      el('en-'+id).querySelector('[href="#en-quick-start-runnable-game-examples"]').click();
+      route();
+      const back = el('en-quick-start').querySelector('[href="#en-'+id+'"]');
+      if (el('en-quick-start').hidden || !back) throw Error('English case list '+id);
+      back.click();
+      window.dispatchEvent(new Event('hashchange'));
+      if (el('en-'+id).hidden) throw Error('English case return '+id);
+      document.querySelector('.switchDocs').click();
+      window.dispatchEvent(new Event('hashchange'));
+      cases[(Array.from(cases).indexOf(button)+1)%cases.length].click();
+      el('zh-CN-'+id).querySelector('[href="#case-gallery"]').click();
       route();
       if (el('home').hidden || button.getAttribute('aria-pressed')!=='true') throw Error('Case return '+id);
     }
@@ -408,6 +418,17 @@ async function exerciseReader(edition, flags, commands) {
       throw Error('Command does not wrap');
     if (edition.endsWith('/parameters')) return;
   }
+  if (!local && /\/(tutorial|index-tutorial|modeling|relations|engine-mappings|validators|validation-recipes)$/.test(edition)) {
+    const paired = document.querySelectorAll('main [data-peer]');
+    if (paired.length<2) throw Error('Missing section peers '+edition);
+    for (const section of paired) {
+      location.hash = section.id;
+      window.dispatchEvent(new Event('hashchange'));
+      if (decodeURIComponent(pick('header a[lang]').hash.slice(1)) !== section.dataset.peer ||
+          document.documentElement.scrollWidth>innerWidth) throw Error('Page peer '+section.id);
+    }
+    return;
+  }
   const copy = pick('.codeTools button');
   if (!copy) throw Error('Missing copy button');
   let copied;
@@ -538,9 +559,20 @@ async function exerciseReader(edition, flags, commands) {
       window.dispatchEvent(new Event('hashchange'));
       if (peer.hash !== (id.startsWith('en')?'#design-6---jobs':'#en-cli---jobs')) throw Error('CLI peer '+peer.hash);
     }
-    location.hash = 'lab-growth';
+    for (const step of document.querySelectorAll('.lesson[id]')) {
+      location.hash = step.id;
+      window.dispatchEvent(new Event('hashchange'));
+      if (!peer.hash.startsWith('#en-') || !document.getElementById(peer.hash.slice(1))?.matches('h3'))
+        throw Error('Missing lesson peer '+step.id+' '+peer.hash);
+      peer.click();
+      window.dispatchEvent(new Event('hashchange'));
+      if (peer.hash !== '#'+step.id || document.documentElement.scrollWidth>innerWidth)
+        throw Error('Lesson return '+step.id+' '+peer.hash);
+    }
+    location.hash = 'en-tutorial-compare-two-targets';
     window.dispatchEvent(new Event('hashchange'));
-    if (peer.hash !== '#en-index-tutorial') throw Error('Index lesson peer '+peer.hash);
+    if (document.documentElement.scrollWidth>innerWidth) throw Error('Chapter fallback width');
+    if (!peer.textContent.includes('Top') || peer.hash !== '#lab-sword') throw Error('Missing chapter fallback');
   } else if (edition.endsWith('/cli')) {
     for (const flag of flags) {
       location.hash = flag;
@@ -570,9 +602,39 @@ async function exerciseReader(edition, flags, commands) {
   }
 }
 
+// Reload the actual file with an English fragment, then reopen without one.
+async function exerciseResume() {
+  const wait = () => new Promise(resolve=>setTimeout(resolve,80));
+  await wait();
+  const topic = document.getElementById('en-editing-quest-5001');
+  if (location.search.startsWith('?0')) {
+    const link = document.querySelector('.resumeDocs');
+    if (link?.hash !== '#'+topic.id || location.hash) throw Error('Resume prompt '+link?.hash);
+    link.click();
+    await wait();
+    if (!topic.offsetWidth || document.documentElement.lang!=='en') throw Error('Resume language');
+    return true;
+  }
+  if (!location.hash) {
+    location.hash = topic.id;
+    await wait();
+    window.scrollBy(0,180);
+    await wait();
+    history.replaceState({...history.state,expected:scrollY},'');
+    location.reload();
+    return false;
+  }
+  if (Math.abs(history.state?.expected-scrollY)>2 || !history.state?.expected ||
+      !topic.offsetWidth || !document.querySelector('.switchDocs').hash.endsWith('editing-quest-5001'))
+    throw Error('Reload position '+scrollY+' '+JSON.stringify(history.state));
+  location.replace(location.pathname+'?0'+innerWidth);
+  return false;
+}
+
 const games = ['en','zh-CN'].flatMap(lang=>[lang,...scenarios.map(([id])=>lang+'/'+id)])
   .concat('en/tutorial','en/index-tutorial');
-const cases = [...games,'en/modeling',...['parameters','cli','quick-start','runtime']
+const cases = [...games,'en/modeling','zh-CN/modeling','zh-CN/tutorial','zh-CN/index-tutorial',
+  ...['relations','engine-mappings','validators','validation-recipes','parameters','cli','quick-start','runtime']
   .flatMap(page=>['en/'+page,'zh-CN/'+page])];
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])
@@ -581,21 +643,25 @@ const css = readFileSync(new URL('guides.css', site),'utf8');
 writeFileSync(path.join(dir,'guides.css'),css);
 const printCSS = css.replaceAll('@media print','@media all');
 writeFileSync(path.join(dir,'configforge-icon.svg'),readFileSync(new URL('configforge-icon.svg',site)));
-const editions = process.argv.includes('--manual-only') ? ['Manual'] :
+const editions = process.argv.includes('--manual-only') ? ['Manual','Resume'] :
   process.argv.includes('--cli-only') ? ['Manual', ...cases.filter(name=>name.endsWith('/cli'))] :
-  ['Design', 'Manual', ...cases];
+  ['Design', 'Manual','Resume', ...cases];
 const start = process.argv.find(arg=>arg.startsWith('--from='))?.slice(7) || editions[0];
 if (!editions.includes(start)) throw Error('Unknown edition '+start);
 const selected = editions.slice(editions.indexOf(start));
 for (const edition of selected) {
   const isCase = cases.includes(edition);
   const source = isCase ? new URL(edition + '/index.html', site) :
-    new URL(`../../docs/${edition}/html/index.html`, import.meta.url);
+    new URL(`../../docs/${edition==="Resume"?"Manual":edition}/html/index.html`, import.meta.url);
   const html = readFileSync(source, 'utf8').replace(/(?:\.\.\/)+(guides\.css|reader\.js|configforge-icon\.svg)/g, '$1')
     .replace(/data-base="[^"]*"/, 'data-base="./"');
   writeFileSync(path.join(dir, selected.indexOf(edition)+'.html'), html.replace('</body>', () => `<script>
   (async () => {try {
     if (innerWidth !== Number(location.search.slice(1))) throw Error('Unexpected viewport ' + innerWidth);
+    if (${edition==='Resume'}) {
+      if (await (${exerciseResume})()) parent.postMessage('LABS_OK','*');
+      return;
+    }
     if (${!isCase || !edition.includes('/')}) {
       const colors = ['keyword','string','constant','entity'].map(kind =>
         getComputedStyle(document.querySelector('.cfs-' + kind)).color);
@@ -643,7 +709,7 @@ for (const width of [1280,390]) {
     };
     next();
   </script>`);
-  const result = spawnSync(browser, ['--headless','--disable-background-networking','--disable-gpu',
+  const result = spawnSync(browser, ['--headless','--host-resolver-rules=MAP * ~NOTFOUND','--disable-background-networking','--disable-gpu',
     '--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'profile-'+width),
     '--window-size='+width+',900','--virtual-time-budget='+3000*selected.length,
     '--dump-dom',pathToFileURL(page).href], {env,encoding:'utf8',timeout:90000,maxBuffer:8*1024*1024});

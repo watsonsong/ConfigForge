@@ -44,6 +44,10 @@ Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16
 
 Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The standard project adds cross-table lookups.
 
+### Runnable game examples
+
+{{caseLinks}}
+
 ## DSL | ConfigForge DSL syntax reference
 
 Use `--project ConfigForge.cfs` to select a CFS entry. Import shared types directly with `import "types.cfs";`. Paths are relative to the importing file. Statements end in a semicolon. Use double quotes for strings, // for comments and /// for descriptions.
@@ -356,6 +360,8 @@ Check the exit code before reading files. Zero indicates success, including warn
 
 ### Change one cell
 
+{{lab_sword}}
+
 Change attack from 10 to 15. Try 150 or text, then restore 15. The ID stays fixed while the displayed attack changes. This browser preview checks the range only. Run the [CLI walkthrough](https://watsonsong.github.io/ConfigForge/en/quick-start/) to write and read a real file.
 
 <!-- preview sword -->
@@ -370,22 +376,49 @@ The standard game uses required and excluded tags. Switch from client to server.
 
 ### Follow the potion exercises in the Chinese lab
 
+{{lab_bare}}
+
 A login reward and a dungeon each request two potions. A daily limit of three only works if both use the same player ledger. The game server must track grants, while the exported item definition supplies the limit.
 
-1. Change the daily cap and compare a shared ledger with two independent ledgers.
-2. Try a nonnumeric limit. Fix the cell before exporting.
-3. Switch between client and server. The icon belongs on both sides, while the grant limit can stay private.
-4. Hide the referenced skin from the client and inspect the missing reference.
-5. Rename a field and compare handwritten access with regenerated code.
-6. Simulate one failed target and inspect which files remain available.
+Change the daily cap and compare a shared ledger with two independent ledgers.
 
-{{basicLabs}}
+### Catch a bad cell
+
+{{lab_types}}
+
+Try a nonnumeric limit. Fix the cell before exporting.
+
+### Keep the grant limit private
+
+{{lab_forge}}
+
+Switch between client and server. The icon belongs on both sides, while the grant limit can stay private.
+
+### Trace a missing skin
+
+{{lab_visibility}}
+
+Hide the referenced skin from the client and inspect the missing reference.
+
+### Regenerate after a rename
+
+{{lab_generate}}
+
+Rename a field and compare handwritten access with regenerated code.
+
+### Keep the last good build
+
+{{lab_forgecheck}}
+
+Simulate one failed target and inspect which files remain available.
 
 ## Index-Tutorial | Explore runtime indexes
 
 Move experience from 350 to 400. Class 2 crosses the threshold for level 3 exactly at 400. At 399 it still uses level 2. Compare both classes at the same experience.
 
 ### Read the thresholds
+
+{{lab_growth}}
 
 The following columns come from `standard/data/class_levels.csv`. Select the class first. Within that group take the last threshold less than or equal to the available XP.
 
@@ -399,7 +432,49 @@ The following columns come from `standard/data/class_levels.csv`. Select the cla
 
 ### More exercises in Chinese
 
-{{indexLabs}}
+Open each Chinese lab to change the sample inputs.
+
+### Choose a lookup key
+
+{{lab_lookup}}
+
+Look up item 2001 by ID. Entry 1 occurs in several pools, so supply both the pool and entry IDs.
+
+### Check ticket boundaries
+
+{{lab_tickets}}
+
+In pool 100, ticket 49 awards ore and ticket 50 awards wood. Tickets start at zero.
+
+### Exclude a reward family
+
+{{lab_exclusion}}
+
+Draw ore, then inspect the remaining candidates. Wood belongs to the same family, so it drops out too.
+
+### Check level eligibility
+
+{{lab_intervals}}
+
+Compare levels 20 and 23. Filter the candidates before drawing a reward.
+
+### Find the source of an item
+
+{{lab_origins}}
+
+Start at item 2001 and follow incoming drops. Compare with 3002, which has no drop in this table.
+
+### Estimate dense storage
+
+{{lab_dense}}
+
+Keep three IDs and widen their span from 3 to 12. Empty slots count toward the allocation.
+
+### Estimate prefix sum costs
+
+{{lab_cost}}
+
+Compare one draw with 10,000 draws. A cached prefix sum assumes a fixed candidate set.
 
 The final two exercises estimate storage and operation counts. Measure actual memory use and latency in your game before choosing a representation.
 
@@ -568,6 +643,8 @@ Check the target, table, row and field in the diagnostic. Fix the input and repe
 
 ### Catch a misspelled task type
 
+{{lab_enums}}
+
 Quest 5001 is a story quest. Try stroy and restore story. An enum can reject an unknown value, but side is a valid value even when the designer intended story.
 
 <!-- preview kind -->
@@ -575,6 +652,8 @@ Quest 5001 is a story quest. Try stroy and restore story. An enum can reject an 
 {{questKind}}
 
 ### Keep each material with its quantity
+
+{{lab_costs}}
 
 Quest 5002 stores the item ID and amount together in each QuestCost element. Set costs[1].amount to zero to see a range error. Restore 3, then try item 404 to isolate a missing reference.
 
@@ -584,12 +663,10 @@ Quest 5002 stores the item ID and amount together in each QuestCost element. Set
 
 ### Share IDs across different kinds of items
 
+{{lab_fragments}}
+
 Materials use a stack fragment. Weapons use attributes and skill. Armor uses attributes alone. Remove attributes from a weapon to break the skill requirement. Restore it and add stack to trigger exclusion. These experiments check only the selected rules.
 
 <!-- preview fragments -->
 
 To verify the actual source cells, follow the [data model](https://watsonsong.github.io/ConfigForge/en/data-model/) and [relationship checks](https://watsonsong.github.io/ConfigForge/en/relations/).
-
-Interactive lessons in Chinese
-
-{{modelLabs}}

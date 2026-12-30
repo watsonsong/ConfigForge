@@ -24,8 +24,6 @@ export function guides(pages, labData, site) {
   const build = checks.split('\n')[0].replace(' --dry-run', '');
   const editing = code('Editing', 'bash', 'config-forge refs');
   const first = text => code('First-Project', 'bash', text);
-  const labs = key => [...source(key).matchAll(/<!-- lesson ([\w-]+) -->/g)]
-    .map(([, id]) => '[' + id + '](' + site + '#lab-' + id + ')').join(' · ');
   const exports = code('Engine-Mappings', 'toml', 'name = "unity_csharp"').split('[[targets.exports]]');
   function engineExport(name) {
     const block = exports.find(part => part.trimStart().startsWith('name = "' + name + '"'));
@@ -65,6 +63,7 @@ export function guides(pages, labData, site) {
     editorCheck: fence('sh', code('Quick-Start','sh','editor/ConfigForge.cfs')),
     runtimeDownload: '[Download the sword and runtime examples](' + site + 'game-systems.zip)',
     validatorCatalog: validatorCatalog(),
+    caseLinks: scenarios.map(([id,s]) => '- [' + s.en[0] + '](' + site + 'en/' + id + '/)').join('\n'),
     showcase: fence('sh', first('standard/Validators.toml')),
     ...Object.fromEntries([
       ['csharp','csharp','GameData'], ['cpp','cpp','GameData'], ['typescript','ts','lookupItemId'],
@@ -83,15 +82,14 @@ export function guides(pages, labData, site) {
     cfs: fence('cfs', cfsExample),
     reference: reference(true), diagnostics: dictionary(true),
     recipes: ['arithmetic','range','sum'].map(rule =>
-      fence('toml', code('Validation-Recipes', 'toml', 'kind = "' + rule + '"'))).join('\n\n'),
+      '### `' + rule + '`\n\n' + fence('toml', code('Validation-Recipes', 'toml', 'kind = "' + rule + '"'))).join('\n\n'),
     checks: fence('sh', checks), build: fence('sh', build),
     buildReport: fence('sh', 'cd standard\n' + build.replace('standard/', '') + ' --report html --report-output client-report.html'),
     review: walkthrough(true), editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),
     csv: fence('csv', code('First-Project', 'csv', 'Iron Sword')),
     meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]').replace(/^desc = .*\n?/gm, '')),
     project: fence('toml', code('First-Project', 'toml', 'client_json_shipping')),
-    preview: fence('sh', first('client_json_shipping --scope export') + '\n' + first('client_json_shipping --dry-run')),
-    modelLabs: labs('Modeling'), basicLabs: labs('Tutorial'), indexLabs: labs('Index-Tutorial')
+    preview: fence('sh', first('client_json_shipping --scope export') + '\n' + first('client_json_shipping --dry-run'))
   };
   for (const [key, method] of Object.entries({lookup:'get_by_pool_entry',growth:'floor_by_class_exp',
     tickets:'choose_by_pool',exclusion:'choose_unique_by_family',intervals:'iter_active_by_eligible',origins:'drop_entries'}))
@@ -102,6 +100,7 @@ export function guides(pages, labData, site) {
     const [key, title] = block.split('\n')[0].split(' | ');
     if (!pages.has(key) || !title || entries.has(key)) throw Error('Unknown or duplicate English guide ' + key);
     const body = block.slice(block.indexOf('\n')).trim().replace(/{{(\w+)}}/g, (_, name) => {
+      if (name.startsWith('lab_')) return '[Interactive lab (Chinese)](' + site + '#lab-' + name.slice(4) + ')';
       if (!Object.hasOwn(snippets, name)) throw Error('Missing snippet ' + name);
       return snippets[name];
     });

@@ -281,6 +281,9 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
   tr{break-inside:avoid}
   h1,h2,h3{break-after:avoid}
 }
+
+.resumeDocs{display:block;border-left:3px solid #087f77;background:#e6f6f3;padding:10px 14px;margin:12px 0;overflow-wrap:anywhere}
+@media print{.resumeDocs{display:none}}
 </style>
 </head>
 <body>
@@ -1056,7 +1059,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 </ul>
 <p>本地实现保留 Wiki 页名和分章规范地址。两个首页和共享侧栏均可一步打开四项常用任务。长页沿用分章标题，参数目录每十二项折叠为一组。章节页脚按语言引导到目录、实验或同一游戏案例，公共页脚统一展示版本。分享卡片沿用章节标题、摘要和品牌横幅。离线复制仍指向对应 Pages 小节。生成规则和本地验收见<a href="../../Tech/documentation-maintenance.md#wiki-导航与分享预览">维护说明</a>。线上锚点和第三方分享卡片需在部署后复测。</p>
 <h3 id="design-0-第八阶段--从拿到项目到安全改表">第八阶段 · 从拿到项目到安全改表</h3>
-<p><strong>状态</strong>　基于 <code>b343270</code> 的本地复查，8.1 至 8.3 已在本地实施，公开部署待验证。8.4 为建议。继续保留四个入口和现有地址。第七阶段已打通铁剑、五个游戏案例、参数定位和分享。下一步按读者能否独立完成一次操作验收，沿用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成与发布流程</a>。</p>
+<p><strong>状态</strong>　基于 <code>b343270</code> 的本地复查，8.1 至 8.4 已在本地实施，公开部署待验证。继续保留四个入口和现有地址。第七阶段已打通铁剑、五个游戏案例、参数定位和分享。下一步按读者能否独立完成一次操作验收，沿用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成与发布流程</a>。</p>
 <h4 id="design-0-81--p0-让仓库访客直接用得上">8.1 · P0 让仓库访客直接用得上</h4>
 <p>改进前匿名检查时，<a href="https://github.com/watsonsong/ConfigForge">仓库</a>可打开，<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a>回到仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新发行版</a>回到发布列表，<a href="https://watsonsong.github.io/ConfigForge/">Pages</a> 和<a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">入门包</a>返回 404。该结果仅代表抽查时的公开状态。中文快速开始仍直接链接入门包。英文 README 的查错入口打开 Rust 注册表，中文打开<a href="../../Manual/errors.md">字典源稿</a>，其中完整条目要到生成时才展开。两种 README 的游戏案例入口都打开按下载包目录编写的说明，在源码目录直接复制命令容易失败。</p>
 <ul>
@@ -1082,12 +1085,14 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 </ul>
 <p><strong>本地实现</strong>　<a href="../../../tools/distribution/cases/README.md">任务 5001</a>将第一笔消耗从铁矿石换成药草。客户端有 4 处直接引用，服务端有 3 处。客户端两条二跳路径不等于两条数据变更。写入 404 时定位到 <code>quests.csv</code> 第 3 行，改为 2003 后对比客户端快照，仅 <code>costs[0].item_id</code> 变化。Lua 从新生成的模块解析出 <code>Health Herb</code>。两张名字表只有序号，快照需要可见主索引，故在独立审查副本中复用姓氏表的唯一索引，保持实际导出和标准工程不变。</p>
 <h4 id="design-0-84--p1-保持双语和离线阅读位置">8.4 · P1 保持双语和离线阅读位置</h4>
-<p>本地 30 对分章中有 14 对未输出小节配对，包含仅有概述的页面。已有 274 对配对中 202 对来自错误码和参数页。三组教程都缺少小节配对。离线英文案例的返回链接指向中文演示区。现有单文件约 1.4 MiB，可继续保留单文件交付。</p>
+<p>改进前，本地 30 对分章中有 14 对未输出小节配对，包含仅有概述的页面。已有 274 对配对中 202 对来自错误码和参数页。三组教程都缺少小节配对。离线英文案例的返回链接指向中文演示区。现有单文件约 1.4 MiB，可继续保留单文件交付。</p>
 <ul>
 <li>优先按任务补齐教程、关联查询、校验器和引擎接入的对应步骤。复用<a href="../../../tools/docs/reading.mjs">语言映射</a>及现有讲义，避免按标题顺序强行配对。没有等价步骤时提示回到章首。英文案例提供同语言返回路径，中文互动实验单独标注。</li>
 <li>区分文件内跳转、复制在线链接和联网下载。增加断网打开、搜索、返回、刷新和语言切换的回归测试。记录单文件体积、首次搜索耗时和窄屏表现，再决定是否需要性能优化。</li>
 <li><strong>验收</strong>　<a href="../../../tools/docs/check-index-labs.mjs">浏览器测试</a>在 390 和 1280 像素宽度覆盖两种语言。五个案例可同语言往返，已配对步骤双向切换后仍在同一步。断网仍可查错、读代码与手动复制。联网分享链接与相同版本的 Pages 锚点一致。</li>
 </ul>
+<p><strong>本地实现</strong>　30 对分章中有 24 对包含明确对应的小节，共 312 对小节。三组教程的 18 个实验通过讲义标识双向定位。关联查询、校验器与引擎接入按任务配对。没有对应步骤时切换入口提示将回到章首。五个英文案例均可返回英文案例列表，中文互动实验另列。</p>
+<p>刷新时优先恢复当前历史记录的小节和偏移。重新打开不带锚点的离线文件时，若浏览器允许本地存储且原小节仍存在，快速开始提供继续阅读入口。显式链接优先。只在本机保存小节标识，不保存表格输入或搜索词到本地存储。体积、耗时和验收条件见<a href="../../Tech/documentation-maintenance.md#阅读位置与双语映射">阅读位置与双语映射</a>。</p>
 </article>
 <article id="design-1"><p class="source"><a href="../01-overview.md">Markdown 源文档：01-overview.md</a></p><h1 id="design-1-01-工具概述">01. 工具概述</h1>
 <h2 id="design-1-11-设计目的">1.1 设计目的</h2>
@@ -7526,6 +7531,10 @@ assets/icons/classes/warrior.png</code></pre>
 <td>Field。分派到现有单键目标检查，区别于 Fragment 的目标行条件</td>
 </tr>
 </tbody></table>
+<h2 id="design-9a-逐项检查任务消耗">逐项检查任务消耗</h2>
+<p>在标准工程副本的 <code>data/quests.csv</code> 第 4 行，单独把任务 5002 的 <code>costs[1].item_id</code> 从 2002 改为 404，客户端应报告 <code>CF_VALIDATION_FOREIGN_KEY</code>。恢复后再将 <code>costs[1].amount</code> 从 3 改为 0，检查 <code>field.range_violation</code>，最后恢复 3。两次都用<a href="../../Manual/editing.md">改表指南</a>中的客户端预检命令，核对诊断里的数组下标。读回方式见<a href="../../Manual/runtime-integration.md#从结构体列表查询关联记录">关联查询</a>。</p>
+<h2 id="design-9a-检查任务前置环">检查任务前置环</h2>
+<p>任务 5002 的前置任务是 5001。若再让 5001 依赖 5002，两个 ID 都存在，却会形成环。用<a href="../../../tools/distribution/cases/README.md">任务案例</a>的 <code>quests</code> 命令复现 <code>validator.no_cycle</code>，修复后再查可解锁任务。</p>
 <h2 id="design-9a-公共约定">公共约定</h2>
 <p>默认在当前 target 的 ExportView 上，沿用 <code>export_when</code>、<code>severity</code> 和已有字段路径规则。集合和逐项比较使用标量列表。<code>same_length</code> 也支持结构体列表，结构体成员上的字段校验器逐元素执行。长度可跨类型。成员、集合和关系节点键按同一逻辑类型精确相等，枚举须同定义，这三种用途不接受浮点值。顺序比较沿用标量算符类型检查。分组键沿用 <code>sum</code>，省略表示全表一组，显式空数组、重复路径和不兼容类型在编译期拒绝。</p>
 <p>读取缺省值应用后的数据。显式空列表是有效值。操作数缺失、父对象未激活或解析失败时跳过相应比较，必填与解析错误由基础校验负责。启用规则引用不可见字段时报配置错误。下文位置从 1 开始，报告保留原始行列。冲突以首个来源为关联位置，按源顺序稳定输出。</p>
@@ -11425,9 +11434,10 @@ route();
           (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
            url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
         a.href = "https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush";
-      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length);
+      const route = url.href.startsWith(canonical) && url.href.slice(canonical.length).split('#')[0];
       const chapter = chapters.get(route);
-      if (chapter) a.href = '#'+chapter.id;
+      const id = chapter && chapter.id + (url.hash ? '-' + decodeURIComponent(url.hash.slice(1)) : '');
+      if (id && document.getElementById(id)) a.href = '#'+id;
       else if (route==='zh-CN/') {
         a.href = '#design-0';
         a.textContent = '打开本地手册 →';
@@ -11446,21 +11456,30 @@ route();
   const hashId = () => {
     try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
   };
+  const language = switcher?.textContent;
+  let reading;
   function translate(current) {
     if (!switcher) return;
+    reading = current;
+    const section = current?.matches('h2,h3,h4,h5,h6');
+    const equivalent = local ? peers[current?.id] : current?.dataset.peer;
+    const fallback = section && !equivalent;
+    const caption = local ? label('English','中文') : language;
+    const text = caption + (fallback ? label(' · 章首',' · Top') : '');
+    if (switcher.textContent !== text) switcher.textContent = text;
+    switcher.title = fallback ? label('暂无对应小节，切换到英文章首','No matching section. Open the Chinese chapter at the top.') :
+      label('切换到对应的英文内容','Read this topic in Chinese');
     if (!local) {
       const next = new URL(original);
-      next.hash = current?.dataset.peer || '';
+      next.hash = equivalent || '';
       switcher.href = next.href;
       return;
     }
     const parent = current?.closest('article,.lesson');
-    const target = peers[current?.id] || peers[parent?.id] || 'en-quick-start';
+    const target = equivalent || peers[parent?.id] || 'en-quick-start';
     switcher.href = document.body.classList.contains('landing') && location.protocol!=='file:' ?
       new URL('en/',canonical).href : '#' + target;
     switcher.lang = english() ? 'zh-CN' : 'en';
-    switcher.textContent = label('English','中文');
-    switcher.title = label('切换到对应的英文内容','Read this topic in Chinese');
   }
   const shareNotice = make(document.body,'div','','shareNotice');
   shareNotice.setAttribute('role','status');
@@ -11538,6 +11557,50 @@ route();
   }
   window.addEventListener('scroll',track,{passive:true});
   translate(document.getElementById(hashId()));
+  // Keep the offset in this history entry only. A new visit with a deep link
+  // must never inherit the scroll position of a previous visit to the file.
+  if (switcher) {
+    const file = local && location.protocol === 'file:';
+    const key = 'configforge.reading:' + location.pathname;
+    function remember() {
+      if (!reading?.getClientRects().length) return;
+      const node = reading.id ? reading : reading.closest('article,.lesson');
+      if (!node?.id) return;
+      const position = {hash:location.hash, id:node.id, top:node.getBoundingClientRect().top, width:innerWidth};
+      try { history.replaceState({...history.state,position},''); } catch {}
+    }
+    function resume() {
+      const pos = history.state?.position;
+      if (!pos || pos.hash !== location.hash) return;
+      const node = document.getElementById(pos.id);
+      if (!node?.getClientRects().length) return;
+      if (pos.width === innerWidth) window.scrollBy(0,node.getBoundingClientRect().top-pos.top);
+      else node.scrollIntoView();
+      translate(node);
+    }
+    document.addEventListener('click',e=>{
+      if (e.target.closest('a[href]')) remember();
+    },true);
+    window.addEventListener('pagehide',()=>{
+      remember();
+      const pos = history.state?.position;
+      if (file && pos && pos.hash === location.hash && pos.id !== 'design-0') {
+        try { localStorage.setItem(key,pos.id); } catch {}
+      }
+    });
+    window.addEventListener('pageshow',()=>setTimeout(resume,0));
+    window.addEventListener('hashchange',resume);
+    if (file && !location.hash) {
+      let last;
+      try { last = document.getElementById(localStorage.getItem(key)); } catch {}
+      const heading = last?.matches('article,.lesson') ? last.querySelector('h1') : last;
+      if (heading?.matches('h1,h2,h3,h4,h5,h6') && last.closest('article,.lesson')) {
+        const link = make(document.getElementById('design-0'),'a','继续阅读 / Resume · '+heading.textContent,'resumeDocs');
+        link.href = '#'+last.id;
+        document.querySelector('#design-0 h1').after(link);
+      }
+    }
+  }
   const trigger = make(document.querySelector('header'),'button','','findDocs');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog = make(document.body,'dialog','','docFinder');
@@ -11549,7 +11612,7 @@ route();
   const count = make(dialog,'div','','finderStatus');
   count.setAttribute('role','status');
   const results = make(dialog,'div','','finderResults');
-  let rankRows, loading = false, restoreScroll = 0;
+  let rankRows, indexedLanguage, loading = false, restoreScroll = 0;
   function updateLabels() {
     trigger.textContent = label('搜索','Search');
     trigger.title = label('全文搜索','Full-text search') + ' (Ctrl / ⌘ K)';
@@ -11561,7 +11624,7 @@ route();
   updateLabels();
   window.addEventListener('hashchange', () => {
     translate(document.getElementById(hashId()));
-    if (local) { rankRows = null; updateLabels(); }
+    if (local) updateLabels();
   });
   function search() {
     const q = input.value.trim().toLowerCase();
@@ -11636,7 +11699,10 @@ route();
     if (!dialog.open) dialog.showModal();
     input.focus();
     input.select();
-    if (local && !rankRows) rankRows = finder(embedded(),glossary,commandFlags);
+    if (local && indexedLanguage !== document.documentElement.lang) {
+      rankRows = finder(embedded(),glossary,commandFlags);
+      indexedLanguage = document.documentElement.lang;
+    }
     search();
     if (loading || local) return;
     loading = true;

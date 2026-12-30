@@ -9,7 +9,11 @@ const equivalents = {
   'First-Project': [['在 VS Code 中','Install the VS Code'],['使用 XLSX','Read an XLSX'],
     ['1. 编写数据表','Data/items.csv'],['2. 编写 Meta','Meta/items.toml'],['3. 编写 Project Config','ConfigForge.toml']],
   'Target-Validation': [['5.2 ExportView','Filter rows and fields']],
+  Relations: [['逐项检查任务消耗','Follow an item'],['检查任务前置环','Prevent cycles']],
+  Validators: [['9.5 ','Where to declare'],['9.9 ','Break a loot pool']],
+  'Engine-Mappings': [['13.1 ','Unity and Unreal'],['13.5 ','Verify conversions']],
   Runtime: [
+    ['从单表到关联查询','From one item'],
     ...['C#','C++','TypeScript','Lua','Java','Rust'].map(lang => [lang, lang]),
     ['选择一套','Pick a target'], ['按条件选择','Follow a composite']
   ],
@@ -22,7 +26,8 @@ const equivalents = {
   'Data-Model': [['4.3 ', 'Choose the shape']]
 };
 
-export function pairHeadings(key, zh, en) {
+export function pairHeadings(key, chinese, english) {
+  const zh = chinese.headings, en = english.headings;
   const pairs = new Map();
   for (const id of zh.keys()) if (en.has(id)) pairs.set(id,id);
   const find = (headings,prefix) => [...headings].find(([,title]) => title.startsWith(prefix))?.[0];
@@ -30,6 +35,18 @@ export function pairHeadings(key, zh, en) {
     const a = find(zh,cn), b = find(en,us);
     if (a && b) pairs.set(a,b);
   }
+  if (key === 'Validation-Recipes') {
+    for (const [id,title] of en) {
+      const source = [...zh].find(([,name])=>name.endsWith(' · '+title));
+      if (source) pairs.set(source[0],id);
+    }
+  }
+  for (const [lab,id] of chinese.lessons) {
+    const other = english.lessons.get(lab);
+    if (!other) throw Error('Missing English step ' + lab);
+    pairs.set(id,other);
+  }
+  if (new Set(pairs.values()).size !== pairs.size) throw Error('Ambiguous peers in ' + key);
   return pairs;
 }
 
@@ -41,20 +58,19 @@ export function offlineChapters(catalog, records, site, assets, sources) {
     if (!ids.has(relative)) ids.set(relative,relative.slice(0,-1).replace('/','-'));
   const nav = [], sections = [];
   const peers = {};
-  for (const {relative, key, title, content, group, headings} of records.values()) {
+  for (const {relative, key, title, content, group} of records.values()) {
     const english = relative.startsWith('en/');
     const id = ids.get(relative);
     const other = (english?'zh-CN/':'en/') + key.toLowerCase() + '/';
-    const pair = records.get(other);
-    const map = english ? pairHeadings(key,pair.headings,headings) : pairHeadings(key,headings,pair.headings);
     if (english) {
+      const cn = records.get(other);
+      const lessons = new Map([...cn.lessons].map(([lab,heading])=>[heading,lab]));
       peers[ids.get(other)] = id;
       peers[id] = ids.get(other);
-      if (!ids.get(other).startsWith('lab-')) {
-        for (const [zh,en] of map) {
-          peers[ids.get(other)+'-'+zh] = id+'-'+en;
-          peers[id+'-'+en] = ids.get(other)+'-'+zh;
-        }
+      for (const [zh,en] of cn.pairs) {
+        const target = lessons.get(zh) || ids.get(other)+'-'+zh;
+        peers[target] = id+'-'+en;
+        peers[id+'-'+en] = target;
       }
     }
     if (!english && !id.startsWith('zh-CN-')) continue;
@@ -68,16 +84,22 @@ export function offlineChapters(catalog, records, site, assets, sources) {
         const target = ids.get(route);
         if (!route && url.hash) return 'href="'+decodeURIComponent(url.hash)+'"';
         if (!target) return 'href="'+url.href+'"';
-        return 'href="#'+target+(url.hash && !target.startsWith('lab-') ? '-'+decodeURIComponent(url.hash.slice(1)) : '')+'"';
+        const section = decodeURIComponent(url.hash.slice(1));
+        if (target.startsWith('lab-') && section) {
+          const step = [...records.get(route).lessons].find(([,heading])=>heading===section);
+          return 'href="#'+(step?.[0] || target)+'"';
+        }
+        return 'href="#'+target+(section ? '-'+section : '')+'"';
       });
     const back = !catalog.some(([, ,page])=>page===key) ?
-      '<p><a href="#case-gallery">'+(english?'Back to game demos (Chinese)':'返回游戏案例')+' ↑</a></p>' : '';
+      (english ? '<p><a href="#en-quick-start-runnable-game-examples">All game examples ↑</a> · <a href="#case-gallery">Interactive demos (Chinese)</a></p>' :
+        '<p><a href="#case-gallery">返回游戏案例 ↑</a></p>') : '';
     sections.push(`<article id="${id}" lang="${english?'en':'zh-CN'}" data-page="${relative}"${english?' hidden':''}><h1>${title}</h1>${back}${html}</article>`);
   }
   // Cross-links to other courses do not establish lesson ownership.
-  for (const [name,id] of catalog.filter(([,id])=>id.startsWith('lab-'))) {
+  for (const [name,,key] of catalog.filter(([,id])=>id.startsWith('lab-'))) {
     for (const [,lesson] of sources.get(name).matchAll(/<!-- lesson ([\w-]+) -->/g))
-      peers['lab-'+lesson] = peers[id];
+      if (!peers['lab-'+lesson]?.startsWith('en-'+key.toLowerCase()+'-')) throw Error('Unpaired lesson ' + lesson);
   }
   // A heading can be absent from the shorter offline edition.
   const anchors = new Set([...assets.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));

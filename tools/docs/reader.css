@@ -85,3 +85,6 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
   tr{break-inside:avoid}
   h1,h2,h3{break-after:avoid}
 }
+
+.resumeDocs{display:block;border-left:3px solid #087f77;background:#e6f6f3;padding:10px 14px;margin:12px 0;overflow-wrap:anywhere}
+@media print{.resumeDocs{display:none}}

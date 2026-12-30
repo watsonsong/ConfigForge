@@ -17,6 +17,14 @@
 | 端点比较 | `cross_table_compare` | Record。按边复用标量比较，保留现有单目标路径，沿用原工厂声明位置 |
 | 按类型引用 | `foreign_key` | Field。分派到现有单键目标检查，区别于 Fragment 的目标行条件 |
 
+## 逐项检查任务消耗
+
+在标准工程副本的 `data/quests.csv` 第 4 行，单独把任务 5002 的 `costs[1].item_id` 从 2002 改为 404，客户端应报告 `CF_VALIDATION_FOREIGN_KEY`。恢复后再将 `costs[1].amount` 从 3 改为 0，检查 `field.range_violation`，最后恢复 3。两次都用[改表指南](../Manual/editing.md)中的客户端预检命令，核对诊断里的数组下标。读回方式见[关联查询](../Manual/runtime-integration.md#从结构体列表查询关联记录)。
+
+## 检查任务前置环
+
+任务 5002 的前置任务是 5001。若再让 5001 依赖 5002，两个 ID 都存在，却会形成环。用[任务案例](../../tools/distribution/cases/README.md)的 `quests` 命令复现 `validator.no_cycle`，修复后再查可解锁任务。
+
 ## 公共约定
 
 默认在当前 target 的 ExportView 上，沿用 `export_when`、`severity` 和已有字段路径规则。集合和逐项比较使用标量列表。`same_length` 也支持结构体列表，结构体成员上的字段校验器逐元素执行。长度可跨类型。成员、集合和关系节点键按同一逻辑类型精确相等，枚举须同定义，这三种用途不接受浮点值。顺序比较沿用标量算符类型检查。分组键沿用 `sum`，省略表示全表一组，显式空数组、重复路径和不兼容类型在编译期拒绝。

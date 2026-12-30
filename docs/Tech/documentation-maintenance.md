@@ -188,6 +188,14 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 
 [浏览器检查](../../tools/docs/check-index-labs.mjs)每种屏宽启动一次 Chrome，每页使用新 iframe。页面断言和进程退出状态都必须通过。测试覆盖键盘检索、历史恢复、复制受限时的手动选择、长命令和参数表。打印检查在测试页面应用打印样式，确认控件隐藏且正文不超宽，不验证实体打印机分页。可附加 `--cli-only` 复查单文件和双语命令页。
 
+### 阅读位置与双语映射
+
+[分章生成器](../../tools/docs/chapters.mjs)使用中文讲义的 `<!-- lesson ID -->` 确定实验归属，英文小节用 `{{lab_ID}}` 引用同一实验。不要用标题顺序推断对应关系。[配对逻辑](../../tools/docs/reading.mjs)按任务、相同锚点和实验 ID 建立映射，Pages 与离线手册共用。校验配对时同时检查两个方向，保留旧锚点。案例列表沿用示例清单。
+
+[阅读器](../../tools/docs/reader.js)用历史记录保存视口宽度、锚点和偏移。离线文件按路径记住最近小节，本地存储不可用时仍可通过文件内链接导航。复制在线链接沿用规范地址，下载与外部链接标记需联网。搜索索引只在首次打开或语言改变后按需构建。
+
+用 `check-index-labs.mjs --manual-only` 复测断网刷新、重开和语言切换，完整检查还覆盖分章和窄屏。8.4 本地样本约 1.44 MiB。禁用外部域名解析，使用独立 Chrome 配置在 1280 × 900 窗口分别打开两种语言的快速开始。从打开搜索框到输入 `CF_VALIDATION_FOREIGN_KEY` 并读取首条结果布局，三次中位数中文约 106 ms、英文约 26 ms。只计浏览器内首次索引、查询和布局，不含浏览器启动时间。暂时保留单文件交付。这组本机观察值不作为跨平台性能门槛。
+
 ### 任务改表案例
 
 [review.json](../../tools/distribution/cases/review.json) 保存 CLI 参数，[review.lua](../../tools/distribution/cases/review.lua) 保存客户端读回代码。[双语步骤](../../tools/docs/review.mjs)和[运行脚本](../../tools/distribution/cases/review.py)共用两者。执行 [check-cases.py](../../tools/docs/check-cases.py) 会从实际示例包运行 `review`，检查目标差异、引用来源、二跳依赖、外键失败、单字段变更和 Lua 读回。更改名字表或快照主键要求时复核 `snapshot_project`。Wiki 码表从同页错误标题提取，首页和错误字典共用 `quest-5001` 锚点。
