@@ -94,11 +94,13 @@ impl ArtifactSink {
         inputs: impl IntoIterator<Item = PathBuf>,
         trace: Option<&Path>,
     ) -> Result<()> {
+        // Resolve before locking. A worker waiting for peers can run other
+        // tasks in the same pool, including tasks that need the sink.
+        let inputs = inputs.into_iter().collect::<Vec<_>>();
+        let keys =
+            super::publication::input_results(&inputs, |path| artifact_conflict_key(None, path))?;
         let mut state = self.inner.lock_state();
-        for path in inputs {
-            let key = artifact_conflict_key(None, &path)?;
-            state.conflict_keys.insert(key, path);
-        }
+        state.conflict_keys.extend(keys.into_iter().zip(inputs));
         if let Some(trace) = trace {
             // CLI trace paths are relative to the process working directory.
             let path =
@@ -294,6 +296,30 @@ impl ArtifactSink {
         }
     }
 
+    // Workbook planning probes disjoint single-file recipes. Leave file
+    // access outside the sink lock and preserve all-or-nothing group probes.
+    pub(crate) fn probe_table(&self, target: &str, output: &Path, recipe: &[u8]) -> bool {
+        let Ok(path) = normalize_artifact_path(self.output_root.as_deref(), output) else {
+            return false;
+        };
+        let hit = self
+            .inner
+            .lock_state()
+            .publication
+            .as_mut()
+            .is_some_and(|p| p.matches_recipe(target, &path, recipe));
+        if hit
+            && let Ok(meta) = fs::symlink_metadata(&path)
+            && meta.is_file()
+            && let Ok(size) = usize::try_from(meta.len())
+            && let Some(p) = self.inner.lock_state().publication.as_mut()
+        {
+            p.register_hits(target, [(path, size)]);
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn probe_reuse(&self, target: &str, outputs: &[PathBuf], recipe: &[u8]) -> bool {
         let paths = outputs
             .iter()
@@ -313,6 +339,42 @@ impl ArtifactSink {
         let path = path.into();
         let normalized_path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
         let conflict_key = artifact_conflict_key(self.output_root.as_deref(), &normalized_path)?;
+        self.create_resolved(normalized_path, conflict_key)
+    }
+
+    // Only for managed TempCommit documents. The final names are untouched
+    // while staging. Keep registration, write failures and inline allocation
+    // in page order. Never carry a resolved key across publication phases.
+    pub(crate) fn stage_pages<T: Sync>(
+        &self,
+        pages: &[T],
+        page: impl Fn(&T) -> (&Path, &str) + Sync,
+    ) -> Result<()> {
+        let root = self.output_root.as_deref();
+        for batch in pages.chunks(64) {
+            let boundary = root.map(ConflictRoot::new);
+            let keys = super::publication::ordered_results(batch, |_, item| {
+                Ok(
+                    normalize_artifact_path(root, page(item).0).and_then(|path| {
+                        batch_conflict_key(boundary.as_ref(), &path).map(|key| (path, key))
+                    }),
+                )
+            })?;
+            for (item, resolved) in batch.iter().zip(keys) {
+                let (path, key) = resolved?;
+                let mut stream = self.create_resolved(path, key)?;
+                stream.write_all_artifact(page(item).1.as_bytes())?;
+                stream.finish()?;
+            }
+        }
+        Ok(())
+    }
+
+    fn create_resolved(
+        &self,
+        normalized_path: PathBuf,
+        conflict_key: PathBuf,
+    ) -> Result<ArtifactWriteStream> {
         let (index, temp_path, report, buffer_stage, reused) = {
             let mut state = self.inner.lock_state();
             if state.closed {

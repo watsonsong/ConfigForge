@@ -163,30 +163,54 @@ impl Publication {
         hints.path.is_some()
     }
 
+    pub(in crate::artifact) fn matches_recipe(
+        &mut self,
+        target: &str,
+        path: &Path,
+        recipe: &[u8],
+    ) -> bool {
+        let Some((manifest, _)) = self.previous.get(target) else {
+            return false;
+        };
+        let Ok(relative) = self.relative(path) else {
+            return false;
+        };
+        let Some(hints) = self.reuse.get_mut(target) else {
+            return false;
+        };
+        let hit = manifest
+            .files
+            .get(&relative)
+            .and_then(|r| binding(&relative, recipe, r))
+            .is_some_and(|key| hints.previous.contains(&key));
+        hints.pending.insert(relative, recipe.to_owned());
+        hit
+    }
+
+    pub(in crate::artifact) fn register_hits(
+        &mut self,
+        target: &str,
+        sizes: impl IntoIterator<Item = (PathBuf, usize)>,
+    ) {
+        self.reuse
+            .get_mut(target)
+            .expect("enabled target")
+            .hits
+            .extend(sizes);
+    }
+
     pub(in crate::artifact) fn probe(
         &mut self,
         target: &str,
         paths: &[PathBuf],
         recipe: &[u8],
     ) -> bool {
-        let Some((manifest, _)) = self.previous.get(target) else {
-            return false;
-        };
-        if !self.reuse.contains_key(target) {
-            return false;
+        if paths.is_empty() {
+            return self.previous.contains_key(target) && self.reuse.contains_key(target);
         }
         let mut sizes = Vec::new();
         for path in paths {
-            let Ok(relative) = self.relative(path) else {
-                return false;
-            };
-            let hints = self.reuse.get_mut(target).expect("enabled target");
-            let record = manifest.files.get(&relative);
-            let hit = record
-                .and_then(|r| binding(&relative, recipe, r))
-                .is_some_and(|key| hints.previous.contains(&key));
-            hints.pending.insert(relative, recipe.to_owned());
-            if hit
+            if self.matches_recipe(target, path, recipe)
                 && let Ok(meta) = fs::symlink_metadata(path)
                 && meta.is_file()
                 && let Ok(size) = usize::try_from(meta.len())
@@ -197,11 +221,7 @@ impl Publication {
         if sizes.len() != paths.len() {
             return false;
         }
-        self.reuse
-            .get_mut(target)
-            .expect("enabled target")
-            .hits
-            .extend(sizes);
+        self.register_hits(target, sizes);
         true
     }
 

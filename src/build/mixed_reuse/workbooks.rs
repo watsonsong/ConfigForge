@@ -160,10 +160,8 @@ impl Workbooks {
             })
             .collect::<BTreeMap<_, _>>();
         let mut covered = BTreeSet::new();
-        for (&name, targets) in &consumers {
-            if required.contains(name) {
-                continue;
-            }
+        let check = |name: &str, targets: &BTreeSet<usize>| {
+            let mut complete = true;
             let mut hash = Sha256::new()
                 .chain_update(b"workbook-links-v1")
                 .chain_update(digests[name]);
@@ -181,11 +179,43 @@ impl Workbooks {
                 let r = &recipes[i][0];
                 let key = r.key.clone().chain_update(input).finalize();
                 let path = r.task.output.join(format!("{name}.json"));
-                if !sink.probe_reuse(r.target, &[path], &key) {
+                // A miss must not prevent later consumers from registering their recipes.
+                complete &= if cfg!(windows) {
+                    sink.probe_table(r.target, &path, &key)
+                } else {
+                    sink.probe_reuse(r.target, &[path], &key)
+                };
+            }
+            complete
+        };
+        // Keep the serial walk on Unix. Windows benefits from overlapping
+        // the independent file queries before expanding required tables.
+        if cfg!(windows) {
+            let batch = consumers
+                .iter()
+                .filter(|(name, _)| !required.contains(**name))
+                .collect::<Vec<_>>();
+            let probed = pool.install(|| {
+                batch
+                    .into_par_iter()
+                    .map(|(&name, targets)| (name, check(name, targets)))
+                    .collect::<Vec<_>>()
+            });
+            for (name, complete) in probed {
+                if !complete {
                     required.insert(name);
                 }
+                covered.insert(name.to_owned());
             }
-            covered.insert(name.to_owned());
+        } else {
+            for (&name, targets) in &consumers {
+                if !required.contains(name) {
+                    if !check(name, targets) {
+                        required.insert(name);
+                    }
+                    covered.insert(name.to_owned());
+                }
+            }
         }
         let mut pending = required.iter().copied().collect::<Vec<_>>();
         while let Some(name) = pending.pop() {

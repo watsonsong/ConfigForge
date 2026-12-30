@@ -108,6 +108,9 @@ pub fn write_schema_doc_to_sink(
             sink.write_text(index.path, content)?;
         }
     }
+    if cfg!(windows) && target.is_some() && pages.len() > 1 {
+        return sink.stage_pages(pages.as_slice(), |p| (&p.path, &p.content));
+    }
     for page in pages {
         sink.write_text(page.path, page.content)?;
     }

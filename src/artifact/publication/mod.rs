@@ -78,6 +78,19 @@ pub(super) fn ordered_results<T: Sync, U: Send>(
     results.into_iter().collect()
 }
 
+// Extra worker handoffs for input metadata only paid off on Windows.
+// Do not change how output inspection or transaction work is scheduled.
+pub(super) fn input_results<T: Sync, U: Send>(
+    paths: &[T],
+    check: impl Fn(&T) -> Result<U> + Sync,
+) -> Result<Vec<U>> {
+    if cfg!(windows) {
+        ordered_results(paths, |_, path| check(path))
+    } else {
+        paths.iter().map(check).collect()
+    }
+}
+
 impl Manifest {
     fn path(&self) -> PathBuf {
         let key = digest(format!("{}\0{}", self.project, self.target).as_bytes());
@@ -378,13 +391,20 @@ impl Publication {
             .map(|path| std::path::absolute(path).map_err(io_error(path)))
             .transpose()?;
         let trace = absolute_trace.as_deref();
-        for path in protected.iter().map(PathBuf::as_path).chain(trace) {
+        let reserved = case_fold_conflict_key(state.clone());
+        let paths = protected
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(trace)
+            .collect::<Vec<_>>();
+        input_results(&paths, |&path| {
             let resolved =
                 filesystem_aware_path_key(path).unwrap_or_else(|| lexical_normalize_path(path));
-            if case_fold_conflict_key(resolved).starts_with(case_fold_conflict_key(state.clone())) {
+            if case_fold_conflict_key(resolved).starts_with(&reserved) {
                 return Err(conflict(path, "reserved ConfigForge state directory"));
             }
-        }
+            Ok(())
+        })?;
         directory(&state, write)?;
         let lock_path = state.join("publish.lock");
         if regular(&lock_path)? || write {
@@ -839,11 +859,9 @@ fn protected_keys(paths: &BTreeSet<PathBuf>) -> Result<ProtectedKeys> {
     if let Some(files) = paths.iter().map(|p| file_id(p)).collect::<Option<_>>() {
         return Ok(ProtectedKeys::Files(files));
     }
-    paths
-        .iter()
-        .map(|path| artifact_conflict_key(None, path))
-        .collect::<Result<_>>()
-        .map(ProtectedKeys::Paths)
+    let paths = paths.iter().map(PathBuf::as_path).collect::<Vec<_>>();
+    let keys = input_results(&paths, |path| artifact_conflict_key(None, path))?;
+    Ok(ProtectedKeys::Paths(keys.into_iter().collect()))
 }
 
 fn check_protected_output(
@@ -1013,6 +1031,93 @@ mod tests {
         assert!(error.to_string().contains("protected input"), "{error}");
         assert!(!files[0].exists());
         assert_eq!(fs::read_to_string(input).unwrap(), "original");
+    }
+
+    #[test]
+    fn parallel_input_checks_report_the_first_reserved_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let reserved = root.join(STATE);
+        let paths = BTreeSet::from([
+            reserved.join("b.csv"),
+            root.join("input.csv"),
+            reserved.join("a.csv"),
+        ]);
+        for jobs in [1, 4] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(jobs)
+                .build()
+                .unwrap();
+            let error = pool
+                .install(|| {
+                    Publication::open(
+                        &root.join("project.toml"),
+                        &["target"],
+                        ArtifactWriteMode::TempCommit,
+                        paths.clone(),
+                        None,
+                        &mut None,
+                    )
+                })
+                .unwrap_err();
+            assert!(error.to_string().contains("a.csv"), "{error}");
+            assert!(!reserved.exists());
+        }
+    }
+
+    #[test]
+    fn batched_pages_preserve_order_and_reject_external_edits() {
+        use crate::artifact::ArtifactWriter;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let pages = (0..67)
+            .rev()
+            .map(|i| {
+                (
+                    root.join(format!("docs/{i:03}.html")),
+                    format!("page {i:03}"),
+                )
+            })
+            .collect::<Vec<_>>();
+        let run = |jobs| {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(jobs)
+                .build()
+                .unwrap();
+            let mode = ArtifactWriteMode::TempCommit;
+            let mut lock = None;
+            pool.install(|| {
+                let sink = ArtifactWriter::new(mode)
+                    .with_output_root(&root)
+                    .open_sink();
+                sink.set_publication(Publication::open(
+                    &root.join("project.toml"),
+                    &["client"],
+                    mode,
+                    BTreeSet::new(),
+                    None,
+                    &mut lock,
+                )?);
+                sink.reserve_task_paths(pages.iter().map(|(path, _)| {
+                    (path.clone(), Some(("client".to_owned(), "docs".to_owned())))
+                }))?;
+                sink.stage_pages(&pages, |(path, content)| (path, content))?;
+                sink.finish()
+            })
+        };
+        let first = run(1).unwrap();
+        let second = run(4).unwrap();
+        assert_eq!(first.entries.len(), pages.len());
+        for (entry, (path, content)) in second.entries.iter().zip(pages.iter().rev()) {
+            assert_eq!(&entry.path, path);
+            assert!(!entry.written);
+            assert_eq!(fs::read(path).unwrap(), content.as_bytes());
+        }
+        let changed = &pages[64].0;
+        fs::write(changed, "external").unwrap();
+        let err = run(4).unwrap_err();
+        assert!(err.to_string().contains("modified outside"), "{err}");
+        assert_eq!(fs::read(changed).unwrap(), b"external");
     }
 
     #[test]

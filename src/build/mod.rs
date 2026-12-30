@@ -301,7 +301,12 @@ fn build_target_inner(
         .with_output_root(artifact_output_root)
         .open_sink();
     *trace_write = TraceWrite::Suppress;
-    sink.protect_paths(inputs.iter().cloned(), trace_path)?;
+    let protect = || sink.protect_paths(inputs.iter().cloned(), trace_path);
+    if cfg!(windows) {
+        cpu_pool.install(protect)?;
+    } else {
+        protect()?;
+    }
     sink.set_publication(trace.record("open_publication", None, || {
         cpu_pool.install(|| {
             Publication::open(
