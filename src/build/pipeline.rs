@@ -67,7 +67,11 @@ pub(super) fn execute_target_pipeline(
         })?;
     let meta_and_data_exports = target_plan.meta_and_data_export_tasks(target);
     let meta_only_exports = target_plan.meta_only_export_tasks(target);
+    let incremental = super::incremental::prepare(&context, target, target_tags);
     let mut prepared_inputs = context.trace.record("prepare_build_inputs", None, || {
+        if let Some(prepared) = incremental {
+            return Ok(prepared);
+        }
         prepare_build_inputs(
             context.raw_meta,
             &target_plan,

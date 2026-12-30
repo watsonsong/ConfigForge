@@ -332,3 +332,59 @@ fn xlsx_decodes_utf16_escapes_and_space_padded_numbers() {
     assert_eq!(table.rows[0]["name"], "药水🧪");
     assert_eq!(table.rows[0]["number"], "42");
 }
+
+#[test]
+fn unordered_cells_keep_last_value_and_physical_locations() {
+    let mut plan = source("items");
+    plan.path = "unordered.xlsx".into();
+    let loader = DataLoader::new(fixture_root());
+    for table in [
+        loader.load_source(&plan).unwrap(),
+        loader.load_snapshot(&plan, 65536, |_| false).unwrap(),
+    ] {
+        assert_eq!(table.rows.len(), 2);
+        assert_eq!(table.rows[0]["id"], "1");
+        assert_eq!(table.rows[0]["name"], "first");
+        assert_eq!(table.rows[1]["id"], "2");
+        assert_eq!(table.rows[1]["name"], "");
+        assert_eq!(table.row_sources[0].source_row_number, 3);
+        assert_eq!(table.row_sources[1].source_row_number, 7);
+        assert_eq!(
+            table.cell_source(0, "name").unwrap().source_column_number,
+            3
+        );
+    }
+    let table = loader
+        .load_snapshot(&plan, 1, |_| panic!("oversized snapshot"))
+        .unwrap();
+    assert_eq!(table.rows.len(), 2);
+}
+
+#[test]
+fn numeric_text_preserves_sign_fractions_and_out_of_range_values() {
+    for value in [
+        0.0,
+        -0.0,
+        -42.0,
+        1.25,
+        1e-15,
+        1e25,
+        2147483647.0,
+        -2147483649.0,
+    ] {
+        let cell = SheetCell {
+            value: Data::Float(value),
+            formula: false,
+        };
+        let actual = cell_text(
+            &source("items"),
+            Path::new("input.xlsx"),
+            "items",
+            3,
+            0,
+            cell,
+        )
+        .unwrap();
+        assert_eq!(actual, value.to_string());
+    }
+}

@@ -155,6 +155,39 @@ impl DataLoader {
         }))
     }
 
+    /// The bytes used for incremental identity must be the same ones parsed
+    /// on a miss. Limit the extra allocation, including when a file grows.
+    pub(crate) fn load_snapshot(
+        &self,
+        source: &DataSourcePlan,
+        limit: u64,
+        reuse: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<DataTable> {
+        use std::{fs::File, io::Read};
+        let path = resolve_source_path(&self.data_root, source)?;
+        let snapshot = || -> std::io::Result<Option<Vec<u8>>> {
+            let meta = path.metadata()?;
+            if !meta.is_file() || meta.len() > limit {
+                return Ok(None);
+            }
+            let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
+            File::open(&path)?
+                .take(meta.len() + 1)
+                .read_to_end(&mut bytes)?;
+            Ok((bytes.len() as u64 == meta.len()).then_some(bytes))
+        };
+        let Ok(Some(bytes)) = snapshot() else {
+            return self.load_source(source);
+        };
+        if reuse(&bytes) {
+            return Ok(DataTable::new(&source.table_name, Vec::<DataRow>::new()));
+        }
+        match source.provider {
+            DataProvider::Csv => CsvDataReader::snapshot(source, &path, &bytes),
+            DataProvider::Xlsx => super::xlsx::snapshot(source, &path, &bytes),
+        }
+    }
+
     pub fn load_source(&self, source: &DataSourcePlan) -> Result<DataTable> {
         self.load_source_with_cache(source, &super::xlsx::WorkbookCache::default())
     }

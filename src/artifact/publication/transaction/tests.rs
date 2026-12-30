@@ -333,3 +333,21 @@ fn inline_replacement_requires_matching_digest_and_rolls_back_file_siblings() {
     assert_eq!(fs::read(root.join("changed")).unwrap(), b"old");
     assert_eq!(fs::read(root.join("removed")).unwrap(), b"old");
 }
+
+#[test]
+fn fresh_preparation_never_replaces_an_occupied_temporary_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (mut journal, sources) = fixture(root);
+    journal.changes.truncate(2);
+    journal.changes[1].before = None;
+    fs::remove_file(root.join("changed")).unwrap();
+    let first = journal.paths(root, 0);
+    let second = journal.paths(root, 1);
+    fs::write(&second.new, "occupied").unwrap();
+    assert!(journal.prepare(root, &sources).is_err());
+    assert_eq!(fs::read_to_string(&second.new).unwrap(), "occupied");
+    assert!(!first.dest.exists() && !second.dest.exists());
+    fs::write(staged_file(&sources[Path::new("added")]), "later").unwrap();
+    assert_eq!(fs::read_to_string(&first.new).unwrap(), "new");
+}

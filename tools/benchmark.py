@@ -306,9 +306,12 @@ def main():
                         help="Heavy only: keep indexes and select additional checks")
     parser.add_argument("--publication-updates", type=int, metavar="N",
                         help="Medium/Heavy/publication: run new, unchanged, then update N tables")
+    parser.add_argument("--rebuild", action="store_true", help="Repeat a data export and check content and timestamps")
     parser.add_argument("--dry-run", action="store_true",
                         help="Exercise validation and serialization without publishing")
     args = parser.parse_args()
+    if args.rebuild and (not args.output_format or args.dry_run):
+        parser.error("--rebuild requires --output-format and actual publication")
     if args.output_format and (args.verify_json or args.publication_updates is not None
                                or args.case in ("errors", "multi", "publication")):
         parser.error("--output-format requires an ordinary data build without --verify-json")
@@ -349,7 +352,7 @@ def main():
                     root = Path(directory).resolve()
                     size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all",
                                     args.interleave_ids, args.output_format)
-                    iterations = 3 if updates else (2 if args.case == "unchanged" else 1)
+                    iterations = 3 if updates else (2 if args.case == "unchanged" or args.rebuild else 1)
                     changed_tables = set()
                     previous = {}
                     for iteration in range(iterations):
@@ -372,6 +375,13 @@ def main():
                         if args.output_format and not args.dry_run:
                             digest = data_digest(root, tables, args.output_format)
                             metrics["artifacts_sha256"] = digest
+                            if args.rebuild:
+                                metrics["phase"] = "rebuild" if iteration else "new"
+                                current = {p.relative_to(root).as_posix(): p.stat().st_mtime_ns
+                                           for p in (root / "out").rglob("*") if p.is_file()}
+                                if iteration and (previous != current or digest != reference[0]):
+                                    raise SystemExit("Unchanged data outputs changed or were rewritten")
+                                previous = current
                             if digest != reference.setdefault(iteration, digest):
                                 raise SystemExit(f"Outputs differ at jobs={jobs}, sample={sample}, iteration={iteration}")
                         elif args.verify_json or updates or (

@@ -102,7 +102,7 @@ def run(args):
                     root = Path(tmp).resolve() / "project"
                     shutil.copytree(source, root)
                     previous = {}
-                    for iteration in range(2 if real else 1):
+                    for iteration in range(2 if real or args.rebuild else 1):
                         case = "game-config" if real else "xlsx"
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
                                          iteration, 0, all_targets=real)
@@ -116,6 +116,11 @@ def run(args):
                             digest = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
                         else:
                             digest = data_digest(root, 1, "mixed")
+                            times = {p.relative_to(root).as_posix(): p.stat().st_mtime_ns
+                                     for p in (root / "out").rglob("*") if p.is_file()}
+                            if iteration and previous != times:
+                                raise SystemExit("Unchanged XLSX outputs were rewritten")
+                            previous = times
                             result.update(tables=1, rows=args.rows, width=10, output_format="mixed")
                         if reference is not None and reference != digest:
                             raise SystemExit("Output paths or contents differ")
@@ -132,6 +137,7 @@ if __name__ == "__main__":
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
+    parser.add_argument("--rebuild", action="store_true", help="Repeat XLSX exports and verify unchanged timestamps")
     parser.add_argument("--rows", type=int, default=200000)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--repeat", type=int, default=6)

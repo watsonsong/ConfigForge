@@ -158,6 +158,7 @@ ConfigForge 的功能性校验在 source 读取、组合、过滤后执行。普
 - Meta link 后必须规划所有 export task 的完整输出路径，通过共享 ArtifactSink 统一检查并预留；输出路径冲突必须在任何 generator 写文件前发现，覆盖 MetaOnly / MetaAndData 跨分支及附属文件。
 - 独立 artifact 可并行生成。
 - 写文件通过统一 Artifact Writer。默认 `temp-commit` 完成整个 target 后提交差异，显式 `direct` 允许直接写入。校验报告和 trace 单独写出，详见[提交规则](06-export-cli.md#651-按-target-暂存与差异提交)。
+- 单目标默认提交时，若工程只有相互独立的单源 Collection 表，且仅导出默认选项的 JSON、MessagePack 或 bin，可按输入内容复用上次成功的整表产物。命中仍检查路径、所有权和文件摘要。包含索引、校验器、外键、资源、默认值、覆盖或片段的工程，以及多目标、报告、直接写入和预演，继续执行完整流程。详见[复用条件](../Implementation/10-build-module-detail-design.md#独立表增量构建)。
 - 最终 manifest 按路径稳定排序。
 
 ## 2.10 诊断输出阶段

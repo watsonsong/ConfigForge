@@ -47,3 +47,6 @@ mod sum;
 
 #[path = "cli_integration/multi_target.rs"]
 mod multi_target;
+
+#[path = "cli_integration/incremental.rs"]
+mod incremental;

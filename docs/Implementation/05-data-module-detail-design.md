@@ -102,6 +102,8 @@ XLSX 使用 calamine，不依赖 Excel，不生成临时 CSV：
 - 日期/时长要求业务文本；Excel error 与不支持的值报错。
 - 公式只读缓存，不计算；缺缓存/缓存错误报错，缓存空字符串合法。
 
+按物理坐标递增的工作表直接归并表头与当前行的单元格，缺列补空，移动字符串，保留结果行和来源。遇到倒序或重复坐标会重读该 sheet，按坐标排序并保留最后一次出现的值。发现语义错误后继续检查 XML 读取错误，维持原诊断优先级。数值仅在转为 i32 并转回 f64 后位模式一致时使用整数格式化，负零、小数及越界值保留浮点文本。
+
 DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` 使用一次性 cache。同一物理工作簿按 canonical path 复用打开结果并用单独 Mutex 保护，不同工作簿可并行。cache 不跨 build。三方库选择和版本约束只在 [开发环境](../Tech/development-environment.md#xlsx-读取库)维护。
 
 多目标构建的 `DataLoader::read_shared` 在同一输入根目录内按完整 `DataSourcePlan` 去重，包括表、路径、sheet、布局、行号、字段、fragment、来源角色和主键。局部线程池按首次出现顺序收集结果，XLSX 共用本次构建的 workbook cache。各目标按自己的计划顺序和来源序号合并，最后一次使用时移交原表所有权，避免同时保留所有目标的合并副本。

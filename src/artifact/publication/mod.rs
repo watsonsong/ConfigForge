@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Project-scoped publication. Standalone writers have no target ownership.
+mod reuse;
 mod transaction;
 
 use std::{
@@ -248,6 +249,7 @@ pub(crate) struct Publication {
     stage: Option<TempDir>,
     inline: BTreeMap<PathBuf, Box<[u8]>>,
     inline_bytes: usize,
+    reuse: reuse::Reuse,
     previous: BTreeMap<String, (Manifest, Option<String>)>,
     // Keyed by physical identity as well as checking literal ownership.
     owners: BTreeMap<PathBuf, (PathBuf, Option<String>)>,
@@ -385,6 +387,7 @@ impl Publication {
             stage,
             inline: BTreeMap::new(),
             inline_bytes: 0,
+            reuse: reuse::Reuse::default(),
             previous,
 
             owners,
@@ -468,6 +471,17 @@ impl Publication {
         let mut sources = BTreeMap::new();
         let protected = protected_keys(&self.protected)?;
         let direct = self.stage.is_none();
+        // A reused table has no loaded rows. Never publish empty output
+        // if a generator's path convention diverges from its reuse probe.
+        if self.reused_count() > 0
+            && entries
+                .iter()
+                .filter(|e| self.reused_size(&e.path).is_some())
+                .count()
+                != self.reused_count()
+        {
+            return Err(conflict(&self.root, "incremental output plan changed"));
+        }
         let inspected = ordered_results(entries, |_, entry| {
             let Some((target, task)) = &tasks[&entry.path] else {
                 return Ok(None);
@@ -477,13 +491,22 @@ impl Publication {
             check_output(&self.root, &path)?;
             let dest = self.root.join(&path);
             check_protected(&dest, &protected)?;
-            let sha256 = if let Some(bytes) = self.inline.get(&entry.path) {
+            let reused = self.reused_size(&entry.path).is_some();
+            let sha256 = if reused {
+                self.previous[target].0.files[&path].sha256.clone()
+            } else if let Some(bytes) = self.inline.get(&entry.path) {
                 digest(bytes)
             } else {
                 let source = if direct { &dest } else { &staged[&entry.path] };
                 checksum(source)?.ok_or_else(|| conflict(source, "missing generated file"))?
             };
             let before = if direct { None } else { checksum(&dest)? };
+            if reused && before.as_ref() != Some(&sha256) {
+                return Err(conflict(
+                    &dest,
+                    "managed file was modified outside ConfigForge",
+                ));
+            }
             if let Some(hash) = &before
                 && hash != &sha256
             {
@@ -535,6 +558,7 @@ impl Publication {
         }
 
         let mut manifests = Vec::new();
+        let mut reuse_records = None;
         for (target, (previous, previous_hash)) in std::mem::take(&mut self.previous) {
             let mut previous = previous;
             let records = by_target.remove(&target).unwrap_or_default();
@@ -589,10 +613,16 @@ impl Publication {
                     sources.insert(manifest, source);
                 }
             }
+            if !direct {
+                reuse_records = Some(previous.files);
+            }
         }
         changes.extend(manifests);
         if let Some(stage) = self.stage {
             transaction::commit(&self.root, &stage, changes, &sources, &self.protected)?;
+            if let Some(records) = reuse_records {
+                self.reuse.save(&records);
+            }
             Ok(Some(summary))
         } else {
             Ok(None)

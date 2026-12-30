@@ -51,22 +51,29 @@ struct Paths {
     new: PathBuf,
 }
 
-fn prepare_replacement(input: File, path: &Path) -> Result<()> {
-    // A clone has a separate inode and fails if the name is taken. Never
-    // hard-link a staged file into a published generation. Cross-volume or
-    // unsupported filesystems still use the exclusive copy below.
-    #[cfg(target_os = "macos")]
-    if rustix::fs::fclonefileat(
-        &input,
+#[cfg(target_os = "macos")]
+fn clone_file(input: &File, path: &Path) -> bool {
+    rustix::fs::fclonefileat(
+        input,
         rustix::fs::CWD,
         path,
         rustix::fs::CloneFlags::NOOWNERCOPY,
     )
     .is_ok()
-    {
-        return File::open(path)
-            .and_then(|file| file.sync_all())
-            .map_err(io_error(path));
+}
+
+#[cfg(target_os = "macos")]
+fn sync_clone(path: &Path) -> Result<()> {
+    File::open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(io_error(path))
+}
+
+fn prepare_replacement(input: File, path: &Path) -> Result<()> {
+    // Clones have independent inodes. Never hard-link a staging file.
+    #[cfg(target_os = "macos")]
+    if clone_file(&input, path) {
+        return sync_clone(path);
     }
     copy_replacement(input, path)
 }
@@ -156,21 +163,51 @@ impl Journal {
         Ok(())
     }
 
+    // Separate clone creation from the expensive durability barriers on
+    // fresh builds. Failures take the normal exclusive path below, in journal
+    // order. A clone never replaces a name that was already occupied.
+    #[cfg(target_os = "macos")]
+    fn clone_new_files(
+        &self,
+        root: &Path,
+        sources: &BTreeMap<PathBuf, Source>,
+    ) -> Result<Vec<bool>> {
+        if self.changes.len() < 2 || self.changes.iter().any(|change| change.before.is_some()) {
+            return Ok(Vec::new());
+        }
+        super::ordered_results(&self.changes, |i, change| {
+            let Some(Source::File(source)) = sources.get(&change.path) else {
+                return Ok(false);
+            };
+            let paths = self.paths(root, i);
+            Ok(directory(paths.dest.parent().unwrap(), true).is_ok()
+                && File::open(source).is_ok_and(|input| clone_file(&input, &paths.new)))
+        })
+    }
+
     // All replacement copies finish before the first published file moves.
     fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, Source>) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        let cloned = self.clone_new_files(root, sources)?;
         super::ordered_results(&self.changes, |i, change| {
             if change.after.is_none() {
                 return Ok(());
             }
             let paths = self.paths(root, i);
-            directory(paths.dest.parent().unwrap(), true)?;
             let source = match &sources[&change.path] {
+                #[cfg(target_os = "macos")]
+                Source::File(source) if cloned.get(i) == Some(&true) => {
+                    sync_clone(&paths.new)?;
+                    source
+                }
                 Source::File(source) => {
+                    directory(paths.dest.parent().unwrap(), true)?;
                     let input = File::open(source).map_err(io_error(source))?;
                     prepare_replacement(input, &paths.new)?;
                     source
                 }
                 Source::Memory(bytes) => {
+                    directory(paths.dest.parent().unwrap(), true)?;
                     let mut file = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
                     file.write_all(bytes)
                         .and_then(|()| file.sync_all())

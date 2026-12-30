@@ -186,6 +186,15 @@ link → plan_artifacts → read_shared
 
 回归入口包括[单目标分支测试](../../src/build/mod.rs)、[多目标隔离、冲突与回滚测试](../../tests/cli_integration/multi_target.rs)和[写入模式测试](../../tests/cli_integration/artifact_modes.rs)。
 
+### 独立表增量构建
+
+[增量入口](../../src/build/incremental.rs)仅用于单目标、工程级 TempCommit。所有导出任务须为无附加选项的 json、messagepack 或 bin。全部表须为单来源 Collection，读取计划中来源路径不重复，且无覆盖、片段、索引、表校验器或外键。结构体同样不含外键。表及结构体字段排除校验器、外键、资源、默认值，工程不得声明资源种类。其他情况走完整流程。
+
+- 将缓存版本、包版本、生效标签、目标、完整序列化 Meta、任务名、位置和格式纳入公共摘要。再绑定表名与源文件原始字节。更改解析、校验或产物语义时同步升级 `runtime-v1`。不依赖 mtime。
+- 单源快照上限为 32 MiB 和 128 MiB 除以并发来源数两者中的较小值。未命中时直接解析同一份字节。超限、读失败或读取期间长度变化时走常规读取。预算只约束原始快照，不包含数据行、工作簿内部结构和导出缓冲。
+- 每张表只有在所有格式均可复用时才跳过行加载、逐行校验和序列化。仍链接 Meta、预留全部路径，并为命中表保留空行集合供表级调度，不允许其他任务消费其行数据。引入跨表依赖或新消费者时先收紧资格检查。发布时复核摘要，trace 的 `finish_artifacts.detail` 记录 `reused_runtime_files=N`。缺少此项表示没有复用文件。
+- [回归用例](../../tests/cli_integration/incremental.rs)覆盖源数据与模型变更、缺文件、手工编辑、损坏提示和非默认模式。
+
 ### 10.4a Build tracing / metrics
 
 当前实现不引入通用 DAG executor，但 `build_target_with_trace()` 会在阶段式 executor 的稳定边界记录轻量 trace；`build_target()` 仍作为兼容 wrapper 返回原有错误类型：

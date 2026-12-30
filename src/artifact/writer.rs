@@ -236,11 +236,42 @@ impl ArtifactSink {
         Ok(())
     }
 
+    pub(crate) fn reused_count(&self) -> usize {
+        self.inner
+            .lock_state()
+            .publication
+            .as_ref()
+            .map_or(0, Publication::reused_count)
+    }
+
+    pub(crate) fn enable_reuse(&self, target: &str) -> bool {
+        self.inner
+            .lock_state()
+            .publication
+            .as_mut()
+            .is_some_and(|p| p.enable_reuse(target))
+    }
+
+    pub(crate) fn probe_reuse(&self, outputs: &[PathBuf], recipe: &[u8]) -> bool {
+        let paths = outputs
+            .iter()
+            .map(|path| normalize_artifact_path(self.output_root.as_deref(), path))
+            .collect::<Result<Vec<_>>>();
+        let Ok(paths) = paths else {
+            return false;
+        };
+        self.inner
+            .lock_state()
+            .publication
+            .as_mut()
+            .is_some_and(|p| p.probe(&paths, recipe))
+    }
+
     pub fn create(&self, path: impl Into<PathBuf>) -> Result<ArtifactWriteStream> {
         let path = path.into();
         let normalized_path = normalize_artifact_path(self.output_root.as_deref(), &path)?;
         let conflict_key = artifact_conflict_key(self.output_root.as_deref(), &normalized_path)?;
-        let (index, temp_path, report, buffer_stage) = {
+        let (index, temp_path, report, buffer_stage, reused) = {
             let mut state = self.inner.lock_state();
             if state.closed {
                 return Err(artifact_state_error(
@@ -328,11 +359,16 @@ impl ArtifactSink {
                     .and_then(Option::as_ref)
                     .is_some_and(|(target, _)| publication.buffer_stage(target))
             });
-            (index, temp_path, report, buffer_stage)
+            let reused = state
+                .publication
+                .as_ref()
+                .and_then(|p| p.reused_size(&normalized_path));
+            (index, temp_path, report, buffer_stage, reused)
         };
 
         let target = match self.mode {
             ArtifactWriteMode::DryRun => ArtifactWriteTarget::Count,
+            ArtifactWriteMode::TempCommit if reused.is_some() => ArtifactWriteTarget::Count,
             _ if report => {
                 let parent = normalized_path.parent().unwrap_or_else(|| Path::new("."));
                 let file = fs::create_dir_all(parent)
@@ -398,9 +434,10 @@ impl ArtifactSink {
             sink: self.inner.clone(),
             mode: self.mode,
             path: normalized_path,
-            temp_path,
+            temp_path: if reused.is_some() { None } else { temp_path },
             target,
-            bytes: 0,
+            reused: reused.is_some(),
+            bytes: reused.unwrap_or_default(),
             finished: false,
             _index: index,
         })
@@ -510,11 +547,16 @@ pub struct ArtifactWriteStream {
     temp_path: Option<PathBuf>,
     pub(super) target: ArtifactWriteTarget,
     bytes: usize,
+    reused: bool,
     finished: bool,
     _index: usize,
 }
 
 impl ArtifactWriteStream {
+    pub(crate) fn reused(&self) -> bool {
+        self.reused
+    }
+
     pub fn write_all_artifact(&mut self, bytes: &[u8]) -> Result<()> {
         self.write_all(bytes)
             .map_err(|source| ConfigForgeError::WriteFile {

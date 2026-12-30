@@ -29,11 +29,39 @@ impl CsvDataReader {
         data_start_row: usize,
     ) -> Result<DataTable> {
         validate_csv_row_layout(path, header_row, data_start_row)?;
-        let mut reader = csv::ReaderBuilder::new()
+        let reader = csv::ReaderBuilder::new()
             .has_headers(false)
             .from_path(path)
             .map_err(|source| csv_read_error(path, source))?;
 
+        Self::read_records(name.into(), path, header_row, data_start_row, reader)
+    }
+
+    pub(super) fn snapshot(
+        source: &super::DataSourcePlan,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<DataTable> {
+        validate_csv_row_layout(path, source.header_row, source.data_start_row)?;
+        let reader = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_reader(bytes);
+        Self::read_records(
+            source.table_name.clone(),
+            path,
+            source.header_row,
+            source.data_start_row,
+            reader,
+        )
+    }
+
+    fn read_records(
+        name: String,
+        path: &Path,
+        header_row: usize,
+        data_start_row: usize,
+        mut reader: csv::Reader<impl std::io::Read>,
+    ) -> Result<DataTable> {
         let mut headers = None;
         let mut rows = Vec::new();
         let mut cell_sources = Vec::new();

@@ -19,3 +19,5 @@ cargo run -- --project tests/fixtures/xlsx/ConfigForge.toml --target client
 `editor-errors.xlsx` 用于 VS Code 宿主测试，Links 第三行包含错误的外键、枚举与资源引用。生成脚本同时维护正常示例 `../editor_navigation/links.xlsx` 和嵌套数据示例 `../editor_navigation/bundles.xlsx`。
 
 `nested-errors.csv` 和 `nested-errors.xlsx` 是 editor_navigation 的故障输入，用于验证重复列表元素、嵌套条件外键、枚举、资源、属性名和 JSON 尾逗号的定位与修复。工作簿由同一脚本生成，CSV 为手写输入。
+
+`unordered.xlsx` 故意倒排行列并重复同一坐标，验证读取器按物理坐标排序、重复位置取最后一个值，且忽略被覆盖的无缓存公式。

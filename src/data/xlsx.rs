@@ -22,7 +22,7 @@ use super::{DataSourceLayout, DataSourcePlan, DataTable, RowSourceMetadata};
 
 type Workbook = Xlsx<BufReader<File>>;
 type SharedWorkbook = Arc<Mutex<Option<Workbook>>>;
-type SheetCells = BTreeMap<usize, BTreeMap<usize, SheetCell>>;
+type LocatedCell = ((usize, usize), SheetCell);
 
 // Scoped to one source-read operation so subsequent builds observe saved workbooks.
 #[derive(Default)]
@@ -42,7 +42,7 @@ impl WorkbookCache {
             let mut workbooks = self.workbooks.lock().expect("workbook cache lock poisoned");
             Arc::clone(workbooks.entry(cache_key).or_default())
         };
-        let (sheet, cells) = {
+        {
             let mut workbook = workbook.lock().expect("workbook lock poisoned");
             if workbook.is_none() {
                 *workbook =
@@ -51,46 +51,98 @@ impl WorkbookCache {
                     })?);
             }
             let workbook = workbook.as_mut().expect("workbook opened");
-            let names = workbook.sheet_names();
-            let sheet = match source.sheet.as_deref() {
-                Some(sheet) if names.iter().any(|name| name == sheet) => sheet.to_owned(),
-                None if names.len() == 1 => names[0].clone(),
-                _ => {
-                    return Err(schema_error(
-                        source,
-                        path,
-                        source.sheet.as_deref(),
-                        None,
-                        None,
-                        format!(
-                            "select an existing sheet explicitly when the workbook has multiple sheets; available sheets: {}",
-                            names.join(", ")
-                        ),
-                    ));
-                }
-            };
-            let mut reader = workbook
-                .worksheet_cells_reader(&sheet)
-                .map_err(|error| read_error(source, path, Some(&sheet), error))?;
-            let mut cells = SheetCells::new();
-            while let Some(cell) = reader
-                .next_cell_with_formula_metadata()
-                .map_err(|error| read_error(source, path, Some(&sheet), error))?
-            {
+            read_sheet(workbook, source, path)
+        }
+    }
+}
+
+pub(super) fn snapshot(source: &DataSourcePlan, path: &Path, bytes: &[u8]) -> Result<DataTable> {
+    let mut workbook = Xlsx::new(std::io::Cursor::new(bytes))
+        .map_err(|error| read_error(source, path, source.sheet.as_deref(), error))?;
+    read_sheet(&mut workbook, source, path)
+}
+
+fn read_sheet<R: std::io::Read + std::io::Seek>(
+    workbook: &mut Xlsx<R>,
+    source: &DataSourcePlan,
+    path: &Path,
+) -> Result<DataTable> {
+    let names = workbook.sheet_names();
+    let sheet = match source.sheet.as_deref() {
+        Some(sheet) if names.iter().any(|name| name == sheet) => sheet.to_owned(),
+        None if names.len() == 1 => names[0].clone(),
+        _ => {
+            return Err(schema_error(
+                source,
+                path,
+                source.sheet.as_deref(),
+                None,
+                None,
+                format!(
+                    "select an existing sheet explicitly when the workbook has multiple sheets; available sheets: {}",
+                    names.join(", ")
+                ),
+            ));
+        }
+    };
+    // Normal sheets are already in physical order. Only a backwards
+    // or repeated coordinate needs sorting and last-write-wins handling.
+    let mut needs_sort = false;
+    loop {
+        let mut reader = workbook
+            .worksheet_cells_reader(&sheet)
+            .map_err(|error| read_error(source, path, Some(&sheet), error))?;
+        let mut failure = None;
+        let mut input = std::iter::from_fn(|| {
+            loop {
+                let cell = match reader.next_cell_with_formula_metadata() {
+                    Ok(Some(cell)) => cell,
+                    Ok(None) => return None,
+                    Err(error) => {
+                        failure = Some(read_error(source, path, Some(&sheet), error));
+                        return None;
+                    }
+                };
                 let row = cell.pos.0 as usize + 1;
                 if row == source.header_row || row >= source.data_start_row {
-                    cells.entry(row).or_default().insert(
-                        cell.pos.1 as usize,
+                    return Some((
+                        (row, cell.pos.1 as usize),
                         SheetCell {
                             value: cell.value.into(),
                             formula: cell.formula.is_some(),
                         },
-                    );
+                    ));
                 }
             }
-            (sheet, cells)
-        };
-        read_table(source, path, &sheet, &cells)
+        })
+        .fuse();
+        if needs_sort {
+            let cells = input.collect::<BTreeMap<_, _>>();
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            return read_table(source, path, &sheet, cells.into_iter());
+        }
+        let mut previous = None;
+        let mut ordered = input
+            .by_ref()
+            .take_while(|(coord, _)| {
+                if previous.replace(*coord).is_some_and(|old| old >= *coord) {
+                    needs_sort = true;
+                    return false;
+                }
+                true
+            })
+            .fuse();
+        let result = read_table(source, path, &sheet, &mut ordered);
+        // A malformed XML tail still takes precedence over schema errors.
+        ordered.for_each(drop);
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        if !needs_sort {
+            return result;
+        }
     }
 }
 
@@ -98,7 +150,7 @@ fn read_table(
     source: &DataSourcePlan,
     path: &Path,
     sheet: &str,
-    cells: &SheetCells,
+    cells: impl Iterator<Item = LocatedCell>,
 ) -> Result<DataTable> {
     if source.header_row == 0 || source.data_start_row <= source.header_row {
         return Err(schema_error(
@@ -112,8 +164,9 @@ fn read_table(
     }
     let mut headers = Vec::new();
     let mut seen = BTreeSet::new();
-    for (&column, cell) in cells.get(&source.header_row).into_iter().flatten() {
-        let name = cell_text(source, path, sheet, source.header_row, column, Some(cell))?;
+    let mut cells = cells.peekable();
+    while let Some(((_, column), cell)) = cells.next_if(|((row, _), _)| *row == source.header_row) {
+        let name = cell_text(source, path, sheet, source.header_row, column, cell)?;
         if name.trim().is_empty() {
             continue;
         }
@@ -174,32 +227,26 @@ fn read_table(
     let mut object_row = BTreeMap::new();
     let mut object_cells = BTreeMap::new();
     let mut first_data_row = source.header_row;
-    for (&row_number, row_cells) in cells.range(source.data_start_row..) {
-        // Formatting-only cells and entirely empty rows do not create records.
-        if !headers.iter().any(|(column, _)| {
-            row_cells.get(column).is_some_and(|cell| {
-                cell.formula
-                    || match &cell.value {
-                        Data::Empty => false,
-                        Data::String(value) => !value.is_empty(),
-                        _ => true,
-                    }
-            })
-        }) {
+    while let Some(&((row_number, _), _)) = cells.peek() {
+        let mut values = Vec::with_capacity(headers.len());
+        let mut present = false;
+        while let Some(((_, column), cell)) = cells.next_if(|((row, _), _)| *row == row_number) {
+            // Merge the ordered header and the sparse row. Unnamed columns
+            // and ObjectTable titles must not contribute errors or presence.
+            while values.len() < headers.len() && headers[values.len()].0 < column {
+                values.push(String::new());
+            }
+            if values.len() < headers.len() && headers[values.len()].0 == column {
+                let formula = cell.formula;
+                let value = cell_text(source, path, sheet, row_number, column, cell)?;
+                present |= formula || !value.is_empty();
+                values.push(value);
+            }
+        }
+        if !present {
             continue;
         }
-        let mut values = Vec::with_capacity(headers.len());
-        for (column, _) in &headers {
-            let value = cell_text(
-                source,
-                path,
-                sheet,
-                row_number,
-                *column,
-                row_cells.get(column),
-            )?;
-            values.push(value);
-        }
+        values.resize_with(headers.len(), String::new);
         if object {
             let key = values[0].trim().to_owned();
             if key.is_empty() || object_row.contains_key(&key) {
@@ -243,12 +290,9 @@ fn cell_text(
     sheet: &str,
     row: usize,
     column: usize,
-    cell: Option<&SheetCell>,
+    cell: SheetCell,
 ) -> Result<String> {
-    let Some(cell) = cell else {
-        return Ok(String::new());
-    };
-    let value = match &cell.value {
+    let value = match cell.value {
         Data::Empty if cell.formula => {
             return Err(schema_error(
                 source,
@@ -260,10 +304,19 @@ fn cell_text(
             ));
         }
         Data::Empty => String::new(),
-        Data::String(value) => value.clone(),
+        Data::String(value) => value,
         Data::Bool(value) => value.to_string(),
         Data::Int(value) => value.to_string(),
-        Data::Float(value) if value.is_finite() => value.to_string(),
+        Data::Float(value) if value.is_finite() => {
+            // Numeric XLSX cells arrive as floats even for small IDs. Only
+            // use integer formatting for an exact round-trip, including sign.
+            let integer = value as i32;
+            if f64::from(integer).to_bits() == value.to_bits() {
+                integer.to_string()
+            } else {
+                value.to_string()
+            }
+        }
         value => {
             return Err(schema_error(
                 source,

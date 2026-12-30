@@ -49,12 +49,14 @@ pub(crate) fn export_runtime_data_to_sink(
                         format: exporter.name().to_owned(),
                     };
                     let mut stream = sink.create(out_dir.join(&plan.path))?;
-                    exporter.serialize_table_to_stream(
-                        table,
-                        target_tags,
-                        &mut stream,
-                        workers,
-                    )?;
+                    if !stream.reused() {
+                        exporter.serialize_table_to_stream(
+                            table,
+                            target_tags,
+                            &mut stream,
+                            workers,
+                        )?;
+                    }
                     stream.finish()?;
                     Ok(file)
                 })();

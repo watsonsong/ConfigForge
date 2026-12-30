@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, fs, path::Path, path::PathBuf};
 
 mod artifact_plan;
 pub(crate) mod doctor;
+mod incremental;
 mod options;
 mod pipeline;
 mod plan;
@@ -332,8 +333,10 @@ fn build_target_inner(
     };
     let pipeline_output = pipeline_output?;
 
+    let reused = sink.reused_count();
+    let detail = (reused > 0).then(|| format!("reused_runtime_files={reused}"));
     let artifacts = trace
-        .record("finish_artifacts", None, || {
+        .record("finish_artifacts", detail, || {
             cpu_pool.install(|| sink.finish())
         })
         .map_err(|error| error.with_diagnostics(pipeline_output.diagnostics.clone()))?;

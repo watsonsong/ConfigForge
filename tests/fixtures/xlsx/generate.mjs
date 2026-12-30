@@ -116,3 +116,8 @@ workbook('nested-errors.xlsx', [['Bundles', [
   row(5, value('A5', 4), text('B5', '[42]'), text('C5', '{"recipients":[{"kind":"Item","key":2,"staet":"Busy"}]}')),
   row(6, value('A6', 8), text('B6', '[42,]'), text('C6', '{"recipients":[]}')),
 ]]]);
+workbook('unordered.xlsx', [['items', [
+  row(1, text('A1', 'id'), text('C1', 'name')),
+  row(7, value('A7', 2)),
+  row(3, text('C3', 'first'), formula('A3', '1'), value('A3', 1)),
+]]]);
