@@ -280,7 +280,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         self.write_record(
             &fragment.fields,
             children,
-            &format!("fragment `{}`", fragment.meta.name),
+            format_args!("fragment `{}`", fragment.meta.name),
         )
     }
 
@@ -288,7 +288,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         &mut self,
         fields: &[LinkedFieldMeta<'meta>],
         values: &ResolvedStruct,
-        context: &str,
+        context: std::fmt::Arguments<'_>,
     ) -> Result<()> {
         let tags = self.target_tags;
         let visible_fields = fields
@@ -593,7 +593,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         self.write_record(
             &struct_type.fields,
             children,
-            &format!("struct `{}`", struct_type.meta.name),
+            format_args!("struct `{}`", struct_type.meta.name),
         )
     }
 
@@ -617,7 +617,7 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         self.write_record(
             &struct_type.fields,
             children,
-            &format!("struct `{}` list element", struct_type.meta.name),
+            format_args!("struct `{}` list element", struct_type.meta.name),
         )
     }
 

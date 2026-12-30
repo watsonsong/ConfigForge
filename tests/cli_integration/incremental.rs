@@ -271,8 +271,13 @@ fn relational_misses_validate_against_real_rows_and_preserve_last_success() {
     };
     write("leaf", "1,3,1");
     assert_eq!(build(root, &[]), 3);
+    write("root", "1,0,1");
+    command(root).assert().failure();
+    write("root", "1,2,1");
+    assert_eq!(build(root, &[]), 4);
     write("child", "1,4,1");
-    assert_eq!(build(root, &[]), 2);
+    // A changed amount does not change the key observed by leaf.
+    assert_eq!(build(root, &[]), 3);
     let snapshot = || {
         ["root", "child", "leaf", "other"]
             .map(|name| fs::read(root.join(format!("out/{name}.json"))).unwrap())
@@ -609,6 +614,21 @@ fields=[{name="id",type="int"}]
     fs::write(&items, valid.replace(":1", ":9")).unwrap();
     run().assert().failure();
     fs::write(&items, valid).unwrap();
+    let labelled = config.replacen(
+        r#"fields=[{name="id",type="int"}]"#,
+        r#"fields=[{name="id",type="int"},{name="label",type="string"}]"#,
+        1,
+    );
+    fs::write(&project, labelled).unwrap();
+    fs::write(&catalog, "id,label\nID,Label\n1,first\n").unwrap();
+    assert_eq!(hits(), 0);
+    fs::write(&catalog, "id,label\nID,Label\n1,other\n").unwrap();
+    assert_eq!(hits(), 4);
+    let good = fs::read(root.join("server/catalog.json")).unwrap();
+    fs::write(&catalog, "id,label\nID,Label\n2,other\n").unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(root.join("server/catalog.json")).unwrap(), good);
+    assert_eq!(fs::read(&path).unwrap(), saved);
     let composite = config
         .replace(
             r#"fields=[{name="id",type="int",foreign_key={target_table="catalog"}}]"#,

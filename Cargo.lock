@@ -261,6 +261,7 @@ dependencies = [
  "quick-xml",
  "rayon",
  "regex",
+ "rmp",
  "rmp-serde",
  "rustix",
  "serde",

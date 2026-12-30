@@ -24,6 +24,27 @@ mod schema_doc;
 mod typescript;
 mod validation_report;
 
+/// Exercise the production stream without filesystem I/O. This opt-in
+/// entry point belongs to the benchmark harness, not the runtime API.
+#[cfg(feature = "bench-internals")]
+pub fn bench_encode(
+    table: &crate::ExportTableView<'_, '_>,
+    tags: &crate::TargetTags,
+    format: &str,
+    workers: usize,
+) -> crate::Result<usize> {
+    let encoder: &dyn crate::data_artifact::RuntimeTableFormat = match format {
+        "json" => &json::JsonDataExporter,
+        "bin" => &binary::BinaryDataExporter,
+        "messagepack" => &messagepack::MessagePackDataExporter,
+        _ => panic!("unknown benchmark format"),
+    };
+    let sink = crate::ArtifactWriter::new(crate::ArtifactWriteMode::DryRun).open_sink();
+    let mut stream = sink.create("bench")?;
+    encoder.serialize_table_to_stream(table, tags, &mut stream, workers)?;
+    Ok(stream.finish()?.bytes)
+}
+
 pub(crate) use crate::code_artifact::{
     CaseStyle, CodeEnum, CodeExportInput, CodeField, CodeFragmentPayload, CodeGenerator, CodeIndex,
     CodeModel, CodeStruct, CodeTable, CodeTableKind, CodeTypeRef, CodeWriterConfig, CodeWriterLike,

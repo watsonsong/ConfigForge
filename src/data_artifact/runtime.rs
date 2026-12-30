@@ -28,7 +28,20 @@ pub(crate) fn export_runtime_data_to_sink(
     let plans = runtime_table_plans(linked_meta, target_tags, exporter)?;
 
     // Divide the existing pool across tables. The hint never creates threads.
-    let workers = (pool.current_num_threads() / plans.len().max(1)).max(1);
+    // Reused inputs have no rows. Give their share to the tables that
+    // can actually fill an encoding window.
+    let active = if sink.reused_count() > 0 {
+        plans
+            .iter()
+            .filter(|plan| {
+                view.table(&plan.table_name)
+                    .is_some_and(|t| !t.visible_rows.is_empty())
+            })
+            .count()
+    } else {
+        plans.len()
+    };
+    let workers = (pool.current_num_threads() / active.max(1)).max(1);
     let generated_results = pool.install(|| {
         plans
             .par_iter()

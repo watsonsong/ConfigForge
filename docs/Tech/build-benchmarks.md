@@ -271,6 +271,27 @@ python3 tools/benchmark_projects.py --two-sheets --rows 50000 --rebuild --baseli
 
 `--linked` 给 Bonus.id 增加对 catalog 的固定引用，覆盖子对象与数组。第三轮修改一张引用表，检查两个目标的更新内容和未改变文件。双工作表组使用同一 XLSX 的两个混合数据页，每页各生成三种产物。按表名和目录校验六份产物及重建时间戳。发布复测沿用上一节普通工程和 GameConfig 参数，分别观察 `publication_apply`、`finish_artifacts` 和墙钟的分位数。独立同步只在部分批次记录，缺失不能解释为未落盘。
 
+### 第十一阶段复测
+
+[第十一阶段实测](../Archive/2026-12-30-encoding.md)比较独立的 Release CLI。下列命令使用第十阶段的 `BASE` 变量约定，候选版本默认为 target/release/config-forge。基线和候选用同一个脚本。第 0 对预热，余下 5 对交换启动顺序。发布单独运行多批，预检与第十阶段对比时将新版的 publication_preflight 与 publication_journal 相加。后者包含 pending 日志写入、同步和改名。
+
+```bash
+python3 tools/benchmark.py publication --publication-updates 10 --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark_projects.py --game-config ../GameConfig --game-update --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets split --catalog-update --rows 20000 --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets split --linked --target-update --rows 20000 --baseline-binary "$BASE"
+python3 tools/benchmark.py deep --output-format json --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py deep --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py deep --output-format bin --jobs 4 --repeat 6 --baseline-binary "$BASE"
+python3 tools/benchmark.py deep --output-format messagepack --jobs 4 --repeat 6 --baseline-binary "$BASE"
+```
+
+MessagePack 并行写入直接使用 rmp 0.8.15 编码标准容器头。它已由 rmp-serde 1.3.1 引入，锁文件沿用同一版本。该接口允许在行数据之前写入完整数组长度，避免把所有行暂存在内存中。升级时必须对比逐字节输出，并验证超大行的流式回退。
+
+`--catalog-update` 修改目录表中一个非键字段并核对两份目录产物的内容。两张嵌套表的四个产物都应保持内容与时间戳不变。`--target-update` 改动引用方，覆盖另一种失效方向。
+
+Unix 可独立测量受保护路径检查，避免把同步时延计入算法开销。运行 `cargo test --release --locked --lib benchmark_protected_paths -- --ignored --nocapture --test-threads=1`。输出每行按是否覆盖、样本号、原通用分支纳秒、新文件身份分支纳秒排列。相同的 4 线程池依次检查 100 组路径，每组一个正式路径、两个事务临时路径。每次互换运行顺序，去掉第 0 对预热，保留其余 50 对。
+
 ### Criterion 微基准试用
 
 保留 Python 子进程基准作为产品指标。对照需要独立启动 CLI、控制输出目录状态、复核产物与时间戳并采集进程峰值 RSS。首页同时保留首次导出和原目录重建两个口径。
@@ -293,6 +314,13 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench rules -
 ```
 
 若基线版本尚无规则组，在隔离的基线副本中放入同一份 tools/microbench。对照时使用同一 CARGO_TARGET_DIR，核对两次实际编译的主库源码路径。计时只作回归排查，仍需验证正常输入、失败诊断和落盘结果。
+
+[生成微基准](../../tools/microbench/benches/encoding.rs)复用 4 线程池和 8,192 条嵌套记录，分别计量解析、JSON、bin、MessagePack 和独立的 1 MiB SHA-256。编码使用正式生成器和 DryRun 计数流，计时包含建流与结束，不包含落盘和输入解析。只在独立工程中启用 `bench-internals`，普通构建无此入口。验证串并行输出长度后再采样，完整字节和发布行为另用 CLI 验证。旧版本缺少入口时仅复制基准工程、Cargo 特性和 bench_encode 适配函数，不替换被测实现。
+
+```bash
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench encoding -- --save-baseline before
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench encoding -- --baseline before
+```
 
 ## Rust 运行时索引基准
 

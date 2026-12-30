@@ -290,6 +290,7 @@ dependencies = [
  "quick-xml",
  "rayon",
  "regex",
+ "rmp",
  "rmp-serde",
  "rustix",
  "serde",
@@ -312,6 +313,7 @@ dependencies = [
  "config-forge",
  "criterion",
  "rayon",
+ "sha2",
 ]
 
 [[package]]

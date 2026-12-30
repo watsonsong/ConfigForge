@@ -82,6 +82,13 @@ class ProjectBenchmarkTests(unittest.TestCase):
             self.assertIn('foreign_key = {target_table = "catalog"}', config)
             self.assertEqual((linked / "data/catalog.csv").read_text().splitlines()[2:], list("01234"))
 
+    def test_catalog_update_has_separate_key_and_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_targets(root, 4, "split", True, True, True)
+            self.assertEqual((root / "data/catalog.csv").read_text().splitlines()[2:], [f"{i},original" for i in range(5)])
+            self.assertIn('name = "label"', (root / "ConfigForge.toml").read_text())
+
     def test_deep_rows_include_lists_and_changing_nested_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

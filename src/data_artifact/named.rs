@@ -107,16 +107,8 @@ impl Serialize for Rows<'_> {
                 _ => false,
             }) {
                 seq.serialize_element(&ScalarFields(row))?;
-            } else if row.iter().all(|(key, value)| {
-                matches!(value.value, DataValue::Scalar(_))
-                    || self
-                        .meta
-                        .field(key)
-                        .is_some_and(|field| can_borrow(&value.value, &field.linked_field))
-            }) {
-                seq.serialize_element(&BorrowedRow(row))?;
             } else {
-                let fields = collection_row(self.meta, row).map_err(|error| {
+                let fields = named_row(self.meta, row).map_err(|error| {
                     self.error.set(Some(error));
                     S::Error::custom("could not build collection row")
                 })?;
@@ -124,6 +116,29 @@ impl Serialize for Rows<'_> {
             }
         }
         seq.end()
+    }
+}
+
+/// Share nested field selection and structured fallback with block writers.
+pub(crate) fn named_row<'a>(
+    meta: &LinkedTableMeta<'_>,
+    row: &'a ResolvedRow,
+) -> Result<impl Serialize + 'a> {
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    enum Row<'a> {
+        Direct(BorrowedRow<'a>),
+        Converted(std::collections::BTreeMap<String, super::ExportedValue>),
+    }
+    if row.iter().all(|(key, value)| {
+        matches!(value.value, DataValue::Scalar(_))
+            || meta
+                .field(key)
+                .is_some_and(|field| can_borrow(&value.value, &field.linked_field))
+    }) {
+        Ok(Row::Direct(BorrowedRow(row)))
+    } else {
+        Ok(Row::Converted(collection_row(meta, row)?))
     }
 }
 

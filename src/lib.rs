@@ -14,6 +14,9 @@ mod data_artifact;
 mod diagnostic;
 mod frontend;
 mod generator;
+#[doc(hidden)]
+#[cfg(feature = "bench-internals")]
+pub use generator::bench_encode;
 mod meta;
 mod path_util;
 mod project;

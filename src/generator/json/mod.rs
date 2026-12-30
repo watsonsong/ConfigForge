@@ -35,15 +35,16 @@ impl RuntimeTableFormat for JsonDataExporter {
         stream: &mut ArtifactWriteStream,
         workers: usize,
     ) -> Result<()> {
-        if workers > 1
-            && table.has_verified_scalars()
-            && table
-                .visible_rows
-                .len()
-                .saturating_mul(table.visible_fields.len())
-                >= 131_072
-        {
-            return parallel::write_scalars(table, stream, workers);
+        if workers > 1 && table.meta.meta.kind == crate::TableKind::Collection {
+            let count = table.visible_rows.len();
+            let large = if table.has_verified_scalars() {
+                count.saturating_mul(table.visible_fields.len()) >= 131_072
+            } else {
+                count >= 4096 && table.resolved_table().is_some()
+            };
+            if large {
+                return parallel::write_collection(table, stream, workers);
+            }
         }
         write_named_table(table, |payload| {
             serde_json::to_writer_pretty(stream, payload)?;

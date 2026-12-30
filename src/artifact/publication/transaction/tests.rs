@@ -419,7 +419,7 @@ fn staged_mismatch_after_fresh_preparation_never_publishes() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("staged content changed"));
-    assert!(steps.contains(&"publication_preflight"));
+    assert!(steps.starts_with(&["publication_preflight", "publication_journal"]));
     assert!(!steps.contains(&"publication_apply"));
     for path in [PENDING, COMMITTED, "added", "changed"] {
         assert!(!root.join(path).exists());

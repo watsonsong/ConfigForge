@@ -50,11 +50,16 @@ fn eligible(model: &MetaModel) -> bool {
         })
 }
 
+struct Dependencies {
+    edges: Vec<Vec<usize>>,
+    columns: Vec<Option<BTreeSet<String>>>,
+}
+
 fn dependencies(
     model: &MetaModel,
     tags: &TargetTags,
     plan: &SourceReadPlan,
-) -> Option<Vec<Vec<usize>>> {
+) -> Option<Dependencies> {
     let positions = plan
         .sources()
         .iter()
@@ -98,7 +103,11 @@ fn dependencies(
     if positions.len() != edges.len() || edges.len() != plan.sources().len() {
         return None;
     }
-    Some(edges)
+    let mut columns = vec![None; edges.len()];
+    for target in edges.iter().flatten().copied().collect::<BTreeSet<_>>() {
+        columns[target] = reference_columns(model, &plan.sources()[target]);
+    }
+    Some(Dependencies { edges, columns })
 }
 
 struct Recipe {
@@ -195,8 +204,8 @@ pub(super) fn shared_related(
     {
         return None;
     }
-    let edges = dependencies(model, &tags[0], plan)?;
-    if edges.iter().all(Vec::is_empty) {
+    let graph = dependencies(model, &tags[0], plan)?;
+    if graph.edges.iter().all(Vec::is_empty) {
         return None;
     }
     let recipes = targets
@@ -211,7 +220,7 @@ pub(super) fn shared_related(
         loader,
         plan,
         pool,
-        &edges,
+        &graph,
         32 * 1024 * 1024,
         |_| Sha256::new(),
         |name, key| {
@@ -300,7 +309,7 @@ pub(super) fn prepare<'a>(
     if !workbook && !plan.sources().iter().all(|s| paths.insert(&s.path)) {
         return None;
     }
-    let edges = dependencies(model, tags, &plan)?;
+    let graph = dependencies(model, tags, &plan)?;
     let sink = context.sink;
     let pool = context.pool;
     if !sink.enable_reuse(&target.name) {
@@ -333,35 +342,67 @@ pub(super) fn prepare<'a>(
                     all
                 });
             }
-            if edges.iter().all(Vec::is_empty) {
+            if graph.edges.iter().all(Vec::is_empty) {
                 return loader.read_independent(&plan, pool, limit, |name, bytes| {
                     probe(name, recipe(name).chain_update(bytes))
                 });
             }
-            read_related(&loader, &plan, pool, &edges, limit, recipe, probe)
+            read_related(&loader, &plan, pool, &graph, limit, recipe, probe)
         })),
     })
+}
+
+// FK membership depends on the exact raw key tuples, not the other
+// columns. Include every index, even if a consumer is hidden by tags.
+// Unrecognized layouts keep the full source as the dependency.
+fn reference_columns(model: &MetaModel, source: &DataSourcePlan) -> Option<BTreeSet<String>> {
+    let table = model.table(&source.table_name)?;
+    if source.provider != DataProvider::Csv
+        || table.row_export.is_some()
+        || table.polymorphic
+        || table.indexes.is_empty()
+        || table
+            .indexes
+            .iter()
+            .any(|i| !i.filter.is_empty() || i.fields.is_empty())
+    {
+        return None;
+    }
+    let names = table
+        .indexes
+        .iter()
+        .flat_map(|idx| &idx.fields)
+        .collect::<BTreeSet<_>>();
+    if names.len() >= table.fields.len() || names.iter().any(|name| table.field(name).is_none()) {
+        return None;
+    }
+    Some(names.into_iter().cloned().collect())
 }
 
 fn read_related(
     loader: &DataLoader,
     plan: &SourceReadPlan,
     pool: &rayon::ThreadPool,
-    edges: &[Vec<usize>],
+    graph: &Dependencies,
     limit: u64,
     recipe: impl Fn(&str) -> Sha256,
     probe: impl Fn(&str, Sha256) -> bool,
 ) -> crate::Result<RawSourceData> {
+    let edges = &graph.edges;
     // Freeze all FK inputs before probing. If any snapshot is
     // unavailable there must be no partial hits or pending hints.
     let limit = limit.min(128 * 1024 * 1024 / edges.len() as u64);
     let inputs = pool.install(|| {
         plan.sources()
             .par_iter()
-            .map(|source| {
+            .enumerate()
+            .map(|(i, source)| {
                 let (path, bytes) = loader.snapshot(source, limit)?;
                 let hash: [u8; 32] = Sha256::digest(&bytes).into();
-                Some((path, bytes, hash))
+                let projection = graph.columns[i].as_ref().and_then(|names| {
+                    crate::data::CsvDataReader::key_digest(source, &bytes, names)
+                });
+                Some((path, bytes, hash, projection))
             })
             .collect::<Option<Vec<_>>>()
     });
@@ -378,7 +419,13 @@ fn read_related(
         // never values obtained by following its other references.
         let mut key = recipe(name).chain_update(inputs[i].2);
         for &to in &edges[i] {
-            key.update(inputs[to].2);
+            match inputs[to].3 {
+                Some(digest) => {
+                    key.update(b"csv-keys-v1");
+                    key.update(digest);
+                }
+                None => key.update(inputs[to].2),
+            }
         }
         if !probe(name, key) {
             stack.push(i);
@@ -406,6 +453,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn digest_preserves_composite_boundaries_and_csv_layout() {
+        let model: MetaModel = toml::from_str(
+            r#"
+            [[tables]]
+            name="catalog"
+            sources=[{path="catalog.csv",header_row=2,data_start_row=4}]
+            indexes=[{name="pair",fields=["a","b"],unique=true}]
+            fields=[{name="a",type="string"},{name="b",type="string"},{name="label",type="string"}]
+        "#,
+        )
+        .unwrap();
+        let plan = SourceReadPlan::from_meta_model(&model).unwrap();
+        let source = &plan.sources()[0];
+        let columns = reference_columns(&model, source).unwrap();
+        let digest = |csv: &str| crate::CsvDataReader::key_digest(source, csv.as_bytes(), &columns);
+        let good = digest("x,y,z\na,b,label\nA,B,L\n1,23,old\n").unwrap();
+        assert_eq!(
+            Some(good),
+            digest("x,y,z\nlabel,b,a\nL,B,A\n\"new\nlabel\",23,1\n")
+        );
+        for row in ["12,3,old", "01,23,old", "1,23,old\n1,23,old"] {
+            assert_ne!(
+                Some(good),
+                digest(&format!("x,y,z\na,b,label\nA,B,L\n{row}\n"))
+            );
+        }
+        for bad in [
+            "a,a,label\nA,B,L\n1,2,3",
+            "a,b,label\nA,B,L\n1,2",
+            "a,b,label\nA,B,L\n1,2,3,4",
+        ] {
+            assert_eq!(None, digest(&format!("x,y,z\n{bad}")));
+        }
+    }
+
+    #[test]
     fn oversized_dependency_falls_back_before_any_probe() {
         let dir = tempfile::tempdir().unwrap();
         let model: MetaModel = toml::from_str(
@@ -425,8 +508,8 @@ mod tests {
         std::fs::write(dir.path().join("parent.csv"), "id\nID\n1\n2\n").unwrap();
         let tags = TargetTags::empty();
         let plan = SourceReadPlan::from_meta_model(&model).unwrap();
-        let edges = dependencies(&model, &tags, &plan).unwrap();
-        assert_eq!(edges, vec![vec![1], vec![]]);
+        let graph = dependencies(&model, &tags, &plan).unwrap();
+        assert_eq!(graph.edges, vec![vec![1], vec![]]);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(2)
             .build()
@@ -436,7 +519,7 @@ mod tests {
             &loader,
             &plan,
             &pool,
-            &edges,
+            &graph,
             9,
             |_| Sha256::new(),
             |_, _| panic!("partial probe"),

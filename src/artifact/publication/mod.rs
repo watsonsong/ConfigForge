@@ -669,15 +669,41 @@ impl Manifest {
     }
 }
 
-fn protected_keys(paths: &BTreeSet<PathBuf>) -> Result<BTreeSet<PathBuf>> {
+// Existing files on Unix are compared by identity, even across hard links.
+// A missing destination cannot match any of them. Only resolve parent aliases
+// for the slower case that also protects a missing or non-file path.
+enum ProtectedKeys {
+    #[cfg(unix)]
+    Files(BTreeSet<(u64, u64)>),
+    Paths(BTreeSet<PathBuf>),
+}
+
+#[cfg(unix)]
+fn file_id(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::metadata(path).ok()?;
+    m.is_file().then(|| (m.dev(), m.ino()))
+}
+
+fn protected_keys(paths: &BTreeSet<PathBuf>) -> Result<ProtectedKeys> {
+    #[cfg(unix)]
+    if let Some(files) = paths.iter().map(|p| file_id(p)).collect::<Option<_>>() {
+        return Ok(ProtectedKeys::Files(files));
+    }
     paths
         .iter()
         .map(|path| artifact_conflict_key(None, path))
-        .collect()
+        .collect::<Result<_>>()
+        .map(ProtectedKeys::Paths)
 }
 
-fn check_protected(path: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
-    if protected.contains(&artifact_conflict_key(None, path)?) {
+fn check_protected(path: &Path, protected: &ProtectedKeys) -> Result<()> {
+    let overlaps = match protected {
+        #[cfg(unix)]
+        ProtectedKeys::Files(ids) => file_id(path).is_some_and(|id| ids.contains(&id)),
+        ProtectedKeys::Paths(paths) => paths.contains(&artifact_conflict_key(None, path)?),
+    };
+    if overlaps {
         return Err(conflict(path, "managed path overlaps a protected input"));
     }
     Ok(())
@@ -686,6 +712,84 @@ fn check_protected(path: &Path, protected: &BTreeSet<PathBuf>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Keep filesystem calls out of the CPU-only Criterion suite. The portable
+    // branch retains the previous identity + canonical path implementation.
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "release timing for publication path checks"]
+    fn benchmark_protected_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let input = root.join("input");
+        let out = root.join("output");
+        fs::write(&input, "protected").unwrap();
+        fs::create_dir(&out).unwrap();
+        let fast = protected_keys(&BTreeSet::from([input.clone()])).unwrap();
+        let portable = ProtectedKeys::Paths(BTreeSet::from([
+            artifact_conflict_key(None, &input).unwrap()
+        ]));
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        for update in [false, true] {
+            let destinations = (0..100)
+                .map(|i| {
+                    let path = out.join(format!("items-{i}.json"));
+                    if update {
+                        fs::write(&path, "data").unwrap();
+                    }
+                    [
+                        path,
+                        out.join(format!(".configforge-build-0123456789abcdef-{i}.new")),
+                        out.join(format!(".configforge-build-0123456789abcdef-{i}.old")),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            let timed = |keys: &ProtectedKeys| {
+                let start = std::time::Instant::now();
+                pool.install(|| {
+                    ordered_results(&destinations, |_, paths| {
+                        for path in paths {
+                            check_protected(path, keys)?;
+                        }
+                        Ok(())
+                    })
+                })
+                .unwrap();
+                start.elapsed().as_nanos()
+            };
+            for i in 0..51 {
+                let (before, after) = if i % 2 == 0 {
+                    (timed(&portable), timed(&fast))
+                } else {
+                    let after = timed(&fast);
+                    (timed(&portable), after)
+                };
+                println!("paths {update} {i} {before} {after}");
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn protected_keys_cover_hard_links_and_future_inputs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let input = tmp.path().join("input");
+        let alias = tmp.path().join("alias");
+        let missing = tmp.path().join("missing");
+        fs::write(&input, "source").unwrap();
+        fs::hard_link(&input, &alias).unwrap();
+        let files = protected_keys(&BTreeSet::from([input.clone()])).unwrap();
+        assert!(matches!(files, ProtectedKeys::Files(_)));
+        assert!(check_protected(&alias, &files).is_err());
+        check_protected(&missing, &files).unwrap();
+        let mixed = protected_keys(&BTreeSet::from([input, missing.clone()])).unwrap();
+        assert!(matches!(mixed, ProtectedKeys::Paths(_)));
+        assert!(check_protected(&missing, &mixed).is_err());
+        assert!(check_protected(&alias, &mixed).is_err());
+    }
 
     #[cfg(unix)]
     #[test]

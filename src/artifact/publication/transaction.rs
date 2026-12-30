@@ -448,8 +448,9 @@ pub(super) fn commit(
         changes,
     };
     journal.validate(root, protected, true)?;
-    save(&root.join(PENDING), &serde_json::to_vec(&journal)?)?;
     mark("publication_preflight");
+    save(&root.join(PENDING), &serde_json::to_vec(&journal)?)?;
+    mark("publication_journal");
     publish(root, &journal, journal.prepare(root, sources, mark), mark)
 }
 

@@ -56,6 +56,52 @@ impl CsvDataReader {
         Self::read_records(name, path, location, header_row, data_start_row, reader)
     }
 
+    // Match read_records' CSV settings, logical record numbering and BOM
+    // handling. Only a successfully validated full source can seed reuse.
+    pub(crate) fn key_digest(
+        source: &super::DataSourcePlan,
+        bytes: &[u8],
+        names: &BTreeSet<String>,
+    ) -> Option<[u8; 32]> {
+        use sha2::{Digest, Sha256};
+        if source.header_row == 0 || source.data_start_row <= source.header_row {
+            return None;
+        }
+        let mut reader = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_reader(bytes);
+        let mut row = csv::ByteRecord::new();
+        for _ in 0..source.header_row {
+            if !reader.read_byte_record(&mut row).ok()? {
+                return None;
+            }
+        }
+        let columns = names
+            .iter()
+            .map(|name| {
+                let mut matches = row
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, v)| *v == name.as_bytes());
+                let (index, _) = matches.next()?;
+                matches.next().is_none().then_some(index)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let mut hash = Sha256::new();
+        let mut number = source.header_row;
+        while reader.read_byte_record(&mut row).ok()? {
+            number += 1;
+            if number >= source.data_start_row {
+                for &col in &columns {
+                    let value = row.get(col)?;
+                    hash.update((value.len() as u64).to_le_bytes());
+                    hash.update(value);
+                }
+            }
+        }
+        Some(hash.finalize().into())
+    }
+
     pub(super) fn snapshot(
         source: &super::DataSourcePlan,
         path: &Path,

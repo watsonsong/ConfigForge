@@ -4,24 +4,29 @@
 use std::io::{self, Write};
 
 use rayon::prelude::*;
-use serde::Serializer;
+use serde::{Serialize, Serializer};
 use serde_json::ser::{Formatter, PrettyFormatter};
 
 use crate::{
     Result,
-    data::{DataTable, ExportTableView, VisibleRow},
+    data::{ExportTableView, VisibleRow},
 };
 
 const BLOCK_BYTES: usize = 512 * 1024;
 
 // Only the owning task writes to the stream. A fixed window bounds scratch
 // memory independently of the number of rows, string length and thread count.
-pub(super) fn write_scalars(
+pub(super) fn write_collection(
     view: &ExportTableView<'_, '_>,
     out: &mut impl Write,
     workers: usize,
 ) -> Result<()> {
-    let block_rows = (16384 / view.visible_fields.len().max(1)).max(1);
+    let block_rows = if view.has_verified_scalars() {
+        (16384 / view.visible_fields.len().max(1)).max(1)
+    } else {
+        // Nested arrays can expand considerably in the pretty format.
+        512
+    };
     let width = workers
         .min(8)
         .min(view.visible_rows.len().div_ceil(block_rows));
@@ -35,16 +40,28 @@ pub(super) fn write_scalars(
         .map_err(serde_json::Error::io)?;
 
     let mut first = true;
-    for window in view.visible_rows.chunks(width * block_rows) {
+    for (window_index, window) in view.visible_rows.chunks(width * block_rows).enumerate() {
         let sizes = buffers
             .par_iter_mut()
             .zip(window.par_chunks(block_rows))
-            .map(|(buffer, rows)| {
+            .enumerate()
+            .map(|(index, (buffer, rows))| {
                 let mut dest = buffer.as_mut_slice();
-                encode(view.table, rows, &mut dest).map(|()| BLOCK_BYTES - dest.len())
+                encode(
+                    view,
+                    (window_index * width + index) * block_rows,
+                    rows,
+                    &mut dest,
+                )
+                .map(|()| BLOCK_BYTES - dest.len())
             })
             .collect::<Vec<_>>();
-        for ((rows, buffer), size) in window.chunks(block_rows).zip(&buffers).zip(sizes) {
+        for (index, ((rows, buffer), size)) in window
+            .chunks(block_rows)
+            .zip(&buffers)
+            .zip(sizes)
+            .enumerate()
+        {
             if !first {
                 out.write_all(b",").map_err(serde_json::Error::io)?;
             }
@@ -54,10 +71,12 @@ pub(super) fn write_scalars(
                     .write_all(&buffer[..len])
                     .map_err(serde_json::Error::io)?,
                 // The slice filled up. No bytes from this block have been written.
-                Err(e) if e.io_error_kind() == Some(io::ErrorKind::WriteZero) => {
-                    encode(view.table, rows, out)?;
+                Err(crate::ConfigForgeError::Serialize(e))
+                    if e.io_error_kind() == Some(io::ErrorKind::WriteZero) =>
+                {
+                    encode(view, (window_index * width + index) * block_rows, rows, out)?;
                 }
-                Err(e) => return Err(e.into()),
+                Err(e) => return Err(e),
             }
         }
     }
@@ -65,7 +84,17 @@ pub(super) fn write_scalars(
     Ok(())
 }
 
-fn encode(table: &DataTable, rows: &[VisibleRow], out: &mut impl Write) -> serde_json::Result<()> {
+fn encode(
+    view: &ExportTableView<'_, '_>,
+    start: usize,
+    rows: &[VisibleRow],
+    out: &mut impl Write,
+) -> Result<()> {
+    let resolved = if view.has_verified_scalars() {
+        None
+    } else {
+        Some(view.resolved_row_slice()?)
+    };
     // Match the surrounding object and array depth. Serde handles all keys,
     // values, escaping and the layout of sparse or empty row objects.
     let mut format = PrettyFormatter::new();
@@ -80,7 +109,12 @@ fn encode(table: &DataTable, rows: &[VisibleRow], out: &mut impl Write) -> serde
             .begin_array_value(out, index == 0)
             .map_err(serde_json::Error::io)?;
         let mut serializer = serde_json::Serializer::with_formatter(&mut *out, format.clone());
-        serializer.collect_map(table.rows[row.row_index].iter())?;
+        if let Some(values) = resolved {
+            crate::data_artifact::named_row(view.meta, &values[start + index])?
+                .serialize(&mut serializer)?;
+        } else {
+            serializer.collect_map(view.table.rows[row.row_index].iter())?;
+        }
     }
     Ok(())
 }
@@ -89,10 +123,62 @@ fn encode(table: &DataTable, rows: &[VisibleRow], out: &mut impl Write) -> serde
 mod tests {
     use super::*;
     use crate::{
-        DataRow, DataSet, MetaModel, TargetTags,
+        DataRow, DataSet, DataTable, MetaModel, TargetTags,
         data_artifact::write_named_table,
         validation::{TargetValidation, validate_batched_export},
     };
+
+    #[test]
+    fn resolved_windows_preserve_nested_bytes_overflow_and_tail_order() {
+        let model=MetaModel::from_toml_str(r#"
+            [[structs]]
+            name="Child"
+            fields=[{name="id",type="int"},{name="name",type="string"},{name="secret",type="int",export=false}]
+            [[structs]]
+            name="Parent"
+            fields=[{name="children",type="Child[]"}]
+            [[tables]]
+            name="items"
+            sources=[{path="items.csv"}]
+            fields=[{name="id",type="int"},{name="value",type="Parent"}]
+        "#).unwrap();
+        let linked = model.link().unwrap();
+        let tags = TargetTags::empty();
+        let rows = (0..4103)
+            .map(|i| {
+                let text = if i == 1789 {
+                    "x".repeat(BLOCK_BYTES + 1)
+                } else {
+                    format!("text-{i}")
+                };
+                let mut row = DataRow::from([("id".into(), format!("{i:05}"))]);
+                if i % 5 != 0 {
+                    row.insert(
+                        "value".into(),
+                        serde_json::json!({"children":[{"id":i,"name":text,"secret":77}]})
+                            .to_string(),
+                    );
+                }
+                row
+            })
+            .collect();
+        let data = DataSet::new(vec![DataTable::new("items", rows)]);
+        let view = crate::TypedExportView::for_target(&linked, &data, &tags).unwrap();
+        let table = view.table("items").unwrap();
+        let expected = serde_json::to_vec_pretty(
+            &crate::data_artifact::build_exported_table_payload(table).unwrap(),
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap()
+            .install(|| write_collection(table, &mut out, 3))
+            .unwrap();
+        assert_eq!(expected.len(), out.len());
+        assert!(expected == out);
+    }
 
     #[test]
     fn windows_match_pretty_json_including_overflow_sparse_and_escaped_rows() {
@@ -145,11 +231,11 @@ mod tests {
             write_named_table(view, |payload| Ok(serde_json::to_vec_pretty(payload)?)).unwrap();
         pool.install(|| {
             let mut bytes = Vec::new();
-            write_scalars(view, &mut bytes, 3).unwrap();
+            write_collection(view, &mut bytes, 3).unwrap();
             assert_eq!(bytes.len(), expected.len());
             assert!(bytes == expected);
             let mut small = [0u8; 100];
-            let error = write_scalars(view, &mut small.as_mut_slice(), 3).unwrap_err();
+            let error = write_collection(view, &mut small.as_mut_slice(), 3).unwrap_err();
             assert!(matches!(error, crate::ConfigForgeError::Serialize(_)));
         });
     }

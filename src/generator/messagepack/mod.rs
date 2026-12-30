@@ -31,13 +31,93 @@ impl RuntimeTableFormat for MessagePackDataExporter {
         table: &ExportTableView<'_, '_>,
         _target_tags: &TargetTags,
         stream: &mut ArtifactWriteStream,
-        _workers: usize,
+        workers: usize,
     ) -> Result<()> {
+        if workers > 1
+            && table.meta.meta.kind == crate::TableKind::Collection
+            && table.resolved_table().is_some()
+            && table.visible_rows.len() >= 4096
+            && let Ok(count) = u32::try_from(table.visible_rows.len())
+        {
+            return write_blocks(table, stream, count, workers);
+        }
         write_named_table(table, |payload| {
             rmp_serde::encode::write_named(stream, payload)
                 .map_err(|source| ConfigForgeError::SerializeMessagePack { source })
         })
     }
+}
+
+fn encode_error(source: rmp_serde::encode::Error) -> ConfigForgeError {
+    ConfigForgeError::SerializeMessagePack { source }
+}
+
+// MessagePack sequences have a length prefix and no element separators.
+// Only the owner writes the envelope and commits blocks, in visible order.
+fn write_blocks(
+    table: &ExportTableView<'_, '_>,
+    out: &mut impl std::io::Write,
+    count: u32,
+    workers: usize,
+) -> Result<()> {
+    use rayon::prelude::*;
+    use rmp::encode::{ValueWriteError, write_array_len, write_map_len, write_str};
+    let rows = table.resolved_row_slice()?;
+    let header = (|| -> std::result::Result<(), ValueWriteError> {
+        write_map_len(out, 2)?;
+        write_str(out, "meta")?;
+        write_map_len(out, 1)?;
+        write_str(out, "name")?;
+        write_str(out, &table.meta.meta.name)?;
+        write_str(out, "rows")?;
+        write_array_len(out, count)?;
+        Ok(())
+    })();
+    header.map_err(|e| encode_error(e.into()))?;
+
+    const ROWS: usize = 1024;
+    const BYTES: usize = 256 * 1024;
+    let width = workers.min(8).min(rows.len().div_ceil(ROWS));
+    let mut buffers = (0..width).map(|_| vec![0; BYTES]).collect::<Vec<_>>();
+    for window in rows.chunks(width * ROWS) {
+        let results = buffers
+            .par_iter_mut()
+            .zip(window.par_chunks(ROWS))
+            .map(|(buf, chunk)| {
+                let mut dst = buf.as_mut_slice();
+                write_rows(table, chunk, &mut dst).map(|()| BYTES - dst.len())
+            })
+            .collect::<Vec<_>>();
+        for ((chunk, buf), result) in window.chunks(ROWS).zip(&buffers).zip(results) {
+            match result {
+                Ok(len) => out
+                    .write_all(&buf[..len])
+                    .map_err(|e| encode_error(ValueWriteError::InvalidDataWrite(e).into()))?,
+                // A fixed slice can fill up. Never publish a partial block.
+                Err(ConfigForgeError::SerializeMessagePack {
+                    source:
+                        rmp_serde::encode::Error::InvalidValueWrite(
+                            ValueWriteError::InvalidDataWrite(e)
+                            | ValueWriteError::InvalidMarkerWrite(e),
+                        ),
+                }) if e.kind() == std::io::ErrorKind::WriteZero => write_rows(table, chunk, out)?,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_rows(
+    table: &ExportTableView<'_, '_>,
+    rows: &[crate::data::ResolvedRow],
+    out: &mut impl std::io::Write,
+) -> Result<()> {
+    for row in rows {
+        rmp_serde::encode::write_named(out, &crate::data_artifact::named_row(table.meta, row)?)
+            .map_err(encode_error)?;
+    }
+    Ok(())
 }
 
 impl ArtifactGenerator for MessagePackDataExporter {
@@ -85,6 +165,59 @@ mod tests {
     };
 
     use super::MessagePackDataExporter;
+
+    #[test]
+    fn parallel_nested_messages_match_serial_with_large_strings_and_short_writes() {
+        let model=MetaModel::from_toml_str(r#"
+            [[structs]]
+            name="Child"
+            fields=[{name="id",type="int"},{name="text",type="string"},{name="hidden",type="string",export=false}]
+            [[tables]]
+            name="items"
+            sources=[{path="items.csv"}]
+            fields=[{name="id",type="int"},{name="list",type="Child[]"}]
+        "#).unwrap();
+        let linked = model.link().unwrap();
+        let tags = TargetTags::empty();
+        let rows = (0..4101)
+            .map(|i| {
+                let text = if i == 2081 {
+                    "z".repeat(300_000)
+                } else {
+                    format!("row-{i}")
+                };
+                let mut row = crate::DataRow::from([("id".into(), format!("{i:06}"))]);
+                if i % 3 != 0 {
+                    row.insert(
+                        "list".into(),
+                        serde_json::json!([{"id":i,"text":text,"hidden":"no"}]).to_string(),
+                    );
+                }
+                row
+            })
+            .collect();
+        let data = crate::DataSet::new(vec![DataTable::new("items", rows)]);
+        let view = crate::TypedExportView::for_target(&linked, &data, &tags).unwrap();
+        let table = view.table("items").unwrap();
+        let expected = MessagePackDataExporter.test_bytes(table, &tags).unwrap();
+        let mut bytes = Vec::new();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap();
+        pool.install(|| super::write_blocks(table, &mut bytes, 4101, 3))
+            .unwrap();
+        assert_eq!(bytes.len(), expected.len());
+        assert!(bytes == expected);
+        let mut short = [0u8; 100];
+        let error = pool
+            .install(|| super::write_blocks(table, &mut short.as_mut_slice(), 4101, 3))
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            crate::ConfigForgeError::SerializeMessagePack { .. }
+        ));
+    }
 
     #[test]
     fn preserves_expanded_struct_nested_map() {
