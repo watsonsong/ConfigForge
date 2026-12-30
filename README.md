@@ -46,14 +46,18 @@ python3 tools/distribution/try_sword.py
 
 ## Build performance
 
-The first workload checks keys, references and group totals. The second emits three data formats and code for two languages in one build.
+Exporting 10,000,000 CSV rows to JSON with 4 workers took a median of 7.81 s (range 6.79–22.63 s), with a median peak RSS of 5.61 GiB. Each row holds three integers except in the long-text test, which uses two integers and ten 259-byte strings.
 
-| Workload | Serial | 4 workers |
-| --- | --- | --- |
-| Keys, references, group sums + JSON | 1.27 s | 0.60 s |
-| JSON + bin + MessagePack + Rust + TypeScript | 2.60 s | 1.23 s |
+| Workload | Tables × rows | Serial | 4 workers | Peak RSS | Rows/s | Output |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keys, references, group sums + JSON | 100 × 1,000 | 0.95 s | 0.60 s | 71.6 MiB | 165,707 | 7.0 MiB |
+| JSON + bin + MessagePack + Rust + TypeScript | 100 × 1,000 | 3.22 s | 1.58 s | 71.0 MiB | 63,270 | 10.5 MiB |
+| Long text + JSON | 10 × 1,000 | 1.34 s | 0.49 s | 85.7 MiB | 20,212 | 27.1 MiB |
+| Single table → JSON | 1 × 1,000,000 | 0.83 s | 0.85 s | 594.3 MiB | 1,176,794 | 72.4 MiB |
+| Multiple tables → JSON | 200 × 10,000 | 3.44 s | 2.34 s | 1.13 GiB | 854,317 | 140.9 MiB |
+| Multiple tables → JSON | 100 × 100,000 | 31.27 s | 7.81 s | 5.61 GiB | 1,280,852 | 714.2 MiB |
 
-<sub>Apple M5 Pro · macOS 26.6.2 · 7f74fbf · 100 × 1000 CSV rows · Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only. [Samples](tools/docs/benchmark.json)</sub>
+<sub>Apple M5 Pro · macOS 26.6.2 · cae6b39 · Local release build. Medians of five runs after one warm-up, including CLI startup and first publication. RSS and throughput use 4 workers. JSON digests matched across runs. Other formats were excluded from the digest check. [Samples](tools/docs/benchmark.json) · [Method](docs/Tech/build-benchmarks.md) · [Stage breakdown](docs/Archive/2026-12-30-export.md)</sub>
 
 <!-- /generated:sword -->
 

@@ -67,9 +67,6 @@
 .impact{background:var(--mint);padding:16px;border-radius:10px}
 .impact output{font-weight:750;color:#095d56;margin-left:auto}
 .impact select{max-width:100%;border:1px solid #96c6bd;border-radius:6px;background:white;padding:6px}
-#home table{font-size:16px}
-#home td:first-child{width:66%}
-#home td:not(:first-child){font-family:var(--mono);white-space:nowrap}
 #home summary{color:var(--teal);cursor:pointer}
 
 #refGroups:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:start;gap:10px;width:100%}

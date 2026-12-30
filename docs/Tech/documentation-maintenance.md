@@ -61,7 +61,7 @@ python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
 
 运行 `npm run docs:cli --prefix tools/docs` 核对 CLI 与声明，输出 `target/documentation-coverage.json`。标准工程的首页反查记录由 [references.mjs](../../tools/docs/references.mjs) 调用配套 CLI 生成。修改示例后在仓库根目录执行 `node tools/docs/references.mjs`，检查变化，重建手册。反查只展示 client 的直接引用，查询其他目标时需重新执行。
 
-[基准样本](../../tools/docs/benchmark.json)保存测量所用提交、机器、程序摘要、每组秒数和 JSON 集合摘要。依照[基准方法](build-benchmarks.md)，对 heavy 和 multi 分别以 `--jobs 1 4 --repeat 6 --verify-json` 执行。记录原始 JSONL，丢弃各组首轮并取其余五轮中位数。页面展示基准版本，发布构建不重新计时。多格式场景只对比 JSON 摘要，不据此声称所有语言产物相同。
+[基准样本](../../tools/docs/benchmark.json)供中英文 README、离线首页和分章首页共用。[更新步骤与统计口径](build-benchmarks.md#更新公开样本)覆盖校验、多格式、长文本及百万至千万行 CSV。发布构建不重新计时。
 
 ### 首次启用与重试
 

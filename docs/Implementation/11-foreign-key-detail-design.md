@@ -97,7 +97,7 @@
 
 ## 11.7 Validation 执行设计
 
-[foreign_key.rs](../../src/validation/foreign_key.rs) 保留 full 与 target 两个入口。[visibility](../../src/validation/foreign_key/visibility.rs) 检查源和目标字段可见性，[cache](../../src/validation/foreign_key/cache.rs) 在一次校验内按目标表、索引和视图范围复用键集合。Target 缓存只包含可见行。[rows](../../src/validation/foreign_key/rows.rs) 调度单键和复合键检查。单键直接借用源行原始文本查询目标集合，仅判空时去除首尾空白。[list](../../src/validation/foreign_key/list.rs) 处理列表元素，[diagnostics](../../src/validation/foreign_key/diagnostics.rs) 构造错误。
+[foreign_key.rs](../../src/validation/foreign_key.rs) 保留 full 与 target 两个入口。[visibility](../../src/validation/foreign_key/visibility.rs) 检查源和目标字段可见性，[cache](../../src/validation/foreign_key/cache.rs) 在一次校验内按目标表、索引和视图范围复用键集合。Target 缓存只包含可见行。[rows](../../src/validation/foreign_key/rows.rs) 调度单键和复合键检查。目标键集合按可见行数预留容量。单键和复合键各分量均借用归一化表中的原文，缓存只存活于本次校验。源端用相同的文本顺序查询，仅判空时去除首尾空白。[list](../../src/validation/foreign_key/list.rs) 处理列表元素，[diagnostics](../../src/validation/foreign_key/diagnostics.rs) 构造错误。
 
 ### 11.7.1 接入位置
 

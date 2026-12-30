@@ -20,7 +20,7 @@ function showcase(en) {
   const lookup = code(query);
   const result = code('sword.attack') + ' → **' + attack + '**';
   const error = code('field.range_violation');
-  const {rows,words,setup,rowCount} = measurements(en);
+  const {headers,rows,intro,method,setup,sampleLabel,rowCount,heavyTime,parallel} = measurements(en);
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');
   const commands = [swordCommand, swordRead('lua')].join('\n');
@@ -30,7 +30,7 @@ function showcase(en) {
   return [
     '**['+exports+']('+t('#核心能力','#features')+')** · **['+checks+']('+t('#查询内置校验器','#browse-built-in-validators')+')**' +
       ' · **['+rowCount.toLocaleString('en-US')+t(' 行校验与 JSON 导出实测',' rows validated and exported to JSON')+
-      ' · '+rows[0][2]+' ('+words[5]+')]('+t('#构建性能','#build-performance')+')**',
+      ' · '+heavyTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
     '## ' + t('一把铁剑，从表格到游戏','One iron sword, from spreadsheet to game'),
     table([t('步骤','Step'), t('道具','Item')+' '+id+' · '+name],[
       [t('定义 DSL','Define the DSL'), code(field)+' · '+code(landingCfs.match(/primary unique index [^;]+;/)[0])],
@@ -52,10 +52,10 @@ function showcase(en) {
       'From the repository root with Rust and Python 3.9+, run the following. The script extracts the DSL and CSV into a temporary directory and tests export, rejection and recovery. With Lua installed it also runs the [generated lookup](tools/distribution/cases/read_sword.lua).'),
     '```sh\ncargo build --locked\npython3 tools/distribution/try_sword.py\n```',
     '## '+t('构建性能','Build performance'),
-    t('第一组检查主键、跨表引用和各组的数量合计，第二组一次生成三种数据格式和两种语言的代码。',
-      'The first workload checks keys, references and group totals. The second emits three data formats and code for two languages in one build.'),
-    table(words.slice(3,6),rows),
-    '<sub>'+setup+' · '+words[6]+' ['+words[8]+'](tools/docs/benchmark.json)</sub>'
+    intro,
+    table(headers,rows),
+    '<sub>'+setup+' · '+method+' ['+sampleLabel+'](tools/docs/benchmark.json) · ['+
+      t('复测方法','Method')+'](docs/Tech/build-benchmarks.md) · ['+t('阶段分析','Stage breakdown')+'](docs/Archive/2026-12-30-export.md)</sub>'
   ].join('\n\n');
 }
 

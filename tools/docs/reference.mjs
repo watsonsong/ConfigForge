@@ -171,35 +171,63 @@ export function measurements(en) {
   const bench = JSON.parse(read('tools/docs/benchmark.json'));
   const median = values => {
     if (values.length !== 6 || values.some(n => !Number.isFinite(n) || n <= 0)) throw Error('Bad benchmark samples');
-    return values.slice(1).sort((a,b)=>a-b)[2].toFixed(2);
+    return values.slice(1).sort((a,b)=>a-b)[2];
   };
-  const rows = ['heavy','multi'].map(key => {
-    const samples = bench.samples[key];
-    const name = key === 'heavy' ? (en ? 'Keys, references, group sums + JSON' : '主键、外键、分组求和与 JSON') :
-      'JSON + bin + MessagePack + Rust + TypeScript';
-    return [name, median(samples[1]) + ' s', median(samples[4]) + ' s'];
+  const count = value => value.toLocaleString('en-US');
+  const size = bytes => bytes >= 2**30 ? (bytes / 2**30).toFixed(2)+' GiB' : (bytes / 2**20).toFixed(1)+' MiB';
+  const names = {
+    heavy: en ? 'Keys, references, group sums + JSON' : '主键、外键、分组求和与 JSON',
+    multi: 'JSON + bin + MessagePack + Rust + TypeScript',
+    text: en ? 'Long text + JSON' : '长文本与 JSON',
+    million: en ? 'Single table → JSON' : '单表 → JSON',
+    large: en ? 'Multiple tables → JSON' : '多表 → JSON',
+    'ten-million': en ? 'Multiple tables → JSON' : '多表 → JSON'
+  };
+  const serial = en ? 'Serial' : '串行';
+  const parallel = en ? '4 workers' : '4 线程';
+  const headers = en ? ['Workload','Tables × rows',serial,parallel,'Peak RSS','Rows/s','Output'] :
+    ['构建内容','表数 × 每表行数',serial,parallel,'峰值 RSS','行/秒','产物大小'];
+  const rows = Object.entries(names).map(([key,name]) => {
+    const sample = bench.samples[key];
+    const seconds = median(sample[4].seconds);
+    const throughput = Math.round(sample.tables * sample.rows / seconds);
+    return [name, count(sample.tables)+' × '+count(sample.rows), median(sample[1].seconds).toFixed(2)+' s',
+      seconds.toFixed(2)+' s', size(median(sample[4].peak_rss_bytes)), count(throughput), size(sample.artifact_bytes)];
   });
-  const words = en ? ['Build measurements','Export types','Validators','Workload','Serial','4 workers',
-    'Release build, median CLI wall time after one warm-up and five measured runs. Includes writing output. JSON digests matched. Local measurements only.',
-    'Reproduce from the source checkout','Samples'] :
-    ['实际构建耗时','导出类型','内置校验器','构建内容','串行','4 线程',
-    'Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。',
-    '从源码复测','采样记录'];
-  const setup = `${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision} · ${bench.tables} × ${bench.rows} ${en?'CSV rows':'行 CSV'}`;
-  return {rows, words, setup, rowCount:bench.tables * bench.rows};
+  const heavy = bench.samples.heavy;
+  const biggest = bench.samples['ten-million'];
+  const volume = count(biggest.tables * biggest.rows);
+  const times = biggest[4].seconds.slice(1);
+  const range = Math.min(...times).toFixed(2)+'–'+Math.max(...times).toFixed(2)+' s';
+  const time = median(biggest[4].seconds).toFixed(2)+' s';
+  const rss = size(median(biggest[4].peak_rss_bytes));
+  const intro = en ?
+    `Exporting ${volume} CSV rows to JSON with 4 workers took a median of ${time} (range ${range}), with a median peak RSS of ${rss}. Each row holds three integers except in the long-text test, which uses two integers and ten 259-byte strings.` :
+    `4 线程将 ${volume} 行 CSV 导出为 JSON，耗时中位数为 ${time}（五轮范围 ${range}），峰值 RSS 中位数为 ${rss}。长文本组每行含两个整数和十个 259 字节字符串，其余各组均为三列整数。`;
+  const method = en ?
+    'Local release build. Medians of five runs after one warm-up, including CLI startup and first publication. RSS and throughput use 4 workers. JSON digests matched across runs. Other formats were excluded from the digest check.' :
+    '本机 Release 构建，预热一次后取五次中位数，含 CLI 启动与首次写盘。峰值 RSS 和吞吐量取 4 线程结果。各轮仅核对 JSON 摘要，结果一致。';
+  const setup = `${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision}`;
+  return {headers, rows, intro, method, setup, sampleLabel:en?'Samples':'采样记录',
+    rowCount:heavy.tables * heavy.rows, heavyTime:median(heavy[4].seconds).toFixed(2)+' s', parallel, cases:Object.keys(names)};
 }
 
 export function evidence(en) {
-  const {rows, words, setup} = measurements(en);
-  return `<h2>${words[0]}</h2>
-    <p>${inventory.generators} ${words[1]} · ${rules.length} ${words[2]}</p>
-    <table><thead><tr><th>${words[3]}</th><th>${words[4]}</th><th>${words[5]}</th></tr></thead><tbody>${rows.map(row=>'<tr><td>'+row.join('</td><td>')+'</td></tr>').join('')}</tbody></table>
+  const {headers, rows, intro, method, setup, sampleLabel, cases} = measurements(en);
+  return `<h2>${en?'Build performance':'构建性能'}</h2>
+    <p>${inventory.generators} ${en?'export types':'导出类型'} · ${rules.length} ${en?'validators':'内置校验器'}</p>
+    <p>${intro}</p>
+    <table class="measurements"><thead><tr><th>${headers.join('</th><th>')}</th></tr></thead><tbody>${rows.map(row=>
+      '<tr>'+row.map((cell,i)=>`<td data-label="${headers[i]}">${cell}</td>`).join('')+'</tr>').join('')}</tbody></table>
     <aside class="measureNote">
       <div><b>${en?'Setup':'测试环境'}</b>${setup}</div>
-      <div><b>${en?'Method':'测量方式'}</b>${words[6]}</div>
+      <div><b>${en?'Method':'测量方式'}</b>${method}</div>
     </aside>
-    <details><summary>${words[7]}</summary><pre>cargo build --release --locked
-python3 tools/benchmark.py heavy --jobs 1 4 --repeat 6 --verify-json
-python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
-    <a href="https://github.com/watsonsong/ConfigForge/blob/main/tools/docs/benchmark.json">${words[8]} ↗</a></details>`;
+    <details><summary>${en?'Reproduce from the source checkout':'从源码复测'}</summary>
+    <p>${en?'Check available memory before running the largest case.':'运行千万行场景前请先检查可用内存。'}</p>
+    <pre>cargo build --release --locked
+for case in ${cases.join(' ')}; do
+  python3 tools/benchmark.py "$case" --jobs 1 4 --repeat 6 --verify-json
+done</pre>
+    <a href="https://github.com/watsonsong/ConfigForge/blob/main/tools/docs/benchmark.json">${sampleLabel} ↗</a></details>`;
 }

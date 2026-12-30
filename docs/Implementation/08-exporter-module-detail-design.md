@@ -148,13 +148,15 @@ ObjectTable source layout、校验限制和 code artifact 表达分别记录在 
 
 ## 8.5 共享表视图
 
-Data artifact toolkit 不应直接解释 raw `DataRow` 中的 JSON 字符串或 dotted path。当前实现通过：
+Data artifact toolkit 不应直接解释 raw `DataRow` 中的 JSON 字符串或 dotted path。完整解析视图的读取路径如下。
 
 ```text
 TypedExportView -> ExportTableView::resolved_rows()
   -> ResolvedValue
   -> ExportedValue
 ```
+
+仅当校验阶段已逐行验证字段与导出文本完全一致时，JSON 与 MessagePack 可从[已分批校验的视图](05-data-module-detail-design.md#标量大表的分批校验)按可见行顺序直接序列化标量文本。生成器无需重新解释类型或过滤字段。
 
 这样可保证：
 

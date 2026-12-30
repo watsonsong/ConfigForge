@@ -227,6 +227,18 @@ h3:target{background:#fff1b6}
 @media(max-width:540px){header:has(.findDocs){gap:6px}.wordmark{font-size:14px}.modes{gap:6px}.findDocs{font-size:13px}.docFinder .finderTop button{padding:5px 7px}}
 @media(max-width:355px){.wordmark img{display:none}}
 @media print{.findDocs,.codeTools,.docFinder{display:none}.codePanel pre,.codePanel pre span{background:white;color:#102d45;white-space:pre-wrap}}
+.measurements{width:100%;font-variant-numeric:tabular-nums}
+.measurements :is(td,th){min-width:0;padding:10px 8px;text-align:right;white-space:nowrap}
+.measurements :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:normal}
+.measurements td:nth-child(4),.measurements td:nth-child(5){color:#075e5a;font-weight:650;background:#f2faf8}
+@media screen and (max-width:850px){
+  .measurements thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  .measurements tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+  .measurements tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid #cee4e2;border-radius:10px;overflow:hidden}
+  .measurements td{border:0;text-align:left;padding:6px 12px}
+  .measurements td:first-child{grid-column:1/-1;font-weight:700;background:#edf6f5}
+  .measurements td:not(:first-child):before{display:block;content:attr(data-label);color:#526779;font-size:12px;font-weight:400}
+}
 .measureNote{color:#526779;font:400 14px/1.65 system-ui,sans-serif;margin:14px 0 18px}
 .measureNote div{display:grid;grid-template-columns:5em 1fr;gap:6px;margin:4px 0}
 .measureNote b{font-weight:600;color:#405d70}
@@ -321,9 +333,6 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 .impact{background:var(--mint);padding:16px;border-radius:10px}
 .impact output{font-weight:750;color:#095d56;margin-left:auto}
 .impact select{max-width:100%;border:1px solid #96c6bd;border-radius:6px;background:white;padding:6px}
-#home table{font-size:16px}
-#home td:first-child{width:66%}
-#home td:not(:first-child){font-family:var(--mono);white-space:nowrap}
 #home summary{color:var(--teal);cursor:pointer}
 
 #refGroups:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:start;gap:10px;width:100%}
@@ -912,16 +921,20 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
   </section>
   <section class="explore">
     <small>BENCHMARK　/　标准负载</small>
-    <h2>实际构建耗时</h2>
+    <h2>构建性能</h2>
     <p>14 导出类型 · 34 内置校验器</p>
-    <table><thead><tr><th>构建内容</th><th>串行</th><th>4 线程</th></tr></thead><tbody><tr><td>主键、外键、分组求和与 JSON</td><td>1.27 s</td><td>0.60 s</td></tr><tr><td>JSON + bin + MessagePack + Rust + TypeScript</td><td>2.60 s</td><td>1.23 s</td></tr></tbody></table>
+    <p>4 线程将 10,000,000 行 CSV 导出为 JSON，耗时中位数为 7.81 s（五轮范围 6.79–22.63 s），峰值 RSS 中位数为 5.61 GiB。长文本组每行含两个整数和十个 259 字节字符串，其余各组均为三列整数。</p>
+    <table class="measurements"><thead><tr><th>构建内容</th><th>表数 × 每表行数</th><th>串行</th><th>4 线程</th><th>峰值 RSS</th><th>行/秒</th><th>产物大小</th></tr></thead><tbody><tr><td data-label="构建内容">主键、外键、分组求和与 JSON</td><td data-label="表数 × 每表行数">100 × 1,000</td><td data-label="串行">0.95 s</td><td data-label="4 线程">0.60 s</td><td data-label="峰值 RSS">71.6 MiB</td><td data-label="行/秒">165,707</td><td data-label="产物大小">7.0 MiB</td></tr><tr><td data-label="构建内容">JSON + bin + MessagePack + Rust + TypeScript</td><td data-label="表数 × 每表行数">100 × 1,000</td><td data-label="串行">3.22 s</td><td data-label="4 线程">1.58 s</td><td data-label="峰值 RSS">71.0 MiB</td><td data-label="行/秒">63,270</td><td data-label="产物大小">10.5 MiB</td></tr><tr><td data-label="构建内容">长文本与 JSON</td><td data-label="表数 × 每表行数">10 × 1,000</td><td data-label="串行">1.34 s</td><td data-label="4 线程">0.49 s</td><td data-label="峰值 RSS">85.7 MiB</td><td data-label="行/秒">20,212</td><td data-label="产物大小">27.1 MiB</td></tr><tr><td data-label="构建内容">单表 → JSON</td><td data-label="表数 × 每表行数">1 × 1,000,000</td><td data-label="串行">0.83 s</td><td data-label="4 线程">0.85 s</td><td data-label="峰值 RSS">594.3 MiB</td><td data-label="行/秒">1,176,794</td><td data-label="产物大小">72.4 MiB</td></tr><tr><td data-label="构建内容">多表 → JSON</td><td data-label="表数 × 每表行数">200 × 10,000</td><td data-label="串行">3.44 s</td><td data-label="4 线程">2.34 s</td><td data-label="峰值 RSS">1.13 GiB</td><td data-label="行/秒">854,317</td><td data-label="产物大小">140.9 MiB</td></tr><tr><td data-label="构建内容">多表 → JSON</td><td data-label="表数 × 每表行数">100 × 100,000</td><td data-label="串行">31.27 s</td><td data-label="4 线程">7.81 s</td><td data-label="峰值 RSS">5.61 GiB</td><td data-label="行/秒">1,280,852</td><td data-label="产物大小">714.2 MiB</td></tr></tbody></table>
     <aside class="measureNote">
-      <div><b>测试环境</b>Apple M5 Pro · macOS 26.6.2 · 7f74fbf · 100 × 1000 行 CSV</div>
-      <div><b>测量方式</b>Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。</div>
+      <div><b>测试环境</b>Apple M5 Pro · macOS 26.6.2 · cae6b39</div>
+      <div><b>测量方式</b>本机 Release 构建，预热一次后取五次中位数，含 CLI 启动与首次写盘。峰值 RSS 和吞吐量取 4 线程结果。各轮仅核对 JSON 摘要，结果一致。</div>
     </aside>
-    <details><summary>从源码复测</summary><pre>cargo build --release --locked
-python3 tools/benchmark.py heavy --jobs 1 4 --repeat 6 --verify-json
-python3 tools/benchmark.py multi --jobs 1 4 --repeat 6 --verify-json</pre>
+    <details><summary>从源码复测</summary>
+    <p>运行千万行场景前请先检查可用内存。</p>
+    <pre>cargo build --release --locked
+for case in heavy multi text million large ten-million; do
+  python3 tools/benchmark.py "$case" --jobs 1 4 --repeat 6 --verify-json
+done</pre>
     <a href="https://github.com/watsonsong/ConfigForge/blob/main/tools/docs/benchmark.json">采样记录 ↗</a></details>
   </section>
   <section class="explore" id="case-gallery">
@@ -5065,6 +5078,7 @@ assets/icons/classes/warrior.png</code></pre>
 <h3 id="design-5-exportview">ExportView</h3>
 <p>ExportView 表示一个目标的可见数据范围。加载阶段先按生效标签选择 override 并合并数据，随后按<a href="#design-5-52-exportview-过滤规则">过滤规则</a>确定可见表、字段、行和 Fragment。不同目标可以使用不同的覆盖数据。</p>
 <p>需要数据的目标在归一化后建立<a href="https://github.com/watsonsong/ConfigForge/blob/main/src/data/export_view.rs">类型化导出视图 <code>TypedExportView</code></a>。每张可见表的 <code>VisibleRow</code> 把过滤后的行映射回归一化表，<code>ResolvedTable</code> 保存与它对齐的类型化值，包括 struct、list、color、vector 和 active fragment。归一化填入的默认值保留来源标记。过滤条件、普通及复合 FK、override 和 record key 保留各自的文本语义。唯一性检查比较类型化标量，数组 FK 逐元素检查。</p>
+<p>对<a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Implementation/05-data-module-detail-design.md#标量大表的分批校验">符合条件的标量大表</a>，JSON 和 MessagePack 导出可以逐批释放已校验的解析值。唯一性检查、外键和分组求和仍覆盖所有可见行。即使两行分属不同批次，整数键 <code>01</code> 和 <code>1</code> 仍触发重复诊断，外键仍按原文匹配。求和保持组内输入顺序，失败或警告保留相关行和来源。</p>
 <p>顶层字段解析失败时，其他可用值仍可参与诊断。校验通过后，所有数据产物只读共享 <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Implementation/06-validation-module-detail-design.md">已校验导出视图 <code>ValidatedExportView</code></a>。阻塞性错误只允许报告任务读取诊断，MetaOnly 分支仍独立执行。</p>
 <h2 id="design-5-52-exportview-过滤规则">5.2 ExportView 过滤规则</h2>
 <p>表、字段和 override source 使用 <code>export_when</code> 匹配 effective target tags；collection 行使用 <code>row_export</code> 匹配数据行中的 tags。</p>

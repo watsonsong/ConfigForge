@@ -58,7 +58,7 @@ Raw 数据保留源文本、诊断位置与显式 key policy：
 - [row_source.rs](../../src/data/row_source.rs) 中的 `RowSource` 按行保存物理行号和 `Option<Box<RowSourceTrace>>`。只有覆盖已有行时才分配被替换行的来源记录。来源序号、路径、工作表、Fragment 列表和角色通过 `Arc<RowSourceMetadata>` 共享。写共享字段时由 `Arc::make_mut` 分离当前行。CellSourceInfo 仍保存字段的物理行列与列名。
 - Rust 调用方可继续传 `Vec<RowSourceInfo>` 给 `DataTable::new_with_sources` 和 `new_with_sources_and_cells`。相邻且来源字段完全相同的记录共享元数据，保留路径原始写法。`DataTable.row_sources` 的类型改为 `Vec<RowSource>`，`row_source()` 和 `ResolvedFieldSource.row_source` 返回 `Option<&RowSource>`。直接字段访问可用，显式类型标注和构造表字面量时需更新。用 `RowSource::from(info)` 转入，或 `RowSourceInfo::from(row)` 将借用的行来源还原为独立记录。用 `row.replaces.as_deref()` 获取 `Option<&RowSourceTrace>`。
 - CSV / XLSX Collection 按来源共享路径、sheet 和字段到物理列号的映射，CellSourceRow 记录物理行号。覆盖行整体替换来源，合并时统一改用计划路径。ObjectTable 和显式传入的来源保留逐字段映射。
-- 诊断按字段或最近的父路径读取单个位置。DataTable::cell_source 仍返回借用引用，首次借用时缓存该行完整映射。直接修改映射会让该行脱离共享布局。公开的 cell_sources 元素类型变为 CellSourceRow，使用结构体字面量的 Rust 调用方可对原有映射调用 .into()，或继续使用 new_with_sources_and_cells。
+- 诊断按字段或最近的父路径读取单个位置。DataTable::cell_source 仍返回借用引用，首次借用时通过 `OnceLock<Arc<Cells>>` 缓存该行完整映射。未访问的行无需内嵌映射结构。克隆后共享已缓存映射，直接修改时通过 `Arc::make_mut` 分离当前行。公开的 cell_sources 元素类型变为 CellSourceRow，使用结构体字面量的 Rust 调用方可对原有映射调用 .into()，或继续使用 new_with_sources_and_cells。
 - `RawSourceData` 拥有读取后的 `DataSet`，不持有 Meta 引用。[归一化与校验](06-validation-module-detail-design.md)继续使用 `DataSet`，由入口选择[全量或目标范围](../Design/05-data-validation.md#51-数据视图)。
 
 Resolved 数据提供共享类型解释：
@@ -73,9 +73,17 @@ Resolved 数据提供共享类型解释：
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSource。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。
 - 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。
 - 行值采用写时复制。修改或释放原始表不影响已有的来源快照。只要仍有单元格引用，整行原文（包括未导出的列）都会保留。RawText 的比较和调试输出仅使用当前单元格。
-- 生产按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
+- 默认按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 
 Validation 和 generator 优先读 resolved values；FK、unique/index、record key 遵守 [key policy](../../src/validation/key_policy.rs)，不能隐式改成 typed key canonicalization。
+
+### 标量大表的分批校验
+
+[构建入口](10-build-module-detail-design.md#105-metaanddata-export-task-编排)选用命名字段输出时，[校验入口](../../src/validation/entry.rs)允许普通外键和内置表级 `sum`。模型中存在字段校验器或其他显式校验器时，保留完整视图供规则读取。其余情况按表判定。
+
+1. [目标视图](../../src/data/export_view.rs)沿用可见行和字段过滤。至少 4,096 条可见行的 Collection 才尝试分批。允许普通索引和字段唯一约束。dense、区间索引、Fragment、默认值、资源或复杂字段仍需完整解析。
+2. 每批最多 2,048 行，保留原行下标，复用常规解析和行级检查。逐行核对字段数、字段名、顺序、标量类型和导出原文。任一不符、解析失败或校验出现诊断，丢弃试算结果，按原路径重新解析和校验整表，以保留错误分组和物理位置。
+3. 全部批次通过后，视图仅保留可见行索引、字段和原表引用。再对整张可见表执行唯一性与索引检查，随后执行跨表外键和求和。需使用类型化数字时按原字段声明重新解析该值，保留整数宽度、符号和浮点语义。[命名字段序列化](../../src/data_artifact/named.rs)按可见行顺序借用已核对的文本。原始数据、来源与可见行仍随数据量增长，回退时还需要完整解析表。公开的视图构造入口保持完整解析。
 
 ## 5.5 CSV/XLSX reader
 

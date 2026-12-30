@@ -30,6 +30,10 @@
 
 ## 性能测量
 
+- [复杂表内存与校验优化实测](2026-12-30-validation.md) · [逐轮记录](2026-12-30-validation.json)
+
+- [发布与大表内存优化实测](2026-12-30-optimization.md) · [逐次测量](2026-12-30-optimization.json)
+- [CSV 导出规模和发布成本](2026-12-30-export.md) — 千万行内存与吞吐、首次发布和日常改表。
 - [phase-0011](phase-0011.md) — Heavy validation and artifact publication measurements.
 - [phase-0012](phase-0012.md) — million-row and multi-table scaling regression.
 - [phase-0013](phase-0013.md) — CSV source allocation and collection buffer reuse.

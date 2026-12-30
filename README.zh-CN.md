@@ -46,14 +46,18 @@ python3 tools/distribution/try_sword.py
 
 ## 构建性能
 
-第一组检查主键、跨表引用和各组的数量合计，第二组一次生成三种数据格式和两种语言的代码。
+4 线程将 10,000,000 行 CSV 导出为 JSON，耗时中位数为 7.81 s（五轮范围 6.79–22.63 s），峰值 RSS 中位数为 5.61 GiB。长文本组每行含两个整数和十个 259 字节字符串，其余各组均为三列整数。
 
-| 构建内容 | 串行 | 4 线程 |
-| --- | --- | --- |
-| 主键、外键、分组求和与 JSON | 1.27 s | 0.60 s |
-| JSON + bin + MessagePack + Rust + TypeScript | 2.60 s | 1.23 s |
+| 构建内容 | 表数 × 每表行数 | 串行 | 4 线程 | 峰值 RSS | 行/秒 | 产物大小 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 主键、外键、分组求和与 JSON | 100 × 1,000 | 0.95 s | 0.60 s | 71.6 MiB | 165,707 | 7.0 MiB |
+| JSON + bin + MessagePack + Rust + TypeScript | 100 × 1,000 | 3.22 s | 1.58 s | 71.0 MiB | 63,270 | 10.5 MiB |
+| 长文本与 JSON | 10 × 1,000 | 1.34 s | 0.49 s | 85.7 MiB | 20,212 | 27.1 MiB |
+| 单表 → JSON | 1 × 1,000,000 | 0.83 s | 0.85 s | 594.3 MiB | 1,176,794 | 72.4 MiB |
+| 多表 → JSON | 200 × 10,000 | 3.44 s | 2.34 s | 1.13 GiB | 854,317 | 140.9 MiB |
+| 多表 → JSON | 100 × 100,000 | 31.27 s | 7.81 s | 5.61 GiB | 1,280,852 | 714.2 MiB |
 
-<sub>Apple M5 Pro · macOS 26.6.2 · 7f74fbf · 100 × 1000 行 CSV · Release 构建，预热一次后取五次 CLI 总耗时中位数，含写盘。不同并发度的 JSON 摘要一致。仅代表本机样例。 [采样记录](tools/docs/benchmark.json)</sub>
+<sub>Apple M5 Pro · macOS 26.6.2 · cae6b39 · 本机 Release 构建，预热一次后取五次中位数，含 CLI 启动与首次写盘。峰值 RSS 和吞吐量取 4 线程结果。各轮仅核对 JSON 摘要，结果一致。 [采样记录](tools/docs/benchmark.json) · [复测方法](docs/Tech/build-benchmarks.md) · [阶段分析](docs/Archive/2026-12-30-export.md)</sub>
 
 <!-- /generated:sword -->
 

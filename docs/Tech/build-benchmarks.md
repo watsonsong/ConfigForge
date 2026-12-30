@@ -1,5 +1,7 @@
 # CLI 构建性能基线
 
+[发布与大表内存优化实测](../Archive/2026-12-30-optimization.md)记录单项对照、端到端结果、样本与正确性检查。
+
 在 macOS 或 Linux 上使用 Python 3.9+ 运行 [benchmark.py](../../tools/benchmark.py)。脚本只使用标准库，按场景在临时目录生成确定性的 TOML 与 CSV。每次采样都启动独立 CLI 进程，结束后移除临时工程。先验证场景，再测量正式规模。
 
 ```bash
@@ -20,6 +22,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | long-default | 5 × 2,000 | id 和 11 个空列，使用 53 字节 UTF-8 字符串默认值 |
 | medium | 100 × 1,000 | 常规 CSV 导出 |
 | large | 200 × 10,000 | 多表调度与内存 |
+| ten-million | 100 × 100,000 | 3,000 万个整数单元格，检查千万行多表 CSV 导出 JSON 的耗时和进程峰值 |
 | wide | 1 × 1,000 | 每行 500 个整数字段 |
 | million | 1 × 1,000,000 | 单表序列化与内存 |
 | heavy | 100 × 1,000 | 主键、99 个引用同一索引的 FK、每表 10 组 sum |
@@ -30,12 +33,32 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 
 `publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮内容变化的文件集合符合预期，并核对其余文件的修改时间，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
 
-默认三列整数并导出 JSON。`width` 按叶子字段数计，nested 的 12 个叶子字段对应 CSV 两列。`--smoke` 缩小到最多两表、每表 20 行。large、million 建议在有足够内存的独立机器上单独运行。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
+默认三列整数并导出 JSON。`width` 按叶子字段数计，nested 的 12 个叶子字段对应 CSV 两列。`--smoke` 缩小到最多两表、每表 20 行。large、million、ten-million 建议在有足够内存的独立机器上逐个运行。千万行组在本机约需 6 GiB 进程内存，另需为系统、输入、暂存和正式产物预留空间。先用 --smoke 验证环境。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
 
 每行 JSON 记录 CLI 墙钟秒数、子进程峰值 RSS 字节数、完整 BuildTrace（阶段毫秒数可能重叠）、正式产物数量与总字节数、报告及 stderr 字节数。输入大小包含工程配置与 CSV。产物大小为构建后存量，无变更时仍包含已有文件。input_blocks 和 output_blocks 来自 wait4 的系统 I/O 计数，受缓存和平台支持影响，零值不能证明没有读写。需要物理读写字节时另用平台 I/O profiler。
 
 比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
 
+
+## 更新公开样本
+
+先构建 Release，在同一台机器上顺序测量。下例保留原始记录以便复查。用实际 CPU 名称替换示例值，确认构建所用源码与记录的提交一致。
+
+```bash
+cargo build --release --locked
+python3 tools/agent_work.py run --keep -- sh -ec '
+  for scenario in heavy multi text million large ten-million; do
+    python3 tools/benchmark.py "$scenario" --jobs 1 4 --repeat 6 --verify-json > "$AGENT_WORK/$scenario.jsonl"
+  done
+  python3 tools/benchmark_report.py "$AGENT_WORK" --revision "$(git rev-parse --short HEAD)" \
+    --cpu "Apple M5 Pro" --rustc "$(rustc -V)" > "$AGENT_WORK/benchmark.json"
+  cp "$AGENT_WORK/benchmark.json" tools/docs/benchmark.json
+'
+npm run docs:build --prefix tools/docs
+npm run docs:check --prefix tools/docs
+```
+
+[汇总脚本](../../tools/benchmark_report.py)按场景和并发度保留六轮耗时、峰值 RSS、四个子阶段耗时及共同的规模、产物字节数和 JSON 指纹。缺轮、混用二进制、正式规模变化或摘要不一致都会失败。运行 `python3 tools/test_benchmark_report.py` 检查汇总。第 0 轮仅预热，页面分别取后五轮墙钟时间和峰值的中位数。吞吐量用输入总行数除以未舍入的 4 线程墙钟中位数，多格式构建只计一次输入。输出大小含全部正式产物。JSON 指纹仅覆盖 JSON 文件。
 
 ## 跨并发度复测
 
@@ -49,6 +72,15 @@ done
 ```
 
 每个方向分别去掉 sample 0，再按场景和 jobs 合并。多峰内存分布应同时报告各档实测值及出现次数，避免把两档之间的中位数当作典型内存需求。阶段 RSS 另行采样，避免将采样开销混入性能对照。
+
+## 复杂表规模对照
+
+[第二阶段实测](../Archive/2026-12-30-validation.md)包含逐项对照、真实发布和诊断校验。仅 `heavy` 支持 `--heavy-shape 表数 每表行数` 和 `--interleave-ids`。后者将各表 ID 改为 1、N、2、N−1 等交错顺序，保持键集合及外键关系。默认规模和顺序不变。额外负载不并入公开基线。
+
+```bash
+python3 tools/benchmark.py heavy --heavy-shape 4 250000 --interleave-ids --heavy-rules all --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
+python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --jobs 4 --repeat 4 --verify-json --baseline-binary "$BASELINE"
+```
 
 ## 分离校验和发布成本
 

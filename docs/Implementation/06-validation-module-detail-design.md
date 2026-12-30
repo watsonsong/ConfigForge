@@ -32,10 +32,12 @@ Target 主路径：
 1. 建立 ExportValidationView，按 tags/export_when/row_export 过滤 table、field、row，构建 resolved companion。
 2. 收集各表基础报告，pool 版本稳定合并。
 3. 在同一 target view 上执行 FK，编译并执行 registry validators。
-4. 资源校验按 kind 和引用文本复用解析结果，在类型化字段上补齐 canonical ref，保留原始来源。
+4. 资源校验仍先构造解析器并验证配置。按表和目标计算一次基础资源路径，无资源且无 Fragment 时跳过行遍历。激活 Fragment 的行按其声明重新计算路径。按 kind 和引用文本复用解析结果，在类型化字段上补齐 canonical ref，保留原始来源。
 5. 补充 source trace、raw record key 和关联声明位置，稳定排序，再执行 warning/error gate。
 
 `validate_target_for_export` 将结果分为 `TargetValidation::Valid(ValidatedExportView)` 和 `Rejected(ValidationReport)`。只有成功分支可以构造数据任务输入。对外的校验入口保持原有 Result 与报告契约。前置配置和 source 错误不保证形成完整报告。
+
+构建内部的 `validate_named_export` 可将前两步合并为[分批解析与校验](05-data-module-detail-design.md#标量大表的分批校验)。只有逐批通过相同行级校验、无诊断且导出文本已核对的表才可释放解析值。类型支持、唯一性和索引检查仍在完整的可见行范围执行。其他表继续保留完整视图。后续步骤和成功、失败分支共用同一入口。
 
 Full 入口用于库调用的完整数据集校验；普通 CLI 按选定 target 构建，没有独立 validate 子命令。
 
@@ -45,7 +47,7 @@ Build 和引用查询使用 `normalize_owned_data_set_with_pool` 消费原始 Da
 
 ValidationContext 持有 linked Meta、可选 owned tags、归一化后 DataSet 的借用和 ExportValidationView。Meta 与 Data 生命周期分开，避免绑定 owned source 数据的生命周期。
 
-`ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。完整解析的非 Struct 列在逐行基础类型和必填检查前，先尝试首行的字段位置。位置存在且字段名相符时，可复用已成功解析的非空值。缺列、位置偏移、部分解析及 Struct 按原路径逐格检查。unique、FK 和显式校验器独立执行。
+`ExportValidationView` 是 `TypedExportView` 的兼容名称。ExportTableView 借用归一化表，默认缓存与可见行对齐的 ResolvedTable。DataSet 按表和字段路径记录填入默认值的行号，视图用它恢复 DefaultValue 来源。顶层字段解析失败时记录该字段的错误，同一行其他成功值仍可查询，部分结果不能交给生成器。完整解析的非 Struct 列在逐行基础类型和必填检查前，先尝试首行的字段位置。位置存在且字段名相符时，可复用已成功解析的非空值。缺列、位置偏移、部分解析及 Struct 按原路径逐格检查。unique、FK 和显式校验器独立执行。
 
 主要访问方式如下。
 
@@ -54,11 +56,11 @@ ValidationContext 持有 linked Meta、可选 owned tags、归一化后 DataSet 
 - resolved_path_value：fragment / nested struct path。
 - field_source：关联 resolved trace 和 raw cell location。
 
-视图内部的 `TableResolution` 明确区分 `Unprepared`、`Resolved`、`Partial` 与 `Failed`。full / target 构造保留首次 resolve 的成功结果或原始错误，不再通过 `.ok()` 丢弃失败。表级校验仍先收集基础字段错误；仅在这些检查无 error 时补充保存的 resolve 错误，避免同一失败被重复报告，并继续执行后续 table / FK / Asset / registry 检查。解析失败时仍允许 raw fallback 收集其他问题，不改成提前 `?` 阻断。
+视图内部的 `TableResolution` 明确区分 `Unprepared`、`VerifiedScalars`、`Resolved`、`Partial` 与 `Failed`。full / target 构造保留首次 resolve 的成功结果或原始错误，不再通过 `.ok()` 丢弃失败。表级校验仍先收集基础字段错误；仅在这些检查无 error 时补充保存的 resolve 错误，避免同一失败被重复报告，并继续执行后续 table / FK / Asset / registry 检查。解析失败时仍允许 raw fallback 收集其他问题，不改成提前 `?` 阻断。
 
 公开的 `ExportTableView::new(..., Option<ResolvedTable>)` 与 resolved accessors 保持兼容：`Some` 表示已准备，`None` 表示尚未准备；只有这类显式未准备视图在表级检查需要时调用 resolver，生产构造出的失败视图不会再次解析。对外的 `resolved_table()` 仍返回 `Option<&ResolvedTable>`，内部不再依靠这个 accessor 推断失败原因。
 
-VisibleRow.row_index 指向原始 DataTable 下标。full 和 target 共用表级检查。唯一字段和复合索引通过 `unique_key` 读取解析后的标量，命中时跳过原始单元格查找，表解析失败时单独解析相应键分量，保留首条记录位置。值检查按行收集错误，内置向量和颜色复用 DataResolver 的字段解析。结构体、fragment、FK 通过 `ValidationErrors` 汇总独立检查的结构化诊断，统一补齐来源后稳定排序。
+VisibleRow.row_index 指向原始 DataTable 下标。full 和 target 共用表级检查。单列整数唯一键先将可见值写入临时 `Vec<u64>`，原地排序并检查相邻值，不改变原行序。每列只有一个整数域，符号位不影响相等性。遇到重复、缺值或类型不符时，释放数组，再按原行序生成诊断。常规唯一字段和复合索引通过 `unique_key` 读取解析后的标量，命中时跳过原始单元格查找，表解析失败时单独解析相应键分量，保留首条记录位置。值检查按行收集错误，内置向量和颜色复用 DataResolver 的字段解析。结构体、fragment、FK 通过 `ValidationErrors` 汇总独立检查的结构化诊断，统一补齐来源后稳定排序。
 
 ## 6.4 Registry 编译与执行
 
@@ -78,6 +80,8 @@ ValidatorMeta 使用公共 kind、name、desc、severity、message、export_when
 required/type/enum/unique/FK 当前由基础流程或专门模块执行，不是从便捷字段生成的 registry implicit validators。`kind = "unique"`、`kind = "foreign_key"` 不是当前有效的显式配置。
 
 [numeric.rs](../../src/validation/builtins/numeric.rs) 负责读取 resolved scalar、保留 TOML 数值类型、整数溢出检查和混合比较。未解析的视图可按字段声明读取 raw cell。`range` 与 `sum` 直接消费 Number。`compare`、`cross_table_compare` 和 `monotonic` 复用 ComparisonKey。每行只提取一次排序键，数字缺失排在有效数字之前，相同键按原行号排序。字符串、枚举、条件匹配和分组保留标量导出文本语义。GroupedRows 的单字段键通过 Cow 借用字段名对应的导出文本，缺少现成文本时才分配。顶层字段可回退到原始单元格，缺失的嵌套路径仍按空串处理。多字段分组和区间缓存继续持有完整键。
+
+[标量求和](../../src/validation/builtins/sum.rs)在至少 4,096 条可见行时先按原顺序累计每组总数，复用同一个分组键构造器、检查加法和边界判断。任何输入问题、溢出或阈值违反都重新执行原分组逻辑，以便收集所有错误、警告及关联位置。列表成员继续按原路径处理。仅当计划内有多条规则、全部为内置求和、视图包含分批校验表且有多个工作线程时，使用构建线程池按规则并行。每条规则独立生成诊断并套用模板，按声明顺序汇总，最后统一稳定排序。其他规则继续共享串行校验缓存。
 
 ## 6.5 Target-aware 规则
 

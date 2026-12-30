@@ -22,6 +22,7 @@ CASES = {
     "long-default": (5, 2000, 12),
     "medium": (100, 1000, 3),
     "large": (200, 10000, 3),
+    "ten-million": (100, 100000, 3),
     "wide": (1, 1000, 500),
     "million": (1, 1000000, 3),
     "heavy": (100, 1000, 3),
@@ -32,7 +33,7 @@ CASES = {
 }
 
 
-def generate(root, case, tables, rows, width, rules="all"):
+def generate(root, case, tables, rows, width, rules="all", interleave=False):
     data = root / "data"
     data.mkdir()
     meta = ['[project]', 'name = "bench"', 'input = "data"',
@@ -45,7 +46,7 @@ def generate(root, case, tables, rows, width, rules="all"):
     if case in ("nested", "short-default", "long-default"):
         generate_trace_inputs(data, meta, case, tables, rows, width)
     else:
-        generate_scalar_inputs(data, meta, case, tables, rows, width, rules)
+        generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave)
     (root / "ConfigForge.toml").write_text("\n".join(meta) + "\n")
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
@@ -84,7 +85,7 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
                 writer.writerow([row + 1, *suffix])
 
 
-def generate_scalar_inputs(data, meta, case, tables, rows, width, rules):
+def generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave):
     names = ["id", "bucket", "amount"] + [f"extra{i}" for i in range(width - 3)]
     header = (",".join(names) + "\n") * 2
     suffix = ",".join(["1"] * (width - 2))
@@ -95,7 +96,9 @@ def generate_scalar_inputs(data, meta, case, tables, rows, width, rules):
         with (data / f"{name}.csv").open("w") as csv:
             csv.write(header)
             for row in range(rows):
-                csv.write(f"{row + 1},{row % 10},{suffix}\n")
+                # Interleave low and high IDs without allocating a shuffled list.
+                key = (rows - row // 2 if row % 2 else row // 2 + 1) if interleave else row + 1
+                csv.write(f"{key},{row % 10},{suffix}\n")
         meta.extend(['[[tables]]', f'name = "{name}"', f'sources = [{{ path = "{name}.csv" }}]'])
         if case == "heavy":
             meta.extend(['primary_index = "by_id"', '[[tables.indexes]]',
@@ -228,6 +231,10 @@ def main():
                         help="Check JSON paths and contents across jobs and samples outside the CLI timer")
     parser.add_argument("--rss-ms", type=int, default=0,
                         help="Sample child RSS with ps at this interval (0 disables sampling)")
+    parser.add_argument("--heavy-shape", type=int, nargs=2, metavar=("TABLES", "ROWS"),
+                        help="Heavy only: override the table count and rows per table")
+    parser.add_argument("--interleave-ids", action="store_true",
+                        help="Heavy only: alternate low and high IDs in each table")
     parser.add_argument("--heavy-rules", choices=["index", "fk", "sum", "grouped", "all"],
                         help="Heavy only: keep indexes and select additional checks")
     parser.add_argument("--publication-updates", type=int, metavar="N",
@@ -239,8 +246,10 @@ def main():
         parser.error("--verify-json requires a build that publishes JSON")
     if args.dry_run and (args.case not in ("medium", "heavy") or args.publication_updates is not None):
         parser.error("--dry-run requires medium or heavy without --publication-updates")
-    if args.heavy_rules and args.case != "heavy":
-        parser.error("--heavy-rules requires heavy")
+    if (args.heavy_rules or args.heavy_shape or args.interleave_ids) and args.case != "heavy":
+        parser.error("heavy options require heavy")
+    if args.heavy_shape and min(args.heavy_shape) < 1:
+        parser.error("--heavy-shape requires positive counts")
     if args.rss_ms < 0:
         parser.error("rss-ms must be nonnegative")
     if min(*args.jobs, args.repeat) < 1:
@@ -250,6 +259,8 @@ def main():
         binaries.insert(0, args.baseline_binary.resolve())
     digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries}
     tables, rows, width = CASES[args.case]
+    if args.heavy_shape:
+        tables, rows = args.heavy_shape
     if args.smoke:
         tables, rows = min(2, tables), 20
     updates = args.publication_updates
@@ -265,7 +276,7 @@ def main():
             for binary in (binaries if sample % 2 == 0 else reversed(binaries)):
                 with tempfile.TemporaryDirectory() as directory:
                     root = Path(directory).resolve()
-                    size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all")
+                    size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all", args.interleave_ids)
                     iterations = 3 if updates else (2 if args.case == "unchanged" else 1)
                     changed_tables = set()
                     previous = {}
@@ -282,6 +293,8 @@ def main():
                             metrics["variant"] = "candidate" if binary == binaries[-1] else "baseline"
                         if args.case == "heavy":
                             metrics["heavy_rules"] = args.heavy_rules or "all"
+                            if args.interleave_ids:
+                                metrics["interleave_ids"] = True
                         if args.verify_json or updates or (
                             args.baseline_binary and not args.dry_run and args.case not in ("multi", "errors")
                         ):

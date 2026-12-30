@@ -1,0 +1,69 @@
+# Copyright (c) 2026 ConfigForge contributors
+# SPDX-License-Identifier: Apache-2.0
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from benchmark import CASES, generate
+from benchmark_report import STAGES, WORKLOADS, collect
+
+
+class HeavyInputTest(unittest.TestCase):
+    def test_interleaving_preserves_id_set_and_foreign_keys(self):
+        for rows in (1, 6, 7):
+            with self.subTest(rows=rows), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                generate(root, "heavy", 2, rows, 3, interleave=True)
+                source, target = sorted((root / "data").glob("*.csv"))
+                self.assertEqual(source.read_bytes(), target.read_bytes())
+                ids = [int(line.split(",")[0]) for line in source.read_text().splitlines()[2:]]
+                self.assertEqual(sorted(ids), list(range(1, rows + 1)))
+                if rows > 1:
+                    self.assertEqual(ids[:2], [1, rows])
+
+
+class BenchmarkReportTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        for case in WORKLOADS:
+            tables, rows, width = CASES[case]
+            self.records = [
+                dict(case=case, tables=tables, rows=rows, width=width, jobs=jobs, sample=i,
+                     iteration=0, binary_sha256="a"*64, artifacts_sha256="b"*64,
+                     input_bytes=100, artifacts=tables, artifact_bytes=300, platform="test",
+                     seconds=6-i, peak_rss_bytes=jobs*100+i,
+                     trace=dict(stages=[dict(name=name, status="succeeded", duration_ms=i)
+                                        for name in STAGES]))
+                for i in reversed(range(6)) for jobs in (4, 1)
+            ]
+            self.file = self.directory / f"{case}.jsonl"
+            self.save()
+
+    def save(self):
+        self.file.write_text("\n".join(map(json.dumps, self.records)))
+
+    def collect(self):
+        return collect(self.directory, "rev", "cpu", "rustc")
+
+    def test_preserves_warmup_and_sample_order_by_job(self):
+        samples = self.collect()["samples"]["ten-million"]
+        self.assertEqual(samples["4"]["peak_rss_bytes"], list(range(400, 406)))
+        self.assertEqual(samples["1"]["validate_data_ms"], list(range(6)))
+
+    def test_rejects_mixed_or_incomplete_series(self):
+        for changes in (dict(sample=0), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
+                        dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
+            with self.subTest(changes=changes):
+                original = self.records[0]
+                self.records[0] = dict(original, **changes)
+                self.save()
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.records[0] = original
+
+
+if __name__ == "__main__":
+    unittest.main()

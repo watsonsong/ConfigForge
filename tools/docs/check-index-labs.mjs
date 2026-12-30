@@ -360,6 +360,14 @@ const browser = process.env.CHROME || (process.platform === 'darwin'
 async function exerciseReader(edition, flags) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
+  if (['Manual','en','zh-CN'].includes(edition)) {
+    const table = pick('.measurements');
+    const rows = [...table.tBodies[0].rows];
+    if (rows.length !== 6 || !table.tHead.textContent.includes('RSS') ||
+        rows.some(row => row.cells.length !== 7 || !/^[0-9.]+ [MG]iB$/.test(row.cells[4].textContent) ||
+          [...row.cells].some(cell => cell.clientWidth && cell.scrollWidth > cell.clientWidth + 1)))
+      throw Error('Missing or clipped benchmark values');
+  }
   if (edition==='Manual' || edition.endsWith('/quick-start')) {
     const input = pick('.packageCheck input');
     const manifest = {cwd:'.',version:'0.0.1',projects:['sword/ConfigForge.cfs'],readers:['cases/read_sword.py']};
