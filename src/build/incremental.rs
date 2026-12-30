@@ -1,8 +1,9 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -10,36 +11,64 @@ use super::{
     pipeline::{BuildInputPreparation, TargetPipelineExecutionContext},
 };
 use crate::{
-    data::{DataLoader, SourceReadPlan},
-    meta::{FieldMeta, MetaModel, TableKind, TargetTags},
+    data::{DataLoader, DataRow, DataTable, RawSourceData, SourceReadPlan},
+    meta::{FieldMeta, MetaModel, TableKind, TargetTags, ValidationSeverity},
 };
 
-// This is a proof for independent runtime tables only. A cached table has no
-// consumers except its own previously verified files. Never use an empty row
-// set as a substitute for input to a relation, validator or aggregate export.
-fn independent(model: &MetaModel) -> bool {
+// Only local, error-only validators are safe to skip. Warnings must
+// still be emitted and arbitrary validators can read other tables.
+fn eligible(model: &MetaModel) -> bool {
     fn local(f: &FieldMeta) -> bool {
-        f.foreign_key.is_none()
-            && f.validators.is_empty()
+        f.validators
+            .iter()
+            .all(|v| v.kind == "range" && v.severity == ValidationSeverity::Error)
             && f.asset_kind.is_none()
             && f.default.is_none()
             && f.field_type.trim_end_matches("[]") != "asset"
     }
     model.asset_kinds.is_empty()
-        && model
-            .structs
-            .iter()
-            .all(|s| s.foreign_keys.is_empty() && s.fields.iter().all(local))
+        && model.structs.iter().all(|s| {
+            s.foreign_keys.is_empty()
+                && s.fields.iter().all(|f| local(f) && f.foreign_key.is_none())
+        })
         && model.tables.iter().all(|t| {
             t.kind == TableKind::Collection
                 && t.sources.len() == 1
                 && t.override_sources.is_empty()
                 && t.fragments.is_empty()
-                && t.foreign_keys.is_empty()
-                && t.validators.is_empty()
-                && t.indexes.is_empty()
+                && t.validators
+                    .iter()
+                    .all(|v| v.kind == "sum" && v.severity == ValidationSeverity::Error)
                 && t.fields.iter().all(local)
         })
+}
+
+fn dependencies(
+    model: &MetaModel,
+    tags: &TargetTags,
+    plan: &SourceReadPlan,
+) -> Option<Vec<Vec<usize>>> {
+    let positions = plan
+        .sources()
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.table_name.as_str(), i))
+        .collect::<BTreeMap<_, _>>();
+    let edges = model
+        .tables
+        .iter()
+        .filter(|t| t.is_exported_for(tags))
+        .map(|t| {
+            t.resolved_foreign_keys()
+                .iter()
+                .map(|fk| positions.get(fk.target_table).copied())
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if positions.len() != edges.len() || edges.len() != plan.sources().len() {
+        return None;
+    }
+    Some(edges)
 }
 
 pub(super) fn prepare<'a>(
@@ -49,7 +78,7 @@ pub(super) fn prepare<'a>(
 ) -> Option<BuildInputPreparation<'a>> {
     let model = context.raw_meta;
     let root = context.data_root?;
-    if !independent(model) || target.exports.is_empty() {
+    if !eligible(model) || target.exports.is_empty() {
         return None;
     }
     let formats = target
@@ -77,6 +106,7 @@ pub(super) fn prepare<'a>(
     if !plan.sources().iter().all(|s| paths.insert(&s.path)) {
         return None;
     }
+    let edges = dependencies(model, tags, &plan)?;
     let sink = context.sink;
     let pool = context.pool;
     // Bump the epoch whenever validation, parsing or a runtime wire format changes.
@@ -100,22 +130,130 @@ pub(super) fn prepare<'a>(
     let loader = DataLoader::new(root);
     Some(BuildInputPreparation {
         read_sources: Some(Box::new(move || {
-            loader.read_sources_with_reader_and_pool(&plan, pool, |source| {
-                loader.load_snapshot(source, limit, |bytes| {
-                    let name = &source.table_name;
-                    let outputs = formats
-                        .iter()
-                        .map(|(_, dir, ext)| dir.join(format!("{name}.{ext}")))
-                        .collect::<Vec<_>>();
-                    let key = Sha256::new()
-                        .chain_update(prefix)
-                        .chain_update((name.len() as u64).to_le_bytes())
-                        .chain_update(name.as_bytes())
-                        .chain_update(bytes)
-                        .finalize();
-                    sink.probe_reuse(&outputs, &key)
-                })
-            })
+            let probe = |name: &str, key: Sha256| {
+                let outputs = formats
+                    .iter()
+                    .map(|(_, dir, ext)| dir.join(format!("{name}.{ext}")))
+                    .collect::<Vec<_>>();
+                sink.probe_reuse(&outputs, &key.finalize())
+            };
+            let recipe = |name: &str| {
+                Sha256::new()
+                    .chain_update(prefix)
+                    .chain_update((name.len() as u64).to_le_bytes())
+                    .chain_update(name.as_bytes())
+            };
+            if edges.iter().all(Vec::is_empty) {
+                return loader.read_independent(&plan, pool, limit, |name, bytes| {
+                    probe(name, recipe(name).chain_update(bytes))
+                });
+            }
+            read_related(&loader, &plan, pool, &edges, limit, recipe, probe)
         })),
     })
+}
+
+fn read_related(
+    loader: &DataLoader,
+    plan: &SourceReadPlan,
+    pool: &rayon::ThreadPool,
+    edges: &[Vec<usize>],
+    limit: u64,
+    recipe: impl Fn(&str) -> Sha256,
+    probe: impl Fn(&str, Sha256) -> bool,
+) -> crate::Result<RawSourceData> {
+    // Freeze all FK inputs before probing. If any snapshot is
+    // unavailable there must be no partial hits or pending hints.
+    let limit = limit.min(128 * 1024 * 1024 / edges.len() as u64);
+    let inputs = pool.install(|| {
+        plan.sources()
+            .par_iter()
+            .map(|source| {
+                let (path, bytes) = loader.snapshot(source, limit)?;
+                let hash: [u8; 32] = Sha256::digest(&bytes).into();
+                Some((path, bytes, hash))
+            })
+            .collect::<Option<Vec<_>>>()
+    });
+    let Some(inputs) = inputs else {
+        return loader.read_sources_with_pool(plan, pool);
+    };
+    let mut load = vec![false; edges.len()];
+    let mut stack = Vec::new();
+    let mut indices = BTreeMap::new();
+    for (i, source) in plan.sources().iter().enumerate() {
+        let name = &source.table_name;
+        indices.insert(name, i);
+        // The FK predicate reads the referenced table's own keys,
+        // never values obtained by following its other references.
+        let mut key = recipe(name).chain_update(inputs[i].2);
+        for &to in &edges[i] {
+            key.update(inputs[to].2);
+        }
+        if !probe(name, key) {
+            stack.push(i);
+        }
+    }
+    // Misses must see real rows all the way down the graph, including
+    // cycles. A loaded dependency can still reuse its serialized file.
+    while let Some(i) = stack.pop() {
+        if !std::mem::replace(&mut load[i], true) {
+            stack.extend(&edges[i]);
+        }
+    }
+    loader.read_sources_with_reader_and_pool(plan, pool, |source| {
+        let i = indices[&source.table_name];
+        if load[i] {
+            DataLoader::parse_snapshot(source, &inputs[i].0, &inputs[i].1)
+        } else {
+            Ok(DataTable::new(&source.table_name, Vec::<DataRow>::new()))
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_dependency_falls_back_before_any_probe() {
+        let dir = tempfile::tempdir().unwrap();
+        let model: MetaModel = toml::from_str(
+            r#"
+            [[tables]]
+            name = "child"
+            sources = [{path = "child.csv"}]
+            fields = [{name = "id",type = "int",foreign_key={target_table="parent"}}]
+            [[tables]]
+            name = "parent"
+            sources = [{path = "parent.csv"}]
+            fields = [{name = "id",type = "int"}]
+        "#,
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("child.csv"), "id\nID\n1\n").unwrap();
+        std::fs::write(dir.path().join("parent.csv"), "id\nID\n1\n2\n").unwrap();
+        let tags = TargetTags::empty();
+        let plan = SourceReadPlan::from_meta_model(&model).unwrap();
+        let edges = dependencies(&model, &tags, &plan).unwrap();
+        assert_eq!(edges, vec![vec![1], vec![]]);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .build()
+            .unwrap();
+        let loader = DataLoader::new(dir.path());
+        let result = read_related(
+            &loader,
+            &plan,
+            &pool,
+            &edges,
+            9,
+            |_| Sha256::new(),
+            |_, _| panic!("partial probe"),
+        )
+        .unwrap();
+        assert_eq!(result, loader.read_sources(&plan).unwrap());
+        let hidden = SourceReadPlan::new(vec![plan.sources()[0].clone()]);
+        assert!(dependencies(&model, &tags, &hidden).is_none());
+    }
 }

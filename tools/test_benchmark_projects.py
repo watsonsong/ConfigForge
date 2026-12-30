@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from benchmark import generate
-from benchmark_projects import copy_inputs, make_workbook, project_snapshot
+from benchmark_projects import copy_inputs, make_targets, make_workbook, project_snapshot
 
 
 class ProjectBenchmarkTests(unittest.TestCase):
@@ -27,6 +27,23 @@ class ProjectBenchmarkTests(unittest.TestCase):
             self.assertEqual(len(rows), 3)
             for n, row in enumerate(rows, 1):
                 self.assertEqual([int(c.text) for c in row.findall(".//{*}v")], list(range(n, n + 10)))
+
+    def test_paired_targets_share_the_input_and_vary_only_projection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = []
+            for mode in ("same", "split"):
+                root = Path(tmp) / mode
+                root.mkdir()
+                make_targets(root, 2, mode)
+                config = (root / "ConfigForge.toml").read_text()
+                self.assertEqual(config.count("[[targets]]"), 2)
+                for name in ("server", "client"):
+                    self.assertIn(f'output = "Out/{name}"', config)
+                    tag = "common" if mode == "same" else name
+                    self.assertIn(f'tags = ["{tag}"]', config)
+                self.assertEqual('export_when = {any = ["server"]}' in config, mode == "split")
+                data.append((root / "data/items.csv").read_bytes())
+            self.assertEqual(*data)
 
     def test_deep_rows_include_lists_and_changing_nested_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

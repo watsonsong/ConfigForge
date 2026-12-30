@@ -30,6 +30,7 @@
 
 ## 性能测量
 
+- [依赖增量、多目标共享与单表首构](2026-12-30-dependencies.md) · [逐轮记录](2026-12-30-dependencies.json)
 - [增量构建、XLSX 与首次发布实测](2026-12-30-incremental.md) · [逐轮记录](2026-12-30-incremental.json)
 
 - [暂存、嵌套结构体、项目与 XLSX 实测](2026-12-30-staging.md) · [逐轮记录](2026-12-30-staging.json)

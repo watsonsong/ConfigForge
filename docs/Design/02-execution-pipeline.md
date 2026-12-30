@@ -90,7 +90,7 @@ Project 与 Meta 文件均可显式导入。模块图允许互引，按声明所
 - 多个互不依赖的 Meta 文件解析可以并行，但 import 图解析、循环检测和 merge/link 需要在稳定顺序下汇总。
 - 多个 source 可以并行加载；同一 source 内部是否按 sheet/range 并行由 provider 决定。
 - Sheet Mapping、type parse、DataSet materialization 可按 table/source 分片并行，但最终 DataSet 组合顺序必须确定。
-- 多 target 构建只加载一次工程、链接一次 Meta。每个 target 按自己的 effective tags 选择来源。完整读取计划相同的 CSV/XLSX 来源共享解析结果，各 target 独立合并 override、归一化、构建 ExportView 并校验。所有目标的路径一起预留，默认全部成功后统一发布。
+- 多 target 构建只加载一次工程、链接一次 Meta。每个 target 按自己的 effective tags 选择来源。读取计划相同的 CSV/XLSX 来源共享解析结果。相邻目标的整份计划相同时共享合并和归一化结果。只有生效标签、校验模式也相同且未声明资源种类时，才复用成功的校验视图。各目标独立生成产物。所有目标的路径一起预留，默认全部成功后统一发布。
 - 多 artifact 可以并行生成；Artifact Writer 负责统一冲突检查、写入策略和最终提交。
 - 所有阶段的 diagnostics 必须进入统一 collector，并按稳定 key 输出。
 
@@ -158,7 +158,7 @@ ConfigForge 的功能性校验在 source 读取、组合、过滤后执行。普
 - Meta link 后必须规划所有 export task 的完整输出路径，通过共享 ArtifactSink 统一检查并预留；输出路径冲突必须在任何 generator 写文件前发现，覆盖 MetaOnly / MetaAndData 跨分支及附属文件。
 - 独立 artifact 可并行生成。
 - 写文件通过统一 Artifact Writer。默认 `temp-commit` 完成整个 target 后提交差异，显式 `direct` 允许直接写入。校验报告和 trace 单独写出，详见[提交规则](06-export-cli.md#651-按-target-暂存与差异提交)。
-- 单目标默认提交时，若工程只有相互独立的单源 Collection 表，且仅导出默认选项的 JSON、MessagePack 或 bin，可按输入内容复用上次成功的整表产物。命中仍检查路径、所有权和文件摘要。包含索引、校验器、外键、资源、默认值、覆盖或片段的工程，以及多目标、报告、直接写入和预演，继续执行完整流程。详见[复用条件](../Implementation/10-build-module-detail-design.md#独立表增量构建)。
+- 单目标默认提交时，仅导出默认选项 JSON、MessagePack 或 bin 的单源 Collection 表可按内容复用成功产物。支持索引、表级和字段级外键，以及错误级别的表 sum、字段 range。被引用表变化会使直接引用方重新校验，校验需要的所有依赖都加载真实行。仍检查路径、所有权和文件摘要。多目标、报告、直接写入和预演不使用跨构建复用。详见[复用条件](../Implementation/10-build-module-detail-design.md#独立表增量构建)。
 - 最终 manifest 按路径稳定排序。
 
 ## 2.10 诊断输出阶段

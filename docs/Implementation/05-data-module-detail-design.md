@@ -106,11 +106,11 @@ XLSX 使用 calamine，不依赖 Excel，不生成临时 CSV：
 
 DataLoader 每次 `read_sources*` 创建 workbook cache，独立 `load_source` 使用一次性 cache。同一物理工作簿按 canonical path 复用打开结果并用单独 Mutex 保护，不同工作簿可并行。cache 不跨 build。三方库选择和版本约束只在 [开发环境](../Tech/development-environment.md#xlsx-读取库)维护。
 
-多目标构建的 `DataLoader::read_shared` 在同一输入根目录内按完整 `DataSourcePlan` 去重，包括表、路径、sheet、布局、行号、字段、fragment、来源角色和主键。局部线程池按首次出现顺序收集结果，XLSX 共用本次构建的 workbook cache。各目标按自己的计划顺序和来源序号合并，最后一次使用时移交原表所有权，避免同时保留所有目标的合并副本。
+多目标构建的 `DataLoader::read_shared` 在同一输入根目录内按完整 `DataSourcePlan` 去重，包括表、路径、sheet、布局、行号、字段、fragment、来源角色和主键。局部线程池按首次出现顺序收集结果，XLSX 共用本次构建的 workbook cache。相邻目标的完整计划相同时，由首个目标合并并归一化，后续目标共用同一数据集。其他目标按自己的计划顺序和来源序号合并，最后一次使用时移交原表所有权。
 
 ## 5.6 多源与覆盖
 
-CSV Collection 读完记录后，根据最终行数一次分配行来源数组。每条数据记录对应一行，沿用 CSV 记录序号，带换行的引号字段仍占一条记录。CSV 与 XLSX 读取时以实际路径创建共享来源，合并时切换到计划路径和来源序号。文件访问和读取错误使用实际路径。
+CSV Collection 用同一个 `StringRecord` 反复接收记录，保留的字段值各自拥有字符串。读完后根据最终行数一次分配行来源数组。每条数据记录对应一行，沿用 CSV 记录序号，带换行的引号字段仍占一条记录。常规 CSV 与 XLSX 在合并时切换到计划路径和来源序号。增量 CSV 快照直接用计划路径标记行和单元格。整个计划只有一份无片段、无覆盖键的普通 CSV 基础表时，来源序号已为零，可直接构造 DataSet。文件访问和读取错误使用实际路径。
 
 CSV/XLSX 在 DataTable 边界汇合，共用合并规则：
 

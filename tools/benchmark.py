@@ -31,6 +31,7 @@ CASES = {
     "ten-million": (100, 100000, 3),
     "wide": (1, 1000, 500),
     "million": (1, 1000000, 3),
+    "three-million": (1, 3000000, 3),
     "heavy": (100, 1000, 3),
     "errors": (1, 10000, 3),
     "multi": (100, 1000, 3),
@@ -306,6 +307,8 @@ def main():
                         help="Heavy only: keep indexes and select additional checks")
     parser.add_argument("--publication-updates", type=int, metavar="N",
                         help="Medium/Heavy/publication: run new, unchanged, then update N tables")
+    parser.add_argument("--publication-start", type=int, default=0, metavar="INDEX",
+                        help="First table to change, e.g. 1 to keep the Heavy FK parent unchanged")
     parser.add_argument("--rebuild", action="store_true", help="Repeat a data export and check content and timestamps")
     parser.add_argument("--dry-run", action="store_true",
                         help="Exercise validation and serialization without publishing")
@@ -343,6 +346,9 @@ def main():
             parser.error("--publication-updates requires medium, heavy or publication and 1..tables")
     elif args.case == "publication":
         updates = tables
+    if args.publication_start and (
+            not updates or args.publication_start < 0 or args.publication_start + updates > tables):
+        parser.error("--publication-start requires a valid publication update range")
     verified = {}
     for sample in range(args.repeat):
         for jobs in args.jobs:
@@ -357,7 +363,7 @@ def main():
                     previous = {}
                     for iteration in range(iterations):
                         if iteration == 2:
-                            for i in range(updates):
+                            for i in range(args.publication_start, args.publication_start + updates):
                                 csv = root / "data" / f"records_{i}.csv"
                                 changed_tables.add(csv.stem)
                                 csv.write_text(csv.read_text().replace("1,0,1\n", "1,0,2\n", 1))
@@ -392,6 +398,7 @@ def main():
                                 phase = ("new", "unchanged", "updated")[iteration]
                                 metrics["phase"] = phase
                                 metrics["publication_updates"] = updates
+                                metrics["publication_start"] = args.publication_start
                                 metrics["artifacts_sha256"] = publication_digest(
                                     snapshot, phase, previous, changed_tables)
                                 previous = snapshot

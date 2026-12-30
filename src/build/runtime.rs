@@ -1,12 +1,14 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
+use std::cell::OnceCell;
+
 use rayon::{ThreadPool, prelude::*};
 
 use crate::{
     ArtifactProjectInfo, ConfigForgeError, Result,
     artifact::ArtifactSink,
-    data::RawSourceData,
+    data::{DataSet, RawSourceData},
     diagnostic::code::{CF_BUILD_EXPORT_TASK_FAILED, CF_BUILD_INPUT_REQUIRED},
     generator::{
         GeneratorCommonInput, GeneratorCommonInputContext, GeneratorRegistry, GeneratorTaskInput,
@@ -28,12 +30,41 @@ pub(super) struct RuntimeExportOutput {
     pub(super) diagnostics: Vec<crate::Diagnostic>,
 }
 
+// A group has one immutable data set. Retain at most the last successful
+// view, never a failed report or a view for a different projection.
+pub(super) struct RuntimeInputs<'meta, 'data> {
+    normalized: &'data OnceCell<DataSet>,
+    last: Option<(TargetTags, bool, ValidatedExportView<'meta, 'data>)>,
+}
+
+fn missing_input() -> ConfigForgeError {
+    build_diagnostic_error(
+        CF_BUILD_INPUT_REQUIRED,
+        "build.runtime.input",
+        "raw source data must be prepared when target declares Data-dependent export tasks"
+            .to_owned(),
+        "missing raw source data",
+        "raw source data for Data-dependent export tasks",
+        "Check build input preparation and generator requirements before runtime export.",
+    )
+}
+
+impl<'meta, 'data> RuntimeInputs<'meta, 'data> {
+    pub(super) fn new(normalized: &'data OnceCell<DataSet>) -> Self {
+        Self {
+            normalized,
+            last: None,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(super) fn export_meta_and_data_tasks(
+pub(super) fn export_meta_and_data_tasks<'meta>(
     trace: &mut super::BuildTraceRecorder,
     raw_sources: Option<RawSourceData>,
+    inputs: &mut RuntimeInputs<'meta, '_>,
     export_tasks: &[&NormalizedExportTask],
-    linked_meta: &LinkedMetaModel<'_>,
+    linked_meta: &'meta LinkedMetaModel<'meta>,
     assets: &AssetsConfig,
     target_tags: &TargetTags,
     project_root: &std::path::Path,
@@ -50,53 +81,60 @@ pub(super) fn export_meta_and_data_tasks(
             diagnostics: Vec::new(),
         });
     }
-    let raw_sources = raw_sources.ok_or_else(|| {
-        build_diagnostic_error(
-            CF_BUILD_INPUT_REQUIRED,
-            "build.runtime.input",
-            "raw source data must be prepared when target declares Data-dependent export tasks"
-                .to_owned(),
-            "missing raw source data",
-            "raw source data for Data-dependent export tasks",
-            "Check build input preparation and generator requirements before runtime export.",
-        )
-    })?;
-
-    let data_set = trace.record("normalize_data", None, || {
-        normalize_owned_data_set_with_pool(linked_meta, raw_sources.into_data_set(), pool)
-    })?;
-    let validate = if export_tasks
+    let scalar = export_tasks
         .iter()
-        .all(|task| task.requirements.accepts_scalar_rows)
-    {
-        crate::validation::validate_batched_export
-    } else {
-        validate_target_for_export
-    };
-    let validated = trace.record("validate_data", None, || {
-        match validate(linked_meta, assets, target_tags, &data_set, pool)? {
-            TargetValidation::Valid(view) => Ok(view),
-            TargetValidation::Rejected(report) => {
-                let report_result = export_validation_report_tasks(
-                    export_tasks,
-                    linked_meta,
-                    target_tags,
-                    project_root,
-                    project_info,
-                    target_name,
-                    generated_at,
-                    &report,
-                    sink,
-                    generator_registry,
-                );
-                let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
-                Err(match report_result {
-                    Ok(()) => error,
-                    Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
-                })
+        .all(|task| task.requirements.accepts_scalar_rows);
+    if inputs.last.as_ref().is_some_and(|(tags, mode, _)| {
+        tags != target_tags || *mode != scalar || !linked_meta.model.asset_kinds.is_empty()
+    }) {
+        inputs.last = None;
+    }
+    if inputs.last.is_none() {
+        let data_set = if let Some(data) = inputs.normalized.get() {
+            trace.record("reuse_normalized_data", Some(target_name.into()), || {
+                Ok(data)
+            })?
+        } else {
+            let raw_sources = raw_sources.ok_or_else(missing_input)?;
+            let data = trace.record("normalize_data", None, || {
+                normalize_owned_data_set_with_pool(linked_meta, raw_sources.into_data_set(), pool)
+            })?;
+            inputs.normalized.get_or_init(|| data)
+        };
+        let validate = if scalar {
+            crate::validation::validate_batched_export
+        } else {
+            validate_target_for_export
+        };
+        let view = trace.record("validate_data", None, || {
+            match validate(linked_meta, assets, target_tags, data_set, pool)? {
+                TargetValidation::Valid(view) => Ok(view),
+                TargetValidation::Rejected(report) => {
+                    let report_result = export_validation_report_tasks(
+                        export_tasks,
+                        linked_meta,
+                        target_tags,
+                        project_root,
+                        project_info,
+                        target_name,
+                        generated_at,
+                        &report,
+                        sink,
+                        generator_registry,
+                    );
+                    let error = ConfigForgeError::ValidationReport(report.into_diagnostic_report());
+                    Err(match report_result {
+                        Ok(()) => error,
+                        Err(report_error) => error.with_diagnostics(report_error.diagnostics()),
+                    })
+                }
             }
-        }
-    })?;
+        })?;
+        inputs.last = Some((target_tags.clone(), scalar, view));
+    } else {
+        trace.record("reuse_validated_data", Some(target_name.into()), || Ok(()))?;
+    }
+    let validated = &inputs.last.as_ref().expect("validated above").2;
     let validation_report = validated.report();
     let mut warnings = Vec::new();
     warnings.extend(validation_report.warning_messages());
@@ -117,7 +155,7 @@ pub(super) fn export_meta_and_data_tasks(
                         project_info,
                         target_name,
                         generated_at,
-                        &validated,
+                        validated,
                         pool,
                         sink,
                         generator_registry,
@@ -380,6 +418,7 @@ mod tests {
         let output = export_meta_and_data_tasks(
             &mut crate::build::BuildTraceRecorder::new(),
             Some(raw_sources),
+            &mut RuntimeInputs::new(&OnceCell::new()),
             &export_tasks,
             &linked_meta,
             &AssetsConfig::default(),
@@ -479,6 +518,7 @@ mod tests {
         let error = export_meta_and_data_tasks(
             &mut crate::build::BuildTraceRecorder::new(),
             Some(raw_sources()),
+            &mut RuntimeInputs::new(&OnceCell::new()),
             &tasks.iter().collect::<Vec<_>>(),
             &linked_meta,
             &AssetsConfig::default(),

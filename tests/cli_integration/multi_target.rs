@@ -165,3 +165,53 @@ fn rejects_invalid_selections_and_cross_target_collisions_before_writes() {
     }
     assert!(!root.join("client").exists());
 }
+
+#[test]
+fn identical_plans_share_normalization_but_only_equivalent_tags_share_validation() {
+    let dir = fixture();
+    let root = dir.path();
+    let base = PROJECT
+        .lines()
+        .filter(|line| !line.starts_with("override_sources"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let trace = |config: &str| {
+        fs::write(root.join("project.toml"), config).unwrap();
+        run(root)
+            .args([
+                "--all-targets",
+                "--trace-tasks",
+                "trace.json",
+                "--jobs",
+                "4",
+            ])
+            .assert()
+            .success();
+        let trace: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        trace["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let both = base.replace(r#"tags=["client"]"#, r#"tags=["server"]"#);
+    let stages = trace(&both);
+    assert_eq!(stages.iter().filter(|s| *s == "validate_data").count(), 1);
+    assert!(stages.iter().any(|s| s == "reuse_validated_data"));
+    let read = |name: &str| fs::read(root.join(format!("{name}/items.json"))).unwrap();
+    assert_eq!(read("client"), read("server"));
+    let stages = trace(&base);
+    assert_eq!(stages.iter().filter(|s| *s == "validate_data").count(), 2);
+    assert!(stages.iter().any(|s| s == "reuse_normalized_data"));
+    let before = [read("client"), read("server")];
+    assert_ne!(before[0], before[1]);
+    fs::write(
+        root.join("items.csv"),
+        "id,title,secret\nID,Title,Secret\n1,changed,\n",
+    )
+    .unwrap();
+    run(root).arg("--all-targets").assert().failure();
+    assert_eq!(before, [read("client"), read("server")]);
+}

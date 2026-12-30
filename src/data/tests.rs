@@ -2617,3 +2617,37 @@ fn struct_list_paths_keep_indices_and_sparse_members_across_rows_and_layouts() {
         }
     }
 }
+
+#[test]
+fn csv_snapshot_and_stream_keep_identical_values_and_locations() {
+    let root = tempdir().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let loader = DataLoader::new(root.path());
+    let mut source = plan_source("items", "items.csv");
+    source.header_row = 2;
+    source.data_start_row = 4;
+    let plan = SourceReadPlan::new(vec![source]);
+    fs::write(
+        root.path().join("items.csv"),
+        "a,b\r\nname,id\r\nName,ID\r\n\"a,\nb\",007\r\n中文,8\r\n",
+    )
+    .unwrap();
+    let expected = loader.read_sources(&plan).unwrap();
+    for limit in [1, 4096] {
+        let actual = loader
+            .read_independent(&plan, &pool, limit, |_, _| false)
+            .unwrap();
+        assert_eq!(actual, expected);
+        let table = &actual.as_data_set().tables[0];
+        assert_eq!(table.rows[0]["name"], "a,\nb");
+        assert_eq!(table.rows[0]["id"], "007");
+        assert_eq!(table.row_sources[1].source_row_number, 5);
+        assert_eq!(
+            table.cell_source(1, "id").unwrap().source_path,
+            PathBuf::from("items.csv")
+        );
+    }
+}

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 ConfigForge contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Compare an isolated GameConfig checkout or a generated XLSX on macOS/Linux."""
+"""Compare GameConfig, paired targets or a generated XLSX on macOS/Linux."""
 import argparse
 import hashlib
 import json
@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from benchmark import data_digest, measure
+from benchmark import data_digest, generate, measure
 
 
 def make_workbook(root, rows):
@@ -61,6 +61,22 @@ def make_workbook(root, rows):
             out.write(b'</sheetData></worksheet>')
 
 
+def make_targets(root, rows, mode):
+    """Same CSV and schema, with or without a tag-dependent field."""
+    generate(root, "deep", 1, rows, 13, output_format="json")
+    project = root / "ConfigForge.toml"
+    header, tables = project.read_text().split("[[structs]]", 1)
+    project_config, target = header.split("[[targets]]", 1)
+    targets = []
+    for name in ("server", "client"):
+        tags = name if mode == "split" else "common"
+        config = target.replace('name = "bench"', f'name = "{name}"\ntags = ["{tags}"]')
+        targets.append("[[targets]]" + config.replace("out/json", "Out/" + name))
+    if mode == "split":
+        tables = tables.replace('name = "weights"', 'name = "weights", export_when = {any = ["server"]}', 1)
+    project.write_text(project_config + "".join(targets) + "[[structs]]" + tables)
+
+
 def copy_inputs(project, root):
     shutil.copyfile(project / "ConfigForge.toml", root / "ConfigForge.toml")
     for name in ("Meta", "Data"):
@@ -88,11 +104,14 @@ def run(args):
     binaries = [args.baseline_binary.resolve(), args.binary.resolve()]
     hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in binaries]
     real = args.game_config is not None
+    multi = real or bool(args.targets)
     reference = None
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory).resolve()
         if real:
             copy_inputs(args.game_config, source)
+        elif args.targets:
+            make_targets(source, args.rows, args.targets)
         else:
             make_workbook(source, args.rows)
         size = sum(p.stat().st_size for p in source.rglob("*") if p.is_file())
@@ -103,11 +122,18 @@ def run(args):
                     shutil.copytree(source, root)
                     previous = {}
                     for iteration in range(2 if real or args.rebuild else 1):
-                        case = "game-config" if real else "xlsx"
+                        case = "game-config" if real else (f"targets-{args.targets}" if args.targets else "xlsx")
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
-                                         iteration, 0, all_targets=real)
-                        if real:
+                                         iteration, 0, all_targets=multi)
+                        if multi:
                             files = project_snapshot(root)
+                            if args.targets:
+                                if set(files) != {"server/items.json", "client/items.json"}:
+                                    raise SystemExit("Unexpected target output set")
+                                same = files["server/items.json"][0] == files["client/items.json"][0]
+                                if same != (args.targets == "same"):
+                                    raise SystemExit("Target field projection mismatch")
+                                result.update(tables=1, rows=args.rows, width=13, output_format="json")
                             if any(previous.get(k, v) != v for k, v in files.items()
                                    if k not in ("Docs/server/index.html", "Docs/client/index.html")):
                                 raise SystemExit("Unexpected change or rewrite on rebuild")
@@ -136,8 +162,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
+    inputs.add_argument("--targets", choices=["same", "split"], help="Two targets with identical or distinct tags")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
-    parser.add_argument("--rebuild", action="store_true", help="Repeat XLSX exports and verify unchanged timestamps")
+    parser.add_argument("--rebuild", action="store_true", help="Repeat synthetic exports and verify unchanged timestamps")
     parser.add_argument("--rows", type=int, default=200000)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--repeat", type=int, default=6)

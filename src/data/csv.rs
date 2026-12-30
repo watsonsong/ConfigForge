@@ -34,7 +34,7 @@ impl CsvDataReader {
             .from_path(path)
             .map_err(|source| csv_read_error(path, source))?;
 
-        Self::read_records(name.into(), path, header_row, data_start_row, reader)
+        Self::read_records(name.into(), path, path, header_row, data_start_row, reader)
     }
 
     pub(super) fn snapshot(
@@ -49,6 +49,7 @@ impl CsvDataReader {
         Self::read_records(
             source.table_name.clone(),
             path,
+            &source.path,
             source.header_row,
             source.data_start_row,
             reader,
@@ -58,6 +59,7 @@ impl CsvDataReader {
     fn read_records(
         name: String,
         path: &Path,
+        location: &Path,
         header_row: usize,
         data_start_row: usize,
         mut reader: csv::Reader<impl std::io::Read>,
@@ -65,9 +67,15 @@ impl CsvDataReader {
         let mut headers = None;
         let mut rows = Vec::new();
         let mut cell_sources = Vec::new();
-        for (record_index, record) in reader.records().enumerate() {
-            let source_row_number = record_index + 1;
-            let record = record.map_err(|source| csv_read_error(path, source))?;
+        // Keep csv's field offsets and text buffer across records. Only
+        // the values retained by the table need their own storage.
+        let mut record = csv::StringRecord::new();
+        let mut source_row_number = 0;
+        while reader
+            .read_record(&mut record)
+            .map_err(|source| csv_read_error(path, source))?
+        {
+            source_row_number += 1;
 
             if source_row_number == header_row {
                 let parsed_headers = record.iter().map(str::to_owned).collect::<Vec<_>>();
@@ -82,8 +90,11 @@ impl CsvDataReader {
                     ));
                 }
                 validate_unique_headers(path, &parsed_headers)?;
-                let layout =
-                    super::cell_sources::Header::new(path, None, parsed_headers.iter().enumerate());
+                let layout = super::cell_sources::Header::new(
+                    location,
+                    None,
+                    parsed_headers.iter().enumerate(),
+                );
                 headers = Some((
                     super::row::RowLayout::new(parsed_headers.into_iter()),
                     layout,
@@ -130,7 +141,7 @@ impl CsvDataReader {
 
         // Every CSV record from data_start_row contributes one collection row.
         // Allocate the full source array once, after its exact length is known.
-        let metadata = RowSourceMetadata::base(path, None);
+        let metadata = RowSourceMetadata::base(location, None);
         let row_sources = (0..rows.len())
             .map(|index| metadata.row(data_start_row + index))
             .collect();

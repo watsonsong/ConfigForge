@@ -155,6 +155,38 @@ impl DataLoader {
         }))
     }
 
+    /// CSV snapshot readers already attach the planned path and record
+    /// numbers. A sole plain base source also has the final ordinal (zero).
+    pub(crate) fn read_independent(
+        &self,
+        plan: &SourceReadPlan,
+        pool: &rayon::ThreadPool,
+        limit: u64,
+        reuse: impl Fn(&str, &[u8]) -> bool + Sync,
+    ) -> Result<RawSourceData> {
+        if let [source] = plan.sources()
+            && source.provider == DataProvider::Csv
+            && source.sheet.is_none()
+            && source.fragments.is_empty()
+            && source.primary_key_fields.is_empty()
+            && source.role == SourceRole::Base
+            && source.layout == DataSourceLayout::CollectionRecords
+        {
+            let Some((path, bytes)) = self.snapshot(source, limit) else {
+                return self.read_sources_with_pool(plan, pool);
+            };
+            let table = if reuse(&source.table_name, &bytes) {
+                DataTable::new(&source.table_name, Vec::<DataRow>::new())
+            } else {
+                Self::parse_snapshot(source, &path, &bytes)?
+            };
+            return DataSet::try_new(vec![table]).map(RawSourceData::new);
+        }
+        self.read_sources_with_reader_and_pool(plan, pool, |source| {
+            self.load_snapshot(source, limit, |bytes| reuse(&source.table_name, bytes))
+        })
+    }
+
     /// The bytes used for incremental identity must be the same ones parsed
     /// on a miss. Limit the extra allocation, including when a file grows.
     pub(crate) fn load_snapshot(
@@ -163,28 +195,43 @@ impl DataLoader {
         limit: u64,
         reuse: impl FnOnce(&[u8]) -> bool,
     ) -> Result<DataTable> {
-        use std::{fs::File, io::Read};
-        let path = resolve_source_path(&self.data_root, source)?;
-        let snapshot = || -> std::io::Result<Option<Vec<u8>>> {
-            let meta = path.metadata()?;
-            if !meta.is_file() || meta.len() > limit {
-                return Ok(None);
-            }
-            let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
-            File::open(&path)?
-                .take(meta.len() + 1)
-                .read_to_end(&mut bytes)?;
-            Ok((bytes.len() as u64 == meta.len()).then_some(bytes))
-        };
-        let Ok(Some(bytes)) = snapshot() else {
+        let Some((path, bytes)) = self.snapshot(source, limit) else {
             return self.load_source(source);
         };
         if reuse(&bytes) {
             return Ok(DataTable::new(&source.table_name, Vec::<DataRow>::new()));
         }
+        Self::parse_snapshot(source, &path, &bytes)
+    }
+
+    pub(crate) fn snapshot(
+        &self,
+        source: &DataSourcePlan,
+        limit: u64,
+    ) -> Option<(PathBuf, Vec<u8>)> {
+        use std::{fs::File, io::Read};
+        let path = resolve_source_path(&self.data_root, source).ok()?;
+        let meta = path.metadata().ok()?;
+        if !meta.is_file() || meta.len() > limit {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
+        File::open(&path)
+            .ok()?
+            .take(meta.len() + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        (bytes.len() as u64 == meta.len()).then_some((path, bytes))
+    }
+
+    pub(crate) fn parse_snapshot(
+        source: &DataSourcePlan,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<DataTable> {
         match source.provider {
-            DataProvider::Csv => CsvDataReader::snapshot(source, &path, &bytes),
-            DataProvider::Xlsx => super::xlsx::snapshot(source, &path, &bytes),
+            DataProvider::Csv => CsvDataReader::snapshot(source, path, bytes),
+            DataProvider::Xlsx => super::xlsx::snapshot(source, path, bytes),
         }
     }
 

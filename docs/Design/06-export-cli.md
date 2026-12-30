@@ -634,7 +634,7 @@ config-forge --project ConfigForge.toml --all-targets
 2. 根据重复的 `--target` 或 `--all-targets` 选择目标，分别计算生效标签。
 3. 按生成器的输入需求划分 MetaOnly 和 MetaAndData 任务，链接合并后的 Meta。
 4. 统一检查并预留全部任务及附属文件的输出路径。规划失败时，即使使用 Direct 模式也不会开始生成。分支顺序见[单目标与多目标流程](02-execution-pipeline.md#21-总体流程)。
-5. 同一目标内的数据任务复用归一化与校验结果。跨目标只共享读取计划完全相同的来源，各自应用覆盖、过滤并校验。
+5. 同一目标内的数据任务复用归一化与校验结果。跨目标共享相同来源的解析结果。相邻目标的完整读取计划相同时，共享合并和归一化结果。标签或校验模式不同时重新构建视图并校验，详见[执行流程](02-execution-pipeline.md#21-总体流程)。
 6. 生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。
 7. 按选定的写入模式处理产物。dry-run 返回写入计划，显式 trace 仍受路径检查约束。
 8. 如果传入 `--trace-tasks`，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 `failed`，未开始的后续阶段不会出现在 trace 中。单目标构建的 `run_exporters` 包含分支准备（`prepare_export_branches`）以及按需执行的归一化（`normalize_data`）、校验（`validate_data`）和数据产物生成（`generate_data_artifacts`）。分析总耗时时不要重复累加父子阶段。

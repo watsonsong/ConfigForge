@@ -31,6 +31,7 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | lists-single | 1 × 50,000 | 每行 16 个整数和 4 个双成员对象，两个数组的首元素随行变化 |
 | nested-single | 1 × 50,000 | 每行一个 11 成员结构体，第一个字符串带行号 |
 | million | 1 × 1,000,000 | 单表序列化与内存 |
+| three-million | 1 × 3,000,000 | 单一 CSV 超过 32 MiB，验证常规读取路径 |
 | heavy | 100 × 1,000 | 主键、99 个引用同一索引的 FK、每表 10 组 sum |
 | errors | 1 × 10,000 | 每行一条 range 错误，检查失败退出、JSON 报告 issue 数和无正式产物 |
 | multi | 100 × 1,000 | JSON、bin、MessagePack、Rust、TypeScript |
@@ -93,6 +94,21 @@ python3 tools/benchmark.py lists --output-format mixed --jobs 4 --repeat 6 --bas
 python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
 python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
 ```
+
+## 外键增量和共享视图
+
+[第七阶段实测](../Archive/2026-12-30-dependencies.md)使用 `cab47d2` 的 Release 作为 `BASELINE`。从当前脚本分别运行以下对照。Heavy 的第 0 张表是所有其他表的外键目标。更新范围从 `--publication-start` 开始，默认从 0 开始。改引用方和改公共主表要分组统计。
+
+```bash
+python3 tools/benchmark.py heavy --publication-start 1 --publication-updates 10 --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py heavy --publication-updates 1 --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py heavy --heavy-rules index --publication-updates 10 --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --targets same --rows 50000 --rebuild --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --targets split --rows 50000 --rebuild --baseline-binary "$BASELINE"
+python3 tools/benchmark.py three-million --output-format mixed --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+```
+
+两个合成目标共用嵌套表，分别写入 server 和 client 目录。`same` 使用相同标签并检查两个 JSON 完全相同。`split` 只向 server 导出 weights，并检查两个 JSON 不同。两种场景都与基线逐文件比对，重建时核对时间戳。结合 trace 的 `reuse_validated_data` 和 `reuse_normalized_data` 判断共享范围。真实工程、百万行 CSV 和工作簿沿用下节命令。
 
 ## 增量构建和首次发布
 

@@ -21,7 +21,7 @@ use super::{
     artifact_plan::plan_target_artifacts,
     build_diagnostic_error, input_required_error,
     plan::{TargetBuildPlan, build_execution_view_detail},
-    runtime::export_meta_and_data_tasks,
+    runtime::{RuntimeInputs, export_meta_and_data_tasks},
     target::{NormalizedExportTask, NormalizedTargetConfig},
     trace::{BuildTraceRecorder, generated_at},
 };
@@ -224,6 +224,7 @@ fn execute_export_pipeline<'meta>(
     let runtime_output = execute_runtime_export_nodes(
         trace,
         raw_sources,
+        &mut RuntimeInputs::new(&std::cell::OnceCell::new()),
         runtime_exports,
         &linked_meta,
         assets,
@@ -283,11 +284,12 @@ pub(super) fn source_reader_for_target<'a>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn execute_runtime_export_nodes(
+fn execute_runtime_export_nodes<'meta>(
     trace: &mut BuildTraceRecorder,
     raw_sources: Option<RawSourceData>,
+    inputs: &mut RuntimeInputs<'meta, '_>,
     export_tasks: &[(usize, &NormalizedExportTask)],
-    linked_meta: &crate::meta::LinkedMetaModel<'_>,
+    linked_meta: &'meta crate::meta::LinkedMetaModel<'meta>,
     assets: &crate::project::AssetsConfig,
     target_tags: &TargetTags,
     project_root: &Path,
@@ -305,6 +307,7 @@ fn execute_runtime_export_nodes(
     let output = export_meta_and_data_tasks(
         trace,
         raw_sources,
+        inputs,
         &meta_and_data_tasks,
         linked_meta,
         assets,
@@ -446,8 +449,8 @@ pub(super) fn execute_multiple(
         }
         sink.reserve_task_paths(paths)
     })?;
-    let mut sources = trace.record("load_shared_sources", None, || {
-        let reads = plans
+    let (mut sources, groups) = trace.record("load_shared_sources", None, || {
+        let mut reads = plans
             .iter()
             .zip(tags)
             .map(|(plan, tags)| {
@@ -465,54 +468,75 @@ pub(super) fn execute_multiple(
                     .transpose()
             })
             .collect::<Result<Vec<_>>>()?;
-        DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool)
+        // Adjacent identical plans can share both the merge and defaults.
+        // Never reorder targets or change the first failing target.
+        let mut groups = Vec::new();
+        let mut start = 0;
+        while start < reads.len() {
+            let mut end = start + 1;
+            while end < reads.len() && reads[end] == reads[start] {
+                reads[end] = None;
+                end += 1;
+            }
+            groups.push(start..end);
+            start = end;
+        }
+        let sources =
+            DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool)?;
+        Ok((sources, groups))
     })?;
     let mut output = TargetPipelineOutput {
         warnings: Vec::new(),
         diagnostics: Vec::new(),
     };
-    for ((target, target_tags), plan) in targets.iter().zip(tags).zip(plans) {
-        let target_name = &target.name;
-        trace.record_group("run_exporters", |trace| {
-            let raw = trace.record("merge_sources", Some(target_name.clone()), || {
-                sources.next().expect("one plan per target")
-            })?;
-            let meta = trace.record("meta_only", Some(target_name.clone()), || {
-                execute_meta_only_generator_nodes(
-                    &MetaOnlyGeneratorContext {
-                        project_root,
-                        project_info,
-                        target_name,
-                        target_tags,
-                        linked_meta: &linked_meta,
-                        generated_at: &now,
-                        generator_registry: &registry,
-                        sink,
-                    },
-                    &plan.meta_only_export_tasks(target),
+    for group in groups {
+        let normalized = std::cell::OnceCell::new();
+        let mut inputs = RuntimeInputs::new(&normalized);
+        for i in group {
+            let (target, target_tags, plan) = (&targets[i], &tags[i], &plans[i]);
+            let target_name = &target.name;
+            trace.record_group("run_exporters", |trace| {
+                let raw = trace.record("merge_sources", Some(target_name.clone()), || {
+                    sources.next().expect("one plan per target")
+                })?;
+                let meta = trace.record("meta_only", Some(target_name.clone()), || {
+                    execute_meta_only_generator_nodes(
+                        &MetaOnlyGeneratorContext {
+                            project_root,
+                            project_info,
+                            target_name,
+                            target_tags,
+                            linked_meta: &linked_meta,
+                            generated_at: &now,
+                            generator_registry: &registry,
+                            sink,
+                        },
+                        &plan.meta_only_export_tasks(target),
+                        pool,
+                    )
+                })?;
+                let runtime = execute_runtime_export_nodes(
+                    trace,
+                    raw,
+                    &mut inputs,
+                    &plan.meta_and_data_export_tasks(target),
+                    &linked_meta,
+                    assets,
+                    target_tags,
+                    project_root,
+                    project_info,
+                    target_name,
+                    &now,
+                    &registry,
                     pool,
-                )
+                    sink,
+                )?;
+                output.warnings.extend(runtime.warnings);
+                output.warnings.extend(meta.warnings);
+                output.diagnostics.extend(runtime.diagnostics);
+                Ok(())
             })?;
-            let runtime = execute_runtime_export_nodes(
-                trace,
-                raw,
-                &plan.meta_and_data_export_tasks(target),
-                &linked_meta,
-                assets,
-                target_tags,
-                project_root,
-                project_info,
-                target_name,
-                &now,
-                &registry,
-                pool,
-                sink,
-            )?;
-            output.warnings.extend(runtime.warnings);
-            output.warnings.extend(meta.warnings);
-            output.diagnostics.extend(runtime.diagnostics);
-            Ok(())
-        })?;
+        }
     }
     Ok(output)
 }
