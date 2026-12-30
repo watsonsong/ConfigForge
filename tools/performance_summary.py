@@ -3,6 +3,9 @@
 """Render the guard's paired results without changing its verdict."""
 import json
 import math
+import re
+
+from benchmark import unique_object
 from statistics import median
 
 
@@ -17,13 +20,72 @@ def metrics(run):
                    result["ratio"], result["noisy"])
 
 
+def _finite(raw):
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("non-finite performance measurement")
+    return value
+
+
+def read_record(line):
+    data = json.loads(line, object_pairs_hook=unique_object, parse_constant=_finite, parse_float=_finite)
+    if not isinstance(data, dict):
+        raise ValueError("expected performance object")
+    return data
+
+
+def _digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+
+def _measurement(row, before, after):
+    if not isinstance(row, dict) or any(type(row.get(k)) not in (int, float)
+                                        or not 0 < row[k] < math.inf for k in (before, after, "ratio")):
+        raise ValueError("invalid performance measurement")
+    if not math.isclose(row["ratio"], row[after] / row[before], rel_tol=1e-9):
+        raise ValueError("inconsistent performance ratio")
+
+
+def validate_report(data):
+    env = data.get("environment")
+    if (not isinstance(env, dict) or type(env.get("cores")) is not int or env["cores"] <= 0
+            or any(not isinstance(env.get(k), str) or not env[k].strip() for k in ("system", "arch", "rustc"))
+            or not _digest(env.get("fixture_sha256"))
+            or ("game_sha256" in env and not _digest(env["game_sha256"]))):
+        raise ValueError("invalid performance environment")
+    hashes = data.get("cli_sha256")
+    if (not isinstance(hashes, dict) or set(hashes) != {"baseline", "candidate"}
+            or not all(map(_digest, hashes.values()))):
+        raise ValueError("invalid binary identity")
+    cpu, cli = data.get("cpu"), data.get("cli")
+    if (not isinstance(cpu, dict) or not isinstance(cli, dict) or not (cpu or cli)
+            or ("game" in cli) != ("game_sha256" in env)):
+        raise ValueError("invalid benchmark population or project identity")
+    for key, pair in cpu.items():
+        if not key or not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError("missing forward/reverse CPU pair")
+        for sample in pair:
+            _measurement(sample, "before_ns", "after_ns")
+    for case, series in cli.items():
+        if not case or not isinstance(series, dict) or not series:
+            raise ValueError("invalid CLI series")
+        for key, sample in series.items():
+            _measurement(sample, "before", "after")
+            if not key.endswith(("/seconds", "/peak_rss_bytes")) or type(sample.get("noisy")) is not bool:
+                raise ValueError("invalid CLI metric or noise flag")
+
+
 def comparable(report, output, history):
     if history is None:
         return
     for path in sorted(history.glob("*/report.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         if path.parent.resolve() == output.resolve():
             continue
-        data = json.loads(path.read_text())
+        try:
+            data = read_record(path.read_text(encoding="utf-8"))
+            validate_report(data)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
         if data.get("environment") == report["environment"]:
             yield data
 
@@ -64,6 +126,7 @@ def trend(report, output, history):
 
 
 def write_summary(report, output, history):
+    validate_report(report)
     runs = previous(report, output, history)
     env = report["environment"]
     hashes = report["cli_sha256"]

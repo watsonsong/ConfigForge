@@ -219,8 +219,8 @@ class PerformanceTests(unittest.TestCase):
 
     def test_history_filters_and_summary(self):
         pair = [dict(before_ns=10, after_ns=9, ratio=0.9)] * 2
-        env = dict(system="Linux", arch="arm64", cores=4, rustc="rustc", fixture_sha256="h")
-        hashes = dict(baseline="before", candidate="after")
+        env = dict(system="Linux", arch="arm64", cores=4, rustc="rustc", fixture_sha256="f"*64)
+        hashes = dict(baseline="a"*64, candidate="b"*64)
         report = dict(environment=env, cli_sha256=hashes, cpu={"encoding/json": pair},
                       cli={}, recheck=dict(cpu={"encoding/json": pair}, cli={}),
                       cpu_regressions=[], cli_warnings=[], unconfirmed=[])
@@ -229,7 +229,7 @@ class PerformanceTests(unittest.TestCase):
             dest = root / "current"
             for name, data in [("current", report), ("good", report),
                                ("wrong", dict(report, environment=dict(env, cores=1))),
-                               ("changed", dict(report, cli_sha256=dict(hashes, baseline="x")))]:
+                               ("changed", dict(report, cli_sha256=dict(hashes, baseline="c"*64)))]:
                 (root / name).mkdir()
                 (root / name / "report.json").write_text(json.dumps(data))
             self.assertEqual(previous(report, dest, root), [{"encoding/json": 0.9}])
@@ -237,6 +237,25 @@ class PerformanceTests(unittest.TestCase):
             summary = (dest / "summary.md").read_text()
             self.assertIn("Recheck encoding/json", summary)
             self.assertIn("-10.0% | -10.0%", summary)
+
+    def test_corrupt_history(self):
+        from performance_summary import read_record, validate_report
+        from performance_guard import game_identity
+        for raw in ('{"x":1,"x":2}', '{"x":1e400}', '{"y":[NaN]}'):
+            with self.assertRaises(ValueError):
+                read_record(raw)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "game.jsonl"
+            path.write_text("\n".join(json.dumps(dict(input_sha256=c*64)) for c in "ab"))
+            with self.assertRaises(ValueError):
+                game_identity(path)
+        report = dict(environment=dict(system="Linux", arch="x", rustc="r", cores=1,
+                                       fixture_sha256="f"*64),
+                      cli_sha256=dict(baseline="1"*64, candidate="2"*64), cpu={}, cli={})
+        for invalid in (True, 0, -1, "10", 2):
+            report["cpu"]["test"] = [dict(before_ns=1, after_ns=1, ratio=invalid)] * 2
+            with self.assertRaises(ValueError):
+                validate_report(report)
 
     def test_windows_collects_the_kernel_peak_after_wait(self):
         from benchmark import wait_metrics
@@ -255,7 +274,9 @@ class PerformanceTests(unittest.TestCase):
         from performance_summary import trend
 
         def report(i, value, arch="arm64"):
-            return dict(environment=dict(arch=arch), cli_sha256=dict(baseline=str(i)),
+            return dict(environment=dict(arch=arch, system="Linux", cores=4, rustc="rustc",
+                                         fixture_sha256="f"*64, game_sha256="a"*64),
+                        cli_sha256=dict(baseline=f"{i:064x}", candidate="b"*64),
                         cpu={}, cli={"game": {"updated/seconds": dict(
                             before=1, after=value, ratio=value, noisy=False)}})
 

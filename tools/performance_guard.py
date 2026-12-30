@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 
+from performance_summary import read_record, validate_report
 from benchmark import trace_us, criterion_sample, check_iteration, unique_object
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -305,7 +306,15 @@ def environment():
 
 
 def game_identity(log):
-    return next(json.loads(line)["input_sha256"] for line in log.read_text().splitlines())
+    identities = set()
+    for line in log.read_text(encoding="utf-8").splitlines():
+        value = read_record(line).get("input_sha256")
+        if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{64}", value):
+            raise ValueError("invalid GameConfig input identity")
+        identities.add(value)
+    if len(identities) != 1:
+        raise ValueError("expected a single GameConfig input identity")
+    return identities.pop()
 
 
 def failed(report, strict, strict_game):
@@ -346,6 +355,7 @@ def main():
         retry = output / "recheck/game.jsonl"
         if retry.exists() and game_identity(retry) != report["environment"]["game_sha256"]:
             raise ValueError("GameConfig changed between passes")
+    validate_report(report)
     (output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     from performance_summary import write_summary
     for key in write_summary(report, output, args.history):
