@@ -30,18 +30,38 @@ class ReleaseTests(unittest.TestCase):
                     page = tarfile.TarInfo(name.removesuffix(".tar.gz") + "/index.html")
                     page.size = 6
                     archive.addfile(page, io.BytesIO(b"manual"))
+                    binary = tarfile.TarInfo(name.removesuffix(".tar.gz") + "/config-forge")
+                    binary.size = 3
+                    archive.addfile(binary, io.BytesIO(b"cli"))
             elif name.endswith("-runtime.zip"):
                 self.runtime = runtime_bundle.build(self.root, self.version)
             elif name.endswith(".zip"):
                 with zipfile.ZipFile(self.root / name, "w") as archive:
                     page = "index.html" if name.endswith("-docs.zip") else name[:-4] + "/index.html"
                     archive.writestr(page, b"manual")
+                    if name.endswith("-windows-x64.zip"):
+                        archive.writestr(name[:-4] + "/config-forge.exe", b"cli")
         self.vsix = self.root / f"configforge-cfs-{self.version}.vsix"
         with zipfile.ZipFile(self.vsix, "w") as z:
             z.writestr("extension/package.json", json.dumps(dict(version=self.version)))
         prefix = f"config-forge-{self.version}-examples"
         with zipfile.ZipFile(self.root / (prefix + ".zip"), "w") as z:
             z.write(self.vsix, prefix + "/configforge-cfs.vsix")
+
+    def test_flat_binary_rejected(self):
+        path = self.root / f"config-forge-{self.version}-windows-x64.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(path.stem + "/index.html", b"manual")
+            archive.writestr("config-forge.exe", b"cli")
+        with self.assertRaisesRegex(ValueError, "executable layout"):
+            release.verify(self.root, self.version, create=True)
+
+    def test_nested_binary_rejected(self):
+        path = self.root / f"config-forge-{self.version}-macos-arm64.tar.gz"
+        with tarfile.open(path, "w:gz") as archive:
+            archive.addfile(tarfile.TarInfo("nested/bin/config-forge"))
+        with self.assertRaisesRegex(ValueError, "executable layout"):
+            release.verify(self.root, self.version, create=True)
 
     def test_matrix(self):
         self.assertEqual(len(release.matrix("")["include"]), 4)

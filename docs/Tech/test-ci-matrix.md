@@ -27,7 +27,7 @@ CI quality job 额外逐包执行 runtime/rust 下四个独立 crate 的 fmt、�
 GNU Linux 在上传前[打包并解压 Runtime](../../tools/distribution/runtime_bundle.py)。从标准工程取输入和测试程序，所有 ConfigForge 读取器从解压目录取。使用解压后的 CLI，C++ 读取 bin，Rust 背包读取 JSON，C#、Java 和 TypeScript 运行标准客户端读回。TypeScript 另用包内锁文件安装依赖并构建 workspace。缺少工具或读回失败均终止打包。Release 按标签源码逐项核对 ZIP 文件名、内容和 runtime.json，再生成或复核校验和。
 
 1. 更新 Cargo.toml、Cargo.lock、扩展 package.json 和 package-lock.json，确保目标提交已进入 main。稳定标签只接受 vX.Y.Z，相同标签串行执行。**推送标签会触发草稿流程**。只做本地检查时运行 `python3 -B -m unittest discover -s tools/distribution`，不会访问 GitHub。
-2. 在 Actions → Release → Run workflow 选择 main 和已有标签。`verify` 为默认，只重建、验收并保留 Actions 归档。可下载 release-vX.Y.Z 检查 10 个文件和 SHA256SUMS。在解压目录执行 `sha256sum -c SHA256SUMS` 或 `shasum -a 256 -c SHA256SUMS`。
+2. 在 Actions → Release → Run workflow 选择 main 和已有标签。`verify` 为默认，只重建、验收并保留 Actions 归档。可下载 release-vX.Y.Z 检查 10 个文件和 SHA256SUMS。在解压目录执行 `sha256sum -c SHA256SUMS` 或 `shasum -a 256 -c SHA256SUMS`。 平台包只允许一个同名可执行文件，直接放在 `config-forge-<版本>-<平台>/` 下。Windows 为 `config-forge.exe`，其余平台为 `config-forge`。发布校验拒绝平铺、重复、链接和目录错位。
 3. 标签推送或选择 `draft`，通过验收后创建 GitHub Release 草稿并回读附件。仅 release 任务拥有 contents: write。检查安装说明、变更记录与附件，可从 GitHub 手动发布。若希望使用工作流自动公开，选择 `publish`。它会在缺少草稿时新建并校验草稿，然后公开。仅该模式使用 production 环境。需要人工审批时，在仓库 Environments 中另设 required reviewers，工作流本身不配置审批人。
 4. 已有草稿时核对原标签提交、文件集合、每个附件和正文首行记录的清单摘要，保留已验证的原始字节。编辑说明时保留首行。遇到标签移动、缺件、摘要不符或已发布版本时停止。先人工核实原草稿，确需重建时撤销未公开的草稿后再运行。不可覆盖已公开版本。该流程不发布 Marketplace 或 crates.io。
 

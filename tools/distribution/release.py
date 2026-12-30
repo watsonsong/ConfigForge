@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tarfile
@@ -70,9 +71,16 @@ def verify(root, version, *, create=False):
         page = name + "/index.html"
         if platform == "windows-x64":
             with zipfile.ZipFile(root / (name + ".zip")) as archive:
+                binaries = [f for f in archive.infolist() if f.filename.split("/")[-1] == "config-forge.exe"]
+                if (len(binaries) != 1 or binaries[0].filename != name + "/config-forge.exe"
+                        or stat.S_IFMT(binaries[0].external_attr >> 16) not in (0, stat.S_IFREG)):
+                    raise ValueError(f"Invalid executable layout in {name}")
                 bundled = archive.read(page)
         else:
             with tarfile.open(root / (name + ".tar.gz")) as archive:
+                binaries = [f for f in archive if f.name.split("/")[-1] == "config-forge"]
+                if len(binaries) != 1 or binaries[0].name != name + "/config-forge" or not binaries[0].isfile():
+                    raise ValueError(f"Invalid executable layout in {name}")
                 bundled = archive.extractfile(page).read()
         if bundled != manual:
             raise ValueError(f"Different user manual in {name}")
