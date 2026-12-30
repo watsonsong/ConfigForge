@@ -206,7 +206,7 @@ BUILD_STAGES = tuple("""create_cpu_pool load_project normalize_target open_publi
     "publication_apply", "publication_cleanup", "publication_hints", "publication_release", "finish_artifacts")
 
 
-def validate_trace(trace, jobs=None, *, published=False):
+def validate_trace(trace, jobs=None, *, published=False, unchanged=False):
     if not isinstance(trace, dict) or not isinstance(trace.get("stages"), list) or not trace["stages"]:
         raise ValueError("missing trace stages")
     if (trace.keys() != TRACE_FIELDS or not isinstance(trace["target"], str) or not trace["target"].strip()
@@ -247,13 +247,16 @@ def validate_trace(trace, jobs=None, *, published=False):
         count = names.count(BATCH[0])
         start = BUILD_STAGES.index(BATCH[0])
         expected = BUILD_STAGES[:start] + BATCH * count + BUILD_STAGES[start + len(BATCH):]
-        if (trace["target"] != "bench" or not count or names != expected
+        if unchanged:
+            # A rebuild with identical artifacts skips the write transaction.
+            expected = expected[:expected.index("publication_preflight")] + expected[expected.index("publication_hints"):]
+        if (trace["target"] != "bench" or (not unchanged and not count) or names != expected
                 or any(s["status"] != "succeeded" for s in trace["stages"])):
             raise ValueError("incomplete benchmark trace")
         for parent, children in (
                 ("run_exporters", BUILD_STAGES[8:12]),
                 ("publication_diff", BUILD_STAGES[13:16]),
-                ("finish_artifacts", BUILD_STAGES[13:-1])):
+                ("finish_artifacts", expected[expected.index("publication_inputs"):-1])):
             start, end = intervals[parent]
             # Integer microseconds truncate the start and duration independently.
             if any(intervals[c][0] < start or intervals[c][1] > end + 1 for c in children):

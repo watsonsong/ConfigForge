@@ -2,24 +2,39 @@
 import argparse
 import json
 import math
+import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+sys.path.insert(0, str(ROOT / "tools"))
+from benchmark import unique_object, validate_trace
+
+
 def excel(path, case):
-    runs = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    runs = [json.loads(line, object_pairs_hook=unique_object) for line in path.read_text(encoding="utf-8").splitlines()]
     fields = ("case", "jobs", "binary_sha256", "rows", "width", "input_bytes", "artifact_bytes", "artifacts_sha256")
+    if not runs:
+        raise ValueError("empty export series")
     meta = {k: runs[0][k] for k in fields}
     expected = {(i, v, p) for i in range(6) for v in ("baseline", "candidate") for p in ("new", "rebuild")}
     if meta["case"] != case or meta["width"] != 10 or len(runs) != len(expected):
         raise ValueError(f"Wrong workbook or sample count in {path}")
     samples = []
     for r in runs:
-        expected.remove((r["sample"], r["variant"], r["phase"]))
+        key = r["sample"], r["variant"], r["phase"]
+        if (key not in expected or type(r["sample"]) is not int
+                or any(type(r[k]) is not int or r[k] <= 0 for k in
+                       ("jobs", "rows", "width", "input_bytes", "artifact_bytes", "peak_rss_bytes"))
+                or any(not re.fullmatch("[0-9a-f]{64}", r[k]) for k in ("binary_sha256", "artifacts_sha256"))
+                or type(r["seconds"]) not in (int, float) or not math.isfinite(r["seconds"]) or r["seconds"] <= 0):
+            raise ValueError(f"Invalid workbook sample in {path}")
+        expected.remove(key)
+        validate_trace(r["trace"], r["jobs"], published=True, unchanged=r["phase"] == "rebuild")
         if (any(r[k] != value for k, value in meta.items()) or r["artifacts"] != 3
-                or r["tables"] != 1 or r["output_format"] != "mixed" or not r["trace"]["stages"]
-                or any(s["status"] != "succeeded" for s in r["trace"]["stages"])):
+                or r["tables"] != 1 or r["output_format"] != "mixed" or type(r["tables"]) is not int):
             raise ValueError(f"Inconsistent export in {path}")
         samples.append([r["sample"], r["variant"], r["phase"], r["seconds"], r["peak_rss_bytes"]])
     return dict(meta, samples=samples)
@@ -31,9 +46,11 @@ def collect(args):
         raise ValueError("Use the same CLI and job count")
     micro = {}
     for path in sorted((args.input / "public-micro").glob("*/*/new/sample.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         for field in ("times", "iters"):
-            if len(data[field]) != 30 or not all(math.isfinite(x) and x > 0 for x in data[field]):
+            if (not isinstance(data[field], list) or len(data[field]) != 30
+                    or not all(type(x) in (int, float) and math.isfinite(x) and x > 0
+                               and (field != "iters" or int(x) == x) for x in data[field])):
                 raise ValueError(f"Invalid Criterion samples in {path}")
         micro["/".join(path.parts[-4:-2])] = data
     if {key.split("/")[0] for key in micro} != {"normalized", "rules", "encoding", "parsing"}:

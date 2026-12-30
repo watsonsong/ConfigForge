@@ -550,3 +550,5 @@ publication_write、publication_sync 和 publication_prepare 可按批次出现�
 公开报告按 bench 目标验证完整阶段顺序和运行参数。单线程使用 serial，多线程的 jobs 必须与样本一致。发布批次只允许按 write、sync、prepare 三步完整重复。原始 Trace 保留可选字符串 detail，失败实验可记录 failed，但不能收入成功基线。
 
 父阶段包含子阶段耗时。串行 Trace 的同级阶段按时间顺序执行，允许前后边界相接。并行构建可重叠计算，但发布批次与最终收尾仍按顺序执行。阶段区间必须落在总耗时内。
+
+公开工作簿采样与常规报告共用完整 Trace 校验。每组 24 个样本必须具有正耗时、有效峰值内存和一致的构建标识。Criterion 的 30 对采样要求耗时为正、迭代次数为正整数。
