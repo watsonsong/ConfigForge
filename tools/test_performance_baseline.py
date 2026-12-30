@@ -40,6 +40,20 @@ class PlatformBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(current, bad)
 
+    def test_joint_speed_requires_a_lower_median_and_tail(self):
+        rounds = [batch(), batch()]
+        for rows in rounds:
+            for row in rows:
+                if row["variant"] == "candidate":
+                    if row["phase"] == "new":
+                        row["seconds"] /= 2
+                    if row["phase"] == "updated":
+                        row["seconds"] *= 2 if row["sample"] >= 9 else 0.5
+        report = summarize(rounds, "vm")
+        self.assertEqual(report["faster_on_both"], dict(new=True, rebuild=False, updated=False))
+        self.assertEqual(report["baseline_metrics"]["new"]["samples"], 20)
+        self.assertEqual(report["batches"][1]["p90_ms"]["updated"], [9, 18])
+
     def test_reject_partial_and_inconsistent_runs(self):
         for rounds in ([batch()], [[], batch()], [batch(), batch()[1:]]):
             with self.assertRaises(ValueError):

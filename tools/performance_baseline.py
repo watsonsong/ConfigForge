@@ -35,10 +35,12 @@ def summarize(rounds, runner):
         series = cli_series(rows, PHASES, hashes, game=True)
         batches.append(dict(
             alerts=sorted(key for key, v in series.items() if v["alert"]),
+            p90_ms={name: [series[f"{name}/p90/seconds"][v] * 1000 for v in ("before", "after")]
+                    for name in PHASES},
             median_ms={name: [series[f"{name}/seconds"][v] * 1000 for v in ("before", "after")]
                        for name in PHASES},
         ))
-        events.extend(row for row in rows if row["sample"] and row["variant"] == "candidate")
+        events.extend(row for row in rows if row["sample"])
     if outputs["new"] != outputs["rebuild"] or outputs["updated"] == outputs["new"]:
         raise ValueError("invalid edit sequence")
     if any(not re.fullmatch("[0-9a-f]{64}", d)
@@ -46,14 +48,21 @@ def summarize(rounds, runner):
         raise ValueError("invalid digest")
     if hashes["baseline"] == hashes["candidate"]:
         raise ValueError("expected distinct binaries")
-    metrics = {}
-    for name in PHASES:
-        group = [row for row in events if row["phase"] == name]
+
+    def stats(phase, variant):
+        group = [row for row in events if row["phase"] == phase and row["variant"] == variant]
         wall = [row["seconds"] * 1000 for row in group]
-        metrics[name] = dict(samples=len(group), median_ms=median(wall), p90_ms=p90(wall),
-                             median_peak_bytes=median(row["peak_rss_bytes"] for row in group))
+        return dict(samples=len(group), median_ms=median(wall), p90_ms=p90(wall),
+                    median_peak_bytes=median(row["peak_rss_bytes"] for row in group))
+
+    metrics = {name: stats(name, "candidate") for name in PHASES}
+    before = {name: stats(name, "baseline") for name in PHASES}
+    # Keep historical reference ratios separate from the same-run comparison.
+    faster = {name: all(metrics[name][key] < before[name][key] for key in ("median_ms", "p90_ms"))
+              for name in PHASES}
     return dict(version=1, runner=runner, machine=machine, input_sha256=source, jobs=4,
-                binaries=hashes, artifacts=outputs, metrics=metrics, batches=batches)
+                binaries=hashes, artifacts=outputs, metrics=metrics, batches=batches,
+                baseline_metrics=before, faster_on_both=faster)
 
 
 def compare(current, reference):

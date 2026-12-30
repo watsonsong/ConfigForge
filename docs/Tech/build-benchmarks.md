@@ -408,7 +408,9 @@ python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jso
 
 后续使用新的日志，在最后一条命令中加 `--reference reference.json`，输出另存。也可指定[归档基线](../Archive/2026-12-30-platform-publication.json)，其中 `macos-arm64-apfs`、`parallels-arm64-ntfs`、`vfkit-arm64-ext4` 仅标识本次测试环境。迁移机器或存储、更换虚拟机配置时请另取标识。工具核对系统、发行版本、架构、核心数、时钟、内存口径、脚本摘要、工程输入和各阶段产物。每轮用同一对不同的二进制，跨版本允许更换二进制。脚本或工程变化时需重新校准。
 
-`batches` 保留每轮旧版与候选中位数及该轮触发的告警，检查多峰分布时应先看分轮数据。`ratios` 是当前候选除以历史候选的墙钟中位数、P90 和峰值内存中位数之比，仅辅助观察。正式判定仍用同机配对与独立复测。Linux 的直接子进程 wait4 可能包含 exec 前的启动器峰值。各阶段读数相同或明显偏高时，另跑一组用轻量的 `/usr/bin/time -v` 包裹 CLI，读取 Maximum resident set size（KiB），单列这组内存，保留原计时。微秒表中 Diff 包含 Inputs、Inspect 和 Records，分别用于定位输入准备、文件检查和清单整理。
+`batches` 保留每轮旧版与候选的中位数、P90 和告警。检查多峰分布时应先看分轮数据。同机配对的 `baseline_metrics` 和 `metrics` 分别汇总预热后的旧版与候选样本。首次、零变更和单字段修改分别判断，只有候选的中位数与 P90 都严格降低，`faster_on_both` 的对应项才为 true。另需检查两版峰值内存。没有触发回归告警也可能没有达到提速目标。
+
+`ratios` 是当前候选除以历史候选的墙钟中位数、P90 和峰值内存中位数之比，仅辅助观察。正式判定仍用同机配对与独立复测。Linux 的直接子进程 wait4 可能包含 exec 前的启动器峰值。各阶段读数相同或明显偏高时，另跑一组用轻量的 `/usr/bin/time -v` 包裹 CLI，读取 Maximum resident set size（KiB），单列这组内存，保留原计时。微秒表中 Diff 包含 Inputs、Inspect 和 Records，分别用于定位输入准备、文件检查和清单整理。
 
 ## 跨平台与长期趋势
 
