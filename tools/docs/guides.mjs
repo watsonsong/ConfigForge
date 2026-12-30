@@ -2,7 +2,8 @@ import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { optionReference } from './cli-reference.mjs';
 import { cfsExample } from './cfs.mjs';
-import { landingCfs, swordCsv, swordCommand, swordRead, scenarios, sourceFile, pageName } from './game-cases.mjs';
+import { repo } from './downloads.mjs';
+import { consumerCommands, landingCfs, swordCsv, swordCommand, swordRead, scenarios, sourceFile, pageName } from './game-cases.mjs';
 import { dictionary } from './diagnostics.mjs';
 import { reference, validatorCatalog } from './reference.mjs';
 import { readFileSync } from 'node:fs';
@@ -20,6 +21,11 @@ export function guides(pages, labData, site) {
     if (!token) throw Error('Missing shared example ' + key + ': ' + contains);
     return token.text;
   }
+  const tasks = ['Task','---','Read offline','Validate or export','Try game examples','Integrate your game','Edit in VS Code','Use an agent'];
+  const packages = md.lexer(source('Quick-Start')).find(t=>t.type==='table' && t.raw.includes('runtime.zip'));
+  const downloadTable = packages.raw.trim().split('\n').map((line,i)=>
+    i===0 ? '| Task | Download | After extraction |' : line.replace(/^\| [^|]+\|/, '| '+tasks[i]+' |'));
+  if (downloadTable.length!==tasks.length) throw Error('Update English package tasks');
   const checks = code('Quick-Start', 'sh', 'standard/ConfigForge.toml');
   const build = checks.split('\n')[0].replace(' --dry-run', '');
   const editing = code('Editing', 'bash', 'config-forge refs');
@@ -61,6 +67,8 @@ export function guides(pages, labData, site) {
     readChanged: fence('sh', code('Quick-Start','sh','cases/read_sword.py 16')),
     yamlCheck: fence('sh', code('Quick-Start','sh','yaml/ConfigForge.yaml')),
     editorCheck: fence('sh', code('Quick-Start','sh','editor/ConfigForge.cfs')),
+    downloadTable: downloadTable.join('\n'), buildLink: '[one build]('+repo+'/releases/latest)',
+    consumerCommands: fence('sh',consumerCommands.join('\n')),
     runtimeDownload: '[Download the sword and runtime examples](' + site + 'game-systems.zip)',
     validatorCatalog: validatorCatalog(),
     caseLinks: scenarios.map(([id,s]) => '- [' + s.en[0] + '](' + site + 'en/' + id + '/)').join('\n'),
@@ -69,7 +77,7 @@ export function guides(pages, labData, site) {
       ['csharp','csharp','GameData'], ['cpp','cpp','GameData'], ['typescript','ts','lookupItemId'],
       ['lua','lua','items.get_by_id(404)'], ['java','java','ReferenceGameConfig.GameData']
     ].flatMap(([reader,lang,needle]) => [
-      [reader + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + reader))],
+      [reader + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + reader + ' --output demo-'))],
       [reader + 'Read', fence(lang, code('Runtime', lang, needle))]
     ])),
     runtimeOrigin: fence('toml', code('Runtime', 'toml', 'name = "origin"')),

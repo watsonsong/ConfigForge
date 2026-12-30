@@ -71,7 +71,13 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     lua = find_tool("lua")
     if not lua:
         raise RuntimeError("Install Lua 5.3+ to test the generated sword module")
-    subprocess.run([sys.executable, "tools/distribution/try_sword.py", "--cli", binary], check=True)
+    # Mirror a source download, without Git metadata or files from the working tree.
+    source = Path(work) / "source"
+    archive_path = Path(work) / "source.zip"
+    subprocess.run(["git", "archive", "--format=zip", "-o", archive_path, "HEAD"], check=True)
+    with ZipFile(archive_path) as archive:
+        archive.extractall(source)
+    subprocess.run([sys.executable, "tools/distribution/try_sword.py", "--cli", binary], cwd=source, check=True)
     check_examples(Path(work), binary, version, lua=lua)
     check_lessons(Path(work))
     manifest = Path(work) / "examples.json"

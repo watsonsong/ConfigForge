@@ -98,7 +98,12 @@ jobs:
             git push
           fi
   verify-public:
-    needs: [pages, wiki]
+    needs: [prepare, pages, wiki]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [pages, wiki, downloads]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -108,4 +113,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify anonymous access and matching examples
-        run: python3 tools/docs/verify_publication.py "$TAG"
+        run: python3 tools/docs/verify_publication.py "$TAG" --channel "${{ matrix.channel }}"

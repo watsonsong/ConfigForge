@@ -7,7 +7,7 @@
 
 Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and generate data and access code for client and server.
 
-[Try from source](#try-the-sword-from-source) · [Download](#download-the-cli-and-examples) · [Troubleshooting](#troubleshooting-and-next-steps) · [Offline manual](docs/Manual/html/index.html)
+[Try from source](#try-the-sword-from-source) · [Download](#download-the-cli-and-examples) · [Troubleshooting](#troubleshooting-and-next-steps) · [Offline manual · Download raw file → English](docs/Manual/html/index.html)
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
@@ -35,11 +35,11 @@ Look for `PASS Iron Sword 1001`. You can also [download the source ZIP](https://
 
 ### Download the CLI and examples
 
-Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. For expired artifacts or access without an account, [try the source checkout](#try-the-sword-from-source).
+Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Check the **Ready** list in its summary. Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. If the list or platform is missing, artifacts expired or you cannot sign in, [try the source checkout](#try-the-sword-from-source).
 
 Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).
 
-For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the included README for your language and format. The examples run independently.
+For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the [C# or C++ integration steps](tools/distribution/cases/README.md). The examples run independently.
 
 Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.
 
@@ -54,7 +54,7 @@ Without Lua or its script, if `cases/read_sword.py` is listed, run `python3 case
 
 | Task | Start here |
 | --- | --- |
-| Look up an error | Download the raw [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `CF_VALIDATION_RANGE_VIOLATION`. Fix the value and preview again. |
+| Look up an error | Use **Download raw file** on [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `CF_VALIDATION_RANGE_VIOLATION`. Fix the value and preview again. |
 | Find references | Search the manual for `refs` to find uses of Iron Ore 2001. |
 | Run game examples | Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`. |
 | Edit .cfs files | Install the [VS Code extension](editors/vscode/README.md) from the same CI run. Search the manual for `VSIX`. |

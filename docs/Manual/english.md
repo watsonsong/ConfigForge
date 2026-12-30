@@ -6,6 +6,14 @@
 
 Before the first release, sign in and get the platform and examples artifacts from the same successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Unpack both layers. If the artifacts expired, run `cargo build --locked` and `python3 tools/distribution/try_sword.py` from the repository root for a temporary demo.
 
+### Choose a download
+
+{{downloadTable}}
+
+The platform archive includes the CLI, manual and Skill. Choose `windows-x64`, `macos-arm64`, `macos-x64` or `linux-x64-gnu` for your system. Linux musl builds ship with stable releases. Pages offers a smaller game sample. The full examples package adds editor projects and schemas. For a new game use the [standalone Runtime guide](https://watsonsong.github.io/ConfigForge/en/runtime/#use-the-runtime-package). Lua loads the generated module directly.
+
+If the CI summary lacks the **Ready** list, your platform or `examples.json`, use the source trial above. Never mix builds.
+
 Install the CLI from a platform archive, add it to PATH and run `config-forge --version`. Create a sword directory with two UTF-8 files or use sword/ from the matching examples archive. No editor extension is required.
 
 ### sword/items.csv
@@ -194,6 +202,20 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 ## Runtime | Load matching runtime data and code
 
 {{runtimeDownload}} or open the examples from your release. Run one example from the directory containing `cases/` and `standard/`. Install Python 3.9+ and the matching ConfigForge CLI. Append `--cli PATH` if it is outside your PATH. Choose a new output directory on each run or omit `--output` to discard the copy after the test.
+
+### Use the Runtime package
+
+For a self-contained demo skip to C# or C++ below. For a game project get the CLI, examples and `config-forge-<version>-runtime.zip` from {{buildLink}}. Rename the folder containing `runtime.json` to `sdk` beside the folder containing `examples.json`. Run one command beside `examples.json`.
+
+{{consumerCommands}}
+
+The runner checks both manifests against the CLI, exports the standard client and compiles only the readers from `../sdk/runtime/`. Expect `PASS csharp` or `PASS cpp`. Both check that quest 5001 spends item 2001, Iron Ore. If a manifest is missing, check for a second archive layer. For missing readers or mismatched versions extract a fresh set from one build.
+
+**C#**　Open `game-csharp/reader/`. Compile `ReferenceGameConfig.cs` with the readers for your formats. System.Text.Json needs both `json_reader` and `system_text_json_reader`. This test also includes `messagepack_reader` and `binary_reader`. Replace the test environment variables with your game's data paths as shown below.
+
+**C++**　Open `game-cpp/reader/CMakeLists.txt`. Use `add_subdirectory(runtime/cpp)` and link `config_forge_runtime::binary_reader`. Compile the generated `reference_game_config.cpp` with its headers and define `CONFIG_FORGE_USE_BINARY_RUNTIME_READER`. Load `out/client_data/binary`. The translation test also needs `I18N_MO`.
+
+**Switch to your own tables.** Export your game target using the same CLI, update data and code together, and replace the quest assertion with a known game record. These tests run on .NET and C++17. Check [engine mappings](https://watsonsong.github.io/ConfigForge/en/engine-mappings/#verify-conversions) separately in Unity or Unreal.
 
 ### From one item to related tables
 

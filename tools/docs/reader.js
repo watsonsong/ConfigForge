@@ -23,8 +23,8 @@
     const t = (zh,us) => en ? us : zh;
     const box = make(article,'details','','packageCheck');
     article.querySelector('h1').after(box);
-    make(box,'summary',t('已有示例包？检查本地可用命令','Already downloaded examples? Check available commands'));
-    const label = make(box,'label',t('选择解压后的 examples.json，仅在本机读取。','Select the extracted examples.json. It stays on your device.'));
+    make(box,'summary',t('检查示例或 Runtime 包','Check an examples or Runtime package'));
+    const label = make(box,'label',t('选择 examples.json 或 runtime.json，仅在本机读取。','Select examples.json or runtime.json. It stays on your device.'));
     const file = make(label,'input');
     file.type = 'file';
     file.accept = '.json';
@@ -39,12 +39,28 @@
         if (selected.size > 65536) throw Error();
         const data = JSON.parse(await selected.text());
         if (file.files[0] !== selected) return;
-        if (typeof data.version !== 'string' || !data.version || !Array.isArray(data.projects) ||
-            !Array.isArray(data.readers) || data.cwd !== '.') throw Error();
+        if (typeof data.version !== 'string' || !data.version) throw Error();
         if (version && version !== data.version) {
-          status.textContent = t('手册与示例版本不符，请使用同版下载包。','Version mismatch. Use the examples for this manual.') + ' ' + version + ' ≠ ' + data.version;
+          status.textContent = t('手册与清单版本不符，请使用同版下载包。','Version mismatch. Get the matching package for this manual.') + ' ' + version + ' ≠ ' + data.version;
           return;
         }
+        if (data.package === 'runtime') {
+          const formats = /* readers */{};
+          const supported = Object.entries(formats).every(([lang,readers]) =>
+            Object.entries(readers).every(([fmt,module])=>data.languages?.[lang]?.[fmt]===module));
+          if (!supported || data.runtimeReaderContract !== '1.0') {
+            status.textContent = t('缺少读取器声明或协议不匹配，请重新下载对应版本。','Missing readers or incompatible contract. Get the matching Runtime ZIP.');
+            return;
+          }
+          make(status,'p','Runtime '+data.version+' · '+t('核对 config-forge --version。运行接入示例还需同版 examples。','Check config-forge --version. For the integration test also obtain matching examples.'));
+          const link = make(status,'a',t('使用 Runtime 包 →','Use the Runtime package →'));
+          const section = en ? 'use-the-runtime-package' : '使用-runtime-包';
+          link.href = local ? '#'+(en?'en-':'')+'runtime-'+section :
+            '../runtime/'+(location.protocol==='file:'?'index.html':'')+'#'+section;
+          return;
+        }
+        if ((data.package && !['examples','game-systems'].includes(data.package)) || !Array.isArray(data.projects) ||
+            !Array.isArray(data.readers) || data.cwd !== '.') throw Error();
         if (!data.projects.includes(build.split(' ')[2])) throw Error();
         const commands = reads.filter(cmd => data.readers.includes(cmd.split(' ')[1]));
         make(status,'p',t('核对 config-forge --version 应为 ','Match config-forge --version to ')+data.version);
@@ -54,7 +70,7 @@
           for (const cmd of commands) make(status,'pre',cmd);
         } else make(status,'p',t('按随包说明查看 JSON。','Check the JSON using the bundled guide.'));
       } catch {
-        if (file.files[0] === selected) status.textContent = t('无法识别铁剑工程，请检查 examples.json。','No sword project found. Check examples.json.');
+        if (file.files[0] === selected) status.textContent = t('无法识别，请选择解压后的 examples.json 或 runtime.json。','Select examples.json or runtime.json from an extracted package.');
       }
     };
   }

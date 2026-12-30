@@ -6,6 +6,8 @@ Start with the sword in `sword/ConfigForge.cfs`. 在本目录执行，查看 `sw
 config-forge --project sword/ConfigForge.cfs --target client
 ```
 
+For C# or C++ integration see the [standalone Runtime commands](cases/README.md). 接入自己的游戏时，按[独立读取器说明](cases/README.md)从同一构建获取 Runtime。
+
 ## Standard project
 
 Use the platform package with the same version or development commit. Put its

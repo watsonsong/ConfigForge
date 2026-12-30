@@ -1,5 +1,6 @@
 import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
+import { consumerCommands } from './game-cases.mjs';
 import { manualDownloads } from './downloads.mjs';
 import { expandOptions } from './cli-reference.mjs';
 import { dictionary } from './diagnostics.mjs';
@@ -116,6 +117,7 @@ function readerExample(lang, file, starts) {
 export function userSource(name, source) {
   source = manualDownloads(source);
   if (name.endsWith('/runtime-integration.md')) return source
+    .replace('<!-- consumer-commands -->', () => ['```sh',...consumerCommands,'```'].join('\n'))
     .replace('<!-- csharp-reader -->', () => readerExample('csharp', 'csharp/Program.cs', [
       'var data = GameData.Load(loader)', 'Check(ReferenceEquals(data.Quests', 'Check(data.Items.GetById(2001)?.Name ==', 'Check(data.Items.GetById(2001)?.Rarity('
     ]))

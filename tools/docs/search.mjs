@@ -16,6 +16,8 @@ export function finder(rows, glossary, commandFlags) {
     .map(e=>[e.part.split(' ')[1],e.part]));
   const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
+    [/runtime\.(zip|json)|--runtime|独立运行时|standalone runtime/, /./, 'runtime', /使用 runtime 包|use the runtime package/],
+    [/下载|选包|download|which package/, /包|选|平台|package|platform|download/, 'quick-start', /选择下载与安装|choose a download/],
     [/unity|unreal|虚幻/, /读取|接入|加载|导出|read|load|export|integrat/, 'engine-mappings', /工程配置片段|unity and unreal/],
     [/任务|quest/, /5001|换消耗|改消耗|change.*cost/, 'editing', /^quest 5001$/],
     [/比较|对比|差异|compare|comparison|changes?/, /版本|快照|versions?|snapshots?/, 'cli', /^config-forge diff$/],

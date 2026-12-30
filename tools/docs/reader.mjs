@@ -1,6 +1,6 @@
 import { commands } from './cli-commands.mjs';
 import { ci } from './downloads.mjs';
-import { swordCommand, swordRead } from './game-cases.mjs';
+import { swordCommand, swordRead, sourceFile } from './game-cases.mjs';
 import { finder } from './search.mjs';
 import hljs from 'highlight.js';
 import { readFileSync } from 'node:fs';
@@ -16,6 +16,8 @@ const glossary = asset('../../docs/glossary.md').split('\n').filter(line=>line.s
 });
 const commandFlags = Object.fromEntries(commands.map(({name,flags})=>[name,flags]));
 export const readerScript = asset('reader.js')
+  .replace('/* readers */{}', () => JSON.stringify(Object.fromEntries(
+    Object.entries(JSON.parse(sourceFile('readers.json'))).filter(([,s])=>s.formats).map(([k,s])=>[k,s.formats]))))
   .replace('/* commandFlags */{}', () => JSON.stringify(commandFlags))
   .replace('/* ci */null', () => JSON.stringify(ci))
   .replace('/* swordCommands */[]', () => JSON.stringify([swordCommand,swordRead('lua'),swordRead('py')]).replaceAll('<','\\u003c'))

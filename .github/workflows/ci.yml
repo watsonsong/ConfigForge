@@ -215,3 +215,22 @@ jobs:
         with:
           target: ${{ matrix.target }}
           platform: ${{ matrix.suffix }}
+
+  downloads:
+    needs: build-cross-platform
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: List trial downloads from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RESULT: ${{ needs.build-cross-platform.result }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+            python3 tools/distribution/ci_downloads.py >> "$GITHUB_STEP_SUMMARY"

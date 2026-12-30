@@ -1,6 +1,6 @@
 {
-  "csharp": {"tools": ["dotnet"], "files": ["Program.cs", "ConfigForgeCSharpHarness.csproj"]},
-  "cpp": {"tools": ["cmake", "ctest"], "files": ["runtime_check.cpp", "CMakeLists.txt", "reference_game_i18n.hpp"]},
+  "csharp": {"tools": ["dotnet"], "files": ["Program.cs", "ConfigForgeCSharpHarness.csproj"], "formats": {"json": "json_reader", "messagepack": "messagepack_reader", "bin": "binary_reader"}},
+  "cpp": {"tools": ["cmake", "ctest"], "files": ["runtime_check.cpp", "CMakeLists.txt", "reference_game_i18n.hpp"], "formats": {"json": "rapidjson_reader", "messagepack": "msgpackc_reader", "bin": "binary_reader"}},
   "typescript": {"tools": ["node", "tsc"], "files": ["runtime_check.ts", "i18n.ts", "tsconfig.json", "msgpack.cjs", "prepare.cjs"]},
   "lua": {"tools": ["lua"], "files": ["runtime_check.lua"]},
   "java": {"tools": ["javac", "java"], "files": ["RuntimeCheck.java"]}

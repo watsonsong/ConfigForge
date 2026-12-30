@@ -12,6 +12,8 @@ from unittest.mock import patch
 import zipfile
 
 import release
+import ci_downloads
+from cases.consumer import check_runtime
 import runtime_bundle
 
 
@@ -46,6 +48,32 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(release.matrix(self.version)["include"]), 5)
         with self.assertRaises(ValueError):
             release.matrix(self.version + ".1")
+
+    def test_download_summary_requires_matching_complete_run(self):
+        sha = "a" * 40
+        names = [r["suffix"] for r in release.matrix("")["include"]] + ["examples", "runtime", "docs", "skill", "vsix"]
+        items = [dict(name="config-forge-dev-" + sha[:12] + "-" + k, expired=False, size_in_bytes=10) for k in names]
+        self.assertIn("Ready /", ci_downloads.summary(sha, "success", items))
+        self.assertIn("Incomplete /", ci_downloads.summary(sha, "failure", items))
+        items[0]["expired"] = True
+        self.assertIn("Missing /", ci_downloads.summary(sha, "success", items))
+        self.assertIn("Incomplete /", ci_downloads.summary("b" * 40, "success", items))
+
+    def test_external_reader_preflight(self):
+        runtime_bundle.verify(self.runtime, self.version, self.root)
+        folder = self.root / self.runtime.stem
+        for language in ("cpp", "csharp"):
+            sources = check_runtime(folder, language, self.version)
+            with self.assertRaisesRegex(ValueError, "differs from CLI"):
+                check_runtime(folder, language, "old")
+            shutil.rmtree(sources / "binary_reader")
+            with self.assertRaisesRegex(ValueError, "binary_reader"):
+                check_runtime(folder, language, self.version)
+        with self.assertRaisesRegex(ValueError, "runtime.json"):
+            check_runtime(self.root, "cpp", self.version)
+        (folder / "runtime.json").write_text('{"package":"examples"}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Runtime ZIP"):
+            check_runtime(folder, "cpp", self.version)
 
     def test_manifest(self):
         digest = release.verify(self.root, self.version, create=True)

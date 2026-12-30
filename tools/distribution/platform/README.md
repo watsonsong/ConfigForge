@@ -1,6 +1,6 @@
 # ConfigForge
 
-Add this folder to PATH and run `config-forge --version`. On macOS/Linux use `./config-forge --version` to check the local file directly. Open [index.html](index.html) for the offline Chinese manual and interactive lessons.
+Add this folder to PATH and run `config-forge --version`. On macOS/Linux use `./config-forge --version` to check the local file directly. Open [index.html](index.html) for the offline manual and interactive lessons. Choose English in the header for the English guide.
 
 Get matching downloads from [Releases](https://github.com/watsonsong/ConfigForge/releases) or the same [CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml). Install the VSIX in VS Code. The optional Skill is already in `skills/config-forge/`. Copy the entire folder to your agent's skills directory.
 

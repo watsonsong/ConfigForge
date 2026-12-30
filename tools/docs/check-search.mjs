@@ -51,6 +51,8 @@ export function checkSearch(rows,lang) {
   assert.equal(find('compare snapshots')[0]?.row[0],commandPath('diff'));
   for (const q of ['版本比较','version comparison']) assert.equal(find(q)[0]?.row[0],commandPath('diff'));
   for (const q of ['任务 5001 改消耗','change quest 5001 cost']) assert.equal(find(q)[0]?.row[2],'Quest 5001');
+  for (const q of ['runtime.zip','runtime.json','--runtime']) assert.match(find(q)[0]?.row[2],/使用 Runtime 包|Use the Runtime package/);
+  for (const q of ['下载哪个包','which package should I download']) assert.match(find(q)[0]?.row[2],/选择下载与安装|Choose a download/);
   const tasks = [
     ['Unity 读取','engine-mappings'],['Load data in Unity','engine-mappings'],['Unreal 接入','engine-mappings'],
     ['删道具影响哪些表','editing'],['Which tables reference an item?', 'editing'],

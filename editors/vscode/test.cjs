@@ -56,22 +56,26 @@ async function check() {
     loadGrammar: async () => require(grammar.path)
   });
   const syntax = await registry.loadGrammar(grammar.scopeName);
-  const scopes = new Map();
-  let stack = tm.INITIAL;
   const example = fs.readFileSync('../../tests/fixtures/editor_project/ConfigForge.cfs', 'utf8');
   const extra = ['// @ref(false)', 'struct 属性 {', 'hp: float = -1.2e+3;', 'flag: bool = true;',
     String.raw`text: string = "a\"//b";`, '"unfinished', 'enum Mode { Ready }'];
-  for (const line of [...example.split('\n'), ...extra]) {
-    const result = syntax.tokenizeLine(line, stack);
-    stack = result.ruleStack;
-    for (const t of result.tokens) scopes.set(line.slice(t.startIndex, t.endIndex), t.scopes.at(-1));
+  // VS Code passes lines without terminators, regardless of checkout settings.
+  for (const eol of ['\n', '\r\n']) {
+    const scopes = new Map();
+    let stack = tm.INITIAL;
+    const source = example.replace(/\r?\n/g, eol);
+    for (const line of [...source.split(/\r?\n/), ...extra]) {
+      const result = syntax.tokenizeLine(line, stack);
+      stack = result.ruleStack;
+      for (const t of result.tokens) scopes.set(line.slice(t.startIndex, t.endIndex), t.scopes.at(-1));
+    }
+    for (const [token, scope] of Object.entries({
+      import: 'keyword.control', items: 'entity.name.type', 属性: 'entity.name.type',
+      Mode: "entity.name.type", uint32: "support.type", csv: 'support.function', '@range': 'entity.other.attribute-name',
+      '/// Unique item identifier': 'comment.line.documentation', '// @ref(false)': 'comment.line.double-slash',
+      '//b': 'string.quoted.double', true: 'constant.language.boolean', '-1.2e+3': 'constant.numeric'
+    })) assert.equal(scopes.get(token), scope + '.cfs', token);
   }
-  for (const [token, scope] of Object.entries({
-    import: 'keyword.control', items: 'entity.name.type', 属性: 'entity.name.type',
-    Mode: "entity.name.type", uint32: "support.type", csv: 'support.function', '@range': 'entity.other.attribute-name',
-    '/// Unique item identifier': 'comment.line.documentation', '// @ref(false)': 'comment.line.double-slash',
-    '//b': 'string.quoted.double', true: 'constant.language.boolean', '-1.2e+3': 'constant.numeric'
-  })) assert.equal(scopes.get(token), scope + '.cfs', token);
   registry.dispose();
 }
 check();

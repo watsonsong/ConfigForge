@@ -7,11 +7,11 @@ import subprocess
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from cases.consumer import FORMATS
 from case_bundle import ROOT, copy_cases, copy_standard, write_manifest
 
 MODULES = {
-    "cpp": ("rapidjson_reader", "msgpackc_reader", "binary_reader"),
-    "csharp": ("json_reader", "messagepack_reader", "binary_reader"),
+    **{key: tuple(readers.values()) for key, readers in FORMATS.items()},
     "java": ("json_reader", "messagepack_reader", "binary_reader"),
     "rust": ("serde_json_reader", "serde_msgpack_reader", "binary_reader"),
     "typescript": ("json_reader", "messagepack_reader", "binary_reader"),
@@ -95,5 +95,6 @@ def exercise(path, version, work, binary):
                PATH=str(ts / "node_modules/.bin") + os.pathsep + os.environ["PATH"])
     for language in MODULES:
         case = "inventory" if language == "rust" else language
-        subprocess.run([sys.executable, "cases/run.py", case, "--cli", binary.resolve()],
+        options = ["--runtime", runtime.parent.resolve()] if language in FORMATS else []
+        subprocess.run([sys.executable, "cases/run.py", case, "--cli", binary.resolve(), *options],
                        cwd=work, env=env, check=True)

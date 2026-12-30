@@ -1,9 +1,10 @@
 """Read-only smoke test of the publicly reachable release after deployment."""
+import argparse
 from html.parser import HTMLParser
 from io import BytesIO
 import json
 import re
-import sys
+import subprocess
 from time import sleep
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -61,46 +62,112 @@ def check_archive(data, version, full):
         for name in ("cases/read_sword.lua", "cases/read_sword.py"):
             if name not in manifest["readers"]:
                 raise ValueError("Missing reader in manifest: " + name)
-        for name in [*manifest["readers"], *manifest["projects"], "sword/ConfigForge.cfs", "sword/items.csv"]:
+        for name in [*manifest["readers"], *manifest["projects"], "sword/ConfigForge.cfs", "sword/items.csv",
+                     "cases/run.py", "cases/consumer.py", "cases/readers.json", "cases/csharp/Program.cs",
+                     "cases/cpp/runtime_check.cpp", "cases/review.lua", "cases/review.py", "cases/review.json"]:
             if not archive.getinfo(prefix + name).file_size:
                 raise ValueError("Empty example: " + name)
 
 
-def verify(tag):
-    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-        raise ValueError("Expected vX.Y.Z")
-    version = tag[1:]
+def check_runtime_archive(data, version):
+    prefix = f"config-forge-{version}-runtime/"
+    with ZipFile(BytesIO(data)) as archive:
+        manifest = json.loads(archive.read(prefix + "runtime.json"))
+        if (manifest.get("package") != "runtime" or manifest.get("version") != version or
+                manifest.get("runtimeReaderContract") != "1.0"):
+            raise ValueError("Runtime version, contract or package mismatch")
+        for lang in ("cpp", "csharp"):
+            readers = manifest["languages"][lang]
+            for fmt in ("bin", "json", "messagepack"):
+                folder = prefix + f"runtime/{lang}/{readers[fmt]}/"
+                if not any(f.filename.startswith(folder) and f.filename.endswith((".cs", ".hpp"))
+                           and f.file_size for f in archive.infolist()):
+                    raise ValueError(f"Missing {lang} {fmt} reader")
+
+
+def pages(version):
     marker = "ConfigForge " + version
     check_page(SITE, SITE, marker, "lab-sword")
     for lang in ("zh-CN", "en"):
         home = SITE + lang + "/"
         check_page(home, home, marker)
-        check_page(home+"quick-start/", home+"quick-start/", marker,
-                   "read-back-the-exported-sword" if lang=="en" else "读回刚刚导出的铁剑")
-        check_page(home+"errors/", home+"errors/", marker, "fieldrange_violation")
-        check_page(home+"cli/", home+"cli/", marker, "--jobs")
-        for chapter in ("Editing", "Runtime"):
-            url = home + chapter.lower() + "/"
-            check_page(url, url, marker)
-        prefix = "EN-" if lang == "en" else ""
-        wiki = REPO + "/wiki"
-        index = wiki + ("/Home-en" if prefix else "")
-        check_page(index, index, marker)
-        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters"):
-            url = wiki + "/" + prefix + chapter
-            check_page(url, url, marker, {"CLI": "--jobs", "Parameters": "rootassets"}.get(chapter, ""))
+        for chapter, anchor in {
+            "quick-start": "read-back-the-exported-sword" if lang == "en" else "读回刚刚导出的铁剑",
+            "errors": "cf_validation_range_violation", "cli": "--jobs", "editing": "quest-5001",
+            "runtime": "use-the-runtime-package" if lang == "en" else "使用-runtime-包",
+        }.items():
+            url = home + chapter + "/"
+            check_page(url, url, marker, anchor)
     if not fetch(SITE+"configforge-banner.png")[1].startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Missing share image")
-    check_page(REPO+"/releases/latest", REPO+"/releases/tag/"+tag, tag)
     check_archive(fetch(SITE+"game-systems.zip")[1], version, False)
-    check_archive(fetch(f"{REPO}/releases/download/{tag}/config-forge-{version}-examples.zip")[1], version, True)
+
+
+def wiki(version):
+    marker = "ConfigForge " + version
+    for prefix in ("", "EN-"):
+        base = REPO + "/wiki"
+        index = base + ("/Home-en" if prefix else "")
+        check_page(index, index, marker)
+        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters"):
+            url = base + "/" + prefix + chapter
+            check_page(url, url, marker, {"CLI": "--jobs", "Parameters": "rootassets", "Editing": "quest-5001"}.get(chapter, ""))
+
+
+def downloads(version):
+    tag = "v" + version
+    check_page(REPO+"/releases/latest", REPO+"/releases/tag/"+tag, tag)
+    base = f"{REPO}/releases/download/{tag}/config-forge-{version}-"
+    check_archive(fetch(base + "examples.zip")[1], version, True)
+    check_runtime_archive(fetch(base + "runtime.zip")[1], version)
+
+
+def preflight():
+    # Read-only. An initial deployment may have settings but no public site yet.
+    errors = []
+    try:
+        build = subprocess.check_output(["gh", "api", "repos/watsonsong/ConfigForge/pages",
+                                         "--jq", ".build_type"], text=True).strip()
+        if build != "workflow":
+            errors.append("Select GitHub Actions as the Pages source")
+    except (OSError, subprocess.CalledProcessError):
+        errors.append("Cannot read Pages settings. Check gh authentication, permissions and Pages setup.")
+    try:
+        final, _ = fetch(REPO + "/wiki")
+        if not final.rstrip("/").startswith(REPO + "/wiki"):
+            errors.append(f"Wiki redirected to {final}. Enable and initialize its Home page.")
+    except OSError as error:
+        errors.append(f"Cannot read Wiki: {error}")
+    if errors:
+        raise SystemExit("\n".join(errors))
+    print("Pages source and Wiki entry checked. Deployment permissions still require CI verification.")
+
+
+CHANNELS = {"pages": pages, "wiki": wiki, "downloads": downloads}
+
+
+def verify(tag, channel=None):
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise ValueError("Expected vX.Y.Z")
+    for name in [channel] if channel else CHANNELS:
+        CHANNELS[name](tag[1:])
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tag", nargs="?")
+    parser.add_argument("--channel", choices=CHANNELS)
+    parser.add_argument("--preflight", action="store_true")
+    args = parser.parse_args()
+    if args.preflight:
+        preflight()
+        raise SystemExit(0)
+    if not args.tag:
+        parser.error("Specify a release tag or --preflight")
     for attempt in range(4):
         try:
-            verify(sys.argv[1])
-            print("Verified deployed pages, Wiki, release and both example manifests")
+            verify(args.tag, args.channel)
+            print("Verified", args.channel or "pages, Wiki and downloads")
             break
         except Exception as error:
             if attempt == 3:

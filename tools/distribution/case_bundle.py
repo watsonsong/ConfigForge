@@ -10,6 +10,7 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from sword import copy_sword
+from cases.consumer import READERS, copy_csharp
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/standard_project"
@@ -24,17 +25,12 @@ def copy_standard(project):
         shutil.copytree(FIXTURE / folder, project / folder)
 
 
-READERS = json.loads((CASES / "readers.json").read_text(encoding="utf-8"))
-
-
 def copy_reader(language, target, sources=ROOT / "runtime"):
     target.mkdir()
     for name in READERS[language]["files"]:
         shutil.copyfile(FIXTURE / "harness" / language / name, target / name)
     if language == "csharp":
-        for reader in ("json_reader", "system_text_json_reader", "messagepack_reader", "binary_reader"):
-            for source in (sources / "csharp" / reader).glob("*.cs"):
-                shutil.copyfile(source, target / source.name)
+        copy_csharp(sources / "csharp", target)
     elif language == "java":
         for reader in ("json", "messagepack", "binary"):
             package = Path("configforge/runtime") / reader

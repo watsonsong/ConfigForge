@@ -407,6 +407,14 @@ async function exerciseReader(edition, flags, commands) {
     manifest.readers.push('cases/read_sword.lua','unsafe.sh');
     const current = await check(manifest);
     if (!current.includes('read_sword.lua 15') || current.includes('unsafe.sh')) throw Error('Unexpected commands');
+    const readers = {json:'json_reader',bin:'binary_reader',messagepack:'messagepack_reader'};
+    const sdk = {version:manifest.version,package:'runtime',runtimeReaderContract:'1.0',languages:{cpp:{...readers,json:'rapidjson_reader',messagepack:'msgpackc_reader'},csharp:readers}};
+    if (!(await check(sdk)).includes('Runtime '+sdk.version)) throw Error('Runtime manifest');
+    const link = input.closest('details').querySelector('[role=status] a');
+    if (!link || (local && !document.getElementById(decodeURIComponent(link.hash.slice(1))))) throw Error('Runtime route');
+    delete sdk.languages.cpp;
+    await check(sdk);
+    if (input.closest('details').querySelector('[role=status] a')) throw Error('Accepted missing C++ readers');
     if ((await check({})).includes('read_sword')) throw Error('Stale command list');
   }
   if (edition.endsWith('/parameters') || edition.endsWith('/cli')) {
@@ -520,18 +528,18 @@ async function exerciseReader(edition, flags, commands) {
     pick('.findDocs').click();
     query('CF_VALIDATION_RANGE_VIOLATION').click();
     route();
-    if (!location.hash.endsWith('fieldrange_violation') || dialog.open || document.body.classList.contains('landing'))
+    if (!location.hash.endsWith('cf_validation_range_violation') || dialog.open || document.body.classList.contains('landing'))
       throw Error('Search result navigation');
     const code = pick('#error-codes h3:target');
     if (!code || document.documentElement.scrollWidth > innerWidth) throw Error('Error code layout');
     code.querySelector('.shareTopic').click();
-    if (copied !== 'https://watsonsong.github.io/ConfigForge/zh-CN/errors/#fieldrange_violation') throw Error('Share '+copied);
+    if (copied !== 'https://watsonsong.github.io/ConfigForge/zh-CN/errors/#cf_validation_range_violation') throw Error('Share '+copied);
     window.dispatchEvent(new Event('hashchange'));
     const peer = pick('.switchDocs');
-    if (peer.hash !== '#en-errors-fieldrange_violation') throw Error('Missing English peer '+peer.hash);
+    if (peer.hash !== '#en-errors-cf_validation_range_violation') throw Error('Missing English peer '+peer.hash);
     location.hash = peer.hash;
     window.dispatchEvent(new Event('hashchange'));
-    if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-fieldrange_violation') throw Error('Language switch');
+    if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-cf_validation_range_violation') throw Error('Language switch');
     pick('.findDocs').click();
     checkCommands('en-cli-');
     if (query('change quest 5001 cost')?.hash !== '#en-editing-quest-5001') throw Error('English quest lookup');

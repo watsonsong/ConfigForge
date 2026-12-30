@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8').trim().replaceAll('\r\n','\n');
 export const sourceFile = file => read('../distribution/cases/' + file);
+export const consumerCommands = sourceFile('README.md').split('\n').filter(line =>
+  line.startsWith('python3 cases/run.py ') && line.includes(' --runtime '));
+if (consumerCommands.length !== 2) throw Error('Missing standalone reader examples');
 export const scenarios = Object.entries(JSON.parse(sourceFile('scenarios.json')));
 export const pageName = id => id[0].toUpperCase() + id.slice(1);
 

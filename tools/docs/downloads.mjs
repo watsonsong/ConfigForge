@@ -5,6 +5,6 @@ export const ci = repo+'/actions/workflows/ci.yml?query=branch%3Amain+event%3Apu
 export const examples = 'https://watsonsong.github.io/ConfigForge/game-systems.zip';
 
 export function manualDownloads(source) {
-  return source.replaceAll('[获取入门与运行时示例]('+ci+')','[获取入门与运行时示例]('+examples+')')
+  return source.replaceAll('[同一构建]('+ci+')','[同一构建]('+repo+'/releases/latest)').replaceAll('[获取入门与运行时示例]('+ci+')','[获取入门与运行时示例]('+examples+')')
     .replaceAll('[完整示例包]('+ci+')','[完整示例包]('+repo+'/releases/latest)');
 }

@@ -61,6 +61,17 @@ python3 cases/run.py cpp --output demo-cpp
 
 Expect `PASS csharp` or `PASS cpp`. Inspect `demo-csharp/reader/Program.cs` or `demo-cpp/reader/runtime_check.cpp`. Both readers load item 2001 through quest 5001. 两个示例都从任务 5001 的第一笔消耗查到道具 2001。
 
+### Use the standalone Runtime / 验证独立运行时包
+
+Extract the same build's Runtime ZIP and rename the folder containing `runtime.json` to `sdk` beside the examples folder. Run from the directory containing `examples.json`. Choose one command. The project uses only the SDK's reader sources. 同版独立包解压后，将含 `runtime.json` 的目录命名为 `sdk`，与示例目录并列。从示例目录任选一条，读取器源码只取自独立包。
+
+```sh
+python3 cases/run.py csharp --runtime ../sdk --output game-csharp
+python3 cases/run.py cpp --runtime ../sdk --output game-cpp
+```
+
+Expect `PASS csharp` or `PASS cpp`. Use the generated `reader/` project as a build reference. 请在新目录运行，按 `reader/` 中的工程配置接入游戏。若版本不符，重新取得同一构建的 CLI、示例和 Runtime。
+
 ## TypeScript, Lua and Java / 更多独立读取器
 
 Choose one command. Run beside `examples.json` with the matching CLI and Python 3.9+. Use a new directory or omit `--output`. No Rust installation is required. 在示例包根目录任选一条，成功时显示 `PASS` 和语言名，源码在对应的 `reader/` 目录。

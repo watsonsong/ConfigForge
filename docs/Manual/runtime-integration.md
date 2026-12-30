@@ -4,6 +4,20 @@
 
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件，解压到含 `examples.json` 的目录。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
 
+## 使用 Runtime 包
+
+先按[任务选包](README.md#选择下载与安装)。只想试用可直接跳到下方的 C# 或 C++ 示例。要模拟接入已有游戏，从[同一构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)取得 CLI、示例和 Runtime。把含 `runtime.json` 的目录命名为 `sdk`，与含 `examples.json` 的目录并列。在示例目录任选一条命令。
+
+<!-- consumer-commands -->
+
+脚本先核对版本和读取器，再导出 `client`。只有标准工程和测试入口来自示例，读取器源码来自 `../sdk/runtime/`。成功时显示 `PASS csharp` 或 `PASS cpp`，任务 5001 的第一项消耗必须查到铁矿石 2001。若找不到清单，检查是否多套了一层目录。缺少模块时重新完整解压同版 Runtime，不要把旧读取器混进新工程。
+
+**C#**　打开 `game-csharp/reader/`。把生成的 `ReferenceGameConfig.cs` 和所选格式的读取器一起编译。System.Text.Json 同时需要 `json_reader` 与 `system_text_json_reader`。示例还带上 `messagepack_reader` 和 `binary_reader` 验证三种格式。用游戏实际的数据目录代替测试环境变量，目录与加载器对应关系见下文。
+
+**C++**　打开 `game-cpp/reader/CMakeLists.txt`。把 `runtime/cpp` 作为子目录加入 CMake，链接 `config_forge_runtime::binary_reader`。同时编译生成的 `reference_game_config.cpp`，加入对应头文件目录，启用 `CONFIG_FORGE_USE_BINARY_RUNTIME_READER`。加载 `out/client_data/binary`，翻译示例另需 `I18N_MO`。
+
+**换成自己的表**　用同一 CLI 导出游戏目标，同时更新生成代码和数据。将测试里的任务查询替换成游戏已知的主键，核对返回值后再切换版本。这里验证 .NET 与 C++17 独立工程，Unity 和 Unreal 还需在引擎内[验证类型映射](../Design/13-engine-mappings.md#135-验证六个目标)。
+
 ### 从单表到关联查询
 
 可直接从这里开始。先核对 `examples.json` 的版本与 `config-forge --version`。若刚完成[铁剑读回](README.md#读回刚刚导出的铁剑)，保留 `sword/` 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 **2001 铁矿石**。C#、C++ 和 TypeScript 从任务 5001 的首项消耗查到它，Lua 检查初始道具，Java 检查品质关联，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。

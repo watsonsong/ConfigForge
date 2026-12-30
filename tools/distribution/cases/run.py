@@ -9,7 +9,10 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-READERS = json.loads((HERE / "readers.json").read_text(encoding="utf-8"))
+if __package__:
+    from .consumer import READERS, check_runtime, install
+else:
+    from consumer import READERS, check_runtime, install
 CASES = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
 PACKAGED = (HERE.parent / "standard").is_dir()
 STANDARD = HERE.parent / "standard" if PACKAGED else HERE.parents[2] / "tests/fixtures/standard_project"
@@ -21,13 +24,16 @@ def find_tool(tool):
     return next((path for cmd in candidates if (path := shutil.which(cmd))), None)
 
 
-def run_reader(name, work, binary):
+def run_reader(name, work, binary, runtime):
     def run(*args, **kwargs):
         subprocess.run(args, cwd=work, check=True, **kwargs)
 
     run(binary, "--project", "ConfigForge.toml", "--target", "client")
     project = work / "reader"
-    if PACKAGED:
+    if runtime:
+        harness = HERE / name if PACKAGED else STANDARD / "harness" / name
+        install(name, runtime, harness, READERS[name]["files"], project)
+    elif PACKAGED:
         shutil.copytree(HERE / name, project)
     else:
         import sys
@@ -69,7 +75,7 @@ def run_reader(name, work, binary):
     print(f"PASS {name}", flush=True)
 
 
-def exercise(name, work, binary):
+def exercise(name, work, binary, runtime=None):
     for folder in ("Content", "data", "meta", "i18n"):
         shutil.copytree(STANDARD / folder, work / folder)
     shutil.copyfile(STANDARD / "ConfigForge.toml", work / "ConfigForge.toml")
@@ -77,7 +83,7 @@ def exercise(name, work, binary):
         from review import review
         return review(work, binary, find_tool("lua"))
     if name in READERS:
-        return run_reader(name, work, binary)
+        return run_reader(name, work, binary, runtime)
     case = CASES[name]
     for src, dst in [("Play.toml", "Play.toml"), ("PlayCargo.toml", "Cargo.toml"),
                      ("main.rs", "main.rs"), (name + ".rs", "example.rs")]:
@@ -129,16 +135,35 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=[*CASES, "all", "review", *READERS])
     parser.add_argument("--cli", default="config-forge")
+    parser.add_argument("--runtime", type=Path, help="Extracted Runtime directory containing runtime.json (csharp or cpp)")
     parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated code and data")
     args = parser.parse_args()
     binary = shutil.which(args.cli)
     if not binary:
         parser.error("Install config-forge or specify --cli PATH")
-    if PACKAGED:
-        version = json.loads((HERE.parent / "examples.json").read_text(encoding="utf-8"))["version"]
+    runtime = None
+    if PACKAGED or args.runtime:
         actual = subprocess.check_output([binary, "--version"], text=True).strip()
+    if PACKAGED:
+        manifest = HERE.parent / "examples.json"
+        if not manifest.is_file():
+            parser.error("Missing examples.json. Extract the matching examples ZIP beside cases/")
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+        except ValueError:
+            parser.error("Invalid examples.json. Extract a fresh examples ZIP.")
+        if not isinstance(data, dict) or not data.get("version"):
+            parser.error("Missing version in examples.json. Extract a fresh examples ZIP.")
+        version = data["version"]
         if actual != f"config-forge {version}":
             parser.error(f"Examples require config-forge {version}, found {actual}. Use --cli PATH")
+    if args.runtime:
+        try:
+            runtime = check_runtime(args.runtime.resolve(), args.case, actual.removeprefix("config-forge "))
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        if args.output and runtime in args.output.resolve().parents:
+            parser.error("Choose an --output directory outside the Runtime sources.")
     reader = "lua" if args.case == "review" else args.case
     for tool in READERS[reader]["tools"] if reader in READERS else ["cargo"]:
         if not find_tool(tool):
@@ -153,7 +178,7 @@ def main():
             work = root if name == "review" or name in READERS else root / name
             if work != root:
                 work.mkdir()
-            exercise(name, work, str(Path(binary).resolve()))
+            exercise(name, work, str(Path(binary).resolve()), runtime)
 
 
 if __name__ == "__main__":

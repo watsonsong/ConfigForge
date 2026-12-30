@@ -17,7 +17,8 @@ os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
 from case_bundle import SHARED, FULL_ONLY, READERS
-from verify_publication import check_page, check_archive
+from verify_publication import check_page, check_archive, check_runtime_archive
+import runtime_bundle
 
 class Page(HTMLParser):
     def __init__(self, file):
@@ -147,7 +148,12 @@ def check_site(folder, version):
                 command = f"python3 cases/run.py {name} --output demo-{name}"
                 assert command in archive.read("cases/README.md").decode(), name
                 wiki = folder.parent / "wiki" / ("EN-Runtime.md" if lang == "en" else "Runtime.md")
-                assert command in wiki.read_text(encoding="utf8"), name
+                body = wiki.read_text(encoding="utf8")
+                assert command in body, name
+                if name in ("cpp", "csharp"):
+                    install = f"python3 cases/run.py {name} --runtime ../sdk --output game-{name}"
+                    assert body.count(install) == 1 and "runtime.json" in body
+                    assert install in archive.read("cases/README.md").decode()
                 assert "PASS " + name in html, name
             for marker in ("PASS csharp", "PASS cpp", "ReferenceEquals", "BinaryFsRuntimeDataLoader"):
                 assert marker in html, (url, marker)
@@ -209,7 +215,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
                          ("en/quick-start/", "read-back-the-exported-sword"),
                          ("zh-CN/quick-start/", "读回刚刚导出的铁剑"),
                          ("en/cli/", "--jobs"), ("zh-CN/cli/", "--jobs"),
-                         ("en/errors/", "fieldrange_violation"), ("zh-CN/errors/", "fieldrange_violation")]:
+                         ("en/errors/", "cf_validation_range_violation"), ("zh-CN/errors/", "cf_validation_range_violation")]:
         page = (public / "pages" / slug / "index.html").read_bytes()
         check_page(site+slug, site+slug, "ConfigForge "+version, anchor,
                    get=lambda url: (url, page))
@@ -224,6 +230,12 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
             continue
         raise AssertionError("A wrong landing page, version or anchor passed")
     check_archive((public / "pages/game-systems.zip").read_bytes(), version, False)
+    sdk = runtime_bundle.build(tmp, version).read_bytes()
+    check_runtime_archive(sdk, version)
+    for slug, anchor in (("en", "use-the-runtime-package"), ("zh-CN", "使用-runtime-包")):
+        url = site + slug + "/runtime/"
+        body = (public / "pages" / slug / "runtime/index.html").read_bytes()
+        check_page(url, url, "ConfigForge "+version, anchor, get=lambda url: (url, body))
     wiki = public / "wiki"
     base = "https://github.com/watsonsong/ConfigForge/wiki/"
     sidebar = (wiki / "_Sidebar.md").read_text(encoding="utf8")

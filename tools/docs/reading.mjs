@@ -13,11 +13,12 @@ const equivalents = {
   Validators: [['9.5 ','Where to declare'],['9.9 ','Break a loot pool']],
   'Engine-Mappings': [['13.1 ','Unity and Unreal'],['13.5 ','Verify conversions']],
   Runtime: [
+    ['使用 Runtime 包','Use the Runtime package'],
     ['从单表到关联查询','From one item'],
     ...['C#','C++','TypeScript','Lua','Java','Rust'].map(lang => [lang, lang]),
     ['选择一套','Pick a target'], ['按条件选择','Follow a composite']
   ],
-  'Quick-Start': [['用 CFS 导出','Export and test'], ['读回刚刚','Read back']],
+  'Quick-Start': [['选择下载与安装','Choose a download'],['用 CFS 导出','Export and test'], ['读回刚刚','Read back']],
   DSL: [['读取 CSV','Sources and'],['类型与字段','Types and'],['表、片段','Tables,'],
     ['注解与业务','Fragments and'],['选择目标','Targets']],
   'Index-Cookbook': ['Items and','Experience','Weighted','Draw without','Level eligibility','Reverse references']

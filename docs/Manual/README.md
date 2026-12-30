@@ -8,19 +8,22 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 
 将解压后的可执行文件目录加入 PATH，重新打开终端，运行 `config-forge --version`。核对结果与手册右上方的版本。配套文件按需下载，开发版按同一次构建配对。
 
-| 想完成的任务 | 使用的文件 |
-| --- | --- |
-| 验证或导出已有工程 | 平台包中的 config-forge 或 config-forge.exe |
-| 直接打开发行示例 | examples.zip，命令从示例 README 所在目录运行 |
-| 在 VS Code 编辑 | 独立 .vsix 或示例根目录的同一插件 |
-| 交给 Agent 操作 | skill.zip 或平台包的 skills/config-forge |
-| 只阅读手册 | docs.zip 解压后打开 index.html |
+| 任务 | 下载内容 | 解压后确认 |
+| --- | --- | --- |
+| 只读手册 | docs.zip | `index.html` |
+| 验证或导出 | CLI | `config-forge --version` |
+| 试用铁剑或任务改表 | CLI + examples.zip | `examples.json` · `cases/run.py` |
+| 接入自己的游戏 | CLI + runtime.zip | `runtime.json` · `runtime/` |
+| 在 VS Code 编辑 | VSIX / examples.zip | `*.vsix` |
+| 交给 Agent 操作 | skill.zip / CLI | `config-forge/SKILL.md` |
+
+CLI 指对应系统的平台包，已含离线手册和 Skill。只跑案例无需独立 Runtime。要在新目录验证 C# 或 C++ 接入，另取示例包，按[独立包接入步骤](runtime-integration.md#使用-runtime-包)执行。Lua 直接加载生成模块。
 
 ### 选对示例包
 
 **从源码试用**　在含 `Cargo.toml` 的仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。脚本在临时目录验证下方的铁剑工程，无需下载示例包。
 
-**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。若附件过期，请使用上方源码步骤。
+**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。查看运行摘要中的 **Ready / 可试用** 清单。清单、平台或 `examples.json` 缺失，版本不符或附件过期时，请使用上方源码步骤。
 
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)即可从铁剑学到读取游戏数据。[完整示例包](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
 
