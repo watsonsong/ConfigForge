@@ -1308,11 +1308,627 @@
     },
     "export": {
       "additionalProperties": true,
+      "dependencies": {
+        "cpp": {
+          "properties": {
+            "type": {
+              "const": "cpp"
+            }
+          }
+        },
+        "cpp_unreal": {
+          "properties": {
+            "type": {
+              "const": "cpp_unreal"
+            }
+          }
+        },
+        "csharp": {
+          "properties": {
+            "type": {
+              "const": "csharp"
+            }
+          }
+        },
+        "emit_schema": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "gdscript": {
+          "properties": {
+            "type": {
+              "const": "gdscript"
+            }
+          }
+        },
+        "index_key": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "java": {
+          "properties": {
+            "type": {
+              "const": "java"
+            }
+          }
+        },
+        "lazy_require": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "lua": {
+          "properties": {
+            "emit_schema": false,
+            "file_header": false,
+            "i18n": false,
+            "index_key": false,
+            "lazy_require": false,
+            "module_name": false,
+            "object_layout": false,
+            "readonly": false,
+            "root_file": false,
+            "row_layout": false,
+            "table_file_naming": false,
+            "type": {
+              "const": "lua_table"
+            },
+            "wide_integer_policy": false
+          }
+        },
+        "object_layout": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "policies": {
+          "properties": {
+            "type": {
+              "enum": [
+                "rust",
+                "cpp",
+                "cpp_unreal",
+                "typescript",
+                "java",
+                "csharp",
+                "gdscript",
+                "lua_table",
+                "go"
+              ],
+              "type": "string"
+            }
+          }
+        },
+        "readonly": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "root_file": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "row_layout": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "rust": {
+          "properties": {
+            "type": {
+              "const": "rust"
+            }
+          }
+        },
+        "table_file_naming": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "typescript": {
+          "properties": {
+            "type": {
+              "const": "typescript"
+            }
+          }
+        },
+        "wide_integer_policy": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "rust",
+              "cpp",
+              "cpp_unreal",
+              "typescript",
+              "java",
+              "csharp",
+              "gdscript",
+              "lua_table",
+              "go"
+            ],
+            "type": "string"
+          }
+        }
+      },
       "properties": {
+        "cpp": {
+          "additionalProperties": false,
+          "properties": {
+            "namespace": {
+              "type": "string"
+            },
+            "runtime_core_header": {
+              "type": "string"
+            },
+            "runtime_core_namespace": {
+              "type": "string"
+            },
+            "runtime_interface": {
+              "enum": [
+                "inline",
+                "external"
+              ],
+              "type": "string"
+            },
+            "runtime_interface_emit": {
+              "enum": [
+                "copy",
+                "none",
+                "reference"
+              ],
+              "type": "string"
+            },
+            "type_mappings": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string"
+                },
+                "vector2": {
+                  "type": "string"
+                },
+                "vector2_int": {
+                  "type": "string"
+                },
+                "vector3": {
+                  "type": "string"
+                },
+                "vector3_int": {
+                  "type": "string"
+                },
+                "vector4": {
+                  "type": "string"
+                },
+                "vector4_int": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "cpp_unreal": {
+          "additionalProperties": false,
+          "dependencies": {
+            "blueprint_unsigned_policy": {
+              "properties": {
+                "support": {
+                  "const": "blueprint"
+                }
+              },
+              "required": [
+                "support"
+              ]
+            }
+          },
+          "properties": {
+            "api_macro": {
+              "type": "string"
+            },
+            "blueprint_category": {
+              "type": "string"
+            },
+            "blueprint_unsigned_policy": {
+              "enum": [
+                "native",
+                "error"
+              ],
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "support": {
+              "enum": [
+                "containers",
+                "blueprint"
+              ],
+              "type": "string"
+            },
+            "type_name_prefix": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "csharp": {
+          "additionalProperties": false,
+          "properties": {
+            "access_modifier": {
+              "type": "string"
+            },
+            "class_name": {
+              "type": "string"
+            },
+            "emit_partial": {
+              "type": "boolean"
+            },
+            "emit_runtime_adapters": {
+              "type": "boolean"
+            },
+            "lazy_class_name": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "nullable": {
+              "type": "boolean"
+            },
+            "profile": {
+              "enum": [
+                "dotnet",
+                "unity",
+                "godot"
+              ],
+              "type": "string"
+            },
+            "runtime_interface": {
+              "enum": [
+                "inline",
+                "external"
+              ],
+              "type": "string"
+            },
+            "runtime_interface_emit": {
+              "enum": [
+                "copy",
+                "none"
+              ],
+              "type": "string"
+            },
+            "runtime_namespace": {
+              "type": "string"
+            },
+            "type_mappings": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string"
+                },
+                "vector2": {
+                  "type": "string"
+                },
+                "vector2_int": {
+                  "type": "string"
+                },
+                "vector3": {
+                  "type": "string"
+                },
+                "vector3_int": {
+                  "type": "string"
+                },
+                "vector4": {
+                  "type": "string"
+                },
+                "vector4_int": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "using": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "emit_schema": {
+          "type": "boolean"
+        },
+        "gdscript": {
+          "additionalProperties": false,
+          "properties": {
+            "builtin_policy": {
+              "enum": [
+                "native",
+                "components"
+              ],
+              "type": "string"
+            },
+            "enum_policy": {
+              "enum": [
+                "integer",
+                "string"
+              ],
+              "type": "string"
+            },
+            "optional_policy": {
+              "enum": [
+                "presence_flag",
+                "nullable"
+              ],
+              "type": "string"
+            },
+            "unsigned_64_policy": {
+              "enum": [
+                "string",
+                "int"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "index_key": {
+          "enum": [
+            "nested_table"
+          ],
+          "type": "string"
+        },
+        "java": {
+          "additionalProperties": false,
+          "properties": {
+            "access_modifier": {
+              "type": "string"
+            },
+            "emit_final": {
+              "type": "boolean"
+            },
+            "emit_runtime_adapters": {
+              "type": "boolean"
+            },
+            "game_data_class_name": {
+              "type": "string"
+            },
+            "lazy_class_name": {
+              "type": "string"
+            },
+            "package": {
+              "type": "string"
+            },
+            "root_class_name": {
+              "type": "string"
+            },
+            "runtime_interface": {
+              "enum": [
+                "inline",
+                "external"
+              ],
+              "type": "string"
+            },
+            "runtime_interface_emit": {
+              "enum": [
+                "none",
+                "copy"
+              ],
+              "type": "string"
+            },
+            "runtime_package": {
+              "type": "string"
+            },
+            "type_mappings": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string"
+                },
+                "vector2": {
+                  "type": "string"
+                },
+                "vector2_int": {
+                  "type": "string"
+                },
+                "vector3": {
+                  "type": "string"
+                },
+                "vector3_int": {
+                  "type": "string"
+                },
+                "vector4": {
+                  "type": "string"
+                },
+                "vector4_int": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "keyword_conflict": {
+          "enum": [
+            "suffix_underscore",
+            "raw_identifier",
+            "error"
+          ],
+          "type": "string"
+        },
+        "lazy_require": {
+          "type": "boolean"
+        },
+        "lua": {
+          "additionalProperties": false,
+          "properties": {
+            "emit_schema": {
+              "type": "boolean"
+            },
+            "file_header": {
+              "type": "string"
+            },
+            "i18n": {
+              "type": "object"
+            },
+            "index_key": {
+              "enum": [
+                "nested_table"
+              ],
+              "type": "string"
+            },
+            "lazy_require": {
+              "type": "boolean"
+            },
+            "module_name": {
+              "type": "string"
+            },
+            "object_layout": {
+              "enum": [
+                "keyed_table"
+              ],
+              "type": "string"
+            },
+            "readonly": {
+              "type": "boolean"
+            },
+            "root_file": {
+              "type": "string"
+            },
+            "row_layout": {
+              "enum": [
+                "array_with_metatable"
+              ],
+              "type": "string"
+            },
+            "table_file_naming": {
+              "enum": [
+                "snake_case",
+                "preserve"
+              ],
+              "type": "string"
+            },
+            "wide_integer_policy": {
+              "enum": [
+                "string",
+                "int"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "name": {
           "type": "string"
         },
+        "object_layout": {
+          "enum": [
+            "keyed_table"
+          ],
+          "type": "string"
+        },
         "output": {
+          "type": "string"
+        },
+        "policies": {
+          "additionalProperties": false,
+          "properties": {
+            "unsupported_index": {
+              "enum": [
+                "skip",
+                "warn",
+                "error"
+              ],
+              "type": "string"
+            },
+            "unsupported_relation": {
+              "enum": [
+                "skip",
+                "warn",
+                "error"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "root_file": {
+          "type": "string"
+        },
+        "row_layout": {
+          "enum": [
+            "array_with_metatable"
+          ],
+          "type": "string"
+        },
+        "rust": {
+          "additionalProperties": false,
+          "properties": {
+            "derive_serde": {
+              "type": "boolean"
+            },
+            "embedded_json_dir": {
+              "type": "string"
+            },
+            "runtime_core_path": {
+              "type": "string"
+            },
+            "runtime_interface": {
+              "enum": [
+                "inline",
+                "external"
+              ],
+              "type": "string"
+            },
+            "runtime_interface_emit": {
+              "enum": [
+                "copy",
+                "none",
+                "reference"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "table_file_naming": {
+          "enum": [
+            "snake_case",
+            "preserve"
+          ],
           "type": "string"
         },
         "type": {
@@ -1322,7 +1938,9 @@
             "cpp",
             "cpp_unreal",
             "csharp",
+            "gdscript",
             "gettext_pot",
+            "go",
             "java",
             "json",
             "lua_table",
@@ -1333,12 +1951,120 @@
             "validation_report"
           ],
           "type": "string"
+        },
+        "typescript": {
+          "additionalProperties": false,
+          "properties": {
+            "cocos_import": {
+              "type": "string"
+            },
+            "profile": {
+              "enum": [
+                "standard",
+                "cocos_creator"
+              ],
+              "type": "string"
+            },
+            "readonly_fields": {
+              "type": "boolean"
+            },
+            "runtime_interface_emit": {
+              "enum": [
+                "copy",
+                "none"
+              ],
+              "type": "string"
+            },
+            "uint_policy": {
+              "enum": [
+                "number",
+                "bigint"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "wide_integer_policy": {
+          "enum": [
+            "string",
+            "int"
+          ],
+          "type": "string"
         }
       },
       "required": [
         "type",
         "output"
       ],
+      "then": {
+        "else": {
+          "propertyNames": {
+            "enum": [
+              "cpp",
+              "cpp_unreal",
+              "csharp",
+              "emit_schema",
+              "gdscript",
+              "index_key",
+              "java",
+              "keyword_conflict",
+              "lazy_require",
+              "lua",
+              "name",
+              "object_layout",
+              "output",
+              "policies",
+              "readonly",
+              "root_file",
+              "row_layout",
+              "rust",
+              "table_file_naming",
+              "type",
+              "typescript",
+              "wide_integer_policy",
+              "file_name",
+              "data",
+              "module_name",
+              "namespace",
+              "file_header",
+              "i18n",
+              "naming",
+              "formatting"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "type": {
+              "const": "lua_table"
+            }
+          }
+        },
+        "then": {
+          "propertyNames": {
+            "enum": [
+              "name",
+              "type",
+              "output",
+              "policies",
+              "lua",
+              "emit_schema",
+              "file_header",
+              "i18n",
+              "index_key",
+              "lazy_require",
+              "module_name",
+              "object_layout",
+              "readonly",
+              "root_file",
+              "row_layout",
+              "table_file_naming",
+              "wide_integer_policy"
+            ]
+          }
+        }
+      },
       "type": "object"
     },
     "field": {

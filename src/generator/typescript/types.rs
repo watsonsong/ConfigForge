@@ -15,11 +15,20 @@ use crate::{
 pub(super) struct TypeScriptNames<'a> {
     options: &'a CodegenOptions,
     profile: TypeScriptProfile,
+    uint_policy: super::UIntPolicy,
 }
 
 impl<'a> TypeScriptNames<'a> {
-    pub(super) fn new(options: &'a CodegenOptions, profile: TypeScriptProfile) -> Self {
-        Self { options, profile }
+    pub(super) fn new(
+        options: &'a CodegenOptions,
+        profile: TypeScriptProfile,
+        uint_policy: super::UIntPolicy,
+    ) -> Self {
+        Self {
+            options,
+            profile,
+            uint_policy,
+        }
     }
 
     pub(super) fn type_name(&self, name: &str) -> Result<String> {
@@ -134,6 +143,9 @@ impl<'a> TypeScriptNames<'a> {
             CodeTypeRef::UInt32 => "number".to_owned(),
             CodeTypeRef::Int64 => "Long".to_owned(),
             CodeTypeRef::UInt64 => "Long".to_owned(),
+            CodeTypeRef::UInt if self.uint_policy == super::UIntPolicy::Bigint => {
+                "bigint".to_owned()
+            }
             CodeTypeRef::UInt => "number".to_owned(),
             CodeTypeRef::Int | CodeTypeRef::Float => "number".to_owned(),
             CodeTypeRef::Bool => "boolean".to_owned(),
@@ -242,6 +254,11 @@ impl<'a> TypeScriptNames<'a> {
         Ok(match ReadOperation::from(code_type) {
             ReadOperation::Integer(ty) => match ty {
                 CodeTypeRef::Int32 | CodeTypeRef::UInt32 => "value.asInt64()".to_owned(),
+                CodeTypeRef::UInt if self.uint_policy == super::UIntPolicy::Bigint => concat!(
+                    "(() => { const s = value.asString(); ",
+                    "if (!/^[0-9]+$/.test(s) || s.length > 20) throw RuntimeDataError.decode('invalid uint'); ",
+                    "const n = BigInt(s); if (n > 18446744073709551615n) throw RuntimeDataError.decode('uint overflow'); return n; })()"
+                ).to_owned(),
                 CodeTypeRef::UInt => concat!(
                     "(() => { const n = Number(value.asString()); ",
                     "if (!Number.isSafeInteger(n) || n < 0) throw RuntimeDataError.decode('unsafe uint'); ",

@@ -109,6 +109,10 @@ function = "globalTranslate"
 returns = "optional"
 
 [[targets.exports]]
+type = "go"
+output = "out/client_code/go"
+
+[[targets.exports]]
 type = "rust"
 output = "out/client_code/rust"
 file_name = "reference_game_config"
@@ -129,6 +133,14 @@ module_name = "reference_game_config"
 [targets.exports.rust]
 runtime_interface = "external"
 runtime_interface_emit = "reference"
+
+[[targets.exports]]
+type = "gdscript"
+output = "out/client_code/gdscript"
+file_name = "game_config"
+
+[targets.exports.gdscript]
+unsigned_64_policy = "string"
 
 [[targets.exports]]
 type = "typescript"
@@ -233,6 +245,10 @@ output = "out/server_data/msgpack"
 [[targets.exports]]
 type = "bin"
 output = "out/server_data/binary"
+
+[[targets.exports]]
+type = "go"
+output = "out/server_code/go"
 
 [[targets.exports]]
 type = "rust"

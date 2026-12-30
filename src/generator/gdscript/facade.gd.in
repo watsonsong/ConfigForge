@@ -1,0 +1,30 @@
+    static func lazy(loader):
+        var data = GameData.new()
+        data.source = loader
+        return data
+
+    static func load_all(loader) -> Dictionary:
+        var data = lazy(loader)
+        if not data.preload_all():
+            return {"ok": false, "error": data.error, "value": null}
+        data.source = null
+        return {"ok": true, "error": null, "value": data}
+
+    func preload_all() -> bool:
+        for table in schema():
+            if fetch(table) == null:
+                return false
+        return true
+
+    func fetch(table: String):
+        error = null
+        if not schema().has(table):
+            error = {"code": "CF_RT_INVALID_PATH", "message": table}
+            return null
+#BINDING#        if get(#PROPERTY#) == null:
+            var result = source.open(table, schema()[table], variants(), UNSIGNED_AS_INT)
+            error = result.error
+            if error != null:
+                return null
+            set(#PROPERTY#, result.value)
+        return get(#PROPERTY#)

@@ -56,11 +56,15 @@ impl GeneratorCommonInput<'_> {
     }
 
     pub(crate) fn target_data_config(&self) -> TargetDataConfig {
+        let mut options = self.options.clone();
+        if self.type_id == "lua_table" {
+            options.remove("policies");
+        }
         TargetDataConfig {
             name: Some(self.task_name.clone()),
             format: self.type_id.clone(),
             output: self.output.clone(),
-            options: self.options.clone(),
+            options,
         }
     }
 }
@@ -91,10 +95,12 @@ impl<'meta> GeneratorCommonInput<'meta> {
         &self,
         generator: &dyn CodeGenerator,
     ) -> Result<CodeExportInput<'meta>> {
+        let mut options = self.options.clone();
+        options.remove("policies");
         let task = CodegenTaskConfig::from_export_task_parts(
             self.type_id.clone(),
             self.output.clone(),
-            self.options.clone(),
+            options,
         )?;
         let code_target = CodeExportTarget::from_task(task, generator)?;
         Ok(CodeExportInput {

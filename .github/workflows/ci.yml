@@ -19,6 +19,93 @@ env:
   RUST_VERSION: "1.101.0"
   CONFIG_FORGE_TEST_PROFILE: quick
 jobs:
+  go-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-26]
+        go: ['1.26.12', '1.27.5']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+      GOPROXY: "off"
+      CONFIG_FORGE_REQUIRE_TOOLS: go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Go unit and compliance
+        shell: bash
+        run: |
+          test -z "$(gofmt -l runtime/go tools/distribution/cases/go_check.go tests/fixtures/go tools/go_acceptance)"
+          go version
+          go -C runtime/go vet ./...
+          go -C runtime/go test -count=1 -cover ./...
+          cargo test --locked --test go_runtime_compliance
+      - name: Offline Go examples
+        env:
+          CGO_ENABLED: "0"
+        shell: bash
+        run: python3 tools/distribution/check_go.py target/debug/config-forge${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Race detection and fuzz smoke
+        if: runner.os == 'Linux'
+        run: |
+          go -C runtime/go test -race ./...
+          go -C runtime/go test -fuzz=FuzzRead -fuzztime=10s
+          python3 tools/distribution/check_go.py target/debug/config-forge --race
+      - name: Load 100k extra items with both generated consumers
+        if: runner.os == 'Linux' && matrix.go == '1.27.5'
+        run: |
+          python3 tools/go_acceptance/run.py "$RUNNER_TEMP/large" --cli target/debug/config-forge --extra 100000 --samples 2
+          test "$(wc -l < "$RUNNER_TEMP/large/results.jsonl")" -eq 10
+          cat "$RUNNER_TEMP/large/results.jsonl"
+  godot-probe:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - version: "4.7"
+            digest: b639ca9c1ddea39bb3df89bd5283a51ca6047467abe6b25e9436566f2b2082ede633025073989ecf39c7d5d3c2493d80ea13e3af6dd5e261bbf89e462d6d2214
+          - version: "4.8"
+            digest: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - run: cargo build --locked --bin config-forge
+      - name: Install matching Linux release template
+        if: matrix.version == '4.7'
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz -o target/templates.zip
+          echo "1035dfde4edcc2472bb0c0b9610ce3ee9302642c2b9957e9066372f9f6bb759ab250c8887551a66f0bc5f51bbd9a58bb45e33a0f29844e97615a9b1138c1120e  target/templates.zip" | sha512sum -c -
+          mkdir -p target/data/godot/export_templates/4.7.stable
+          unzip -j target/templates.zip templates/linux_release.x86_64 templates/version.txt -d target/data/godot/export_templates/4.7.stable
+          echo "XDG_DATA_HOME=$GITHUB_WORKSPACE/target/data" >> "$GITHUB_ENV"
+          echo "CONFIG_FORGE_GODOT_RELEASE=1" >> "$GITHUB_ENV"
+      - name: Check Godot integer policies and isolated PCKs
+        env:
+          VERSION: ${{ matrix.version }}
+          DIGEST: ${{ matrix.digest }}
+        run: |
+          engine="Godot_v$VERSION-stable_linux.x86_64"
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/$VERSION-stable/$engine.zip" -o target/godot.zip
+          echo "$DIGEST  target/godot.zip" | sha512sum -c -
+          unzip -q target/godot.zip -d target
+          python3 tools/agent_work.py run -- python3 tools/godot_probe.py "target/$engine"
   zed:
     name: Zed extension and CFS grammar
     runs-on: ubuntu-24.04
@@ -148,6 +235,10 @@ jobs:
             sudo apt-get install -y lua5.4
           fi
           lua5.4 -v
+      - name: Verify generator policies with Lua and TypeScript
+        env:
+          CONFIG_FORGE_REQUIRE_TOOLS: lua5.4,tsc,node
+        run: cargo test --locked --test policies
       - name: Run unit, integration, and runtime tests
         run: cargo test --locked
       - name: Verify CFS formatting on both editor projects
@@ -224,7 +315,7 @@ jobs:
           platform: ${{ matrix.suffix }}
 
   downloads:
-    needs: [build-cross-platform, zed]
+    needs: [build-cross-platform, zed, go-runtime]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:

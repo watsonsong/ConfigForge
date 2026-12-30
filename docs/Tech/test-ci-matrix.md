@@ -2,6 +2,8 @@
 
 本文定义 ConfigForge 本地测试、quick CI、full CI / nightly 的工具链要求、skip / fail-fast 策略，以及 generated-code runtime harness 与 runtime adapter compliance runner 的覆盖矩阵。详细环境安装见 [`development-environment.md`](development-environment.md)。
 
+`cargo test --locked --test policies` 覆盖九个后端默认输出兼容、任务隔离、TOML / YAML / CFS、doctor 和构建诊断、Lua 模块、TypeScript JSON 和 bin 读取。`npm run schemas:check --prefix tools/docs` 核对语言选项索引和两份项目 Schema。Unreal 策略只验证生成阶段，未启动编辑器。Godot 探针在源码与 PCK 下检查默认策略、替代表示和关键字转义。
+
 排错顺序与历次失败提炼出的开发注意事项见 [`ci-troubleshooting.md`](ci-troubleshooting.md)。
 
 ## Current GitHub Actions workflows
@@ -157,3 +159,22 @@ Artifact Writer 的 path containment 与 conflict key 需要在真实平台文�
 - 不允许静默降级到另一个 reader 代跑；adapter 不支持的 case 必须显式标注 unsupported / skipped，并说明原因。
 - 默认不允许联网：`npx --yes -p typescript tsc`、npm install、C++ `FetchContent` 等必须由 `CONFIG_FORGE_ALLOW_NETWORK=1` 或 adapter 专用显式开关启用。
 - 标准工程 integration harness 与 runtime compliance suite 的覆盖目标不同，新增边界语义 case 应优先放入 compliance；新增完整 pipeline / generated API case 才放入 standard_project。
+
+## Go
+
+[Go 验收记录](go-plan.md)列出实测范围。执行 `cargo test --locked --test go_runtime_compliance`、`go -C runtime/go test -race ./...`、`go -C runtime/go test -bench=. -benchmem` 和 `python3 tools/distribution/check_go.py target/debug/config-forge --race`。首条命令使用 CONFIG_FORGE_REQUIRE_TOOLS=go 强制执行。仅导出配置无需 Go。CI 在 Linux 另跑限时 fuzz，发布工作流使用下载的同版附件。
+
+### Go 业务负载与长稳验证
+
+[测试驱动](../../tools/go_acceptance/run.py)使用 Python 3.11+、Go 1.26+、已有 CLI 和新建工作目录。标准工程的原始输入会复制到工作目录，保留 client 和 server 的目标标签与全表数据，只选择 Go 与数据导出。额外物品沿用材料片段、价格、稀有度外键及堆叠上限。每次运行使用不同的工作目录。
+
+```bash
+cargo build --release --locked --bin config-forge
+python3 tools/agent_work.py run --keep -- sh -c 'python3 tools/go_acceptance/run.py "$AGENT_WORK/perf" --extra 100000 --samples 21'
+python3 tools/agent_work.py run --keep -- sh -c 'python3 tools/go_acceptance/run.py "$AGENT_WORK/stress" --extra 10000 --soak 30m'
+```
+
+- [测量程序](../../tools/go_acceptance/measure.go)在 macOS 或 Linux 上每个组合启动独立进程，GOMAXPROCS=4。每次重新打开文件，含解码、生成行与索引。不清空系统文件缓存。先预热一次，结果写入 results.jsonl，二元数组分别为中位数与 P90，按最近秩取值。eager 为全量读取，lazy 的 first_ns 为构造与首次取物品表，load_ns 含后续全部预热。两者均测试全部可见表。
+- allocated_bytes 为每次加载新增分配量，live_bytes 为实例仍在使用时 GC 后相对启动基线的堆增量，peak_rss_bytes 是整个进程生命周期的最高常驻内存。mixed_ns_per_op 是 16 个并发读者总墙钟时间除以 16,384 次混合查询，每次包含物品主键、任务消耗与单例列表关联。它衡量吞吐，不能解读为单请求尾延迟。
+- [压力程序](../../tools/go_acceptance/soak.go)用竞争检测运行，同表 16 个并发读者竞争首次加载，验证查询值、分组或复合键、跨表关联，随后预加载剩余表。每五轮包含 client 三种格式与 server 两种格式，每轮各创建一个 eager 和 lazy 实例。soak.csv 依次记录 elapsed_seconds、cycles、heap_alloc_bytes、heap_objects、goroutines、gc_count。约每 30 秒在释放实例并强制 GC 后采样。检查进程退出状态、时长、完成轮数、预热后堆趋势与剩余 goroutine。
+- PR 中 Linux 的一个版本固定额外生成 10 万条物品，要求全部十种组合读回成功。共享 runner 不以毫秒或 RSS 的绝对值阻断合并。Windows 和 macOS 同时验证编译、合规和离线示例。

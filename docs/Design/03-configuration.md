@@ -604,7 +604,7 @@ readonly_fields = true
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `name` | 单任务省略时为 `default`，多任务省略时取声明的 `type`；多 task 省略时默认使用 `type` | 当前 target 内稳定唯一的 export task 名称。 |
-| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack`、`bin`、`gettext_pot`、`lua_table`、`asset_manifest`、`schema_doc`、`validation_report`、`rust`、`cpp`、`cpp_unreal`、`typescript`、`csharp`、`java`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
+| `type` | 必填 | generator type ID。当前内置 type 包括 `json`、`messagepack`、`bin`、`gettext_pot`、`lua_table`、`asset_manifest`、`schema_doc`、`validation_report`、`rust`、`cpp`、`cpp_unreal`、`typescript`、`csharp`、`java`、`gdscript`、`go`。当前权威注册清单以 `GeneratorRegistry::with_builtin_generators()` 为准。 |
 | `output` | 必填 | 产物输出目录。相对路径以 project root 或所在 import 片段目录为基准。 |
 | generator 专属字段 | 未设置 | 专属配置直接摊平在对应 `[[targets.exports]]` 下，例如 `type = "gettext_pot"` 可配置 `domain`、`file_name`；`type = "lua_table"` 可配置 `module_name`、`root_file`、`row_layout`、`lazy_require`；code-like generator 可配置 `file_name`、`module_name`、`namespace`、`i18n`、`naming`、`formatting` 等。 |
 
@@ -616,13 +616,7 @@ Export task 继承所在 target 的 effective target tags；当前没有 `[[targ
 
 Lua table 必须读取 `project.input` 中的数据，基于 Meta 与 target-aware ExportView 直接生成 Lua 数据模块。目标产物为一个 root facade 文件和每张表一个 `.lua` 文件；CollectionTable row 默认按数组存储，并通过 metatable 支持字段名访问。Lua 设计详见 [`../Implementation/09i-lua-embedded-data-generator.md`](../Implementation/09i-lua-embedded-data-generator.md)。
 
-语言特定配置必须放在当前 `[[targets.exports]]` 任务下的语言子表中，采用 tagged enum 的语义解析，避免不同语言的配置字段互相污染：
-
-| 子表 | 字段 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `[targets.exports.rust]` | `derive_serde` | `false` | 为生成的 Rust enum/struct 派生 `serde::Serialize` / `serde::Deserialize`。 |
-| `[targets.exports.cpp]` | `namespace` | 继承 `targets.exports.namespace` | C++ namespace 覆盖项。 |
-| `[targets.exports.typescript]` | `readonly_fields` | `false` | TypeScript interface 字段是否生成 `readonly`。 |
+语言专用设置见[语言选项索引](#语言选项索引)。省略时 Rust 不派生 serde，C++ 继承任务的 namespace，TypeScript 不强制字段只读。
 
 `targets.exports.i18n` 字段：
 
@@ -696,6 +690,59 @@ Lua table 必须读取 `project.input` 中的数据，基于 Meta 与 target-awa
 ### 3.5.3 Builtin value type 与引擎类型映射（当前能力与扩展方向）
 
 见[内置值类型与引擎映射](13-engine-mappings.md)，包括 Unity、Godot、Unreal、Cocos Creator 与 .NET 的配置片段和构造要求。
+
+### 语言选项索引
+
+下表列出 `targets.exports` 下的选项分组。用当前任务的语言子表配置，不能把多个语言的设置写在同一任务中。Lua 可以改用任务层平铺写法，两种形式不能混用。Go 仅使用公共选项，包名通过 `module_name` 设置，默认 `gamecfg`，没有 `[targets.exports.go]` 子表。
+
+| 分组 | 可用字段 | 用途和限制 |
+| --- | --- | --- |
+| policies | `unsupported_index`、`unsupported_relation` | 适用范围及默认值见下节。 |
+| rust | `derive_serde`、`runtime_interface`、`runtime_interface_emit`、`runtime_core_path`、`embedded_json_dir` | 控制派生、运行时路径和相对生成文件的嵌入 JSON 目录。 |
+| cpp | `namespace`、`runtime_interface`、`runtime_interface_emit`、`runtime_core_header`、`runtime_core_namespace`、`type_mappings` | 指定命名空间、外部 Reader 头文件及类型。 |
+| cpp_unreal | `support`、`api_macro`、`blueprint_category`、`namespace`、`type_name_prefix`、`blueprint_unsigned_policy` | 默认 containers。blueprint 要求 api_macro，不使用命名空间。 |
+| java | `package`、`root_class_name`、`game_data_class_name`、`lazy_class_name`、`access_modifier`、`emit_final`、`runtime_interface`、`runtime_interface_emit`、`runtime_package`、`emit_runtime_adapters`、`type_mappings` | 指定包名、类名、访问级别和 Adapter。 |
+| csharp | `profile`、`namespace`、`nullable`、`access_modifier`、`class_name`、`lazy_class_name`、`emit_partial`、`runtime_interface`、`runtime_interface_emit`、`runtime_namespace`、`emit_runtime_adapters`、`type_mappings`、`using` | 默认 dotnet，可选 unity 或 godot。nullable 和 emit_partial 默认开启。 |
+| typescript | `profile`、`readonly_fields`、`runtime_interface_emit`、`cocos_import`、`uint_policy` | 默认 standard，可选 cocos_creator。readonly_fields 只影响静态类型。 |
+| gdscript | `unsigned_64_policy`、`enum_policy`、`optional_policy`、`builtin_policy` | 见下节和 [Godot 接入](../Manual/runtime-integration.md#godot-gdscript)。 |
+| lua | `file_header`、`module_name`、`root_file`、`table_file_naming`、`row_layout`、`object_layout`、`index_key`、`lazy_require`、`emit_schema`、`readonly`、`wide_integer_policy`、`i18n` | 默认延迟加载。布局和索引键仅支持 array_with_metatable、keyed_table 和 nested_table。详见 [Lua 模块](../Implementation/09i-lua-embedded-data-generator.md)。 |
+
+`runtime_interface` 默认 inline，可选择 external。`runtime_interface_emit` 默认 copy，可选 none，reference 仅 Rust 和 C++ 支持。`type_mappings` 可分别指定 `color`、`vector2`、`vector3`、`vector4`、`vector2_int`、`vector3_int`、`vector4_int`。具体类型见[引擎映射](13-engine-mappings.md)。
+
+### 生成器策略
+
+同一 target 下的导出任务可分别选择策略。例如让 TypeScript 使用 bigint 读取 uint，同时在构建时拒绝无法完整生成的索引。
+
+```toml
+[[targets.exports]]
+type = "typescript"
+output = "gen"
+[targets.exports.policies]
+unsupported_index = "error"
+unsupported_relation = "warn"
+[targets.exports.typescript]
+uint_policy = "bigint"
+```
+
+公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript 和 Go。两项均默认 `skip`，沿用原有生成结果，包括后端已有的部分支持和错误。选择 `warn` 时构建报告任务、表和缺失能力并继续，选择 `error` 时在写出前失败。可用 `--dry-run` 预检。`doctor` 在检查列表和 JSON diagnostics 中保留警告，警告本身不改变退出状态。策略不会补齐查询实现。
+
+- `unsupported_index` 按目标可见性检查[索引能力](04a-index.md#跨语言索引能力矩阵)。非 Rust 后端检查倒排、区间、过滤、权重和 order_by。TypeScript、Lua、GDScript 和 Go 还检查有序范围查询。每个索引报告首个缺失能力。
+- `unsupported_relation` 检查非 Rust 后端可见外键的 `reverse_field` 反向访问器。普通外键校验仍按原规则执行。
+
+下表中的分组位于 `targets.exports` 下。整数表示按任务固定，越界报错，不逐值切换类型。共享数据编码限制仍然适用。
+
+| 分组 | 选项 | 默认值 | 其他选择 |
+| --- | --- | --- | --- |
+| typescript | uint_policy | number | bigint 允许读取完整 uint。默认要求安全整数。int64 和 uint64 保持原映射。 |
+| lua | wide_integer_policy | string | int 要求 64 位 Lua 整数，uint、int64、uint64 超出有符号范围时导出失败。 |
+| lua | readonly | false | true 保护根模块和模块 API 的普通赋值。行和内部表仍可修改。旧版本显式 true 未生效。 |
+| gdscript | unsigned_64_policy | string | int 要求 uint 和 uint64 能用有符号 64 位整数表示。 |
+| gdscript | optional_policy | presence_flag | nullable 使用 Variant，缺失值为 null。 |
+| gdscript | enum_policy | integer | string 返回 Meta 枚举名。 |
+| gdscript | builtin_policy | native | components 用字典保留颜色、向量的原始分量和数值尺度。 |
+| cpp_unreal | blueprint_unsigned_policy | native | error 拒绝可见的 uint32、uint、uint64。仅 support 为 blueprint 时可显式配置。 |
+
+Lua 表也支持原有的任务层平铺写法。GDScript 按 `keyword_conflict` 处理保留字，默认追加下划线，转义后重名会报错。数据中的原名保持不变。
 
 ## 3.6 Target Tags 与导出条件配置
 

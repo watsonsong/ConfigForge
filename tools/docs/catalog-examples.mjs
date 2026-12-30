@@ -51,6 +51,8 @@ const outputs = {
   cpp:['reference_game_config.hpp','将头文件与配套 .cpp 加入工程，用二进制加载器构造 GameData。','Compile the companion .cpp, include the header and load GameData with the binary loader.'],
   cpp_unreal:['reference_game_config.h','将 .h 和 .cpp 放入 Unreal 模块，按模块名配置导出宏后编译。','Add the header and .cpp to the Unreal module. Set its API macro before compiling.'],
   csharp:['reference_game_config.cs','把生成文件和运行时加入项目，使用 GameData.Load 加载客户端数据。','Include the generated file and runtime in the project. Load client data with GameData.Load.'],
+  go:['config_gen.go','使用 Go Runtime 加载并调用 Items().ByID(2001)。','Load with the Go runtime and call Items().ByID(2001).'],
+  gdscript:['game_config.gd','用 Godot 加载生成脚本和配套读取器。','Load the generated script and matching reader in Godot.'],
   typescript:['reference_game_config.ts','提供配置的翻译模块，编译生成文件并调用 getById 查询。','Provide the configured translation module, compile the generated file and query with getById.'],
   java:['ReferenceGameConfig.java','按 package 放置源文件，编译后用 getItems().getById(1001) 读取道具。','Compile under the configured package. Use getItems().getById(1001) to read the sword.'],
   gettext_pot:['reference_game_config.pot','把模板合并到各语言 PO，保留上下文和来源。','Merge into each locale’s PO file and preserve context and source references.'],

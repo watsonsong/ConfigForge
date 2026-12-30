@@ -115,7 +115,11 @@ pub(super) fn execute_target_pipeline(
 
     Ok(TargetPipelineOutput {
         warnings,
-        diagnostics: runtime_output.diagnostics,
+        diagnostics: runtime_output
+            .diagnostics
+            .into_iter()
+            .chain(meta_only_output.diagnostics)
+            .collect(),
     })
 }
 
@@ -182,7 +186,7 @@ fn execute_export_pipeline<'meta>(
                         .copied()
                         .collect::<Vec<_>>();
                     all_exports.sort_by_key(|(index, _)| *index);
-                    plan_target_artifacts(
+                    let notes = plan_target_artifacts(
                         &all_exports
                             .into_iter()
                             .map(|(_, task)| task)
@@ -209,11 +213,15 @@ fn execute_export_pipeline<'meta>(
                         generator_registry,
                         sink,
                     };
-                    let meta_only_output = execute_meta_only_generator_nodes(
+                    let mut meta_only_output = execute_meta_only_generator_nodes(
                         &meta_only_context,
                         meta_only_exports,
                         pool,
                     )?;
+                    meta_only_output
+                        .warnings
+                        .extend(notes.iter().map(|n| n.message.clone()));
+                    meta_only_output.diagnostics.extend(notes);
                     Ok((linked_meta, meta_only_output))
                 },
                 read_sources,
@@ -430,6 +438,7 @@ pub(super) fn execute_multiple(
     let registry = GeneratorRegistry::with_builtin_generators();
     let now = generated_at();
     let plans = targets.iter().map(TargetBuildPlan::new).collect::<Vec<_>>();
+    let mut policy_notes = Vec::new();
     trace.record("plan_artifacts", None, || {
         let mut paths = Vec::new();
         for (target, target_tags) in targets.iter().zip(tags) {
@@ -445,6 +454,7 @@ pub(super) fn execute_multiple(
                 },
                 &registry,
                 pool,
+                &mut policy_notes,
             )?);
         }
         pool.install(|| sink.reserve_task_paths(paths))
@@ -524,8 +534,8 @@ pub(super) fn execute_multiple(
         trace.stages[load_stage].detail = Some(books.finish_read());
     }
     let mut output = TargetPipelineOutput {
-        warnings: Vec::new(),
-        diagnostics: Vec::new(),
+        warnings: policy_notes.iter().map(|n| n.message.clone()).collect(),
+        diagnostics: policy_notes,
     };
     for group in groups {
         let normalized = std::cell::OnceCell::new();

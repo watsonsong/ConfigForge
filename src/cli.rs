@@ -419,13 +419,26 @@ impl Doctor {
         let failed = checks.iter().filter(|c| c.status == "fail").count();
         let os = std::env::consts::OS;
         let arch = std::env::consts::ARCH;
-        let message = format!("{} passed, {failed} failed", checks.len() - failed);
+        let warnings = checks.iter().filter(|c| c.warning.is_some()).count();
+        let mut message = format!(
+            "{} passed, {failed} failed",
+            checks.len() - failed - warnings
+        );
+        if warnings > 0 {
+            message.push_str(&format!(
+                ", {warnings} warning{}",
+                if warnings == 1 { "" } else { "s" }
+            ));
+        }
         match self.diagnostic_format {
             CliDiagnosticFormat::Json => {
                 let diagnostics = checks
                     .iter()
-                    .filter(|c| c.status == "fail")
+                    .filter(|c| c.status == "fail" || c.warning.is_some())
                     .map(|c| {
+                        if let Some(warning) = &c.warning {
+                            return warning.clone();
+                        }
                         let mut diagnostic = Diagnostic::new(
                             crate::diagnostic::code::CF_DOCTOR_CHECK_FAILED,
                             DiagnosticSeverity::Error,

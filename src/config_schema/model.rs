@@ -13,6 +13,146 @@ fn records(name: &str) -> Value {
     array(reference(name))
 }
 
+fn generator_options(export: &mut Value) {
+    let props = &mut export["properties"];
+    let handling = choices(&["skip", "warn", "error"]);
+    props["policies"] = object(
+        json!({"unsupported_index":handling,"unsupported_relation":handling}),
+        &[],
+    );
+    let mappings = object(
+        json!({
+            "color":string(), "vector2":string(), "vector3":string(), "vector4":string(),
+            "vector2_int":string(), "vector3_int":string(), "vector4_int":string()
+        }),
+        &[],
+    );
+    let interface = choices(&["inline", "external"]);
+    let emit = choices(&["copy", "none", "reference"]);
+    props["rust"] = object(
+        json!({
+            "derive_serde":boolean(),"runtime_interface":interface,"runtime_interface_emit":emit,
+            "runtime_core_path":string(),"embedded_json_dir":string()
+        }),
+        &[],
+    );
+    props["cpp"] = object(
+        json!({
+            "namespace":string(),"runtime_interface":interface,"runtime_interface_emit":emit,
+            "runtime_core_header":string(),"runtime_core_namespace":string(),"type_mappings":mappings
+        }),
+        &[],
+    );
+    props["java"] = object(
+        json!({
+            "package":string(),"root_class_name":string(),"game_data_class_name":string(),
+            "lazy_class_name":string(),"access_modifier":string(),"emit_final":boolean(),
+            "runtime_interface":interface,"runtime_interface_emit":choices(&["none","copy"]),"runtime_package":string(),
+            "emit_runtime_adapters":boolean(),"type_mappings":mappings
+        }),
+        &[],
+    );
+    props["csharp"] = object(
+        json!({
+            "profile":choices(&["dotnet","unity","godot"]),"namespace":string(),"nullable":boolean(),
+            "access_modifier":string(),"class_name":string(),"lazy_class_name":string(),"emit_partial":boolean(),
+            "runtime_interface":interface,"runtime_interface_emit":choices(&["copy","none"]),
+            "runtime_namespace":string(),"emit_runtime_adapters":boolean(),"type_mappings":mappings,"using":strings()
+        }),
+        &[],
+    );
+    props["cpp_unreal"] = object(
+        json!({
+            "support":choices(&["containers","blueprint"]),"api_macro":string(),"blueprint_category":string(),
+            "namespace":string(),"type_name_prefix":string(),"blueprint_unsigned_policy":choices(&["native","error"])
+        }),
+        &[],
+    );
+    props["cpp_unreal"]["dependencies"] = json!({"blueprint_unsigned_policy":{
+        "required":["support"],"properties":{"support":{"const":"blueprint"}}
+    }});
+    props["typescript"] = object(
+        json!({
+            "profile":choices(&["standard","cocos_creator"]),"readonly_fields":boolean(),
+            "runtime_interface_emit":choices(&["copy","none"]),"cocos_import":string(),"uint_policy":choices(&["number","bigint"])
+        }),
+        &[],
+    );
+    props["gdscript"] = object(
+        json!({
+            "unsigned_64_policy":choices(&["string","int"]),"enum_policy":choices(&["integer","string"]),
+            "builtin_policy":choices(&["native","components"]),"optional_policy":choices(&["presence_flag","nullable"])
+        }),
+        &[],
+    );
+    props["lua"] = object(
+        json!({
+            "file_header":string(),"module_name":string(),"root_file":string(),
+            "table_file_naming":choices(&["snake_case","preserve"]),"row_layout":choices(&["array_with_metatable"]),
+            "object_layout":choices(&["keyed_table"]),"index_key":choices(&["nested_table"]),
+            "lazy_require":boolean(),"emit_schema":boolean(),"readonly":boolean(),
+            "wide_integer_policy":choices(&["string","int"]),"i18n":{"type":"object"}
+        }),
+        &[],
+    );
+    let mut dependencies =
+        json!({"policies":{"properties":{"type":choices(crate::generator::POLICY_TARGETS)}}});
+    for &language in crate::generator::POLICY_TARGETS {
+        let group = if language == "lua_table" {
+            "lua"
+        } else {
+            language
+        };
+        if language != "go" {
+            dependencies[group] = json!({"properties":{"type":{"const":language}}});
+        }
+    }
+    // The Lua exporter also accepts flat options, but never mixes the two forms.
+    for (name, schema) in props["lua"]["properties"].as_object().unwrap().clone() {
+        if !matches!(name.as_str(), "file_header" | "module_name" | "i18n") {
+            props[&name] = schema;
+            dependencies[&name] = json!({"properties":{"type":{"const":"lua_table"}}});
+        }
+        dependencies["lua"]["properties"][&name] = json!(false);
+    }
+    // Keep unrelated data exporters open for their own format-specific keys.
+    let mut keys = props
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    keys.extend(
+        [
+            "file_name",
+            "data",
+            "module_name",
+            "namespace",
+            "file_header",
+            "i18n",
+            "naming",
+            "formatting",
+        ]
+        .map(String::from),
+    );
+    let mut lua_keys = vec!["name", "type", "output", "policies", "lua"];
+    lua_keys.extend(
+        props["lua"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str),
+    );
+    let lua_names = json!(lua_keys);
+    export["dependencies"] = dependencies;
+    export["if"] = json!({"properties":{"type":choices(crate::generator::POLICY_TARGETS)}});
+    export["then"] = json!({
+        "if":{"properties":{"type":{"const":"lua_table"}}},
+        "then":{"propertyNames":{"enum":lua_names}},
+        "else":{"propertyNames":{"enum":keys}}
+    });
+}
+
 pub(super) fn root(defs: &mut Value, project: bool) -> Value {
     let mut props = json!({
         "tables": records("table"),
@@ -64,11 +204,13 @@ pub(super) fn root(defs: &mut Value, project: bool) -> Value {
             json!({
                 "name": string(),
                 "type": choices(&names),
+                "keyword_conflict":choices(&["suffix_underscore","raw_identifier","error"]),
                 "output": string()
             }),
             &["type", "output"],
         );
         defs["export"]["additionalProperties"] = json!(true);
+        generator_options(&mut defs["export"]);
     }
     assets(defs);
     defs["enumValue"] = object(json!({"name": string(), "desc": string()}), &["name"]);

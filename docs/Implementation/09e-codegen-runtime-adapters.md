@@ -31,6 +31,8 @@
 | C# JSON | `runtime/csharp/json_reader`、`system_text_json_reader` | stable / copyable template | System.Text.Json；后者明确 backend identity。 |
 | C# MessagePack | `runtime/csharp/messagepack_reader` | limited / copyable template | dependency-free subset parser。 |
 | C# bin | `runtime/csharp/binary_reader` | stable / copyable template | ConfigForge binary。 |
+| Go JSON / bin / MessagePack | [独立模块](../../runtime/go/) | limited / source module | 标准库 JSON、CFGB v1、ConfigForge MessagePack 子集。 |
+| GDScript JSON / bin | [脚本](../../runtime/gdscript/) | limited / copyable template | 通过生成的 layout 与 FileAccess 读取 ConfigForge 输出。 |
 | Java JSON | `runtime/java/json_reader` | limited / copyable template | JDK-only 手写 parser。 |
 | Java MessagePack | `runtime/java/messagepack_reader` | limited / copyable template | JDK-only subset parser。 |
 | Java bin | `runtime/java/binary_reader` | stable / copyable template | ConfigForge binary。 |

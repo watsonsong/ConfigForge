@@ -1,10 +1,77 @@
 # 客户端与服务端接入
 
-接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按包内 README 选择语言和格式。运行示例无需另装 Runtime。复制对应的 `runtime/<语言>/` 目录，保留模块间的相对路径。Lua 直接加载生成的表。
+[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，在 `examples.json` 所在目录运行所选语言的命令。Godot GDScript 示例还需同版 Runtime 包。
 
-[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件，解压到含 `examples.json` 的目录。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
+接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按包内 README 选择语言和格式。复制对应的 `runtime/<语言>/` 目录，保留模块间的相对路径。Lua 直接加载生成的表。
+
+## Go
+
+安装 Go 1.26+ 和 Python 3.9+。在 examples 解压目录运行 `python3 cases/go_example.py /path/to/config-forge`，最后一个参数换成 CLI 路径。追加 `--runtime ../config-forge-VERSION-runtime` 可验证同版独立 Runtime 包。脚本只修改临时副本，在物品 2001 的价格从 5 改为 6 前后各打印一次 json、bin、messagepack 的 OK。
+
+1. 在数据任务同一目标下增加一个 `[[targets.exports]]`，设置 `type = "go"` 和 `output = "app/gamecfg"`。默认生成包 gamecfg 和 config_gen.go，可通过 module_name 和 file_name 调整。
+2. 将 Runtime 包中的 runtime/go 复制到应用的 forge 子目录，在应用 go.mod 中加入以下两行。无需联网下载模块。
+
+   ```text
+   require github.com/watsonsong/ConfigForge/runtime/go v0.0.0
+   replace github.com/watsonsong/ConfigForge/runtime/go => ./forge
+   ```
+
+3. 参考 cases/go_check.go 导入生成包和 Runtime。传入 `forge.Files{Root: os.DirFS("data"), Format: "bin"}` 调用 `gamecfg.Load`。检查错误后调用 `data.Items().ByID(2001)`，命中时读取 `row.Price()`。格式可选 json、bin 或 messagepack，后者仅支持 ConfigForge 输出子集。
+4. 按需加载使用 `gamecfg.NewLazy`，首次调用 `Items()` 返回表和错误。并发请求共享同表加载，失败后可重试。实例存活期间保持数据目录不变。遇到 CF_RT_SCHEMA_MISMATCH 时核对目标和版本，按整套代码、Runtime 与数据回退。
+
+## 按导出任务选择策略
+
+已有工程可省略新增选项。要在接入时检查未支持的索引和反向关联，在代码生成任务下加入以下设置。先用 `--dry-run` 查看警告，确认需要强制支持的能力后，将对应值改为 `error`，构建会在写出前停止。默认 `skip` 沿用原有行为。
+
+```toml
+[targets.exports.policies]
+unsupported_index = "warn"
+unsupported_relation = "warn"
+```
+
+切换表示后重新生成代码并更新调用方。例如在 `[targets.exports.typescript]` 设置 `uint_policy = "bigint"` 后，按 uint 键查询时传入 `2001n`。Lua 在 `[targets.exports.lua]` 设置 `wide_integer_policy = "int"` 前要确认运行环境支持 64 位整数，且所有宽整数都在有符号范围内。显式 `readonly = true` 现在会限制模块 API 赋值，行仍可写。
+
+这两项公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript 和 Go。`unsupported_relation` 目前检查 `reverse_field` 反向访问器。`doctor --diagnostic-format json` 也会列出策略警告。`warn` 不会补齐查询，依赖相关查询的工程宜用 `error`。
+
+在 `[targets.exports.cpp_unreal]` 中选择 `support = "blueprint"` 并配置 `api_macro` 后，可选 `blueprint_unsigned_policy = "error"` 拒绝 uint32、uint 和 uint64 字段。默认 `native` 保留原生映射。
+
+## Godot GDScript
+
+在同版 examples 解压目录运行 `python3 cases/godot.py --runtime ../config-forge-VERSION-runtime --output game`，将 VERSION 替换为实际版本。需要 PATH 中的 CLI、解压的 Runtime 和新的输出目录。用 Godot 4.7 或 4.8 打开 game/project.godot，运行主场景。check.gd 核对两种格式的道具价格、组合查询、外键和重试。也可执行 `godot --headless --path game --quit-after 10`。
+
+自己的工程在 client 目标添加以下任务，并搭配同一目标的 json 或 bin 导出。把 Runtime 包中的 loader.gd 和 integer.gd 放在同一目录。示例假定两个脚本和生成文件位于项目根目录。
+
+```toml
+[[targets.exports]]
+type = "gdscript"
+output = "out/client_code/gdscript"
+file_name = "game_config"
+
+[targets.exports.gdscript]
+unsigned_64_policy = "string"
+```
+
+```gdscript
+const Config = preload("res://game_config.gd")
+const Loader = preload("res://loader.gd")
+
+func read_price():
+    var result = Config.GameData.load_all(Loader.new("res://binary", true))
+    if not result.ok:
+        push_error(result.error.message)
+        return null
+    return result.value.items.get_by_id(2001).price
+```
+
+同一 `[targets.exports.gdscript]` 还可配置 `optional_policy = "nullable"`、`enum_policy = "string"` 和 `builtin_policy = "components"`。默认分别为 `presence_flag`、`integer` 和 `native`。切换后用 null 判断缺失，以枚举名称查询，颜色和向量改用原始分量字典。可选键缺失时不建索引，显式填写 0 仍可查询。保留字字段默认追加下划线，`present` 仍按原名检查。
+
+改用 JSON 时传入 `Loader.new("res://json")`。按表加载用 `Config.GameData.lazy(loader)`，先调用 `fetch("items")`，失败时检查 error，修复后可重试。通过行的 present 字典判断可选字段是否存在。索引构建后请勿修改行和分组。默认 string 保留 uint 和 uint64 全部精度，改为 int 时大于 9223372036854775807 的值读取失败，列表、查询和关联使用同一策略。切换策略后重新生成脚本并检查调用方。
+
+发布时在导出预设中保留原始数据文件，如 `*.bin`，只带所选数据目录。遇到 CF_RT_IO 先核对路径和过滤器，遇到 CF_RT_SCHEMA_MISMATCH 重新导出相同目标的脚本和数据，并配套更新 Runtime。
 
 ## 使用 Runtime 包
+
+使用 `cases/run.py` 时，如果 CLI 不在 PATH 中，可在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。
 
 先按[任务选包](README.md#选择下载与安装)。只想试用可直接跳到下方的 C# 或 C++ 示例。要模拟接入已有游戏，从[同一构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)取得 CLI、示例和 Runtime。把含 `runtime.json` 的目录命名为 `sdk`，与含 `examples.json` 的目录并列。在示例目录任选一条命令。
 

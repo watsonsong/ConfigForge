@@ -718,6 +718,18 @@ Output · `out/client_lua/reference_game_config/items.lua`
 
 Add the output directory to the Lua module path. Read the sword with require("reference_game_config").items().get_by_id(1001).
 
+### export `go`
+
+```toml
+[[targets.exports]]
+type = "go"
+output = "out/client_code/go"
+```
+
+Output · `out/client_code/go/config_gen.go`
+
+Load with the Go runtime and call Items().ByID(2001).
+
 ### export `rust`
 
 ```toml
@@ -736,6 +748,22 @@ returns = "optional"
 Output · `out/client_code/rust/reference_game_config.rs`
 
 Compile as a module, provide the global translation function and query items through GameData.
+
+### export `gdscript`
+
+```toml
+[[targets.exports]]
+type = "gdscript"
+output = "out/client_code/gdscript"
+file_name = "game_config"
+
+[targets.exports.gdscript]
+unsigned_64_policy = "string"
+```
+
+Output · `out/client_code/gdscript/game_config.gd`
+
+Load the generated script and matching reader in Godot.
 
 ### export `typescript`
 

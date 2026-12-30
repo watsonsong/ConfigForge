@@ -45,17 +45,29 @@ fields=[{name="item_id",type="int",required=true,foreign_key={target_table="item
 indexes=[{name="by_item",fields=["item_id"],unique=true}]
 "#,
     ).unwrap();
-    let generators: [&dyn CodeGenerator; 6] = [
+    let generators: [&dyn CodeGenerator; 8] = [
         &RustCodeGenerator,
         &CppCodeGenerator,
         &CppUnrealCodeGenerator,
         &CSharpCodeGenerator,
         &JavaCodeGenerator,
         &TypeScriptCodeGenerator,
+        &super::gdscript::GdScript,
+        &super::go::Go,
     ];
     for generator in generators {
         let lang = generator.language();
         let input = input_for(&meta, lang);
+        assert_eq!(
+            input.target.options.naming,
+            generator.default_naming(),
+            "{lang}"
+        );
+        assert_eq!(
+            input.target.options.formatting,
+            generator.default_formatting(),
+            "{lang}"
+        );
         let files = generator
             .test_files(&input)
             .unwrap_or_else(|e| panic!("{lang}: {e:?}"));
@@ -76,13 +88,22 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             "findbypool(",
             "findbysorted(",
         ] {
-            check(token, true);
+            // Go exports the PascalCase index name directly, without a get/find prefix.
+            let method = if lang == "go" {
+                token
+                    .strip_prefix("get")
+                    .or_else(|| token.strip_prefix("find"))
+                    .unwrap()
+            } else {
+                token
+            };
+            check(method, true);
         }
         for token in ["bychance", "byrank", "bydistinct", "randombywindow("] {
             check(token, false);
         }
         for token in ["lowerboundbylevel(", "upperboundbylevel(", "rangebylevel("] {
-            check(token, lang != "typescript");
+            check(token, !matches!(lang, "typescript" | "gdscript" | "go"));
         }
         for token in [
             "floorbylevel(",
@@ -125,7 +146,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             "cpp_unreal" => assert!(source.contains("End = Algo::UpperBoundBy(")),
             "java" => assert!(upper_uses("int end = upperBoundItemsByLevelEntry(")),
             "csharp" => assert!(upper_uses("var end = ConfigForgeRuntimeReader.UpperBound(")),
-            "typescript" => {}
+            "typescript" | "gdscript" | "go" => {}
             _ => panic!("unexpected generator {lang}"),
         }
     }
@@ -141,6 +162,8 @@ pub(super) fn check_matrix(lang: &str) {
         "csharp" => ("C#", "位置", "[lo, hi]"),
         "java" => ("Java", "位置", "[lo, hi]"),
         "typescript" => ("TypeScript", "仅精确", "无"),
+        "gdscript" => ("GDScript", "仅精确", "无"),
+        "go" => ("Go", "仅精确", "无"),
         "lua" => ("Lua", "仅精确", "无"),
         _ => panic!("missing matrix column for {lang}"),
     };

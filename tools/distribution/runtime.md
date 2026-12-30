@@ -6,6 +6,7 @@ Match `config-forge --version` with `version` in runtime.json. Generate code and
 
 | Language | Minimal integration / 最小接入 |
 | --- | --- |
+| GDScript | Godot 4.7/4.8. Copy both scripts from runtime/gdscript. 将两个脚本放在同一目录，JSON 使用 Loader.new(root)，bin 使用 Loader.new(root, true)。 |
 | C++17 | CMake 3.16+, `add_subdirectory(runtime/cpp)` then `target_link_libraries(game PRIVATE config_forge_runtime::binary_reader)`. For JSON or MessagePack enable `CONFIG_FORGE_RUNTIME_WITH_RAPIDJSON_READER` or `CONFIG_FORGE_RUNTIME_WITH_MSGPACKC_READER` and provide RapidJSON or msgpack-cxx. |
 | C# | .NET 8, include the .cs files from the matching reader. For System.Text.Json include both json_reader and system_text_json_reader. |
 | Java | JDK 11+, add each selected reader's src/ as a Java source root. No third-party parser required. |
@@ -15,3 +16,10 @@ Match `config-forge --version` with `version` in runtime.json. Generate code and
 For a working client, download the matching examples ZIP and run `python3 cases/run.py cpp` from its root with the CLI on PATH. Replace cpp with csharp, java, typescript, inventory (Rust) or lua. Lua 5.3+ loads generated tables directly without another reader.
 
 可从同版本 examples 包运行上述命令，查看各语言调用示例。Lua 直接加载生成的表，详见平台包 index.html 中的运行时接入章节。
+
+### Go 1.26+
+
+Copy runtime/go as a local module. Use the matching examples package and run
+`python3 cases/go_example.py /path/to/config-forge --runtime /path/to/extracted-runtime`.
+The Go module uses only the standard library. JSON, bin v1 and the exported
+MessagePack subset share one package. See cases/go_check.go for the consumer.

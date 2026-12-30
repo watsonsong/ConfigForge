@@ -77,6 +77,11 @@ impl ArtifactGenerator for CSharpCodeGenerator {
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {
         let input = input.code_export_input(self)?;
+        let options = input
+            .target
+            .options
+            .language_options::<CSharpCodegenOptions>(LANGUAGE)?;
+        options::validate_runtime_interface_options(&options)?;
         Ok(vec![csharp_output_path(&input)])
     }
 

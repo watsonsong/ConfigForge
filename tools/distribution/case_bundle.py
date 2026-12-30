@@ -83,6 +83,13 @@ def prepare_examples(root):
     copy_sword(root / "sword")
     copy_standard(root / "standard")
     copy_cases(root / "cases")
+    shutil.copyfile(CASES / "go_check.go", root / "cases/go_check.go")
+    shutil.copytree(ROOT / "runtime/go", root / "cases/runtime/go",
+                    ignore=shutil.ignore_patterns("*_test.go"))
+    example = root / "cases/godot"
+    example.mkdir()
+    for name in ("project.godot", "main.tscn", "export_presets.cfg", "check.gd"):
+        shutil.copyfile(FIXTURE.parent / "godot" / name, example / name)
 
 
 def projects(full):
@@ -92,7 +99,7 @@ def projects(full):
 def write_manifest(root, version, full=False):
     manifest = {"version": version, "package": "examples" if full else "game-systems",
                 "cwd": ".", "projects": list(projects(full)),
-                "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py"]}
+                "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py", "cases/go_example.py"]}
     (root / "examples.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 

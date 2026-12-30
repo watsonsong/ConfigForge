@@ -14,9 +14,15 @@ const validators = [
   ['顺序与区间','Sequences and intervals','continuous monotonic interval_coverage no_gap no_overlap'],
   ['引用与关系图','References and graphs','foreign_key max_depth no_cycle no_isolated reachable symmetric_relation']
 ];
+// A game developer chooses a language. Unreal uses C++, and Lua embeds the data.
+export const codeLanguages = [
+  ['csharp','C#'], ['cpp','C++'], ['gdscript','GDScript (Godot)'], ['typescript','TypeScript'],
+  ['lua_table','Lua'], ['go','Go'], ['java','Java'], ['rust','Rust']
+];
+const readers = codeLanguages.flatMap(([id]) => id==='cpp' ? [id,'cpp_unreal'] : id==='lua_table' ? [] : [id]);
 const exports = [
   ['运行时数据','Runtime data','json bin messagepack'],
-  ['访问代码','Generated readers','rust cpp cpp_unreal csharp java typescript'],
+  ['访问代码','Generated readers',readers.join(' ')],
   ['嵌入式数据与查询','Embedded data and lookups','lua_table'],
   ['本地化与资源','Localization and assets','gettext_pot asset_manifest'],
   ['表字典与校验报告','Dictionaries and reports','schema_doc validation_report']

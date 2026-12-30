@@ -57,6 +57,10 @@ output="out/messagepack"
 type="lua_table"
 output="out/lua_table"
 [[targets.exports]]
+type = "go"
+output = "out/go"
+
+[[targets.exports]]
 type="rust"
 output="out/rust"
 file_name="WidthConfig"
@@ -80,3 +84,14 @@ file_name="WidthConfig"
 type="csharp"
 output="out/csharp"
 file_name="WidthConfig"
+[[targets.exports]]
+type="gdscript"
+output="out/gdscript"
+file_name="wide_text"
+[[targets.exports]]
+type="gdscript"
+output="out/gdscript"
+file_name="wide_native"
+name="gd_native"
+[targets.exports.gdscript]
+unsigned_64_policy="int"

@@ -268,6 +268,18 @@ returns = "optional"
 
 把输出目录加入 Lua 搜索路径，用 require("reference_game_config").items().get_by_id(1001) 读取铁剑。
 
+### export `go`
+
+```toml
+[[targets.exports]]
+type = "go"
+output = "out/client_code/go"
+```
+
+产物 · `out/client_code/go/config_gen.go`
+
+使用 Go Runtime 加载并调用 Items().ByID(2001)。
+
 ### export `rust`
 
 ```toml
@@ -286,6 +298,22 @@ returns = "optional"
 产物 · `out/client_code/rust/reference_game_config.rs`
 
 作为模块编译，提供全局翻译函数，再通过 GameData 查询道具。
+
+### export `gdscript`
+
+```toml
+[[targets.exports]]
+type = "gdscript"
+output = "out/client_code/gdscript"
+file_name = "game_config"
+
+[targets.exports.gdscript]
+unsigned_64_policy = "string"
+```
+
+产物 · `out/client_code/gdscript/game_config.gd`
+
+用 Godot 加载生成脚本和配套读取器。
 
 ### export `typescript`
 

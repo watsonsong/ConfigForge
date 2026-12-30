@@ -44,6 +44,20 @@
 | designer validation report | Implemented MVP | [策划报告](10-designer-validation-report.md)支持 CLI 附加报告和工程任务，输出 HTML、Markdown、JSON 或 CSV。分组和统计能力见专题限制。 |
 | schema / table docs | Stable | [表文档](11-schema-doc-generator.md)只需 Meta，可输出 Markdown 或 HTML，HTML 支持关系图。 |
 
+## 生成器策略评审
+
+[生成器策略](03-configuration.md#生成器策略)按导出任务生效。公共选项控制能力缺失的处理，语言专用选项控制数据表示。保留现有 keyword_conflict、runtime_interface、profile 和 type_mappings 的职责。验证入口见[策略测试](../../tests/policies.rs)和 [Godot 探针](../../tools/godot_probe.py)。
+
+## Godot GDScript
+
+**Partial**。独立的 `type = "gdscript"` 任务生成类型和查询接口。纯脚本 Runtime 支持 JSON 与 bin 的全量和按表同步读取。uint 和 uint64 默认使用十进制字符串，选择 int 时拒绝越界值。现有 C# Godot profile 继续独立使用。见[接入手册](../Manual/runtime-integration.md#godot-gdscript)、[实现边界](../Implementation/09m-codegen-gdscript-backend.md)和[验证进度](../Tech/gdscript-plan.md)。
+
+## Go 后端
+
+**Partial**。使用 `type = "go"` 按目标生成只读 Go 包。纯 Go Runtime 支持 JSON、bin 和 ConfigForge MessagePack 子集，提供全量、并发按表读取、精确查询与基础正向关联。仅导出无需 Go。高级索引、热更新和公开模块发布未覆盖。
+
+[接入手册](../Manual/runtime-integration.md#go) · [验证记录](../Tech/go-plan.md) · [生成器与 Runtime](../Implementation/09n-codegen-go-backend.md)
+
 ## 性能测量与公开展示
 
 [独立 Criterion 工程](../../tools/microbench/Cargo.toml)已覆盖解析、编码、完整校验和规则组合。日常性能对照运行解析与编码，校验两组按需运行。微基准用来定位 CPU 热点。Excel 导出时间包含进程启动和写盘，真实游戏工程再按平台分别看首次构建、零变更和单字段修改。判定提速时同一场景的墙钟中位数与 P90 应同时下降。

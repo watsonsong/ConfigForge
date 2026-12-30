@@ -17,20 +17,22 @@ pub(super) fn target_paths(
     context: GeneratorCommonInputContext<'_, '_>,
     registry: &GeneratorRegistry,
     pool: &ThreadPool,
+    diagnostics: &mut Vec<crate::Diagnostic>,
 ) -> Result<Vec<PlannedPath>> {
     let planned_by_task = pool.install(|| {
         export_tasks
             .par_iter()
             .map(|task| {
-                registry.require_generator(&task.type_id)?.plan_artifacts(
-                    &GeneratorCommonInput::from_task_context(
-                        context,
-                        &task.name,
-                        &task.type_id,
-                        &task.output,
-                        &task.options,
-                    ),
-                )
+                let generator = registry.require_generator(&task.type_id)?;
+                let input = GeneratorCommonInput::from_task_context(
+                    context,
+                    &task.name,
+                    &task.type_id,
+                    &task.output,
+                    &task.options,
+                );
+                let notes = input.policy_diagnostics()?;
+                Ok::<_, crate::ConfigForgeError>((generator.plan_artifacts(&input)?, notes))
             })
             .collect::<Vec<_>>()
     });
@@ -38,7 +40,9 @@ pub(super) fn target_paths(
     for (task, task_paths) in export_tasks.iter().zip(planned_by_task) {
         let owner = (!task.requirements.supports_report_only)
             .then(|| (context.target_name.to_owned(), task.name.clone()));
-        paths.extend(task_paths?.into_iter().map(|path| (path, owner.clone())));
+        let (task_paths, notes) = task_paths?;
+        diagnostics.extend(notes);
+        paths.extend(task_paths.into_iter().map(|path| (path, owner.clone())));
     }
     Ok(paths)
 }
@@ -49,7 +53,9 @@ pub(super) fn plan_target_artifacts(
     registry: &GeneratorRegistry,
     pool: &ThreadPool,
     sink: &crate::artifact::ArtifactSink,
-) -> Result<()> {
-    let paths = target_paths(export_tasks, context, registry, pool)?;
-    pool.install(|| sink.reserve_task_paths(paths))
+) -> Result<Vec<crate::Diagnostic>> {
+    let mut notes = Vec::new();
+    let paths = target_paths(export_tasks, context, registry, pool, &mut notes)?;
+    pool.install(|| sink.reserve_task_paths(paths))?;
+    Ok(notes)
 }

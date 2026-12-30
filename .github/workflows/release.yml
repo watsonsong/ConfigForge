@@ -64,8 +64,21 @@ jobs:
           pattern: 'config-forge-*'
           path: downloads
           merge-multiple: true
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
       - name: Verify ten assets and generate SHA256SUMS
         run: python3 tools/distribution/release.py verify downloads
+      - name: Exercise downloaded Go consumer
+        working-directory: downloads
+        run: |
+          mkdir "$RUNNER_TEMP/go-check"
+          cd "$RUNNER_TEMP/go-check"
+          tar xzf "$GITHUB_WORKSPACE"/downloads/config-forge-*-linux-x64-gnu.tar.gz
+          unzip -q "$GITHUB_WORKSPACE"/downloads/'config-forge-*-examples.zip'
+          unzip -q "$GITHUB_WORKSPACE"/downloads/'config-forge-*-runtime.zip'
+          python3 config-forge-*-examples/cases/go_example.py config-forge-*-linux-x64-gnu/config-forge --runtime config-forge-*-runtime
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ env.TAG }}

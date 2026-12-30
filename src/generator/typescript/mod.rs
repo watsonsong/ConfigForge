@@ -65,6 +65,23 @@ pub enum TypeScriptProfile {
     CocosCreator,
 }
 
+#[derive(Default, Deserialize, PartialEq, Eq, Copy, Clone)]
+#[serde(rename_all = "snake_case")]
+enum UIntPolicy {
+    #[default]
+    Number,
+    Bigint,
+}
+
+// Keep the public options struct source-compatible with existing Rust literals.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TaskOptions {
+    #[serde(default)]
+    uint_policy: UIntPolicy,
+    #[serde(flatten)]
+    code: TypeScriptCodegenOptions,
+}
 pub(crate) struct TypeScriptCodeGenerator;
 
 impl CodeGenerator for TypeScriptCodeGenerator {
@@ -115,6 +132,11 @@ impl ArtifactGenerator for TypeScriptCodeGenerator {
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {
         let input = input.code_export_input(self)?;
+        let task = input
+            .target
+            .options
+            .language_options::<TaskOptions>(LANGUAGE)?;
+        validate_runtime_interface_options(&task.code)?;
         Ok(vec![typescript_output_path(&input)])
     }
 
@@ -142,12 +164,17 @@ fn render_typescript_code(
 ) -> Result<()> {
     let model = build_code_model(input.meta, &input.target_tags, &input.runtime_data_files)?;
     require_non_empty_index_fields(&model)?;
-    let typescript_options = input
+    let task = input
         .target
         .options
-        .language_options::<TypeScriptCodegenOptions>(LANGUAGE)?;
+        .language_options::<TaskOptions>(LANGUAGE)?;
+    let typescript_options = task.code;
     validate_runtime_interface_options(&typescript_options)?;
-    let names = TypeScriptNames::new(&input.target.options, typescript_options.profile);
+    let names = TypeScriptNames::new(
+        &input.target.options,
+        typescript_options.profile,
+        task.uint_policy,
+    );
     validate_generated_symbols(&model, &names)?;
     write_file_header(generator, content, input);
     content.newline();

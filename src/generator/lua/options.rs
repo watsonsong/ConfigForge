@@ -14,6 +14,13 @@ use crate::{
 };
 
 use super::FORMAT;
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum WideIntegerPolicy {
+    #[default]
+    String,
+    Int,
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
@@ -28,6 +35,7 @@ pub(super) struct LuaTableOptions {
     pub(super) lazy_require: bool,
     pub(super) emit_schema: bool,
     pub(super) readonly: bool,
+    pub(super) wide_integer_policy: WideIntegerPolicy,
     pub(super) i18n: I18nOptions,
 }
 
@@ -68,7 +76,8 @@ impl Default for LuaTableOptions {
             index_key: IndexKeyMode::NestedTable,
             lazy_require: true,
             emit_schema: false,
-            readonly: true,
+            readonly: false,
+            wide_integer_policy: WideIntegerPolicy::String,
             i18n: I18nOptions::default(),
         }
     }

@@ -153,11 +153,70 @@ impl ArtifactGenerator for CppUnrealCodeGenerator {
     }
 }
 
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum BlueprintUnsignedPolicy {
+    #[default]
+    Native,
+    Error,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TaskOptions {
+    #[serde(default)]
+    blueprint_unsigned_policy: Option<BlueprintUnsignedPolicy>,
+    #[serde(flatten)]
+    code: CppUnrealCodegenOptions,
+}
+
 fn cpp_unreal_options(input: &CodeExportInput<'_>) -> Result<CppUnrealCodegenOptions> {
-    let options = input
+    let task = input
         .target
         .options
-        .language_options::<CppUnrealCodegenOptions>(LANGUAGE)?;
+        .language_options::<TaskOptions>(LANGUAGE)?;
+    let options = task.code;
+    if task.blueprint_unsigned_policy.is_some()
+        && options.support != CppUnrealSupportLevel::Blueprint
+    {
+        return Err(cpp_unreal_option_error(
+            "blueprint_unsigned_policy requires blueprint support".into(),
+            "containers",
+            "blueprint",
+        ));
+    }
+    if task.blueprint_unsigned_policy == Some(BlueprintUnsignedPolicy::Error) {
+        fn unsigned(t: &CodeTypeRef) -> bool {
+            match t {
+                CodeTypeRef::UInt | CodeTypeRef::UInt32 | CodeTypeRef::UInt64 => true,
+                CodeTypeRef::List(inner) => unsigned(inner),
+                _ => false,
+            }
+        }
+        let model = unreal_model(input)?;
+        let fields = model
+            .tables
+            .iter()
+            .flat_map(|t| &t.fields)
+            .chain(model.structs.iter().flat_map(|s| &s.fields))
+            .chain(
+                model
+                    .tables
+                    .iter()
+                    .flat_map(|t| &t.fragments)
+                    .flat_map(|f| &f.fields),
+            );
+        if let Some(field) = fields.into_iter().find(|f| unsigned(&f.code_type)) {
+            return Err(cpp_unreal_option_error(
+                format!(
+                    "blueprint_unsigned_policy rejects unsigned field {}",
+                    field.name
+                ),
+                &field.name,
+                "signed field or native policy",
+            ));
+        }
+    }
     validate_api_macro(options.api_macro.as_deref())?;
     validate_type_name_prefix(options.type_name_prefix.as_deref())?;
     if matches!(options.support, CppUnrealSupportLevel::Blueprint) && options.api_macro.is_none() {

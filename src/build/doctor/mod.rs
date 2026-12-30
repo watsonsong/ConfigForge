@@ -21,6 +21,8 @@ pub(crate) struct Check {
     pub status: &'static str,
     pub detail: String,
     pub hint: String,
+    #[serde(skip)]
+    pub warning: Option<crate::Diagnostic>,
 }
 
 #[derive(Default)]
@@ -42,6 +44,7 @@ impl Report {
             status,
             detail,
             hint,
+            warning: None,
         });
     }
 }
@@ -160,7 +163,7 @@ pub(crate) fn inspect(
         }
         for task in &target.exports {
             let generator = registry.require_generator(&task.type_id)?;
-            generator.plan_artifacts(&GeneratorCommonInput::from_task_context(
+            let input = GeneratorCommonInput::from_task_context(
                 GeneratorCommonInputContext {
                     linked_meta: &linked,
                     target_tags: &tags,
@@ -173,7 +176,19 @@ pub(crate) fn inspect(
                 &task.type_id,
                 &task.output,
                 &task.options,
-            ))?;
+            );
+            for warning in input.policy_diagnostics()? {
+                report.checks.push(Check {
+                    target: name.to_string(),
+                    task: task.name.clone(),
+                    name: "generator.policies".into(),
+                    status: "warn",
+                    detail: warning.message.clone(),
+                    hint: String::new(),
+                    warning: Some(warning),
+                });
+            }
+            generator.plan_artifacts(&input)?;
             report.record(name, &task.name, "output", output_directory(&task.output));
             if runtime {
                 let profile = task

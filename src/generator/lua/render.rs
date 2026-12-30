@@ -19,7 +19,7 @@ use crate::{
 use super::{
     lua_input_error, lua_symbol_error,
     naming::{sanitize_identifier, table_accessor_name, table_require_path, text_helper_name},
-    options::LuaTableOptions,
+    options::{LuaTableOptions, WideIntegerPolicy},
 };
 
 #[derive(Debug, Clone)]
@@ -60,9 +60,19 @@ pub(super) fn row_helper_names(
     Ok(names)
 }
 
+fn write_prelude(content: &mut String, options: &LuaTableOptions) {
+    content.push_str(&render_file_header(options));
+    if options.wide_integer_policy == WideIntegerPolicy::Int {
+        content.push_str("assert(math.maxinteger and tostring(math.maxinteger) == '9223372036854775807', 'ConfigForge requires 64-bit Lua integers')\n");
+    }
+}
+
 pub(super) fn render_root(options: &LuaTableOptions, tables: &[&LinkedTableMeta<'_>]) -> String {
     let mut content = String::new();
-    content.push_str(&render_file_header(options));
+    write_prelude(&mut content, options);
+    if options.readonly {
+        content.push_str("local public\n");
+    }
     content.push_str("local M = {}\n");
     if options.lazy_require {
         content.push_str("local cache = {}\n\n");
@@ -92,7 +102,12 @@ pub(super) fn render_root(options: &LuaTableOptions, tables: &[&LinkedTableMeta<
         let lua_name = table_accessor_name(table);
         content.push_str(&format!("  M.{lua_name}()\n"));
     }
-    content.push_str("  return M\nend\n\nreturn M\n");
+    if options.readonly {
+        content.push_str("  return public\nend\n\n");
+        content.push_str(&readonly_proxy("M"));
+    } else {
+        content.push_str("  return M\nend\n\nreturn M\n");
+    }
     content
 }
 
@@ -131,7 +146,7 @@ fn render_collection_table(
 ) -> Result<String> {
     let bindings = field_bindings(table_meta, options, target_tags)?;
     let mut content = String::new();
-    content.push_str(&render_file_header(options));
+    write_prelude(&mut content, options);
     content.push_str("local FIELD = {\n");
     for (index, binding) in bindings.iter().enumerate() {
         content.push_str(&format!("  {} = {},\n", binding.lua_name, index + 1));
@@ -141,7 +156,8 @@ fn render_collection_table(
         content.push_str("  setmetatable({");
         for (index, binding) in bindings.iter().enumerate() {
             let value = row.get(binding.source_name);
-            let rendered = render_optional_lua_value(value, &binding.value_type)?;
+            let rendered =
+                render_optional_lua_value(value, &binding.value_type, options.wide_integer_policy)?;
             content.push_str(&format!(" [{}] = {},", index + 1, rendered));
         }
         content.push_str(" }, ROW_MT),\n");
@@ -165,7 +181,11 @@ fn render_collection_table(
         RowValueAccess::Collection,
     )?);
     content.push_str(&render_indexes(table_meta, &bindings, rows, target_tags)?);
-    content.push_str("return T\n");
+    if options.readonly {
+        content.push_str(&readonly_proxy("T"));
+    } else {
+        content.push_str("return T\n");
+    }
     Ok(content)
 }
 
@@ -178,11 +198,12 @@ fn render_object_table(
 ) -> Result<String> {
     let bindings = field_bindings(table_meta, options, target_tags)?;
     let mut content = String::new();
-    content.push_str(&render_file_header(options));
+    write_prelude(&mut content, options);
     content.push_str("local T = {\n");
     for binding in &bindings {
         let value = object.get(binding.source_name);
-        let rendered = render_optional_lua_value(value, &binding.value_type)?;
+        let rendered =
+            render_optional_lua_value(value, &binding.value_type, options.wide_integer_policy)?;
         content.push_str(&format!("  {} = {},\n", binding.lua_name, rendered));
     }
     content.push_str("}\n\n");
@@ -199,7 +220,11 @@ fn render_object_table(
         target_tags,
         RowValueAccess::Object,
     )?);
-    content.push_str("return T\n");
+    if options.readonly {
+        content.push_str(&readonly_proxy("T"));
+    } else {
+        content.push_str("return T\n");
+    }
     Ok(content)
 }
 
@@ -750,23 +775,56 @@ pub(super) fn field_bindings<'meta>(
 fn render_optional_lua_value(
     value: Option<&ExportedValue>,
     value_type: &LuaValueType<'_>,
+    policy: WideIntegerPolicy,
 ) -> Result<String> {
     value
-        .map(|value| render_lua_value(value, value_type))
+        .map(|value| render_lua_value(value, value_type, policy))
         .unwrap_or_else(|| Ok("nil".to_owned()))
 }
 
-fn render_lua_value(value: &ExportedValue, value_type: &LuaValueType<'_>) -> Result<String> {
+fn render_lua_value(
+    value: &ExportedValue,
+    value_type: &LuaValueType<'_>,
+    policy: WideIntegerPolicy,
+) -> Result<String> {
     match value_type {
-        LuaValueType::Field(field) => render_lua_value_for_field(value, field),
-        LuaValueType::InlineFragment(fields) => render_lua_struct(value, fields),
-        LuaValueType::StructFragment(struct_type) => render_lua_struct(value, &struct_type.fields),
+        LuaValueType::Field(field) => render_lua_value_for_field(value, field, policy),
+        LuaValueType::InlineFragment(fields) => render_lua_struct(value, fields, policy),
+        LuaValueType::StructFragment(struct_type) => {
+            render_lua_struct(value, &struct_type.fields, policy)
+        }
     }
 }
 
-fn render_lua_value_for_field(value: &ExportedValue, field: &LinkedField<'_>) -> Result<String> {
+fn render_lua_value_for_field(
+    value: &ExportedValue,
+    field: &LinkedField<'_>,
+    policy: WideIntegerPolicy,
+) -> Result<String> {
     match (value, field) {
         (ExportedValue::Scalar(value), LinkedField::Primitive(primitive)) => {
+            if policy == WideIntegerPolicy::Int
+                && matches!(
+                    primitive,
+                    PrimitiveFieldType::UInt
+                        | PrimitiveFieldType::UInt64
+                        | PrimitiveFieldType::Int64
+                )
+            {
+                let n = value.parse::<i64>().map_err(|_| {
+                    lua_scalar_error(
+                        format!("lua_table wide_integer_policy=int cannot represent {value}"),
+                        value,
+                        "signed 64-bit Lua integer",
+                    )
+                })?;
+                // A positive 2^63 token is parsed as a float before unary minus.
+                return Ok(if n == i64::MIN {
+                    "math.mininteger".into()
+                } else {
+                    n.to_string()
+                });
+            }
             render_scalar(value, *primitive)
         }
         (ExportedValue::Scalar(value), LinkedField::Enum(_)) => Ok(lua_string(value)),
@@ -776,11 +834,11 @@ fn render_lua_value_for_field(value: &ExportedValue, field: &LinkedField<'_>) ->
             render_lua_object(values)
         }
         (ExportedValue::Struct(_), LinkedField::Struct(struct_type)) => {
-            render_lua_struct(value, &struct_type.fields)
+            render_lua_struct(value, &struct_type.fields, policy)
         }
         (ExportedValue::Array(values), LinkedField::List(element)) => values
             .iter()
-            .map(|value| render_lua_value_for_field(value, element))
+            .map(|value| render_lua_value_for_field(value, element, policy))
             .collect::<Result<Vec<_>>>()
             .map(|values| format!("{{ {} }}", values.join(", "))),
         _ => Err(lua_contract_error(
@@ -792,7 +850,11 @@ fn render_lua_value_for_field(value: &ExportedValue, field: &LinkedField<'_>) ->
     }
 }
 
-fn render_lua_struct(value: &ExportedValue, fields: &[LinkedFieldMeta<'_>]) -> Result<String> {
+fn render_lua_struct(
+    value: &ExportedValue,
+    fields: &[LinkedFieldMeta<'_>],
+    policy: WideIntegerPolicy,
+) -> Result<String> {
     let ExportedValue::Struct(values) = value else {
         return Err(lua_contract_error(
             "lua_table expected struct value".to_owned(),
@@ -808,7 +870,7 @@ fn render_lua_struct(value: &ExportedValue, fields: &[LinkedFieldMeta<'_>]) -> R
             entries.push(format!(
                 "{} = {}",
                 lua_name,
-                render_lua_value_for_field(value, &field.linked_field)?
+                render_lua_value_for_field(value, &field.linked_field, policy)?
             ));
         }
     }
@@ -948,4 +1010,20 @@ pub(super) fn lua_string(value: &str) -> String {
     }
     escaped.push('"');
     escaped
+}
+
+// Proxy the public module, not the source rows. __newindex on the original
+// table would only intercept writes to previously absent keys.
+fn readonly_proxy(name: &str) -> String {
+    let declaration = if name == "M" { "" } else { "local " };
+    format!(
+        r#"{declaration}public = setmetatable({{}}, {{
+  __index = {name},
+  __newindex = function() error("read-only ConfigForge module", 2) end,
+  __pairs = function() return function(_, key) return next({name}, key) end end,
+  __metatable = false
+}})
+return public
+"#
+    )
 }

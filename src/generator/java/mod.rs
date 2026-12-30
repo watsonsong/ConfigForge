@@ -94,6 +94,7 @@ impl ArtifactGenerator for JavaCodeGenerator {
             .target
             .options
             .language_options::<JavaCodegenOptions>(LANGUAGE)?;
+        validate_runtime_interface_options(&options)?;
         Ok(vec![java_output_path(&input, &options)?])
     }
 

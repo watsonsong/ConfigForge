@@ -158,6 +158,16 @@ The dictionary describes the schema. It cannot catch bad row values. Repeat the 
 
 ## Configuration | Choose TOML, YAML or CFS
 
+### Choose policies per export
+
+Existing projects can omit these options. Under `[targets.exports.policies]`, set `unsupported_index` and `unsupported_relation` to `"warn"` and run with `--dry-run` to check missing index features and reverse accessors. Use `"error"` to stop before writing files. The default `"skip"` preserves existing behavior.
+
+Regenerate code and update callers when changing representations. Under `[targets.exports.typescript]`, `uint_policy = "bigint"` changes uint keys from numbers to values such as `2001n`. Under `[targets.exports.lua]`, `wide_integer_policy = "int"` requires signed 64-bit Lua integers and rejects overflow on export. Explicit `readonly = true` now protects module APIs against ordinary assignment. Rows remain writable.
+
+Under `[targets.exports.gdscript]`, use `unsigned_64_policy = "int"` only if uint and uint64 fit signed 64-bit integers. The default string preserves the full range. Choose `optional_policy = "nullable"` for nulls, `enum_policy = "string"` for enum names or `builtin_policy = "components"` for dictionaries of raw vector and color components.
+
+The two shared options apply to Rust, C++, Unreal, C#, Java, TypeScript, Lua tables, GDScript and Go. Relation checks cover `reverse_field` accessors. Run `doctor --diagnostic-format json` to inspect warnings. For Unreal, set `blueprint_unsigned_policy = "error"` under `[targets.exports.cpp_unreal]` with `support = "blueprint"` and your `api_macro` to reject uint32, uint and uint64 fields. The default `native` keeps the existing mapping.
+
 ### Import files and control visibility
 
 The file extension selects the parser. Use an explicit project path for YAML and CFS. Keep import extensions and import a shared type directly where it is used.
@@ -235,9 +245,23 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 
 ## Runtime | Load matching runtime data and code
 
-{{runtimeDownload}} or open the examples from your release. Run one example from the directory containing `cases/` and `standard/`. Install Python 3.9+ and the matching ConfigForge CLI. Append `--cli PATH` if it is outside your PATH. Choose a new output directory on each run or omit `--output` to discard the copy after the test.
+{{runtimeDownload}} or use the examples from your release. Run the command for your language beside `examples.json` with Python 3.9+ and the matching ConfigForge CLI. The Godot GDScript example also requires the matching Runtime ZIP.
+
+### Go
+
+Install Go 1.26+ and Python 3.9+. From the extracted examples directory run `python3 cases/go_example.py /path/to/config-forge`. Add `--runtime ../config-forge-VERSION-runtime` to use a matching Runtime ZIP. Expect JSON, bin and MessagePack checks before and after changing item 2001 from 5 to 6. The script uses a temporary copy.
+
+Add a `go` export with `output = "app/gamecfg"` alongside the data export. The default package is gamecfg. Copy runtime/go into the application as forge. In the main go.mod require `github.com/watsonsong/ConfigForge/runtime/go v0.0.0` and replace that module with `./forge`. See cases/go_check.go for imports. Pass `forge.Files{Root: os.DirFS("data"), Format: "bin"}` to `gamecfg.Load`, check the error and call `data.Items().ByID(2001)`. Use `NewLazy` for concurrent on-demand access. Keep the data directory unchanged during its lifetime. On schema mismatch restore the matching code, module and data together. Only the ConfigForge MessagePack subset is supported.
+
+### Godot GDScript
+
+From the examples folder run `python3 cases/godot.py --runtime ../config-forge-VERSION-runtime --output game` with the matching CLI on PATH. Replace VERSION and use an empty destination path. Open game/project.godot in Godot 4.7 or 4.8. The main scene checks JSON, bin, indexes, forward relations and retry. Keep loader.gd and integer.gd together and include raw data files in the export preset.
+
+Set `unsigned_64_policy` under `[targets.exports.gdscript]` to `string` (default, full uint and uint64 range) or `int` (reject values above 9223372036854775807). Regenerate after changing policy. Use `GameData.load_all(loader)` for eager loading or `GameData.lazy(loader).fetch("items")` for one table. Check the error before using a failed result.
 
 ### Use the Runtime package
+
+For `cases/run.py`, append `--cli PATH` if the CLI is outside your PATH. Choose a new output directory on each run or omit `--output` to discard the copy after the test.
 
 For a self-contained demo skip to C# or C++ below. For a game project get the CLI, examples and `config-forge-<version>-runtime.zip` from {{buildLink}}. Rename the folder containing `runtime.json` to `sdk` beside the folder containing `examples.json`. Run one command beside `examples.json`.
 

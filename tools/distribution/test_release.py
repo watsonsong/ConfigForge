@@ -125,10 +125,20 @@ class ReleaseTests(unittest.TestCase):
             manifest = json.loads(archive.read(prefix + "runtime.json"))
             self.assertEqual(manifest["version"], self.version)
             self.assertEqual(manifest["runtimeReaderContract"], "1.0")
-            self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp"})
+            self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp", "gdscript", "go"})
             for path in archive.namelist():
                 self.assertFalse(set(Path(path).parts) & {"node_modules", "dist", "target", "build"})
             for language, formats in manifest["languages"].items():
+                if language == "go":
+                    self.assertEqual(set(formats), {"json", "messagepack", "bin"})
+                    for file in ["go.mod", *formats.values()]:
+                        self.assertIn(prefix + "runtime/go/" + file, archive.namelist())
+                    continue
+                if language == "gdscript":
+                    self.assertEqual(formats, {"json": "loader.gd", "bin": "loader.gd"})
+                    for script in ("integer.gd", "loader.gd"):
+                        self.assertIn(prefix + "runtime/gdscript/" + script, archive.namelist())
+                    continue
                 self.assertEqual(set(formats), {"bin", "json", "messagepack"})
                 for module in formats.values():
                     folder = f"{prefix}runtime/{language}/{module}/"

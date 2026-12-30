@@ -764,7 +764,7 @@ config-forge doctor --project ConfigForge.toml --all-targets --diagnostic-format
 | Java、Rust | Java 检查 javac 和 java。Rust 检查 rustc 和 cargo。 |
 | C++ | 标准 C++ 检查编译器版本命令及 CMake。cpp_unreal 检查编译器并单独报告引擎状态。 |
 
-当前边界：检查 source 文件可读性和输出目录基本属性，不读取表格内容或验证每条资源引用。除 .NET 外仅验证工具能响应版本命令。暂未验证 C++17 编译能力、单独安装的 reader 依赖和工程内 npm 包。Unity、Godot、Unreal 在 runtime 范围会报告引擎未验证并返回 1。只生成文件时使用 `--scope export`。
+当前边界：检查 source 文件可读性和输出目录基本属性，不读取表格内容或验证每条资源引用。Go 任务使用 `go version` 验证 Go 1.26+，仅导出不需要安装。暂未验证 C++17 编译能力、单独安装的 reader 依赖和工程内 npm 包。GDScript 任务检查 PATH 上的 godot 4.7 或 4.8。Unity、Godot C#、Unreal 在 runtime 范围会报告引擎未验证并返回 1。只生成文件时使用 `--scope export`。
 
 ### 三平台提示与退出行为
 

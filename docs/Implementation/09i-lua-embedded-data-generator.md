@@ -99,7 +99,8 @@ lazy_require = true
 | `index_key` | `nested_table` | 复合 index key 表达方式；首版推荐 nested table，避免字符串拼接碰撞。 |
 | `lazy_require` | `true` | root facade 是否按需 require table 文件。关闭时 root 文件 require 所有 table。 |
 | `emit_schema` | `false` | 是否在 table 文件中输出 field/index schema debug 信息；默认关闭以节省包体。 |
-| `readonly` | `true` | 是否为 module/table/row metatable 增加只读保护。首版可只保护 API table，不保护 row array。 |
+| `readonly` | `false` | 显式 true 对根模块和模块 API 提供浅层只读保护，行保持可写。 |
+| `wide_integer_policy` | `string` | 参见[生成器策略](../Design/03-configuration.md#生成器策略)。 |
 
 `lua_table` 是 MetaAndData export type，因此会使用 project-level `input` 加载 source data；若工程没有 source data，不能生成 Lua data+code 产物。
 

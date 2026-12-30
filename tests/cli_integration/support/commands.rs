@@ -102,6 +102,7 @@ pub(crate) fn command_exists(command: &str) -> bool {
 
 pub(crate) fn probe_tool(command: &str) -> ToolProbe {
     let flag = match command {
+        "go" => "version",
         "lua" | "lua5.3" | "lua5.4" | "lua5.5" | "luajit" => "-v",
         _ => "--version",
     };
@@ -270,7 +271,7 @@ fn handle_missing_required_tool(test_name: &str, commands: &[&str], reason: &str
     skip_optional_test(test_name, reason);
 }
 
-fn tool_is_required(command: &str) -> bool {
+pub(crate) fn tool_is_required(command: &str) -> bool {
     tool_is_required_with(
         TestProfile::current(),
         std::env::var("CONFIG_FORGE_REQUIRE_TOOLS").ok().as_deref(),

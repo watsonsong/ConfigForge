@@ -7,7 +7,9 @@ mod binary;
 mod cpp;
 mod cpp_unreal;
 mod csharp;
+mod gdscript;
 mod gettext_pot;
+mod go;
 #[cfg(test)]
 mod index_tests;
 mod input;
@@ -16,6 +18,8 @@ mod json;
 mod lua;
 mod messagepack;
 mod options;
+mod policies;
+pub(crate) use policies::POLICY_TARGETS;
 mod registry;
 mod requirements;
 mod review;

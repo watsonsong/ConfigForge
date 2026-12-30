@@ -117,4 +117,46 @@ assert(!yamlMeta({ project: {} }));
 assert(!yamlProject({ tables: [{ name: "items" }] }));
 assert(!yamlMeta({ tables: { items: { validators: [], rules: [] } } }));
 assert(!yamlMeta({ structs: { X: { fields: { id: { type: "int", range: [0, 1], validators: [{ kind: "range", min: 1 }] } } } } }));
+for (const schema of [project.schema, yamlProject.schema]) {
+    const props = schema.definitions.export.properties;
+    const task = ajv.compile(schema.definitions.export);
+    const manual = read("docs/Design/03-configuration.md").split("### 语言选项索引")[1].split("### 生成器策略")[0];
+    for (const [group, spec] of Object.entries(props)) {
+        if (!spec.properties) continue;
+        const line = manual.split("\n").find(row => row.startsWith("| " + group + " |"));
+        assert(line, group);
+        for (const key of Object.keys(spec.properties)) {
+            assert(line.includes("`" + key + "`"), group + "." + key + " is undocumented");
+        }
+        assert(!ajv.compile(spec)({ misspelled_policy: "skip" }), group);
+    }
+    for (const type of schema.definitions.export.dependencies.policies.properties.type.enum) {
+        check(task, {type, output:"out", policies:{unsupported_index:"warn"}}, type);
+    }
+    for (const invalid of [
+        { type:"rust", polices:{} }, { type:"lua_table", wide_integre_policy:"int" },
+        { type:"json", policies:{} }, { type:"go", go:{} },
+        { type:"typescript", uint_policy:"bigint" },
+        { type:"typescript", gdscript:{unsigned_64_policy:"int"} },
+        { type:"lua_table", readonly:false, lua:{wide_integer_policy:"int"} },
+        { type:"cpp_unreal", cpp_unreal:{blueprint_unsigned_policy:"error"} },
+        { type:"gdscript", policies:{unsupported_indx:"error"} }
+    ]) assert(!task({ ...invalid, output:"out" }), JSON.stringify(invalid));
+    for (const [group, option, value] of [
+        ["policies", "unsupported_index", "warn"],
+        ["policies", "unsupported_relation", "error"],
+        ["typescript", "uint_policy", "bigint"],
+        ["lua", "wide_integer_policy", "int"],
+        ["gdscript", "unsigned_64_policy", "int"],
+        ["gdscript", "optional_policy", "nullable"],
+        ["gdscript", "enum_policy", "string"],
+        ["gdscript", "builtin_policy", "components"],
+        ["cpp_unreal", "blueprint_unsigned_policy", "error"]
+    ]) {
+        const validate = ajv.compile(props[group]);
+        const extra = group === "cpp_unreal" ? {support:"blueprint", api_macro:"DEMO_API"} : {};
+        check(validate, { ...extra, [option]: value }, option);
+        assert(!validate({ ...extra, [option]: "typo" }), option);
+    }
+}
 console.log(`Validated 5 schemas, all ${used.size} validator examples, project fixtures and negative cases`);
