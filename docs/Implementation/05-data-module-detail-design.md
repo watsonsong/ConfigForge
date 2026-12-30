@@ -67,6 +67,7 @@ Resolved 数据提供共享类型解释：
 - 顶层 ResolvedRow 使用按字段名排序的连续切片，复用 ValueSourceTrace.raw_field_path 作为键。每表预先筛选并排序可见字段，只保存该行实际存在的值。活跃 Fragment 并入后重新排序，Struct 和 Fragment 的成员由 [ResolvedStruct](../../src/data/resolved.rs) 按完整路径排序并紧凑存储。兄弟成员的路径共享相同前缀，按父路径的 UTF-8 字节长度跳过前缀和点号即可查找局部键。未出现的成员不占槽位，显式空对象与缺失父字段仍可区分。解析失败按 Meta 声明顺序交给诊断回调。
 - Rust 调用方可用 `get`、索引、`contains_key`、`iter`、`keys` 和 `values` 读取顶层行，键按 `&str` 借用。依赖具体 BTreeMap 类型或专有方法的代码需要适配。生成器仍按 Meta 规定的顺序输出，二进制布局不依赖切片顺序。
 - 每次 `resolve_table_rows` 调用在当前表和 target 内创建字段及可见 Fragment 的路径。Struct 和内联 Fragment 第一次展开时通过 `OnceCell` 保存可见子字段的声明下标和完整路径。缓存按字段出现位置组织，不同前缀下的相同 Struct 各有自己的子路径。行值、布局及活跃 Fragment 列表仍逐行决定。[结构体列表](../../src/data/resolver/struct_list.rs)在同一次表解析中按需缓存下标 0 至 15 的元素路径和子路径。JSON 与展开列共用同一位置的路径，其他下标使用临时路径。缓存不限制列表长度，也不保存值。
+- 在同一解析批次内，无 Fragment 的表若连续两条可见记录的同一顶层 Struct 都有完全相同的非空 JSON 原文，可复制上一条已成功解析的值。每行先做来源结构检查，当前值保留本行原始单元格，子值独立。展开列、空单元格、失败值和变化的文本仍逐行解析，不跨表、目标或批次保存值。
 - `ValueSourceTrace.raw_field_path` 从 `Arc<str>` 改为 `Arc<String>`，将每个值内的路径引用缩为一个指针。路径的 String 和内容由同一位置的各行共享。显式标注旧类型的 Rust 调用方需更新类型，读取文本可用 `.as_str()`。行键迭代及查找继续使用 `&str`。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 结构体内的 JSON 数组可直接使用父对象已解析的元素。叶结构体列表沿用必填检查、路径和诊断顺序，保留整个列表的来源文本。含嵌套结构体、列表、整数向量的元素仍解析原始片段。普通标量数组复用已解析值，含浮点数或用字符串表达的数组继续沿用原转换。默认结构体列表仍解析生成的文本。对于 int 和 int64 数组，在 i64 范围内的 JSON 整数直接构造类型值，保留规范十进制文本。字符串、浮点数和越界值沿用原解析与带下标的诊断。

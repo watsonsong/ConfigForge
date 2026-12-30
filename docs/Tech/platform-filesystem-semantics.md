@@ -60,6 +60,8 @@ artifact 模块提供统一的 path normalization 与 conflict key builder，由
    - 不应在 dry-run 阶段直接阻断所有构建；
    - 回退到 lexical key，并可在 verbose / warning 诊断中提示 conflict detection precision 降级。
 
+Unix 下，若输出根为绝对路径，候选文件在其下且相对路径只含普通组件，先用 `symlink_metadata` 确认末项为普通文件、中间各级均为真实目录。满足时直接取该文件的设备号和 inode。每次预留、创建流都重新检查，不在阶段间保存结果。遇到链接、缺失或查询失败时回到上述完整流程。
+
 不存在路径必须保留 lexical fallback。ConfigForge 不应为了提升冲突检查精度而要求用户预先创建 output 目录。
 
 ## 5. 大小写折叠策略

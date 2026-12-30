@@ -11,6 +11,7 @@ use super::{
     io_error, metadata, protected_keys, read_state, regular, valid_digest,
 };
 
+const BATCH: usize = 64;
 const PENDING: &str = ".configforge/pending.json";
 const COMMITTED: &str = ".configforge/committed.json";
 
@@ -96,6 +97,29 @@ fn separate_sync(cloned: &[Option<u64>]) -> bool {
             .map(|&n| u128::from(n))
             .sum::<u128>()
             >= cloned.len() as u128 * super::CHECKSUM_BUFFER as u128
+}
+
+fn verify_file(path: &Path, file: File) -> Result<Option<String>> {
+    #[cfg(unix)]
+    {
+        use std::io::Seek;
+        use std::os::unix::fs::MetadataExt;
+        let mut file = file;
+        let original = file.metadata().map_err(io_error(path))?;
+        if let Some(meta) = super::regular_metadata(path)?
+            && meta.dev() == original.dev()
+            && meta.ino() == original.ino()
+        {
+            file.rewind().map_err(io_error(path))?;
+            return super::checksum_file(path, file).map(Some);
+        }
+        Err(conflict(path, "replacement was redirected"))
+    }
+    #[cfg(not(unix))]
+    {
+        drop(file);
+        checksum(path)
+    }
 }
 
 impl Journal {
@@ -208,9 +232,9 @@ impl Journal {
         })
     }
 
-    // Keep writes together, then issue syncs back-to-back. Descriptors are
-    // bounded by the caller. Never reopen a name for a durability barrier.
-    fn prepare_inline(
+    // Bound live replacement handles independently of the number of outputs.
+    // Finish each batch before advancing, but install only after all batches.
+    fn prepare_batches(
         &self,
         root: &Path,
         sources: &BTreeMap<PathBuf, Source>,
@@ -218,44 +242,71 @@ impl Journal {
     ) -> Result<()> {
         use rayon::prelude::*;
 
-        let mut files = super::ordered_results(&self.changes, |i, change| {
-            let paths = self.paths(root, i);
-            let Source::Memory(bytes) = &sources[&change.path] else {
-                unreachable!()
-            };
-            let write = || {
-                directory(paths.dest.parent().unwrap(), true)?;
-                let mut file = File::create_new(&paths.new).map_err(io_error(&paths.new))?;
-                file.write_all(bytes).map_err(io_error(&paths.new))?;
-                Ok(file)
-            };
-            // Keep errors in their slots so a later write error cannot hide
-            // an earlier sync or content failure.
-            let result: Result<File> = write();
-            Ok((paths.new, result))
-        })?;
-        mark("publication_write");
-        files.par_iter_mut().for_each(|(path, result)| {
-            if let Ok(file) = result
-                && let Err(e) = file.sync_all()
+        for (batch, changes) in self.changes.chunks(BATCH).enumerate() {
+            let mut files = super::ordered_results(changes, |i, change| {
+                let paths = self.paths(root, batch * BATCH + i);
+                let source = &sources[&change.path];
+                let write = || {
+                    directory(paths.dest.parent().unwrap(), true)?;
+                    let create = || File::create_new(&paths.new).map_err(io_error(&paths.new));
+                    match source {
+                        Source::Memory(bytes) => {
+                            let mut file = create()?;
+                            file.write_all(bytes).map_err(io_error(&paths.new))?;
+                            Ok(file)
+                        }
+                        Source::File(path) => {
+                            let mut input = File::open(path).map_err(io_error(path))?;
+                            #[cfg(target_os = "macos")]
+                            if clone_file(&input, &paths.new) {
+                                return File::open(&paths.new).map_err(io_error(&paths.new));
+                            }
+                            let mut file = create()?;
+                            io::copy(&mut input, &mut file).map_err(io_error(&paths.new))?;
+                            Ok(file)
+                        }
+                    }
+                };
+                // Keep errors in their slots so a later write error cannot hide
+                // an earlier sync or content failure.
+                let result: Result<File> = write();
+                Ok((paths.new, result))
+            })?;
+            mark("publication_write");
+            // On macOS, submit dirty data for the entire batch first. Still
+            // require sync_all on each handle before reading any bytes back.
+            #[cfg(target_os = "macos")]
             {
-                *result = Err(io_error(path)(e));
+                files.par_iter_mut().for_each(|(path, result)| {
+                    if let Ok(file) = result
+                        && let Err(e) = rustix::fs::fsync(&*file)
+                    {
+                        *result = Err(io_error(path)(e.into()));
+                    }
+                });
             }
-        });
-        mark("publication_sync");
-        let checked = files
-            .into_par_iter()
-            .zip(&self.changes)
-            .map(|((path, result), change)| {
-                drop(result?);
-                if checksum(&path)? != change.after {
-                    return Err(conflict(&path, "staged content changed"));
+            files.par_iter_mut().for_each(|(path, result)| {
+                if let Ok(file) = result
+                    && let Err(e) = file.sync_all()
+                {
+                    *result = Err(io_error(path)(e));
                 }
-                Ok(())
-            })
-            .collect::<Vec<_>>();
-        checked.into_iter().collect::<Result<()>>()?;
-        mark("publication_prepare");
+            });
+            mark("publication_sync");
+            let checked = files
+                .into_par_iter()
+                .zip(changes)
+                .map(|((path, result), change)| {
+                    let file = result?;
+                    if verify_file(&path, file)? != change.after {
+                        return Err(conflict(&path, "staged content changed"));
+                    }
+                    Ok(())
+                })
+                .collect::<Vec<_>>();
+            checked.into_iter().collect::<Result<()>>()?;
+            mark("publication_prepare");
+        }
         Ok(())
     }
 
@@ -266,14 +317,19 @@ impl Journal {
         sources: &BTreeMap<PathBuf, Source>,
         mark: &mut dyn FnMut(&'static str),
     ) -> Result<()> {
-        if (2..=64).contains(&self.changes.len())
+        let in_memory = |c: &Change| matches!(sources.get(&c.path), Some(Source::Memory(_)));
+        let batched = if cfg!(target_os = "macos") {
+            self.changes.iter().any(in_memory)
+        } else {
+            self.changes.len() <= BATCH && self.changes.iter().all(in_memory)
+        };
+        if batched
+            && self.changes.len() >= 2
             && rayon::current_thread_index().is_some()
-            && rayon::current_num_threads() > 1
-            && self.changes.iter().all(|c| {
-                c.after.is_some() && matches!(sources.get(&c.path), Some(Source::Memory(_)))
-            })
+            && self.changes.iter().all(|c| c.after.is_some())
+            && (cfg!(target_os = "macos") || rayon::current_num_threads() > 1)
         {
-            return self.prepare_inline(root, sources, mark);
+            return self.prepare_batches(root, sources, mark);
         }
         #[cfg(target_os = "macos")]
         let cloned = self.clone_new_files(root, sources)?;

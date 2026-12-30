@@ -56,16 +56,18 @@ def write_summary(report, output, history):
             lines.append(f"| {prefix}{key}{flag} | {unit} | {a:.2f} | {b:.2f} "
                          f"| {ratio - 1:+.1%} | {past} |")
     lines.extend(["", "### Publication", "",
-                  "Totals cover five measured builds. Times are median / maximum in ms.",
-                  "Preparation includes cloning, writes, sync and verification.", "",
-                  "| Case | Version | Journals | Index rewrites | Preparation | Cleanup |",
-                  "|---|---|---:|---:|---:|---:|"])
+                  "Times are in ms. Preparation shows median / P90 / maximum, cleanup median / maximum.",
+                  "Preparation includes cloning, writes, sync and verification. Sync P90 requires separate timings in all samples.", "",
+                  "| Case | Version | Samples | Journals | Index rewrites | Preparation | Sync P90 | Cleanup |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|"])
     for prefix, run in (("", report), ("Recheck ", report["recheck"])):
         for case, series in run["cli"].items():
             for key, sample in series.items():
                 for version, stats in sample.get("publication", {}).items():
+                    sync = stats["p90_sync_ms"] if stats["sync_samples"] == stats["samples"] else "—"
                     lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
-                                 f"| {stats['journals']} | {stats['document_rewrites']} "
-                                 f"| {stats['prepare_ms']} / {stats['max_prepare_ms']} "
+                                 f"| {stats['samples']} | {stats['journals']} | {stats['document_rewrites']} "
+                                 f"| {stats['prepare_ms']} / {stats['p90_prepare_ms']} / "
+                                 f"{stats['max_prepare_ms']} | {sync} "
                                  f"| {stats['cleanup_ms']} / {stats['max_cleanup_ms']} |")
     (output / "summary.md").write_text("\n".join(lines) + "\n")

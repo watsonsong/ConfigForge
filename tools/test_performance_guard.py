@@ -7,7 +7,7 @@ import unittest
 
 from unittest.mock import patch
 
-from performance_guard import cli_target, cli_series, compare, compare_case, regression
+from performance_guard import cli_target, cli_series, compare, compare_case, failed, regression
 from performance_summary import previous, write_summary
 
 
@@ -91,6 +91,45 @@ class PerformanceTests(unittest.TestCase):
         for change in (dict(document_rewrites=1), dict(cross_second=False)):
             with self.assertRaises(ValueError):
                 cli_series([rows[0], dict(rows[1], **change), *rows[2:]], ("rebuild",))
+
+    def test_game_gate_checks_paired_tails_and_publication(self):
+        stages = [dict(name="finish_artifacts", duration_ms=2, status="succeeded")]
+        pair = ("baseline", "candidate")
+        rows = [dict(case="game-config", phase="rebuild", sample=i, variant=v,
+                     input_sha256="in", artifacts_sha256="out", input_bytes=1,
+                     artifact_bytes=8, artifacts=1, cross_second=True, document_rewrites=0,
+                     seconds=1 if v == "baseline" else (1.5 if i >= 9 else 1.05),
+                     peak_rss_bytes=100 if v == "baseline" else 120,
+                     trace=dict(stages=stages))
+                for i in range(11) for v in (pair if i % 2 == 0 else pair[::-1])]
+        def run():
+            return cli_series(rows, ("rebuild",), game=True)
+
+        series = run()
+        self.assertFalse(series["rebuild/seconds"]["alert"])
+        self.assertTrue(series["rebuild/peak_rss_bytes"]["alert"])
+        self.assertTrue(series["rebuild/p90/seconds"]["alert"])
+        self.assertEqual(series["rebuild/p90/seconds"]["after"], 1.5)
+        rows[-1]["seconds"] = 1
+        self.assertFalse(run()["rebuild/p90/seconds"]["alert"])
+        rows[-1]["input_sha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "inputs"):
+            run()
+        rows[-1]["input_sha256"] = "in"
+        rows[-1]["trace"] = dict(stages=stages + [dict(name="publication_journal")])
+        with self.assertRaisesRegex(ValueError, "transaction"):
+            run()
+
+    def test_game_gate_only_blocks_confirmed_game_metrics(self):
+        report = dict(cpu_regressions=[], cli_warnings=["publication/new/seconds"],
+                      unconfirmed=["game/rebuild/seconds"])
+        self.assertFalse(failed(report, True, True))
+        report["cli_warnings"].append("game/updated/p90/seconds")
+        self.assertFalse(failed(report, True, False))
+        self.assertTrue(failed(report, False, True))
+        report.update(cpu_regressions=["encoding/resolve"], cli_warnings=[])
+        self.assertTrue(failed(report, True, False))
+        self.assertFalse(failed(report, False, True))
 
     def test_tail_spike_rechecks_without_forcing_a_warning(self):
         noisy = {"game": {"new/seconds": {"alert": False, "noisy": True}}}

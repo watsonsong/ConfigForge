@@ -78,8 +78,39 @@ pub(super) fn artifact_conflict_key(
     output_root: Option<&Path>,
     normalized_path: &Path,
 ) -> Result<PathBuf> {
+    #[cfg(unix)]
+    if let Some(key) = output_root.and_then(|root| plain_file_key(root, normalized_path)) {
+        return Ok(key);
+    }
     let root = output_root.map(ConflictRoot::new);
-    batch_conflict_key(root.as_ref(), normalized_path)
+    resolved_conflict_key(root.as_ref(), normalized_path)
+}
+
+// An existing regular file beneath an unbroken chain of directories
+// cannot escape the given root. Check every component on each call.
+// Links, missing files and alternate root spellings take the general path.
+#[cfg(unix)]
+fn plain_file_key(root: &Path, path: &Path) -> Option<PathBuf> {
+    let relative = path.strip_prefix(root).ok()?;
+    if !root.is_absolute()
+        || relative
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return None;
+    }
+    let file = path.symlink_metadata().ok()?;
+    if !file.is_file() {
+        return None;
+    }
+    let mut parent = path.parent()?;
+    while parent != root {
+        if !parent.symlink_metadata().ok()?.is_dir() {
+            return None;
+        }
+        parent = parent.parent()?;
+    }
+    Some(file_identity_key(&file))
 }
 
 // Resolve the output root once for one read-only batch. Never retain this
@@ -101,6 +132,17 @@ impl<'a> ConflictRoot<'a> {
 }
 
 pub(super) fn batch_conflict_key(
+    root: Option<&ConflictRoot<'_>>,
+    normalized_path: &Path,
+) -> Result<PathBuf> {
+    #[cfg(unix)]
+    if let Some(key) = root.and_then(|r| plain_file_key(r.path, normalized_path)) {
+        return Ok(key);
+    }
+    resolved_conflict_key(root, normalized_path)
+}
+
+fn resolved_conflict_key(
     root: Option<&ConflictRoot<'_>>,
     normalized_path: &Path,
 ) -> Result<PathBuf> {

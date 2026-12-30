@@ -55,6 +55,26 @@ fields=[{name="id",type="int"},{name="bundle",type="Bundle"}]
         assert_eq!(bytes, bench_encode(table, &tags, format, 1).unwrap());
         group.bench_function(format, |b| b.iter(run));
     }
+    // Keep the repeated-cell case and measure misses independently.
+    let varied = (0..COUNT)
+        .map(|i| {
+            let mut row = data.table("items").unwrap().rows[i].clone();
+            let bundle = row
+                .get("bundle")
+                .unwrap()
+                .replacen(":7,", &format!(":{i},"), 1);
+            row.insert("bundle".into(), bundle);
+            row
+        })
+        .collect();
+    let varied = DataSet::new(vec![DataTable::new("items", varied)]);
+    group.bench_function("resolve_varied", |b| {
+        b.iter(|| {
+            black_box(
+                TypedExportView::for_target_with_pool(&linked, &varied, &tags, &pool).unwrap(),
+            )
+        })
+    });
     let input = vec![0x61u8; 1 << 20];
     group.throughput(Throughput::Bytes(input.len() as u64));
     group.bench_function("sha256_1mib", |b| {

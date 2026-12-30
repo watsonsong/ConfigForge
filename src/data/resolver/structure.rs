@@ -41,7 +41,26 @@ pub(super) fn resolve_struct_occurrence_value(
     context: ValueContext<'_, '_>,
     struct_type: &LinkedStructType<'_>,
 ) -> Result<Option<ResolvedValue>> {
-    if let Some(raw) = context.row.non_empty_cell(context.field_path) {
+    resolve_struct_cell(context, struct_type, None)
+}
+
+pub(super) fn resolve_struct_cell(
+    context: ValueContext<'_, '_>,
+    struct_type: &LinkedStructType<'_>,
+    previous: Option<&super::ResolvedRow>,
+) -> Result<Option<ResolvedValue>> {
+    if let Some(raw) = context
+        .row
+        .non_empty_cell_at(context.field_path, context.path.slot)
+    {
+        // Only successful, explicit JSON cells within one schema and target
+        // are self-contained. Keep the current row's own source block.
+        if let Some(last) = previous.and_then(|row| row.get(context.field_path))
+            && last.source.kind == ValueSourceKind::ExplicitCell
+            && last.source.raw_value.as_deref() == Some(&raw)
+        {
+            return Ok(Some(context.explicit(last.value.clone(), raw)));
+        }
         let value: serde_json::Value = serde_json::from_str(&raw).map_err(|source| {
             resolver_value_error(
                 context,

@@ -166,7 +166,11 @@ fn checksum(path: &Path) -> Result<Option<String>> {
     if !regular(path)? {
         return Ok(None);
     }
-    let mut file = File::open(path).map_err(io_error(path))?;
+    let file = File::open(path).map_err(io_error(path))?;
+    checksum_file(path, file).map(Some)
+}
+
+fn checksum_file(path: &Path, mut file: File) -> Result<String> {
     let mut hash = Sha256::new();
     let mut buffer = [0; CHECKSUM_BUFFER];
     loop {
@@ -176,7 +180,7 @@ fn checksum(path: &Path) -> Result<Option<String>> {
         }
         hash.update(&buffer[..n]);
     }
-    Ok(Some(hex(&hash.finalize())))
+    Ok(hex(&hash.finalize()))
 }
 
 fn read_state<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
@@ -526,12 +530,6 @@ impl Publication {
         Ok(())
     }
 
-    pub(super) fn buffer_stage(&self, target: &str) -> bool {
-        // On a fresh macOS build every replacement normally needs syncing.
-        // Preserve the same-volume clone path until a manifest exists.
-        !cfg!(target_os = "macos") || self.previous[target].1.is_some()
-    }
-
     pub(super) fn try_inline(&mut self, path: &Path, bytes: &[u8]) -> bool {
         if bytes.len() > INLINE_BUDGET - self.inline_bytes {
             return false;
@@ -688,9 +686,7 @@ impl Publication {
                 if direct {
                     transaction::save(&dest, &bytes)?;
                 } else {
-                    let source = if (!cfg!(target_os = "macos") || previous_hash.is_some())
-                        && bytes.len() <= INLINE_BUDGET - self.inline_bytes
-                    {
+                    let source = if bytes.len() <= INLINE_BUDGET - self.inline_bytes {
                         self.inline_bytes += bytes.len();
                         Source::Memory(bytes.into_boxed_slice())
                     } else {
@@ -1020,13 +1016,11 @@ mod tests {
             .unwrap()
         };
         let first = open(&mut lock);
-        assert_eq!(first.buffer_stage("client"), !cfg!(target_os = "macos"));
         first
             .finish(&mut [], &BTreeMap::new(), &BTreeMap::new(), &mut |_| {})
             .unwrap();
         drop(lock.take());
         let mut publication = open(&mut lock);
-        assert!(publication.buffer_stage("client"));
         // Leave four retained bytes for this test, then exercise disk fallback.
         publication.inline_bytes = INLINE_BUDGET - 4;
         let stage = publication

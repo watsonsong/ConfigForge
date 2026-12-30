@@ -18,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
     "parsing": ("object_pair", "objects_16", "ints_64", "mixed"),
-    "encoding": ("resolve", "json", "bin", "messagepack", "sha256_1mib"),
+    "encoding": ("resolve", "resolve_varied", "json", "bin", "messagepack", "sha256_1mib"),
 }
 
 
@@ -112,6 +112,10 @@ def cpu(before, after, output, selected=None):
     return results
 
 
+def p90(values):
+    return sorted(values)[math.ceil(len(values) * 0.9) - 1]
+
+
 def publication_stats(group, variant):
     rows = [r for r in group if r["variant"] == variant and r["sample"]]
     stages = [r["trace"]["stages"] for r in rows]
@@ -124,24 +128,38 @@ def publication_stats(group, variant):
     # never the inclusive finish_artifacts parent.
     prep = durations("publication_clone", "publication_write", "publication_sync", "publication_prepare")
     cleanup = durations("publication_cleanup")
-    return dict(journals=sum(any(s.get("name") == "publication_journal" for s in t) for t in stages),
+    sync = durations("publication_sync")
+    return dict(samples=len(rows), p90_prepare_ms=p90(prep),
+                sync_samples=sum(any(s.get("name") == "publication_sync" for s in t) for t in stages),
+                p90_sync_ms=p90(sync), journals=sum(any(s.get("name") == "publication_journal" for s in t) for t in stages),
                 document_rewrites=sum(r.get("document_rewrites", 0) for r in rows),
                 prepare_ms=statistics.median(prep), max_prepare_ms=max(prep),
                 cleanup_ms=statistics.median(cleanup), max_cleanup_ms=max(cleanup))
 
 
-def cli_series(records, phases, hashes=None):
+def cli_series(records, phases, hashes=None, *, game=False):
     if hashes is not None and any(r["binary_sha256"] != hashes[r["variant"]] or r["jobs"] != 4
                                   for r in records):
         raise ValueError("unexpected CLI identity or worker count")
     results = {}
-    if len(records) != 12 * len(phases):
+    pairs = 10 if game else 5
+    if len(records) != 2 * (pairs + 1) * len(phases):
         raise ValueError("unexpected number of CLI samples")
+    if game:
+        if any(r["case"] != "game-config" or r["input_sha256"] != records[0]["input_sha256"]
+               for r in records):
+            raise ValueError("inconsistent GameConfig inputs")
+        for r in records:
+            stages = [s.get("name") for s in r["trace"]["stages"]]
+            if stages.count("finish_artifacts") != 1:
+                raise ValueError("incomplete GameConfig publication trace")
+            if r["variant"] == "candidate" and stages.count("publication_journal") != int(r["phase"] != "rebuild"):
+                raise ValueError("unexpected GameConfig publication transaction")
     for phase in phases:
         group = [r for r in records if r.get("phase") == phase]
         variants = ("baseline", "candidate")
         if [(r["sample"], r["variant"]) for r in group] != [
-                (i, v) for i in range(6) for v in (variants if i % 2 == 0 else variants[::-1])]:
+                (i, v) for i in range(pairs + 1) for v in (variants if i % 2 == 0 else variants[::-1])]:
             raise ValueError("unpaired CLI samples")
         fields = ("case", "input_bytes", "artifacts", "artifact_bytes", "artifacts_sha256")
         if group[0]["case"] == "game-config":
@@ -165,10 +183,16 @@ def cli_series(records, phases, hashes=None):
                         for v in variants)
             a, b = statistics.median(old), statistics.median(new)
             slower = sum(y > x for x, y in zip(old, new))
+            limit = 1.10 if game else 1.20
             results[f"{phase or 'full'}/{field}"] = dict(
                 before=a, after=b, ratio=b / a, slower=slower,
                 max_before=max(old), max_after=max(new), noisy=max(old) > 3*a or max(new) > 3*b,
-                alert=b > 1.2 * a and slower >= 4)
+                alert=b > limit * a and slower >= pairs * 0.8)
+            if game and field == "seconds":
+                x, y = p90(old), p90(new)
+                results[f"{phase}/p90/seconds"] = dict(
+                    before=x, after=y, ratio=y / x, slower=slower, noisy=False,
+                    alert=y > 1.25 * x and slower >= 6)
         results[f"{phase or 'full'}/seconds"]["publication"] = {
             v: publication_stats(group, v) for v in variants
         }
@@ -196,11 +220,13 @@ def cli(before, after, output, hashes, selected=None, *, game_config=None):
         if selected is not None and name not in selected:
             continue
         log = output / (name + ".jsonl")
+        game = name == "game"
+        repeats = "11" if game else "6"
         with log.open("w") as stream:
-            subprocess.run([sys.executable, ROOT / "tools" / script, *args, "--jobs", "4", "--repeat", "6",
+            subprocess.run([sys.executable, ROOT / "tools" / script, *args, "--jobs", "4", "--repeat", repeats,
                             "--baseline-binary", before["cli"], "--binary", after["cli"]],
                            check=True, stdout=stream)
-        results[name] = cli_series([json.loads(line) for line in log.read_text().splitlines()], phases, hashes)
+        results[name] = cli_series([json.loads(line) for line in log.read_text().splitlines()], phases, hashes, game=game)
     return results
 
 
@@ -252,17 +278,26 @@ def game_identity(log):
     return next(json.loads(line)["input_sha256"] for line in log.read_text().splitlines())
 
 
+def failed(report, strict, strict_game):
+    return (strict and bool(report["cpu_regressions"])) or (
+        strict_game and any(key.startswith("game/") for key in report["cli_warnings"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path, help="directory containing the baseline source")
     parser.add_argument("output", type=Path, help="new directory for raw samples and report")
     parser.add_argument("--strict", action="store_true", help="fail on a confirmed CPU regression")
+    parser.add_argument("--strict-game", action="store_true",
+                        help="fail on repeated GameConfig time, P90 or memory regressions")
     parser.add_argument("--game-config", type=Path, help="include a copied local GameConfig project")
     parser.add_argument("--history", type=Path, help="directory of previous run directories")
     parser.add_argument("--recheck", action="append", default=[],
                         choices=[f"{s}/{k}" for s, cases in SUITES.items() for k in cases],
                         help="also repeat this CPU case even without an alert")
     args = parser.parse_args()
+    if args.strict_game and not args.game_config:
+        parser.error("--strict-game requires --game-config")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     base = args.baseline.resolve(strict=True)
@@ -291,7 +326,7 @@ def main():
         print(f"::notice::Inconsistent measurements in {key}. See both passes in report.json.")
     for key in failures + report["cli_warnings"]:
         print(f"::warning::Performance regression candidate in {key}. Review report.json.")
-    return int(args.strict and bool(failures))
+    return int(failed(report, args.strict, args.strict_game))
 
 
 if __name__ == "__main__":

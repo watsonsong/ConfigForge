@@ -682,3 +682,65 @@ fn benchmark_fresh_cleanup() {
         println!("cleanup {i} {a} {b}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn readback_rejects_an_identical_file_with_a_different_inode() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("replacement");
+    let mut file = File::create_new(&path).unwrap();
+    file.write_all(b"same").unwrap();
+    file.sync_all().unwrap();
+    fs::rename(&path, dir.path().join("other")).unwrap();
+    fs::write(&path, b"same").unwrap();
+    assert!(
+        verify_file(&path, file)
+            .unwrap_err()
+            .to_string()
+            .contains("redirected")
+    );
+    assert_eq!(fs::read(path).unwrap(), b"same");
+}
+
+#[test]
+fn last_batch_failure_leaves_the_first_batch_unpublished() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut changes = Vec::new();
+    let mut sources = BTreeMap::new();
+    let disk = root.join("source");
+    fs::write(&disk, "original").unwrap();
+    for i in 0..=BATCH {
+        let path = PathBuf::from(format!("out/{i}"));
+        changes.push(Change::new(&path, None, Some(digest(b"original"))));
+        let source = match i {
+            0 => Source::File(disk.clone()),
+            BATCH => Source::Memory(b"wrong".to_vec().into()),
+            _ => Source::Memory(b"original".to_vec().into()),
+        };
+        sources.insert(path, source);
+    }
+    let journal = Journal {
+        version: 1,
+        id: "build-1234567890abcdef".into(),
+        changes,
+    };
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let mut steps = Vec::new();
+    fs::create_dir_all(root.join(STATE)).unwrap();
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    let prepared =
+        pool.install(|| journal.prepare_batches(root, &sources, &mut |name| steps.push(name)));
+    assert_eq!(
+        steps.iter().filter(|&&s| s == "publication_sync").count(),
+        2
+    );
+    let error = publish(root, &journal, prepared, &mut |_| {}).unwrap_err();
+    assert!(error.to_string().contains("staged content changed"));
+    assert!(!root.join(PENDING).exists());
+    assert_eq!(fs::read(disk).unwrap(), b"original");
+    assert_eq!(fs::read_dir(root.join("out")).unwrap().count(), 0);
+}

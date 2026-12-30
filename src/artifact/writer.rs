@@ -377,13 +377,11 @@ impl ArtifactSink {
             state
                 .conflict_keys
                 .insert(conflict_key, normalized_path.clone());
-            let buffer_stage = state.publication.as_ref().is_some_and(|publication| {
-                state
+            let buffer_stage = state.publication.is_some()
+                && state
                     .tasks
                     .get(&normalized_path)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|(target, _)| publication.buffer_stage(target))
-            });
+                    .is_some_and(Option::is_some);
             let reused = state
                 .publication
                 .as_ref()

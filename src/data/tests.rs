@@ -2708,3 +2708,54 @@ fn parsed_inline_arrays_keep_traces_required_checks_and_diagnostics() {
         assert!(d.message.contains(&format!("bundle.list[{i}]")));
     }
 }
+
+#[test]
+fn repeated_struct_cells_match_independent_resolution_and_keep_row_sources() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Entry"
+        fields = [{ name = "id", type = "int" }, { name = "items", type = "int[]" }]
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        fields = [{ name = "value", type = "Entry" }]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let meta = &linked.tables[0];
+    let cell = |text: &str| DataRow::from([("value".into(), text.to_owned())]);
+    let json = r#"{"id":1,"items":[2,3]}"#;
+    let table = DataTable::new(
+        "items",
+        vec![
+            cell(json),
+            cell(json),
+            cell(r#"{ "id":1,"items":[2,3]}"#),
+            DataRow::from([("value.id".into(), "4".into())]),
+            cell("{}"),
+            cell("{}"),
+            cell("{"),
+            cell("{"),
+            cell(json),
+        ],
+    );
+    let mut errors = Vec::new();
+    let all =
+        DataResolver::resolve_table_rows(meta, &table, None, 0..table.rows.len(), |i, name, _| {
+            errors.push((i, name.to_owned()));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(errors, [(6, "value".into()), (7, "value".into())]);
+    for (i, row) in all.rows.iter().enumerate() {
+        let single =
+            DataResolver::resolve_table_rows(meta, &table, None, [i], |_, _, _| Ok(())).unwrap();
+        assert_eq!(row, &single.rows[0]);
+    }
+    assert!(std::ptr::eq(
+        all.rows[1]["value"].source.raw_value.as_deref().unwrap(),
+        table.rows[1]["value"].as_str()
+    ));
+}

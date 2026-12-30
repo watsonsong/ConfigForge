@@ -30,6 +30,7 @@
 
 ## 性能测量
 
+- [分批同步、结构体解析与真实工程门禁](2026-12-30-batched-publication.md) · [逐轮记录](2026-12-30-batched-publication.json)
 - [动态文档、发布清理与零变更构建](2026-12-30-document-reuse.md) · [逐轮记录](2026-12-30-document-reuse.json)
 - [发布准备、JSON 编码和增量固定开销](2026-12-30-publication-sync.md) · [逐轮记录](2026-12-30-publication-sync.json)
 - [覆盖发布、分索引复用与解析回归检查](2026-12-30-parsing.md) · [逐轮记录](2026-12-30-parsing.json)

@@ -219,11 +219,11 @@ impl<'meta> DataResolver<'meta> {
         for row_index in row_indices {
             rows.push(
                 resolve_row(
-                    table_meta,
-                    table,
+                    (table_meta, table),
                     target_tags,
                     &fields,
                     &fragments,
+                    rows.last(),
                     row_index,
                     &mut field_error,
                 )
@@ -253,11 +253,11 @@ impl<'meta> DataResolver<'meta> {
 }
 
 fn resolve_row(
-    table_meta: &LinkedTableMeta<'_>,
-    table: &DataTable,
+    (table_meta, table): (&LinkedTableMeta<'_>, &DataTable),
     target_tags: Option<&TargetTags>,
     fields: &[(usize, &LinkedFieldMeta<'_>, FieldPath)],
     fragments: &FragmentPaths<'_, '_>,
+    previous: Option<&ResolvedRow>,
     row_index: usize,
     field_error: &mut impl FnMut(usize, &str, ConfigForgeError) -> Result<()>,
 ) -> Result<ResolvedRow> {
@@ -290,7 +290,14 @@ fn resolve_row(
     let mut resolved_row = Vec::with_capacity(fields.len().min(row.len()));
     let mut errors = Vec::new();
     for &(index, field, ref path) in fields {
-        match resolve_field_value(context.value(path), field) {
+        let cell = context.value(path);
+        let result = match &field.linked_field {
+            LinkedField::Struct(ty) if table_meta.fragments.is_empty() => {
+                structure::resolve_struct_cell(cell, ty, previous)
+            }
+            _ => resolve_field_value(cell, field),
+        };
+        match result {
             Ok(Some(value)) => resolved_row.push(value),
             Ok(None) => {}
             Err(error) => errors.push((index, error)),
