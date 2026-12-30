@@ -186,6 +186,12 @@ link → plan_artifacts → read_shared
 
 回归入口包括[单目标分支测试](../../src/build/mod.rs)、[多目标隔离、冲突与回滚测试](../../tests/cli_integration/multi_target.rs)和[写入模式测试](../../tests/cli_integration/artifact_modes.rs)。
 
+### 多目标独立表复用
+
+[增量入口](../../src/build/incremental.rs)在读取计划合并前登记完整来源计划的所有消费者。只接受默认暂存、无附加选项的 JSON、bin 和 MessagePack，所有表均为单 CSV 来源 Collection。沿用单目标的资源、片段、默认值、覆盖与字段约束限制，额外排除表级校验器和全部外键。允许结构体和结构体数组。来源快照最多 32 MiB，每份同时受 128 MiB 除以线程数的上限约束，超限按原路径读取。
+
+每个唯一读取计划只对快照计算一次内容摘要。按目标将其与表名、模型、标签、任务、包版本及独立的 `shared-runtime-v1` 版本绑定。更改输入、校验或输出语义时相应升级版本。各目标独立登记待保存的提示，全部命中才省去行读取。部分命中时仍解析对应快照，未命中目标正常生成，已命中路径在发布时同样复核归属和内容。只有成功提交后才保存提示，复用数量见 `reused_files`。
+
 ### 混合导出复用
 
 [混合导出探测](../../src/build/mixed_reuse.rs)用于多目标 TempCommit 中同时有数据输入和 Rust 或 Unreal C++ 导出的目标。相同读取计划使用同一组合并后的原始行，按目标分别计算摘要。仍按原路径进行默认值处理、外键和自定义校验，保留警告和报告。
@@ -211,6 +217,8 @@ link → plan_artifacts → read_shared
 - 从全部未命中表沿外键方向查找依赖，用访问标记处理环。该集合全部读取和校验真实行，已命中的依赖可跳过序列化。其他表保留空行集合供调度。新增可能跨表读取的规则或生成器时，先扩展依赖分析或禁用复用。
 
 ### 10.4a Build tracing / metrics
+
+`finish_artifacts` 仍为最后一项且包含发布子步骤。按完成顺序可见 `publication_diff`（含收尾和清单差异）、`publication_preflight`（含预写日志）、`publication_clone`、`publication_sync`（仅独立同步批次）、`publication_prepare`（剩余准备和摘要）、`publication_apply`（含提交决定）与 `publication_cleanup`。仅列出已完成的步骤，失败状态看父阶段，父子耗时不能相加。
 
 当前实现不引入通用 DAG executor，但 `build_target_with_trace()` 会在阶段式 executor 的稳定边界记录轻量 trace；`build_target()` 仍作为兼容 wrapper 返回原有错误类型：
 

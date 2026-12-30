@@ -74,7 +74,7 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
         data_set: &'data DataSet,
         target_tags: &TargetTags,
         pool: &rayon::ThreadPool,
-        check_batch: Option<&BatchCheck<'_>>,
+        check_batch: Option<&BatchCheck>,
     ) -> Result<Self> {
         // Use spare workers within large tables only when table-level
         // parallelism alone cannot occupy the configured build pool.
@@ -105,13 +105,16 @@ impl<'meta, 'data> TypedExportView<'meta, 'data> {
     }
 }
 
-type BatchCheck<'a> = dyn Fn(&ExportTableView<'_, '_>) -> bool + Sync + 'a;
+pub(crate) struct BatchCheck {
+    pub(crate) resolved: fn(&ExportTableView<'_, '_>, &TargetTags) -> bool,
+    pub(crate) plain: fn(&[&crate::meta::LinkedFieldMeta<'_>], &super::DataRow) -> bool,
+}
 
 fn target_table_view<'meta, 'data>(
     table_meta: &'meta LinkedTableMeta<'meta>,
     data_set: &'data DataSet,
     target_tags: &TargetTags,
-    check_batch: Option<&BatchCheck<'_>>,
+    check_batch: Option<&BatchCheck>,
     split_rows: bool,
 ) -> Result<Option<ExportTableView<'meta, 'data>>> {
     if !table_meta.meta.is_exported_for(target_tags) {
@@ -164,7 +167,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         table_meta: &'meta LinkedTableMeta<'meta>,
         table: &'data DataTable,
         target_tags: &TargetTags,
-        check_batch: Option<&BatchCheck<'_>>,
+        check_batch: Option<&BatchCheck>,
         split_rows: bool,
     ) -> Self {
         let visible_fields = table_meta
@@ -356,7 +359,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         fields: &BTreeSet<&'meta str>,
         rows: &[VisibleRow],
         tags: &TargetTags,
-        check: &BatchCheck<'_>,
+        check: &BatchCheck,
         split_rows: bool,
     ) -> bool {
         use crate::meta::{PrimitiveFieldType, TableKind};
@@ -378,7 +381,40 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
         {
             return false;
         }
+        // Raw rows use lexical key order. A complete, nonempty primitive
+        // projection can prove the same spelling without owning resolved cells.
+        let mut plain = meta
+            .fields
+            .iter()
+            .filter(|f| fields.contains(f.meta.name.as_str()))
+            .collect::<Vec<_>>();
+        plain.sort_unstable_by_key(|f| f.meta.name.as_str());
+        let direct = !plain.is_empty()
+            && plain.iter().all(|f| {
+                f.meta.layout.is_none()
+                    && !f.meta.name.contains(['.', '[', ']'])
+                    && matches!(
+                        f.primitive_type(),
+                        Some(
+                            PrimitiveFieldType::Int
+                                | PrimitiveFieldType::Int32
+                                | PrimitiveFieldType::Int64
+                                | PrimitiveFieldType::UInt
+                                | PrimitiveFieldType::UInt32
+                                | PrimitiveFieldType::UInt64
+                                | PrimitiveFieldType::Float
+                                | PrimitiveFieldType::Bool
+                        )
+                    )
+            });
         let verify = |chunk: &[VisibleRow]| {
+            if direct
+                && chunk
+                    .iter()
+                    .all(|visible| (check.plain)(&plain, &table.rows[visible.row_index]))
+            {
+                return true;
+            }
             let batch = Self::resolve(
                 meta,
                 table,
@@ -398,7 +434,7 @@ impl<'meta, 'data> ExportTableView<'meta, 'data> {
                             && matches!(value.value, DataValue::Scalar(_))
                             && value.scalar_export_text().as_deref() == Some(text.as_str())
                     })
-            }) && check(&batch)
+            }) && (check.resolved)(&batch, tags)
         };
         if split_rows {
             // Share the original 2,048-row budget across workers. A failed

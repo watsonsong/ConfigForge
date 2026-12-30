@@ -84,6 +84,20 @@ fn copy_replacement(mut input: File, path: &Path) -> Result<()> {
     output.sync_all().map_err(io_error(path))
 }
 
+// Small replacements fit in one checksum buffer. Keep verification
+// interleaved for these, and for any partially cloned batch.
+#[cfg(any(test, target_os = "macos"))]
+fn separate_sync(cloned: &[Option<u64>]) -> bool {
+    cloned.len() >= 2
+        && cloned.iter().all(Option::is_some)
+        && cloned
+            .iter()
+            .flatten()
+            .map(|&n| u128::from(n))
+            .sum::<u128>()
+            >= cloned.len() as u128 * super::CHECKSUM_BUFFER as u128
+}
+
 impl Journal {
     fn paths(&self, root: &Path, index: usize) -> Paths {
         let dest = root.join(&self.changes[index].path);
@@ -171,24 +185,47 @@ impl Journal {
         &self,
         root: &Path,
         sources: &BTreeMap<PathBuf, Source>,
-    ) -> Result<Vec<bool>> {
+    ) -> Result<Vec<Option<u64>>> {
         if self.changes.len() < 2 || self.changes.iter().any(|change| change.before.is_some()) {
             return Ok(Vec::new());
         }
         super::ordered_results(&self.changes, |i, change| {
             let Some(Source::File(source)) = sources.get(&change.path) else {
-                return Ok(false);
+                return Ok(None);
             };
             let paths = self.paths(root, i);
-            Ok(directory(paths.dest.parent().unwrap(), true).is_ok()
-                && File::open(source).is_ok_and(|input| clone_file(&input, &paths.new)))
+            let cloned = directory(paths.dest.parent().unwrap(), true)
+                .ok()
+                .and_then(|()| File::open(source).ok())
+                .filter(|input| clone_file(input, &paths.new));
+            // Size is a scheduling hint only. Never retry an existing clone.
+            Ok(cloned.map(|input| input.metadata().map_or(0, |m| m.len())))
         })
     }
 
     // All replacement copies finish before the first published file moves.
-    fn prepare(&self, root: &Path, sources: &BTreeMap<PathBuf, Source>) -> Result<()> {
+    fn prepare(
+        &self,
+        root: &Path,
+        sources: &BTreeMap<PathBuf, Source>,
+        mark: &mut dyn FnMut(&'static str),
+    ) -> Result<()> {
         #[cfg(target_os = "macos")]
         let cloned = self.clone_new_files(root, sources)?;
+        #[cfg(target_os = "macos")]
+        if !cloned.is_empty() {
+            mark("publication_clone");
+        }
+        // On a fully cloned release, issue durability barriers back to
+        // back. Distributing verification separately avoids leaving some
+        // workers hashing large replacements while others wait on sync.
+        #[cfg(target_os = "macos")]
+        let synced = separate_sync(&cloned);
+        #[cfg(target_os = "macos")]
+        if synced {
+            super::ordered_results(&self.changes, |i, _| sync_clone(&self.paths(root, i).new))?;
+            mark("publication_sync");
+        }
         super::ordered_results(&self.changes, |i, change| {
             if change.after.is_none() {
                 return Ok(());
@@ -196,8 +233,10 @@ impl Journal {
             let paths = self.paths(root, i);
             let source = match &sources[&change.path] {
                 #[cfg(target_os = "macos")]
-                Source::File(source) if cloned.get(i) == Some(&true) => {
-                    sync_clone(&paths.new)?;
+                Source::File(source) if cloned.get(i).is_some_and(Option::is_some) => {
+                    if !synced {
+                        sync_clone(&paths.new)?;
+                    }
                     source
                 }
                 Source::File(source) => {
@@ -220,6 +259,7 @@ impl Journal {
             }
             Ok(())
         })?;
+        mark("publication_prepare");
         Ok(())
     }
 
@@ -354,6 +394,7 @@ pub(super) fn commit(
     changes: Vec<Change>,
     sources: &BTreeMap<PathBuf, Source>,
     protected: &BTreeSet<PathBuf>,
+    mark: &mut dyn FnMut(&'static str),
 ) -> Result<()> {
     if changes.is_empty() {
         return Ok(());
@@ -370,10 +411,16 @@ pub(super) fn commit(
     };
     journal.validate(root, protected, true)?;
     save(&root.join(PENDING), &serde_json::to_vec(&journal)?)?;
-    publish(root, &journal, journal.prepare(root, sources))
+    mark("publication_preflight");
+    publish(root, &journal, journal.prepare(root, sources, mark), mark)
 }
 
-fn publish(root: &Path, journal: &Journal, prepared: Result<()>) -> Result<()> {
+fn publish(
+    root: &Path,
+    journal: &Journal,
+    prepared: Result<()>,
+    mark: &mut dyn FnMut(&'static str),
+) -> Result<()> {
     let pending = root.join(PENDING);
     let committed = root.join(COMMITTED);
     let result = prepared.and_then(|()| {
@@ -388,6 +435,7 @@ fn publish(root: &Path, journal: &Journal, prepared: Result<()>) -> Result<()> {
             Err(recovery) => error.with_diagnostics(recovery.diagnostics()),
         });
     }
+    mark("publication_apply");
     journal.clean(root).map_err(|error| {
         super::artifact_path_error(
             crate::diagnostic::code::CF_ARTIFACT_WRITE_STATE,
@@ -395,7 +443,9 @@ fn publish(root: &Path, journal: &Journal, prepared: Result<()>) -> Result<()> {
             &committed,
             "keep the journal and retry cleanup on the next build",
         )
-    })
+    })?;
+    mark("publication_cleanup");
+    Ok(())
 }
 
 #[cfg(test)]

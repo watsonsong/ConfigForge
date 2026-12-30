@@ -233,11 +233,38 @@ cargo test --release --lib benchmark_indexed_list_lookup -- --ignored --nocaptur
 - 列表查询固定 16 个元素，分别加入 32 和 2,048 个无关列。每种宽度测量 10,000 次收集和 10,000 对命中与未命中的存在性查询。
 - 两项微基准只测局部调用，不计入普通测试，也不代表 CLI 构建耗时。
 
-### 微基准工具选择建议
+### 第九阶段复测
+
+[发布与大表对照](../Archive/2026-12-30-latency.md)记录中位数、发布 P90、RSS、产物和逐轮样本。先准备两个同工具链编译的 Release 二进制。将上版路径写入 shell 变量 `BASE`，本版默认使用 `target/release/config-forge`。测量发布长尾时连续进行四组，分别排除首对预热，保留其余全部慢样本。`finish_artifacts` 已包含 `publication_*` 子项。
+
+```bash
+python3 tools/benchmark.py publication --publication-updates 10 --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark_projects.py --game-config ../GameConfig --game-update --baseline-binary "$BASE"
+python3 tools/benchmark.py ten-million --output-format bin --rebuild --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --output-format bin --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark.py three-million --output-format mixed --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark.py wide-large --output-format mixed --baseline-binary "$BASE" --jobs 4 --repeat 6
+python3 tools/benchmark_projects.py --mixed-xlsx --rows 300000 --rebuild --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --xlsx --rows 200000 --rebuild --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets same --rows 50000 --target-update --baseline-binary "$BASE"
+python3 tools/benchmark_projects.py --targets split --rows 50000 --target-update --baseline-binary "$BASE"
+```
+
+`--mixed-xlsx` 包含简单共享字符串、内联 Unicode、布尔、小数、前导零文本和带缓存公式。与纯整数表分开统计。`--target-update` 复制第二张独立表，在第三轮修改第一张表的嵌套文本。检查两个目标的改动集合、输入投影、时间戳和内容摘要。各版本均需使用同一套脚本。
+
+### Criterion 微基准试用
 
 保留 Python 子进程基准作为产品指标。对照需要独立启动 CLI、控制输出目录状态、复核产物与时间戳并采集进程峰值 RSS。首页同时保留首次导出和原目录重建两个口径。
 
-若某个纯计算热点持续调优，可试用 Criterion 0.8，先从现有的索引查找或序列化基准中选择一项。建议只作为开发依赖，用 `harness = false` 的独立 bench。准备输入和正确性检查放在计时区外，报告每轮处理的行数或字节数。用同一份夹具对比优化前后的结果，再用完整 CLI 场景检查收益。这项建议尚未引入依赖，也不增加 CI 门槛。
+[独立微基准工程](../../tools/microbench/Cargo.toml)使用 Criterion 0.8.2，保留独立锁文件，只开启 cargo_bench_support。主工程的普通编译和测试无需编译 Criterion。通过 [Criterion 的基线与抽样设置](https://docs.rs/criterion/0.8.2/criterion/struct.Criterion.html)进行同机对照。不要把一次显著性检验设为共享 CI 的时间门槛。
+
+```bash
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench validation -- --save-baseline before
+# 切换待测实现，保持输入、锁文件、工具链和 target 目录相同
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench validation -- --baseline before
+```
+
+[验证用例](../../tools/microbench/benches/validation.rs)在计时外链接模型、建立数据并执行一次成功检查。分别用 2,048 行整数与 512 行含子结构体和数组的数据调用公开的完整校验入口。每组预热 1 秒、目标测量 2 秒、30 个样本。这里不经过 CLI 的分批导出捷径。仅将可独立构造、可验证的 CPU 热点纳入微基准，端到端收益仍用上面的 CLI 对照确认。
 
 ## Rust 运行时索引基准
 

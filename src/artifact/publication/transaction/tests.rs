@@ -54,7 +54,7 @@ fn interrupted(root: &Path) -> Journal {
     let (journal, sources) = fixture(root);
     journal.validate(root, &BTreeSet::new(), true).unwrap();
     save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
-    journal.prepare(root, &sources).unwrap();
+    journal.prepare(root, &sources, &mut |_| {}).unwrap();
     journal
 }
 
@@ -133,7 +133,17 @@ fn failure_preparing_last_copy_preserves_finals_and_reclaims_siblings() {
     let (journal, sources) = fixture(root);
     let stage = stage(root).unwrap();
     fs::remove_file(staged_file(&sources[&journal.changes.last().unwrap().path])).unwrap();
-    assert!(commit(root, &stage, journal.changes, &sources, &BTreeSet::new()).is_err());
+    assert!(
+        commit(
+            root,
+            &stage,
+            journal.changes,
+            &sources,
+            &BTreeSet::new(),
+            &mut |_| {}
+        )
+        .is_err()
+    );
     assert!(!root.join(PENDING).exists());
     assert!(!root.join("added").exists());
     assert_eq!(fs::read_to_string(root.join("changed")).unwrap(), "old");
@@ -167,7 +177,7 @@ fn failed_manifest_replace_automatically_rolls_back_all_file_operations() {
     let root = tmp.path();
     let journal = interrupted(root);
     fs::remove_file(journal.paths(root, 3).new).unwrap();
-    assert!(publish(root, &journal, Ok(())).is_err());
+    assert!(publish(root, &journal, Ok(()), &mut |_| {}).is_err());
     verify(root, &journal, false);
 }
 
@@ -185,7 +195,7 @@ fn recovery_between_target_manifests_restores_the_whole_batch() {
         .push(Change::new(&path, None, Some(digest(b"second"))));
     journal.validate(root, &BTreeSet::new(), true).unwrap();
     save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
-    journal.prepare(root, &sources).unwrap();
+    journal.prepare(root, &sources, &mut |_| {}).unwrap();
     for i in 0..journal.changes.len() - 1 {
         journal.apply(root, i).unwrap();
     }
@@ -209,7 +219,16 @@ fn parallel_prepare_returns_first_failure_and_rolls_back_all_siblings() {
         .build()
         .unwrap();
     let err = pool
-        .install(|| commit(root, &stage, journal.changes, &sources, &BTreeSet::new()))
+        .install(|| {
+            commit(
+                root,
+                &stage,
+                journal.changes,
+                &sources,
+                &BTreeSet::new(),
+                &mut |_| {},
+            )
+        })
         .unwrap_err();
     assert!(err.to_string().contains("staged content changed"), "{err}");
     assert!(!root.join(PENDING).exists());
@@ -274,7 +293,16 @@ fn parallel_preflight_reports_first_conflict_without_starting_a_transaction() {
         .build()
         .unwrap();
     let error = pool
-        .install(|| commit(root, &stage, journal.changes, &sources, &BTreeSet::new()))
+        .install(|| {
+            commit(
+                root,
+                &stage,
+                journal.changes,
+                &sources,
+                &BTreeSet::new(),
+                &mut |_| {},
+            )
+        })
         .unwrap_err();
     assert!(
         error
@@ -326,7 +354,15 @@ fn inline_replacement_requires_matching_digest_and_rolls_back_file_siblings() {
         "changed".into(),
         Source::Memory(b"wrong".to_vec().into_boxed_slice()),
     );
-    let error = commit(root, &stage, journal.changes, &sources, &BTreeSet::new()).unwrap_err();
+    let error = commit(
+        root,
+        &stage,
+        journal.changes,
+        &sources,
+        &BTreeSet::new(),
+        &mut |_| {},
+    )
+    .unwrap_err();
     assert!(error.to_string().contains("staged content changed"));
     assert!(!root.join(PENDING).exists());
     assert!(!root.join("added").exists());
@@ -345,9 +381,47 @@ fn fresh_preparation_never_replaces_an_occupied_temporary_name() {
     let first = journal.paths(root, 0);
     let second = journal.paths(root, 1);
     fs::write(&second.new, "occupied").unwrap();
-    assert!(journal.prepare(root, &sources).is_err());
+    assert!(journal.prepare(root, &sources, &mut |_| {}).is_err());
     assert_eq!(fs::read_to_string(&second.new).unwrap(), "occupied");
     assert!(!first.dest.exists() && !second.dest.exists());
     fs::write(staged_file(&sources[Path::new("added")]), "later").unwrap();
     assert_eq!(fs::read_to_string(&first.new).unwrap(), "new");
+}
+
+#[test]
+fn split_sync_needs_large_and_fully_cloned_batches() {
+    let n = super::super::CHECKSUM_BUFFER as u64;
+    assert!(!separate_sync(&[]));
+    assert!(!separate_sync(&[Some(n * 2)]));
+    assert!(!separate_sync(&[Some(n * 2), None]));
+    assert!(!separate_sync(&[Some(n - 1), Some(n)]));
+    assert!(separate_sync(&[Some(n * 2), Some(0)]));
+}
+
+#[test]
+fn staged_mismatch_after_fresh_preparation_never_publishes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (mut journal, sources) = fixture(root);
+    journal.changes.truncate(2);
+    journal.changes[1].before = None;
+    fs::remove_file(root.join("changed")).unwrap();
+    fs::write(staged_file(&sources[Path::new("added")]), vec![0; 100_000]).unwrap();
+    let directory = stage(root).unwrap();
+    let mut steps = Vec::new();
+    let error = commit(
+        root,
+        &directory,
+        journal.changes,
+        &sources,
+        &BTreeSet::new(),
+        &mut |name| steps.push(name),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("staged content changed"));
+    assert!(steps.contains(&"publication_preflight"));
+    assert!(!steps.contains(&"publication_apply"));
+    for path in [PENDING, COMMITTED, "added", "changed"] {
+        assert!(!root.join(path).exists());
+    }
 }

@@ -497,6 +497,13 @@ impl ArtifactSink {
     }
 
     pub fn finish(self) -> Result<ArtifactWriteResult> {
+        self.finish_traced(&mut |_| {})
+    }
+
+    pub(crate) fn finish_traced(
+        self,
+        mark: &mut dyn FnMut(&'static str),
+    ) -> Result<ArtifactWriteResult> {
         let (mut entries, temp_files, first_error, publication, tasks) = {
             let mut state = self.inner.lock_state();
             state.closed = true;
@@ -550,7 +557,7 @@ impl ArtifactSink {
         if let Some(publication) = publication {
             if self.mode != ArtifactWriteMode::DryRun {
                 self.inner.clear_temp_files();
-                summary = publication.finish(&mut entries, &tasks, &temp_files)?;
+                summary = publication.finish(&mut entries, &tasks, &temp_files, mark)?;
             }
         } else if self.mode == ArtifactWriteMode::TempCommit {
             let result = commit_temp_files(&temp_files);

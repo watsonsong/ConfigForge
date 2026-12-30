@@ -468,6 +468,7 @@ pub(super) fn execute_multiple(
                     .transpose()
             })
             .collect::<Result<Vec<_>>>()?;
+        let probe = super::incremental::shared(raw_meta, targets, tags, &reads, sink);
         // Adjacent identical plans can share both the merge and defaults.
         // Never reorder targets or change the first failing target.
         let mut groups = Vec::new();
@@ -482,7 +483,7 @@ pub(super) fn execute_multiple(
             start = end;
         }
         let sources =
-            DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool)?;
+            DataLoader::new(data_root.unwrap_or(Path::new("."))).read_shared(reads, pool, probe)?;
         Ok((sources, groups))
     })?;
     let mut output = TargetPipelineOutput {

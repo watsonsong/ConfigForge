@@ -153,13 +153,15 @@ fn regular(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
+const CHECKSUM_BUFFER: usize = 32 * 1024;
+
 fn checksum(path: &Path) -> Result<Option<String>> {
     if !regular(path)? {
         return Ok(None);
     }
     let mut file = File::open(path).map_err(io_error(path))?;
     let mut hash = Sha256::new();
-    let mut buffer = [0; 32 * 1024];
+    let mut buffer = [0; CHECKSUM_BUFFER];
     loop {
         let n = file.read(&mut buffer).map_err(io_error(path))?;
         if n == 0 {
@@ -484,6 +486,7 @@ impl Publication {
         entries: &mut [ArtifactWriteEntry],
         tasks: &BTreeMap<PathBuf, Option<(String, String)>>,
         staged: &BTreeMap<PathBuf, PathBuf>,
+        mark: &mut dyn FnMut(&'static str),
     ) -> Result<Option<PublicationSummary>> {
         let mut summary = PublicationSummary::default();
         let mut changes = Vec::new();
@@ -639,7 +642,8 @@ impl Publication {
         }
         changes.extend(manifests);
         if let Some(stage) = self.stage {
-            transaction::commit(&self.root, &stage, changes, &sources, &self.protected)?;
+            mark("publication_diff");
+            transaction::commit(&self.root, &stage, changes, &sources, &self.protected, mark)?;
             for (hints, records) in reuse_records {
                 hints.save(&records);
             }
@@ -816,7 +820,7 @@ mod tests {
         let first = open(&mut lock);
         assert_eq!(first.buffer_stage("client"), !cfg!(target_os = "macos"));
         first
-            .finish(&mut [], &BTreeMap::new(), &BTreeMap::new())
+            .finish(&mut [], &BTreeMap::new(), &BTreeMap::new(), &mut |_| {})
             .unwrap();
         drop(lock.take());
         let mut publication = open(&mut lock);

@@ -48,6 +48,20 @@ pub fn validate_normalized_table_with_report(
     validate_normalized_table_view_with_report(&ExportTableView::full(meta, table), None)
 }
 
+// The caller only offers visible, non-asset numeric and boolean fields
+// without defaults or fragments. Parsing a nonempty cell proves presence
+// and retains the authored spelling used by the scalar exporters. Any
+// mismatch reruns normal resolution, including its precise diagnostics.
+pub(super) fn plain_row_is_valid(fields: &[&LinkedFieldMeta<'_>], row: &DataRow) -> bool {
+    fields.len() == row.len()
+        && fields.iter().zip(row).all(|(field, (key, value))| {
+            key == &field.meta.name
+                && !value.is_empty()
+                && crate::data::typed_value::parse_scalar_field_value("", 0, key, field, value)
+                    .is_ok()
+        })
+}
+
 // Only row-local checks may run on disposable batches. The resolver has
 // already succeeded. On failure a full view supplies the actual diagnostics.
 pub(super) fn scalar_batch_is_valid(view: &ExportTableView<'_, '_>, tags: &TargetTags) -> bool {

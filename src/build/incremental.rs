@@ -1,7 +1,10 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::PathBuf,
+};
 
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
@@ -11,7 +14,10 @@ use super::{
     pipeline::{BuildInputPreparation, TargetPipelineExecutionContext},
 };
 use crate::{
-    data::{DataLoader, DataRow, DataTable, RawSourceData, SourceReadPlan},
+    artifact::ArtifactSink,
+    data::{
+        DataLoader, DataProvider, DataRow, DataSourcePlan, DataTable, RawSourceData, SourceReadPlan,
+    },
     meta::{FieldMeta, MetaModel, TableKind, TargetTags, ValidationSeverity},
 };
 
@@ -71,6 +77,121 @@ fn dependencies(
     Some(edges)
 }
 
+struct Recipe {
+    target: String,
+    formats: Vec<(String, PathBuf, &'static str)>,
+    prefix: [u8; 32],
+}
+
+impl Recipe {
+    fn new(
+        epoch: &str,
+        model: &MetaModel,
+        target: &NormalizedTargetConfig,
+        tags: &TargetTags,
+    ) -> Option<Self> {
+        if target.exports.is_empty() {
+            return None;
+        }
+        let formats = target
+            .exports
+            .iter()
+            .map(|task| {
+                let ext = match task.type_id.as_str() {
+                    "json" => "json",
+                    "bin" => "bin",
+                    "messagepack" => "msgpack",
+                    _ => return None,
+                };
+                task.options
+                    .is_empty()
+                    .then(|| (task.name.clone(), task.output.clone(), ext))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        // Bump the epoch whenever validation, parsing or a runtime wire format changes.
+        let schema = serde_json::to_vec(&(
+            epoch,
+            env!("CARGO_PKG_VERSION"),
+            &target.name,
+            tags.iter().collect::<Vec<_>>(),
+            model,
+            &formats,
+        ))
+        .ok()?;
+
+        Some(Self {
+            target: target.name.clone(),
+            formats,
+            prefix: Sha256::digest(schema).into(),
+        })
+    }
+
+    fn key(&self, name: &str) -> Sha256 {
+        Sha256::new()
+            .chain_update(self.prefix)
+            .chain_update((name.len() as u64).to_le_bytes())
+            .chain_update(name.as_bytes())
+    }
+
+    fn probe(&self, sink: &ArtifactSink, name: &str, key: Sha256) -> bool {
+        let outputs = self
+            .formats
+            .iter()
+            .map(|(_, dir, ext)| dir.join(format!("{name}.{ext}")))
+            .collect::<Vec<_>>();
+        sink.probe_reuse(&self.target, &outputs, &key.finalize())
+    }
+}
+
+// A shared read can disappear only when *every* consumer has a valid
+// binding. On a partial miss parse the exact bytes that were fingerprinted.
+pub(super) fn shared<'a>(
+    model: &MetaModel,
+    targets: &[NormalizedTargetConfig],
+    tags: &[TargetTags],
+    plans: &[Option<SourceReadPlan>],
+    sink: &'a ArtifactSink,
+) -> Option<impl Fn(&DataSourcePlan, &[u8]) -> bool + Sync + use<'a>> {
+    if !eligible(model)
+        || model
+            .tables
+            .iter()
+            .any(|t| !t.resolved_foreign_keys().is_empty() || !t.validators.is_empty())
+    {
+        return None;
+    }
+    let mut consumers = HashMap::<DataSourcePlan, Vec<usize>>::new();
+    let mut recipes = Vec::new();
+    for (i, plan) in plans.iter().enumerate() {
+        recipes.push(Recipe::new(
+            "shared-runtime-v1",
+            model,
+            &targets[i],
+            &tags[i],
+        )?);
+        for source in plan.as_ref()?.sources() {
+            if source.provider != DataProvider::Csv {
+                return None;
+            }
+            consumers.entry(source.clone()).or_default().push(i);
+        }
+    }
+    if !targets.iter().all(|target| sink.enable_reuse(&target.name)) {
+        return None;
+    }
+    Some(move |source: &DataSourcePlan, bytes: &[u8]| {
+        let name = &source.table_name;
+        let digest = Sha256::digest(bytes);
+        let mut hit = true;
+        for &i in &consumers[source] {
+            let recipe = &recipes[i];
+            // Record pending bindings even after the first miss.
+            hit &= recipe.probe(sink, name, recipe.key(name).chain_update(digest));
+        }
+        hit
+    })
+}
+
 pub(super) fn prepare<'a>(
     context: &TargetPipelineExecutionContext<'a, '_>,
     target: &NormalizedTargetConfig,
@@ -78,24 +199,10 @@ pub(super) fn prepare<'a>(
 ) -> Option<BuildInputPreparation<'a>> {
     let model = context.raw_meta;
     let root = context.data_root?;
-    if !eligible(model) || target.exports.is_empty() {
+    if !eligible(model) {
         return None;
     }
-    let formats = target
-        .exports
-        .iter()
-        .map(|task| {
-            let ext = match task.type_id.as_str() {
-                "json" => "json",
-                "bin" => "bin",
-                "messagepack" => "msgpack",
-                _ => return None,
-            };
-            task.options
-                .is_empty()
-                .then(|| (task.name.clone(), task.output.clone(), ext))
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let runtime = Recipe::new("runtime-v1", model, target, tags)?;
     let plan = SourceReadPlan::from_tables(
         model.tables.iter().filter(|t| t.is_exported_for(tags)),
         Some(tags),
@@ -109,16 +216,6 @@ pub(super) fn prepare<'a>(
     let edges = dependencies(model, tags, &plan)?;
     let sink = context.sink;
     let pool = context.pool;
-    // Bump the epoch whenever validation, parsing or a runtime wire format changes.
-    let schema = serde_json::to_vec(&(
-        "runtime-v1",
-        env!("CARGO_PKG_VERSION"),
-        &target.name,
-        tags.iter().collect::<Vec<_>>(),
-        model,
-        &formats,
-    ))
-    .ok()?;
     if !sink.enable_reuse(&target.name) {
         return None;
     }
@@ -126,24 +223,11 @@ pub(super) fn prepare<'a>(
     // sources keep the ordinary streaming reader and full validation.
     let active = pool.current_num_threads().min(plan.sources().len()).max(1) as u64;
     let limit = (32 * 1024 * 1024).min(128 * 1024 * 1024 / active);
-    let prefix = Sha256::digest(schema);
-    let target_name = target.name.clone();
     let loader = DataLoader::new(root);
     Some(BuildInputPreparation {
         read_sources: Some(Box::new(move || {
-            let probe = |name: &str, key: Sha256| {
-                let outputs = formats
-                    .iter()
-                    .map(|(_, dir, ext)| dir.join(format!("{name}.{ext}")))
-                    .collect::<Vec<_>>();
-                sink.probe_reuse(&target_name, &outputs, &key.finalize())
-            };
-            let recipe = |name: &str| {
-                Sha256::new()
-                    .chain_update(prefix)
-                    .chain_update((name.len() as u64).to_le_bytes())
-                    .chain_update(name.as_bytes())
-            };
+            let probe = |name: &str, key: Sha256| runtime.probe(sink, name, key);
+            let recipe = |name: &str| runtime.key(name);
             if edges.iter().all(Vec::is_empty) {
                 return loader.read_independent(&plan, pool, limit, |name, bytes| {
                     probe(name, recipe(name).chain_update(bytes))

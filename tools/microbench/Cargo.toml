@@ -1,0 +1,19 @@
+# Copyright (c) 2026 ConfigForge contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[workspace]
+
+[package]
+name = "config-forge-microbench"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101.0"
+publish = false
+
+[dev-dependencies]
+config-forge = { path = "../.." }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "validation"
+harness = false

@@ -343,7 +343,10 @@ pub(crate) fn validate_batched_export<'meta, 'data>(
         data_set,
         target_tags,
         pool,
-        Some(&|batch| super::table::scalar_batch_is_valid(batch, target_tags)),
+        Some(&crate::data::BatchCheck {
+            resolved: super::table::scalar_batch_is_valid,
+            plain: super::table::plain_row_is_valid,
+        }),
     )?;
     let report = collect_table_reports(&export_view.tables, Some(pool), |view| {
         validate_normalized_table_view_with_report(view, Some(target_tags))

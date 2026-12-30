@@ -254,6 +254,7 @@ dependencies = [
  "clap",
  "config-forge-runtime-reader-core",
  "csv",
+ "fast-float2",
  "lsp-server",
  "lsp-types",
  "predicates",

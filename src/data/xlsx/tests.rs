@@ -390,6 +390,10 @@ fn numeric_text_preserves_sign_fractions_and_out_of_range_values() {
 }
 
 fn integer_book(body: &str) -> Vec<u8> {
+    book_with_strings(body, None)
+}
+
+fn book_with_strings(body: &str, shared: Option<&str>) -> Vec<u8> {
     use std::io::{Cursor, Write};
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let mut entry = |name: &str, xml: &str| {
@@ -415,6 +419,9 @@ fn integer_book(body: &str) -> Vec<u8> {
             r#"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="AA1" t="inlineStr"><is><t>val</t></is></c></row><row r="3"><c r="A3"><v>-42</v></c><c r="AA3" t="n"><v>999999999999999</v></c></row>{body}</sheetData></worksheet>"#
         ),
     );
+    if let Some(xml) = shared {
+        entry("xl/sharedStrings.xml", xml);
+    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -439,10 +446,10 @@ fn late_unexpected_tokens_restart_the_whole_workbook_including_errors() {
     let source = source("items");
     for body in [
         r#"<row r="4"><c r="A4"><f>1+2</f></c></row>"#,
-        r#"<row r="4"><c r="A4"><f>1+2</f><v>3</v></c></row>"#,
+        r#"<row r="4"><c r="A4"><f t="shared" si="0">1+2</f><v>3</v></c></row>"#,
         r#"<row r="4"><c r="A4" s="1"><v>3</v></c></row>"#,
         r#"<row r="4"><c r="A4"><v>-0</v></c></row>"#,
-        r#"<row r="4"><c r="A4"><v>1.25</v></c></row>"#,
+        r#"<row r="4"><c r="A4" t="s"><v>90</v></c></row>"#,
         r#"<row r="4"><c r="A4"><v>9007199254740993</v></c></row>"#,
         r#"<row r="4"><c r="A4"><v>12</v></c><c r="A4"><v>14</v></c></row>"#,
         r#"<row r="3"><c r="A3"><v>0</v></c></row>"#,
@@ -461,6 +468,54 @@ fn late_unexpected_tokens_restart_the_whole_workbook_including_errors() {
             snapshot(&source, &source.path, &bytes).map_err(|e| e.to_string()),
             expected,
             "{body}"
+        );
+    }
+}
+
+#[test]
+fn mixed_cells_and_saved_results_match_calamine() {
+    let source = source("items");
+    let bytes = book_with_strings(
+        concat!(
+            r#"<row r="4"><c r="A4"><f>1+2</f><v>3</v></c><c r="AA4" t="s"><v>0</v></c></row>"#,
+            r#"<row r="5"><c r="A5" t="b"><v>1</v></c><c r="AA5"><v>1.25</v></c></row>"#,
+            r#"<row r="6"><c r="A6" t="str"><v>001</v></c><c r="AA6" t="inlineStr"><is><t> 测试  </t></is></c></row>"#,
+            r#"<row r="7"><c r="A7" t="b"><v>0</v></c><c r="AA7" t="s"><v>1</v></c></row>"#,
+            r#"<row r="8"><c r="A8" t="n"><v>-0.0</v></c><c r="AA8"><v>1.23e-9</v></c></row>"#,
+            r#"<row r="9"><c r="A9" t="str"><v> 001 </v></c><c r="AA9" t="s"><v>2</v></c></row>"#,
+        ),
+        Some(
+            r#"<sst><si><t>奖励</t></si><si><t>  text  </t></si><si><t xml:space="preserve">  keep  </t></si></sst>"#,
+        ),
+    );
+    let mut book = Xlsx::new(std::io::Cursor::new(bytes.as_slice())).unwrap();
+    let table = numeric::try_read(&mut book, &source, &source.path, &bytes).unwrap();
+    assert_eq!(table, read_sheet(&mut book, &source, &source.path).unwrap());
+    assert_eq!(table.rows[1]["val"], "奖励");
+    assert_eq!(table.rows[3]["id"], "001");
+    assert_eq!(table.rows[3]["val"], "测试");
+    assert_eq!(table.rows[4]["val"], "text");
+    assert_eq!(table.rows[6]["id"], " 001 ");
+    assert_eq!(table.rows[6]["val"], "  keep  ");
+}
+
+#[test]
+fn nontrivial_shared_strings_restart_with_calamine() {
+    let source = source("items");
+    for xml in [
+        "<sst><si><r><t>rich</t></r></si></sst>",
+        "<sst><si><t>A&amp;B</t></si></sst>",
+        "<sst><si><t>_x0041_</t></si></sst>",
+    ] {
+        let bytes = book_with_strings(
+            r#"<row r="4"><c r="A4" t="s"><v>0</v></c></row>"#,
+            Some(xml),
+        );
+        let mut book = Xlsx::new(std::io::Cursor::new(bytes.as_slice())).unwrap();
+        assert!(numeric::try_read(&mut book, &source, &source.path, &bytes).is_none());
+        assert_eq!(
+            snapshot(&source, &source.path, &bytes).unwrap(),
+            read_sheet(&mut book, &source, &source.path).unwrap()
         );
     }
 }

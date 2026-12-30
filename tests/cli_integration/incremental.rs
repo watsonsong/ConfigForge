@@ -402,3 +402,104 @@ fields = [{{name = "id", type = "int", required = true}}]
     .unwrap();
     assert_eq!(hits(), 0);
 }
+
+#[test]
+fn shared_structs_reuse_only_matching_consumers_and_keep_last_good_outputs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut config = String::from("[project]\ninput = \".\"\n");
+    for target in ["server", "client"] {
+        config.push_str(&format!(
+            r#"
+[[targets]]
+name = "{target}"
+tags = ["{target}"]
+[[targets.exports]]
+type = "json"
+output = "{target}"
+[[targets.exports]]
+type = "bin"
+output = "{target}"
+"#
+        ));
+    }
+    config.push_str(r#"
+[[structs]]
+name = "Stats"
+fields = [{name = "id", type = "int", required = true}, {name = "extras", type = "int[]",export_when = {any = ["server"]}}]
+"#);
+    let input = "stats\nStats\n\"{\"\"id\"\":1,\"\"extras\"\":[3,4]}\"\n";
+    for name in ["items", "other"] {
+        config.push_str(&format!(
+            r#"
+[[tables]]
+name = "{name}"
+sources = [{{path = "{name}.csv"}}]
+fields = [{{name = "stats", type = "Stats"}}]
+"#
+        ));
+        fs::write(root.join(format!("{name}.csv")), input).unwrap();
+    }
+    let project = root.join("project.toml");
+    fs::write(&project, &config).unwrap();
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "project.toml",
+            "--all-targets",
+            "--trace-tasks",
+            "trace.json",
+        ]);
+        cmd
+    };
+    let hits = |args: &[&str]| {
+        run().args(args).assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        let stages = trace["stages"].as_array().unwrap();
+        let finish = stages.last().unwrap();
+        assert_eq!(finish["name"], "finish_artifacts");
+        if args.is_empty() {
+            assert!(stages.iter().any(|s| s["name"] == "publication_diff"));
+        }
+        finish["detail"].as_str().map_or(0, |s| {
+            s.strip_prefix("reused_files=")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap()
+        })
+    };
+    assert_eq!(hits(&[]), 0);
+    assert_eq!(hits(&["--serial"]), 8);
+    assert_eq!(hits(&["--dry-run"]), 0);
+    let server = root.join("server/items.json");
+    let client = root.join("client/items.json");
+    let original = fs::read(&server).unwrap();
+    assert_ne!(original, fs::read(&client).unwrap());
+    fs::remove_file(&server).unwrap();
+    assert_eq!(hits(&[]), 6);
+    assert_eq!(fs::read(&server).unwrap(), original);
+    let csv = root.join("items.csv");
+    fs::write(&csv, input.replace(":1", ":2")).unwrap();
+    assert_eq!(hits(&[]), 4);
+    let good = fs::read(&server).unwrap();
+    assert_ne!(good, original);
+    fs::write(&csv, input.replace(":1", ":nullxxx")).unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(&server).unwrap(), good);
+    fs::write(&csv, input.replace(":1", ":2")).unwrap();
+    assert_eq!(hits(&[]), 8);
+    fs::write(&server, "external").unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read_to_string(&server).unwrap(), "external");
+    fs::write(&server, &good).unwrap();
+    assert_eq!(hits(&["--write-mode", "direct"]), 0);
+    assert_eq!(fs::read(&server).unwrap(), good);
+    fs::write(
+        project,
+        config.replace("required = true", "required = false"),
+    )
+    .unwrap();
+    assert_eq!(hits(&[]), 0);
+}

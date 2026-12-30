@@ -344,11 +344,30 @@ fn build_target_inner(
             format!("reused_files={reused}")
         }
     });
-    let artifacts = trace
-        .record("finish_artifacts", detail, || {
-            cpu_pool.install(|| sink.finish())
+    // Keep the inclusive finish stage last, including on failure. Only
+    // completed substeps are emitted. Workers never write to the trace.
+    let started = trace.started_at;
+    let mut steps = Vec::new();
+    let result = trace.record("finish_artifacts", detail, || {
+        let mut previous = std::time::Instant::now();
+        cpu_pool.install(|| {
+            sink.finish_traced(&mut |name| {
+                let now = std::time::Instant::now();
+                steps.push(BuildTraceStage {
+                    name: name.into(),
+                    started_at_ms: previous.duration_since(started).as_millis(),
+                    duration_ms: now.duration_since(previous).as_millis(),
+                    status: BuildTraceStageStatus::Succeeded,
+                    detail: None,
+                });
+                previous = now;
+            })
         })
-        .map_err(|error| error.with_diagnostics(pipeline_output.diagnostics.clone()))?;
+    });
+    let last = trace.stages.len() - 1;
+    trace.stages.splice(last..last, steps);
+    let artifacts =
+        result.map_err(|error| error.with_diagnostics(pipeline_output.diagnostics.clone()))?;
 
     Ok(BuildOutputWithoutTrace {
         warnings: pipeline_output.warnings,

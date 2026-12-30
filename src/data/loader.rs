@@ -97,14 +97,17 @@ impl DataLoader {
 
     // One root and workbook cache per build. Merge overrides only after selecting
     // each target's own ordered sources, preserving its source indices.
-    pub(crate) fn read_shared(
+    pub(crate) fn read_shared<F: Fn(&DataSourcePlan, &[u8]) -> bool + Sync>(
         &self,
         plans: Vec<Option<SourceReadPlan>>,
         pool: &rayon::ThreadPool,
-    ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<>> {
+        probe: Option<F>,
+    ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<F>> {
         let cache = super::xlsx::WorkbookCache::default();
-        Self::read_shared_with_reader(plans, pool, &|source| {
-            self.load_source_with_cache(source, &cache)
+        let limit = (32 * 1024 * 1024).min(128 * 1024 * 1024 / pool.current_num_threads() as u64);
+        Self::read_shared_with_reader(plans, pool, &|source| match &probe {
+            Some(probe) => self.load_snapshot(source, limit, |bytes| probe(source, bytes)),
+            None => self.load_source_with_cache(source, &cache),
         })
     }
 

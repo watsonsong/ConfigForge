@@ -34,7 +34,7 @@ class ProjectBenchmarkTests(unittest.TestCase):
             for mode in ("same", "split"):
                 root = Path(tmp) / mode
                 root.mkdir()
-                make_targets(root, 2, mode)
+                make_targets(root, 2, mode, False)
                 config = (root / "ConfigForge.toml").read_text()
                 self.assertEqual(config.count("[[targets]]"), 2)
                 for name in ("server", "client"):
@@ -44,6 +44,26 @@ class ProjectBenchmarkTests(unittest.TestCase):
                 self.assertEqual('export_when = {any = ["server"]}' in config, mode == "split")
                 data.append((root / "data/items.csv").read_bytes())
             self.assertEqual(*data)
+
+    def test_mixed_sheet_and_two_table_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_workbook(root, 2, True)
+            with ZipFile(root / "data/items.xlsx") as archive:
+                for part in archive.namelist():
+                    ET.fromstring(archive.read(part))
+                sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+                strings = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+            row = sheet.findall(".//{*}row")[1]
+            self.assertEqual(len(strings), 1024)
+            self.assertEqual([cell.get("t") for cell in row][1:6], ["s", "b", "n", "inlineStr", "str"])
+            self.assertEqual(row[6].find("{*}f").text, "A2+1")
+            self.assertEqual(row[6].find("{*}v").text, "2")
+            pair = root / "pair"
+            pair.mkdir()
+            make_targets(pair, 3, "same", True)
+            self.assertEqual((pair / "ConfigForge.toml").read_text().count("[[tables]]"), 2)
+            self.assertEqual((pair / "data/items.csv").read_bytes(), (pair / "data/other.csv").read_bytes())
 
     def test_deep_rows_include_lists_and_changing_nested_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

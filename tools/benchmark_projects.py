@@ -13,7 +13,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from benchmark import data_digest, generate, measure
 
 
-def make_workbook(root, rows):
+def make_workbook(root, rows, mixed=False):
     """Stream a deterministic ten-column OOXML sheet without a spreadsheet dependency."""
     data = root / "data"
     data.mkdir()
@@ -23,8 +23,9 @@ def make_workbook(root, rows):
         cfg.extend(['[[targets.exports]]', f'type = "{fmt}"', f'output = "out/{fmt}"'])
     cfg.extend(['[[tables]]', 'name = "items"',
                 'sources = [{provider = "xlsx", path = "items.xlsx", sheet = "Items", header_row = 1, data_start_row = 2}]'])
-    for name in names:
-        cfg.extend(['[[tables.fields]]', f'name = "{name}"', 'type = "int"'])
+    for i, name in enumerate(names):
+        kind = {1: "string", 2: "bool", 3: "float", 4: "string", 5: "string"}.get(i, "int") if mixed else "int"
+        cfg.extend(['[[tables.fields]]', f'name = "{name}"', f'type = "{kind}"'])
     (root / "ConfigForge.toml").write_text("\n".join(cfg) + "\n")
     ns = "http://schemas.openxmlformats.org"
     sheet = ns + "/spreadsheetml/2006/main"
@@ -41,13 +42,19 @@ def make_workbook(root, rows):
                 f'<Relationship Id="rId1" Type="{rel}/{kind}" Target="{target}"/></Relationships>')
 
     with ZipFile(data / "items.xlsx", "w") as book:
+        types = (f'<Override PartName="/xl/sharedStrings.xml" ContentType="{mime}.sharedStrings+xml"/>' if mixed else "")
         book.writestr(part("[Content_Types].xml"),
                       f'<Types xmlns="{ns}/package/2006/content-types">'
                       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                       f'<Override PartName="/xl/workbook.xml" ContentType="{mime}.sheet.main+xml"/>'
-                      f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{mime}.worksheet+xml"/></Types>')
+                      f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{mime}.worksheet+xml"/>{types}</Types>')
         book.writestr(part("_rels/.rels"), link("officeDocument", "xl/workbook.xml"))
-        book.writestr(part("xl/_rels/workbook.xml.rels"), link("worksheet", "worksheets/sheet1.xml"))
+        rels = link("worksheet", "worksheets/sheet1.xml")
+        if mixed:
+            rels = rels.replace("</Relationships>", f'<Relationship Id="rId2" Type="{rel}/sharedStrings" Target="sharedStrings.xml"/></Relationships>')
+            values = "".join(f"<si><t>道具 {i}</t></si>" for i in range(1024))
+            book.writestr(part("xl/sharedStrings.xml"), f'<sst xmlns="{sheet}" uniqueCount="1024">{values}</sst>')
+        book.writestr(part("xl/_rels/workbook.xml.rels"), rels)
         book.writestr(part("xl/workbook.xml"), f'<workbook xmlns="{sheet}" xmlns:r="{rel}">'
                       '<sheets><sheet name="Items" sheetId="1" r:id="rId1"/></sheets></workbook>')
         with book.open(part("xl/worksheets/sheet1.xml"), "w") as out:
@@ -56,12 +63,22 @@ def make_workbook(root, rows):
                              for i, name in enumerate(names))
             out.write(f'<row r="1">{header}</row>'.encode())
             for n in range(1, rows + 1):
-                cells = "".join(f'<c r="{chr(65+i)}{n+1}"><v>{n+i}</v></c>' for i in range(10))
+                r = n + 1
+                if mixed:
+                    cells = (f'<c r="A{r}"><v>{n}</v></c><c r="B{r}" t="s"><v>{n%1024}</v></c>'
+                             f'<c r="C{r}" t="b"><v>{n%2}</v></c><c r="D{r}" t="n"><v>{n}.25</v></c>'
+                             f'<c r="E{r}" t="inlineStr"><is><t>测试 {n}</t></is></c>'
+                             f'<c r="F{r}" t="str"><v>{n:07}</v></c>'
+                             f'<c r="G{r}"><f>A{r}+1</f><v>{n+1}</v></c>'
+                             f'<c r="H{r}"><v>{-n}</v></c><c r="I{r}"><v>{n*2}</v></c>'
+                             f'<c r="J{r}"><v>{n+3}</v></c>')
+                else:
+                    cells = "".join(f'<c r="{chr(65+i)}{r}"><v>{n+i}</v></c>' for i in range(10))
                 out.write(f'<row r="{n+1}">{cells}</row>'.encode())
             out.write(b'</sheetData></worksheet>')
 
 
-def make_targets(root, rows, mode):
+def make_targets(root, rows, mode, paired):
     """Same CSV and schema, with or without a tag-dependent field."""
     generate(root, "deep", 1, rows, 13, output_format="json")
     project = root / "ConfigForge.toml"
@@ -74,6 +91,10 @@ def make_targets(root, rows, mode):
         targets.append("[[targets]]" + config.replace("out/json", "Out/" + name))
     if mode == "split":
         tables = tables.replace('name = "weights"', 'name = "weights", export_when = {any = ["server"]}', 1)
+    if paired:
+        declaration = tables.split("[[tables]]")[1]
+        tables += "\n[[tables]]" + declaration.replace("items", "other")
+        shutil.copyfile(root / "data/items.csv", root / "data/other.csv")
     project.write_text(project_config + "".join(targets) + "[[structs]]" + tables)
 
 
@@ -127,9 +148,9 @@ def run(args):
         if real:
             copy_inputs(args.game_config, source)
         elif args.targets:
-            make_targets(source, args.rows, args.targets)
+            make_targets(source, args.rows, args.targets, args.target_update)
         else:
-            make_workbook(source, args.rows)
+            make_workbook(source, args.rows, args.mixed_xlsx)
         size = sum(p.stat().st_size for p in source.rglob("*") if p.is_file())
         for sample in range(args.repeat):
             for index in (0, 1) if sample % 2 == 0 else (1, 0):
@@ -137,27 +158,39 @@ def run(args):
                     root = Path(tmp).resolve() / "project"
                     shutil.copytree(source, root)
                     previous = {}
-                    for iteration in range(3 if args.game_update else 2 if real or args.rebuild else 1):
+                    for iteration in range(3 if args.game_update or args.target_update else 2 if real or args.rebuild else 1):
                         if iteration == 2:
-                            update_game_copy(root)
+                            if args.target_update:
+                                path = root / "data/items.csv"
+                                path.write_bytes(path.read_bytes().replace("基础 1".encode(), b"updated", 1))
+                            else:
+                                update_game_copy(root)
                         case = "game-config" if real else (f"targets-{args.targets}" if args.targets else "xlsx")
+                        if args.mixed_xlsx:
+                            case = "mixed-xlsx"
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
                                          iteration, 0, all_targets=multi)
                         if multi:
                             files = project_snapshot(root)
                             if args.targets:
-                                if set(files) != {"server/items.json", "client/items.json"}:
+                                names = ("items", "other") if args.target_update else ("items",)
+                                if set(files) != {f"{t}/{n}.json" for t in ("server", "client") for n in names}:
                                     raise SystemExit("Unexpected target output set")
                                 same = files["server/items.json"][0] == files["client/items.json"][0]
                                 if same != (args.targets == "same"):
                                     raise SystemExit("Target field projection mismatch")
-                                result.update(tables=1, rows=args.rows, width=13, output_format="json")
+                                result.update(tables=len(names), rows=args.rows, width=13, output_format="json")
                             changed = {k for k, v in files.items() if previous.get(k, v) != v
                                        and k not in ("Docs/server/index.html", "Docs/client/index.html")}
                             expected = {"client/Content/items.json"} if iteration == 2 else set()
+                            if iteration == 2 and args.target_update:
+                                expected = {"server/items.json", "client/items.json"}
+                                for output in expected:
+                                    if b"updated" not in (root / "Out" / output).read_bytes():
+                                        raise SystemExit("Edited nested field missing from output")
                             if changed != expected or (previous and previous.keys() != files.keys()):
                                 raise SystemExit(f"Unexpected project changes: {changed}")
-                            if iteration == 2 and b"Silver Key" not in (root / "Out/client/Content/items.json").read_bytes():
+                            if iteration == 2 and real and b"Silver Key" not in (root / "Out/client/Content/items.json").read_bytes():
                                 raise SystemExit("Edited value missing from client data")
                             previous = files
                             content = {k: v[0] for k, v in files.items()}
@@ -184,7 +217,9 @@ if __name__ == "__main__":
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--game-config", type=Path, help="GameConfig directory (inputs copied only)")
     inputs.add_argument("--targets", choices=["same", "split"], help="Two targets with identical or distinct tags")
+    inputs.add_argument("--mixed-xlsx", action="store_true", help="Shared strings, Unicode, boolean, decimal and cached formula cells")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
+    parser.add_argument("--target-update", action="store_true", help="Edit a nested field in one of two shared tables")
     parser.add_argument("--game-update", action="store_true", help="Also edit a client field in the copied GameConfig")
     parser.add_argument("--rebuild", action="store_true", help="Repeat synthetic exports and verify unchanged timestamps")
     parser.add_argument("--rows", type=int, default=200000)
@@ -193,6 +228,8 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
     parser.add_argument("--baseline-binary", type=Path, required=True)
     options = parser.parse_args()
+    if options.target_update and not options.targets:
+        parser.error("--target-update requires --targets")
     if options.game_update and not options.game_config:
         parser.error("--game-update requires --game-config")
     if not 1 <= options.rows <= 1048575 or min(options.jobs, options.repeat) <= 0:

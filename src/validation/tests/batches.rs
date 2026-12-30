@@ -215,3 +215,53 @@ fn split_complex_rows_preserve_order_partial_errors_and_first_schema_failure() {
     }
     assert_eq!(compare(&data), 1);
 }
+
+#[test]
+fn dense_rows_preserve_spelling_and_fall_back_for_invalid_tail_cells() {
+    let model=MetaModel::from_toml_str(r#"
+[[tables]]
+name="values"
+sources=[{path="values.csv"}]
+fields=[{name="z",type="int32",required=true},{name="flag",type="bool"},{name="a",type="float"},{name="u",type="uint64"}]
+"#).unwrap();
+    let linked = model.link().unwrap();
+    let assets = AssetsConfig::default();
+    let tags = TargetTags::empty();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let row = DataRow::from([
+        ("flag".into(), "1".into()),
+        ("z".into(), "+00042".into()),
+        ("a".into(), "-0.0".into()),
+        ("u".into(), u64::MAX.to_string()),
+    ]);
+    let mut data = DataSet::new(vec![DataTable::new("values", vec![row.clone(); 4101])]);
+    for (name, text) in [
+        ("z", "+00042"),
+        ("flag", "yes"),
+        ("a", "NaN"),
+        ("u", "18446744073709551616"),
+        ("z", "2147483648"),
+        ("z", ""),
+    ] {
+        let tail = data.tables[0].rows.last_mut().unwrap();
+        *tail = row.clone();
+        tail.insert(name.into(), text.into());
+        let full = validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap();
+        let fast = validate_batched_export(&linked, &assets, &tags, &data, &pool).unwrap();
+        match (full, fast) {
+            (TargetValidation::Valid(a), TargetValidation::Valid(b)) => {
+                assert_eq!(text, "+00042");
+                assert!(b.view().tables[0].has_verified_scalars());
+                assert_eq!(a.report(), b.report());
+            }
+            (TargetValidation::Rejected(a), TargetValidation::Rejected(b)) => {
+                assert_ne!(text, "+00042");
+                assert_eq!(a, b);
+            }
+            _ => panic!("diagnostic mismatch for {name}"),
+        }
+    }
+}
