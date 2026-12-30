@@ -74,17 +74,25 @@ pub(super) fn write_optional_bitmap<W: BinaryWriteTarget>(
     out: &mut W,
     slots: impl IntoIterator<Item = PresenceSlot>,
 ) -> Result<()> {
-    let optional_slots = slots
-        .into_iter()
-        .filter(|slot| slot.optional)
-        .collect::<Vec<_>>();
-    let mut bitmap = vec![0u8; optional_slots.len().div_ceil(8)];
-    for (optional_index, slot) in optional_slots.iter().enumerate() {
+    // Optional slots are packed LSB-first. Flush complete blocks so very
+    // wide records need no allocation or special width limit.
+    let mut bitmap = [0_u8; 32];
+    let mut bits = 0;
+    for slot in slots.into_iter().filter(|slot| slot.optional) {
         if slot.present {
-            set_bit(&mut bitmap, optional_index);
+            set_bit(&mut bitmap, bits);
+        }
+        bits += 1;
+        if bits == bitmap.len() * 8 {
+            out.write_binary_bytes(&bitmap)?;
+            bitmap.fill(0);
+            bits = 0;
         }
     }
-    out.write_binary_bytes(&bitmap)
+    if bits > 0 {
+        out.write_binary_bytes(&bitmap[..bits.div_ceil(8)])?;
+    }
+    Ok(())
 }
 
 pub(super) fn expected_scalar(field: &LinkedFieldMeta<'_>) -> ConfigForgeError {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
 
 #[cfg(test)]
 use std::collections::HashMap;
@@ -29,7 +29,6 @@ pub struct ResolvedTable {
 
 /// Top-level values already carry their field name in the source trace.
 /// Store exactly the present values, including active fragments, in key order.
-/// Nested objects still need separate keys because their traces contain full paths.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ResolvedRow(Box<[ResolvedValue]>);
 
@@ -106,6 +105,70 @@ impl std::ops::Index<&str> for ResolvedRow {
     }
 }
 
+/// Siblings already share the same parent prefix in their diagnostic paths.
+/// Keep just the present values, ordered by the suffix after that prefix.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ResolvedStruct {
+    fields: Box<[ResolvedValue]>,
+    prefix_len: usize,
+}
+
+impl ResolvedStruct {
+    pub(super) fn new(parent: &str, mut fields: Vec<ResolvedValue>) -> Self {
+        if fields.is_empty() {
+            return Self::default();
+        }
+        debug_assert!(fields.iter().all(|field| {
+            field
+                .source
+                .raw_field_path
+                .strip_prefix(parent)
+                .is_some_and(|suffix| suffix.starts_with('.'))
+        }));
+        fields.sort_unstable_by(|a, b| a.source.raw_field_path.cmp(&b.source.raw_field_path));
+        Self {
+            fields: fields.into_boxed_slice(),
+            prefix_len: parent.len() + 1,
+        }
+    }
+
+    fn position(&self, name: &str) -> Option<usize> {
+        self.fields
+            .binary_search_by(|field| field.source.raw_field_path[self.prefix_len..].cmp(name))
+            .ok()
+    }
+
+    pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &ResolvedValue)> {
+        self.fields
+            .iter()
+            .map(|field| (&field.source.raw_field_path[self.prefix_len..], field))
+    }
+
+    pub fn get(&self, name: &str) -> Option<&ResolvedValue> {
+        self.position(name).map(|i| &self.fields[i])
+    }
+
+    pub(super) fn get_mut(&mut self, name: &str) -> Option<&mut ResolvedValue> {
+        self.position(name).map(|i| &mut self.fields[i])
+    }
+
+    pub fn contains_key(&self, name: &str) -> bool {
+        self.position(name).is_some()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+}
+
+#[cfg(test)]
+impl std::ops::Index<&str> for ResolvedStruct {
+    type Output = ResolvedValue;
+    fn index(&self, name: &str) -> &Self::Output {
+        self.get(name).expect("missing struct member")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedValue {
     pub value: DataValue,
@@ -123,7 +186,7 @@ pub enum DataValue {
     Scalar(ScalarValue),
     Color(ColorValue),
     Vector(VectorValue),
-    Struct(BTreeMap<String, ResolvedValue>),
+    Struct(ResolvedStruct),
     Array(Vec<ArrayElementValue>),
 }
 

@@ -6257,7 +6257,7 @@ fn named_batches_match_full_checks_for_late_errors_unique_constraints_and_hidden
             .collect::<Vec<_>>();
         let data = DataSet::new(vec![DataTable::new("items", rows)]);
         let full = validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap();
-        let candidate = validate_named_export(&linked, &assets, &tags, &data, &pool).unwrap();
+        let candidate = validate_batched_export(&linked, &assets, &tags, &data, &pool).unwrap();
         match (full, candidate) {
             (TargetValidation::Rejected(expected), TargetValidation::Rejected(actual)) => {
                 assert_eq!(actual, expected, "{options}");

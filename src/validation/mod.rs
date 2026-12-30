@@ -32,7 +32,7 @@ pub use entry::validate_normalized_data_set_for_target_with_assets_outcome_and_p
 #[cfg(test)]
 pub(crate) use entry::validate_table;
 pub(crate) use entry::{
-    TargetValidation, ValidatedExportView, validate_named_export, validate_target_for_export,
+    TargetValidation, ValidatedExportView, validate_batched_export, validate_target_for_export,
 };
 pub use entry::{
     validate_data_set, validate_data_set_for_target, validate_data_set_for_target_with_report,

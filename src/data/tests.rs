@@ -2563,3 +2563,57 @@ fn resolved_value_keeps_three_scalar_cells_within_256_bytes() {
     assert!(size_of::<ValueSourceTrace>() <= 40);
     assert!(size_of::<[ResolvedValue; 3]>() <= 256);
 }
+
+#[test]
+fn struct_list_paths_keep_indices_and_sparse_members_across_rows_and_layouts() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Entry"
+        fields = [{ name = "z", type = "int" }, { name = "a", type = "string" }]
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        fields = [{ name = "entries", type = "Entry[]" }]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let json = (0..19)
+        .map(|i| serde_json::json!({"z": i, "a": "道具"}))
+        .collect::<Vec<_>>();
+    let mut expanded = DataRow::default();
+    for i in 0..19 {
+        expanded.insert(format!("entries[{i}].z"), format!("{i:03}"));
+    }
+    let table = DataTable::new(
+        "items",
+        vec![
+            DataRow::from([("entries".into(), serde_json::to_string(&json).unwrap())]),
+            expanded,
+        ],
+    );
+    let resolved = DataResolver::resolve_table(&linked.tables[0], &table, None).unwrap();
+    for i in 0..19 {
+        let member = |row: usize| {
+            let DataValue::Array(elements) = &resolved.rows[row]["entries"].value else {
+                panic!("missing list")
+            };
+            let DataValue::Struct(fields) = &elements[i].value else {
+                panic!("missing struct")
+            };
+            assert_eq!(fields.contains_key("a"), row == 0);
+            &fields["z"].source
+        };
+        let expected = format!("entries[{i}].z");
+        assert_eq!(member(0).raw_field_path.as_str(), expected);
+        assert_eq!(member(1).raw_field_path.as_str(), expected);
+        assert_eq!(member(1).raw_value.as_deref().unwrap(), format!("{i:03}"));
+        if i == 0 {
+            assert!(Arc::ptr_eq(
+                &member(0).raw_field_path,
+                &member(1).raw_field_path
+            ));
+        }
+    }
+}

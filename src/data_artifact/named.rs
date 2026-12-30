@@ -14,8 +14,8 @@ use super::{
 };
 use crate::{
     ConfigForgeError, Result,
-    data::{DataRow, DataValue, ExportTableView, ResolvedRow},
-    meta::{LinkedTableMeta, TableKind},
+    data::{DataRow, DataValue, ExportTableView, ResolvedRow, ResolvedStruct},
+    meta::{LinkedField, LinkedTableMeta, TableKind},
 };
 
 /// JSON and named MessagePack share the same collection envelope and key order.
@@ -83,11 +83,21 @@ impl Serialize for Rows<'_> {
         };
         let mut seq = serializer.serialize_seq(Some(values.len()))?;
         for row in values {
-            if row
-                .values()
-                .all(|v| matches!(v.value, DataValue::Scalar(_)))
-            {
-                seq.serialize_element(&Scalars(row))?;
+            if row.iter().all(|(key, value)| match &value.value {
+                DataValue::Scalar(_) => true,
+                DataValue::Struct(members) => {
+                    let Some(LinkedField::Struct(schema)) =
+                        self.meta.field(key).map(|f| &f.linked_field)
+                    else {
+                        return false;
+                    };
+                    members.iter().all(|(name, member)| {
+                        matches!(member.value, DataValue::Scalar(_)) && schema.field(name).is_some()
+                    })
+                }
+                _ => false,
+            }) {
+                seq.serialize_element(&ScalarFields(row))?;
             } else {
                 let fields = collection_row(self.meta, row).map_err(|error| {
                     self.error.set(Some(error));
@@ -101,16 +111,32 @@ impl Serialize for Rows<'_> {
 }
 
 // Resolved rows already contain only present, visible fields in lexical order.
-struct Scalars<'a>(&'a ResolvedRow);
+struct ScalarFields<'a>(&'a ResolvedRow);
 
-impl Serialize for Scalars<'_> {
+impl Serialize for ScalarFields<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(self.0.len()))?;
         for (key, value) in self.0 {
-            let text = value.scalar_export_text().expect("scalar row");
-            map.serialize_entry(key, text.as_ref())?;
+            if let DataValue::Struct(members) = &value.value {
+                map.serialize_entry(key, &ScalarMembers(members))?;
+            } else {
+                let text = value.scalar_export_text().expect("scalar field");
+                map.serialize_entry(key, text.as_ref())?;
+            }
         }
         map.end()
+    }
+}
+
+struct ScalarMembers<'a>(&'a ResolvedStruct);
+
+impl Serialize for ScalarMembers<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_map(
+            self.0
+                .iter()
+                .map(|(name, member)| (name, member.scalar_export_text().expect("scalar member"))),
+        )
     }
 }
 

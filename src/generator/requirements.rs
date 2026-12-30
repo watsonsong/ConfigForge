@@ -10,7 +10,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GeneratorRequirements {
     pub(crate) needs_data: bool,
-    /// Accepts validated scalar rows in their original named text representation.
+    /// Can write verified scalar collections without retaining all typed rows.
     pub(crate) accepts_scalar_rows: bool,
     /// Allows execution with only a report after data validation fails.
     pub(crate) supports_report_only: bool,
@@ -33,7 +33,7 @@ impl GeneratorRequirements {
         }
     }
 
-    pub(crate) const fn named_data() -> Self {
+    pub(crate) const fn batched_data() -> Self {
         Self {
             accepts_scalar_rows: true,
             ..Self::meta_and_data()

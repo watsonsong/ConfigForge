@@ -10,7 +10,7 @@ use crate::Result;
 use crate::data::value_conversion::{
     json_value_is_empty, json_value_to_cell, toml_default_to_json_value,
 };
-use crate::data::{DataValue, ResolvedValue, ValueSourceKind};
+use crate::data::{DataValue, ResolvedStruct, ResolvedValue, ValueSourceKind};
 use crate::diagnostic::code::{CF_DATA_INVALID_TYPE, CF_DATA_SOURCE_SCHEMA_INVALID};
 use crate::meta::{LinkedField, LinkedFieldMeta, LinkedStructType, PrimitiveFieldType};
 use std::collections::BTreeMap;
@@ -59,19 +59,24 @@ pub(super) fn resolve_struct_occurrence_value(
         return Ok(Some(context.explicit(DataValue::Struct(children), raw)));
     }
 
-    let mut children = BTreeMap::new();
+    let mut children = Vec::new();
     for (child, child_path) in context
         .path
         .children(&struct_type.fields, context.target_tags)
     {
         if let Some(value) = resolve_field_value(context.at(child_path), child)? {
-            children.insert(child.meta.name.clone(), value);
+            children.push(value);
         }
     }
 
     // Expanded parents exist only when a visible child resolves. An explicit
     // JSON object (including {}) is handled above and always has a source.
-    Ok((!children.is_empty()).then(|| context.computed_empty_object(DataValue::Struct(children))))
+    Ok((!children.is_empty()).then(|| {
+        context.computed_empty_object(DataValue::Struct(ResolvedStruct::new(
+            context.field_path,
+            children,
+        )))
+    }))
 }
 
 pub(super) fn resolve_struct_json_value(
@@ -79,7 +84,7 @@ pub(super) fn resolve_struct_json_value(
     struct_type: &LinkedStructType<'_>,
     value: &serde_json::Value,
     raw: Option<&str>,
-) -> Result<BTreeMap<String, ResolvedValue>> {
+) -> Result<ResolvedStruct> {
     let object = value.as_object().ok_or_else(|| {
         resolver_value_error(
             context,
@@ -118,7 +123,7 @@ pub(super) fn resolve_struct_json_value(
             raw_children.get_or_init(|| serde_json::from_str(text).expect("validated JSON object"));
         fields.get(name).map(|v| v.get())
     };
-    let mut children = BTreeMap::new();
+    let mut children = Vec::with_capacity(object.len());
     for (child, child_path) in context
         .path
         .children(&struct_type.fields, context.target_tags)
@@ -223,7 +228,7 @@ pub(super) fn resolve_struct_json_value(
                 }
             }
         };
-        children.insert(child.meta.name.clone(), resolved_value);
+        children.push(resolved_value);
     }
-    Ok(children)
+    Ok(ResolvedStruct::new(context.field_path, children))
 }

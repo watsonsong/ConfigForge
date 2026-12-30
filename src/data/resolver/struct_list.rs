@@ -2,23 +2,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::{
-    FieldPath, ValueContext, resolver_value_error,
+    ValueContext, resolver_value_error,
     structure::{resolve_struct_json_value, resolve_struct_occurrence_value},
 };
 use crate::{
     Result,
-    data::{ArrayElementValue, DataValue, ResolvedValue, source_path::parse_list_element_path},
+    data::{
+        ArrayElementValue, DataValue, ResolvedStruct, ResolvedValue,
+        source_path::parse_list_element_path,
+    },
     diagnostic::code::{
         CF_DATA_INVALID_TYPE, CF_DATA_MISSING_REQUIRED_FIELD, CF_DATA_SOURCE_SCHEMA_INVALID,
     },
     meta::{LinkedField, LinkedStructType},
 };
-use std::collections::BTreeMap;
+use std::{cell::OnceCell, collections::BTreeMap};
 
 fn required(
     ctx: ValueContext<'_, '_>,
     ty: &LinkedStructType<'_>,
-    children: &BTreeMap<String, ResolvedValue>,
+    children: &ResolvedStruct,
 ) -> Result<()> {
     for (field, path) in ctx.path.children(&ty.fields, ctx.target_tags) {
         let child = ctx.at(path);
@@ -70,8 +73,9 @@ pub(super) fn parse(
             .into_iter()
             .enumerate()
             .map(|(i, element)| -> Result<ArrayElementValue> {
-                let path = FieldPath::new(format!("{}[{i}]", ctx.field_path));
-                let child = ctx.at(&path);
+                let fallback = OnceCell::new();
+                let path = ctx.path.element(i, &fallback);
+                let child = ctx.at(path);
                 let value = serde_json::from_str(element.get()).map_err(|err| {
                     resolver_value_error(
                         child,
@@ -154,8 +158,9 @@ pub(super) fn expanded(
     }
     let mut array = Vec::with_capacity(indices.len());
     for (expected, (i, has_children)) in indices.into_iter().enumerate() {
-        let path = FieldPath::new(format!("{}[{i}]", ctx.field_path));
-        let child = ctx.at(&path);
+        let fallback = OnceCell::new();
+        let path = ctx.path.element(i, &fallback);
+        let child = ctx.at(path);
         if i != expected {
             return Err(resolver_value_error(
                 child,
@@ -180,8 +185,9 @@ pub(super) fn expanded(
             ));
         }
         // Target filtering may remove all populated members, but never renumber elements.
-        let resolved = resolve_struct_occurrence_value(child, ty)?
-            .unwrap_or_else(|| child.computed_empty_object(DataValue::Struct(BTreeMap::new())));
+        let resolved = resolve_struct_occurrence_value(child, ty)?.unwrap_or_else(|| {
+            child.computed_empty_object(DataValue::Struct(ResolvedStruct::default()))
+        });
         if let DataValue::Struct(fields) = &resolved.value {
             required(child, ty, fields)?;
         }

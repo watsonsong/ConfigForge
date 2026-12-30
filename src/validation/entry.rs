@@ -323,7 +323,7 @@ fn validate_target_data_set<'meta, 'data>(
     )
 }
 
-pub(crate) fn validate_named_export<'meta, 'data>(
+pub(crate) fn validate_batched_export<'meta, 'data>(
     meta: &'meta LinkedMetaModel<'meta>,
     assets: &AssetsConfig,
     target_tags: &TargetTags,

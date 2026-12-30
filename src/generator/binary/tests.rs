@@ -114,3 +114,142 @@ fn writes_header_and_collection_rows() {
     assert_eq!(bytes[19], 6);
     assert_eq!(&bytes[20..26], b"Potion");
 }
+
+#[test]
+fn optional_bitmap_flushes_full_blocks_and_resets_padding() {
+    for count in [0_usize, 1, 255, 256, 257, 512, 521] {
+        let mut expected = vec![0_u8; count.div_ceil(8)];
+        let mut slots = Vec::new();
+        for index in 0..count {
+            slots.push(PresenceSlot {
+                optional: false,
+                present: true,
+            });
+            let present = index % 3 == 0;
+            if present {
+                expected[index / 8] |= 1 << (index % 8);
+            }
+            slots.push(PresenceSlot {
+                optional: true,
+                present,
+            });
+        }
+        let mut bytes = Vec::new();
+        write_optional_bitmap(&mut bytes, slots).unwrap();
+        assert_eq!(bytes, expected);
+    }
+}
+
+#[test]
+fn verified_scalars_match_full_binary_for_sparse_rows_and_numeric_boundaries() {
+    use crate::validation::{
+        TargetValidation, validate_batched_export, validate_target_for_export,
+    };
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        fields = [
+            { name = "z", type = "int", required = true },
+            { name = "flag", type = "bool" },
+            { name = "label", type = "string" },
+            { name = "amount", type = "uint64" },
+            { name = "delta", type = "int64" },
+            { name = "price", type = "float" }
+        ]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let rows = (0..4101)
+        .map(|i| {
+            let mut row = crate::DataRow::from([
+                ("z".into(), "-9007199254740991".into()),
+                ("price".into(), "-0.0".into()),
+                ("amount".into(), u64::MAX.to_string()),
+                ("delta".into(), i64::MIN.to_string()),
+            ]);
+            if i % 2 == 0 {
+                row.insert("flag".into(), "1".into());
+            }
+            if i % 3 == 0 {
+                row.insert("label".into(), format!("物品{i}"));
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    let data = crate::DataSet::new(vec![DataTable::new("items", rows)]);
+    let tags = TargetTags::empty();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap();
+    let assets = Default::default();
+    let TargetValidation::Valid(full) =
+        validate_target_for_export(&linked, &assets, &tags, &data, &pool).unwrap()
+    else {
+        panic!("invalid reference")
+    };
+    let TargetValidation::Valid(batched) =
+        validate_batched_export(&linked, &assets, &tags, &data, &pool).unwrap()
+    else {
+        panic!("invalid batches")
+    };
+    let reference = full.view().table("items").unwrap();
+    let candidate = batched.view().table("items").unwrap();
+    assert!(candidate.has_verified_scalars());
+    assert_eq!(
+        BinaryDataExporter.test_bytes(reference, &tags).unwrap(),
+        BinaryDataExporter.test_bytes(candidate, &tags).unwrap()
+    );
+}
+
+#[test]
+fn structs_and_list_elements_use_declaration_order_and_independent_bitmaps() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Entry"
+        fields = [
+            { name = "z", type = "int" },
+            { name = "hidden", type = "int", export = false },
+            { name = "a", type = "int", required = true },
+            { name = "b", type = "bool" }
+        ]
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        fields = [
+            { name = "entry", type = "Entry" },
+            { name = "entries", type = "Entry[]" }
+        ]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let tags = TargetTags::empty();
+    let table = DataTable::new(
+        "items",
+        vec![crate::DataRow::from([
+            ("entry".into(), r#"{"a":2,"z":-1,"hidden":7}"#.into()),
+            (
+                "entries".into(),
+                r#"[{"b":true,"a":3},{"a":4},{"z":5,"a":-2,"b":false}]"#.into(),
+            ),
+        ])],
+    );
+    let view = crate::data::ExportTableView::for_target(&linked.tables[0], &table, &tags);
+    let bytes = BinaryDataExporter.test_bytes(&view, &tags).unwrap();
+    assert_eq!(
+        &bytes[usize::from(HEADER_SIZE)..],
+        &[
+            1, 3, // one row, both fields present
+            1, 1, 4, // z, a
+            3, // list length
+            2, 6, 1, // a, b
+            0, 8, // a
+            3, 10, 3, 0, // z, a, b
+        ]
+    );
+}

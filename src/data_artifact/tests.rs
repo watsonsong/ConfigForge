@@ -105,7 +105,7 @@ fn named_row_conversion_retains_structured_diagnostics() {
     let row = &mut view.resolved_table_mut().unwrap().rows[0];
     crate::data::resolved_path_value_mut(row, "id")
         .unwrap()
-        .value = crate::data::DataValue::Struct(BTreeMap::new());
+        .value = crate::data::DataValue::Struct(Default::default());
     let error =
         write_named_table(&view, |table| Ok(serde_json::to_vec_pretty(table)?)).unwrap_err();
     let diagnostic = expect_single_diagnostic(error);
@@ -1380,4 +1380,35 @@ fn read_varuint_for_test(bytes: &[u8], offset: &mut usize) -> u64 {
         }
         shift += 7;
     }
+}
+
+#[test]
+fn named_structs_match_materialized_bytes_for_sparse_expanded_and_json_cells() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name = "Stats"
+        fields = [
+            { name = "z", type = "int" },
+            { name = "a", type = "string" },
+            { name = "internal", type = "int", export = false }
+        ]
+        [[tables]]
+        name = "items"
+        sources = [{ path = "items.csv" }]
+        fields = [{ name = "stats", type = "Stats" }]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let table = DataTable::new(
+        "items",
+        vec![
+            BTreeMap::from([("stats".into(), r#"{"z":42,"a":"道具","internal":3}"#.into())]),
+            BTreeMap::from([("stats.z".into(), "00042".into())]),
+            BTreeMap::from([("stats".into(), "{}".into())]),
+            BTreeMap::new(),
+        ],
+    );
+    build_exported_table_payload(&linked.tables[0], &table, &TargetTags::empty()).unwrap();
 }

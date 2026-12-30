@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmark import CASES, generate
+from benchmark import CASES, data_digest, generate
 from benchmark_report import STAGES, WORKLOADS, collect
 
 
@@ -21,6 +21,25 @@ class HeavyInputTest(unittest.TestCase):
                 self.assertEqual(sorted(ids), list(range(1, rows + 1)))
                 if rows > 1:
                     self.assertEqual(ids[:2], [1, rows])
+
+
+class DataDigestTest(unittest.TestCase):
+    def test_mixed_digest_checks_payloads_paths_and_missing_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in ["json/items.json", "bin/items.bin", "messagepack/items.msgpack"]:
+                file = root / "out" / path
+                file.parent.mkdir(parents=True)
+                file.write_bytes(b"content")
+            original = data_digest(root, 1, "mixed")
+            file.write_bytes(b"other")
+            self.assertNotEqual(data_digest(root, 1, "mixed"), original)
+            file.write_bytes(b"content")
+            moved = file.rename(file.with_name("renamed.msgpack"))
+            self.assertNotEqual(data_digest(root, 1, "mixed"), original)
+            moved.unlink()
+            with self.assertRaises(SystemExit):
+                data_digest(root, 1, "mixed")
 
 
 class BenchmarkReportTest(unittest.TestCase):
@@ -55,7 +74,7 @@ class BenchmarkReportTest(unittest.TestCase):
 
     def test_rejects_mixed_or_incomplete_series(self):
         for changes in (dict(sample=0), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
-                        dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
+                        dict(output_format="bin"), dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
             with self.subTest(changes=changes):
                 original = self.records[0]
                 self.records[0] = dict(original, **changes)

@@ -18,8 +18,8 @@ use crate::data::typed_value::{
 };
 use crate::data::value_conversion::{json_value_to_scalar_cell_for_field, non_empty_row_value};
 use crate::data::{
-    DataRow, DataTable, DataValue, ResolvedRow, ResolvedTable, ResolvedValue, RowSource,
-    ValueSourceKind,
+    DataRow, DataTable, DataValue, ResolvedRow, ResolvedStruct, ResolvedTable, ResolvedValue,
+    RowSource, ValueSourceKind,
 };
 use crate::diagnostic::code::CF_DATA_SOURCE_SCHEMA_INVALID;
 use crate::meta::{
@@ -34,6 +34,7 @@ use std::{cell::OnceCell, collections::BTreeMap, sync::Arc};
 struct FieldPath {
     text: Arc<String>,
     children: OnceCell<Vec<(usize, FieldPath)>>,
+    elements: OnceCell<Box<[OnceCell<FieldPath>; 16]>>,
 }
 
 impl FieldPath {
@@ -41,7 +42,18 @@ impl FieldPath {
         Self {
             text: Arc::new(text),
             children: OnceCell::new(),
+            elements: OnceCell::new(),
         }
+    }
+
+    // Reuse the most common indices across rows without retaining a path
+    // for every element of an exceptionally long list.
+    fn element<'a>(&'a self, index: usize, fallback: &'a OnceCell<Self>) -> &'a Self {
+        self.elements
+            .get_or_init(Default::default)
+            .get(index)
+            .unwrap_or(fallback)
+            .get_or_init(|| Self::new(format!("{}[{index}]", self.text)))
     }
 
     fn children<'a, 'meta>(
@@ -455,20 +467,22 @@ fn resolve_active_fragments(
         if let Some(struct_type) = fragment.struct_type() {
             let value = resolve_struct_occurrence_value(fragment_context, struct_type)?
                 .unwrap_or_else(|| {
-                    fragment_context.computed_empty_object(DataValue::Struct(BTreeMap::new()))
+                    fragment_context
+                        .computed_empty_object(DataValue::Struct(ResolvedStruct::default()))
                 });
             resolved_row.push(value);
             continue;
         }
 
-        let mut fragment_object = BTreeMap::new();
+        let mut fragment_object = Vec::new();
         for (field, child) in path.children(&fragment.fields, context.target_tags) {
             if let Some(value) = resolve_field_value(context.value(child), field)? {
-                fragment_object.insert(field.meta.name.clone(), value);
+                fragment_object.push(value);
             }
         }
-        resolved_row
-            .push(fragment_context.computed_empty_object(DataValue::Struct(fragment_object)));
+        resolved_row.push(fragment_context.computed_empty_object(DataValue::Struct(
+            ResolvedStruct::new(&path.text, fragment_object),
+        )));
     }
     Ok(())
 }

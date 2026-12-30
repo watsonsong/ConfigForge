@@ -37,8 +37,8 @@ pub use self::model::{
 pub use self::plan::SourceReadPlan;
 pub use self::plan::{DataLoadPlan, DataProvider, DataSourceLayout, DataSourcePlan};
 pub use self::resolved::{
-    ArrayElementValue, ColorValue, DataValue, ResolvedRow, ResolvedTable, ResolvedValue,
-    ScalarValue, ValueSourceKind, ValueSourceTrace, VectorValue,
+    ArrayElementValue, ColorValue, DataValue, ResolvedRow, ResolvedStruct, ResolvedTable,
+    ResolvedValue, ScalarValue, ValueSourceKind, ValueSourceTrace, VectorValue,
 };
 pub use self::resolver::DataResolver;
 

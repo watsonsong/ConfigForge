@@ -69,7 +69,7 @@ pub(super) fn export_meta_and_data_tasks(
         .iter()
         .all(|task| task.requirements.accepts_scalar_rows)
     {
-        crate::validation::validate_named_export
+        crate::validation::validate_batched_export
     } else {
         validate_target_for_export
     };

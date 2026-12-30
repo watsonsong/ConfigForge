@@ -53,7 +53,7 @@ impl ArtifactGenerator for MessagePackDataExporter {
     }
 
     fn requirements(&self) -> GeneratorRequirements {
-        GeneratorRequirements::named_data()
+        GeneratorRequirements::batched_data()
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {

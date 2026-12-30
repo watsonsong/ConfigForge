@@ -602,7 +602,7 @@ fn temp_commit_write_mode_builds_artifacts() {
 }
 
 #[test]
-fn large_named_exports_match_mixed_target_and_preserve_files_on_late_error() {
+fn large_batched_exports_match_full_target_and_preserve_files_on_late_error() {
     use std::fmt::Write;
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -630,9 +630,9 @@ fn large_named_exports_match_mixed_target_and_preserve_files_on_late_error() {
         type = "string"
     "#,
     );
-    for target in ["named", "mixed"] {
+    for target in ["batched", "full"] {
         writeln!(config, "[[targets]]\nname = \"{target}\"").unwrap();
-        for format in ["json", "msgpack"] {
+        for format in ["json", "msgpack", "bin"] {
             writeln!(
                 config,
                 r#"
@@ -644,37 +644,45 @@ fn large_named_exports_match_mixed_target_and_preserve_files_on_late_error() {
             .unwrap();
         }
     }
+    // The report forces full resolution for the second target.
     config.push_str(
         r#"
         [[targets.exports]]
-        type = "bin"
-        output = "out/binary"
+        type = "validation_report"
+        output = "out/report"
     "#,
     );
     fs::write(&project, config).unwrap();
     let project = project.to_str().unwrap();
-    let args = ["--project", project, "--target", "named"];
+    let args = ["--project", project, "--target", "batched"];
     run_config_forge_success(&args);
-    run_config_forge_success(&["--project", project, "--target", "mixed"]);
-    let named = root.join("out/named");
-    let before = collect_file_tree(&named);
-    assert_eq!(before.len(), 2);
-    assert_eq!(before, collect_file_tree(&root.join("out/mixed")));
+    run_config_forge_success(&["--project", project, "--target", "full"]);
+    let batched = root.join("out/batched");
+    let before = collect_file_tree(&batched);
+    assert_eq!(before.len(), 3);
+    assert_eq!(before, collect_file_tree(&root.join("out/full")));
     let modified = || {
         before
             .keys()
-            .map(|k| fs::metadata(named.join(k)).unwrap().modified().unwrap())
+            .map(|k| fs::metadata(batched.join(k)).unwrap().modified().unwrap())
             .collect::<Vec<_>>()
     };
     let times = modified();
-    input.push_str("bad,invalid\n");
-    fs::write(&csv, input).unwrap();
-    Command::cargo_bin("config-forge")
-        .unwrap()
-        .args(args)
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("CF_DATA_INVALID_TYPE"));
-    assert_eq!(before, collect_file_tree(&named));
-    assert_eq!(times, modified());
+    for (row, code) in [
+        ("bad,invalid", "CF_DATA_INVALID_TYPE"),
+        (
+            "9007199254740992,unsafe",
+            "CF_GENERATOR_UNSUPPORTED_DATA_INPUT",
+        ),
+    ] {
+        fs::write(&csv, format!("{input}{row}\n")).unwrap();
+        Command::cargo_bin("config-forge")
+            .unwrap()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(code));
+        assert_eq!(before, collect_file_tree(&batched));
+        assert_eq!(times, modified());
+    }
 }

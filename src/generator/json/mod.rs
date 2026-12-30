@@ -45,7 +45,7 @@ impl ArtifactGenerator for JsonDataExporter {
     }
 
     fn requirements(&self) -> GeneratorRequirements {
-        GeneratorRequirements::named_data()
+        GeneratorRequirements::batched_data()
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {
@@ -150,7 +150,7 @@ mod tests {
     fn verified_batches_match_full_json_and_messagepack_with_original_spellings() {
         use super::{ExportTableView, write_named_table};
         use crate::validation::{
-            TargetValidation, validate_named_export, validate_target_for_export,
+            TargetValidation, validate_batched_export, validate_target_for_export,
         };
 
         let meta = MetaModel::from_toml_str(
@@ -190,7 +190,7 @@ mod tests {
             panic!("invalid reference")
         };
         let TargetValidation::Valid(compact) =
-            validate_named_export(&linked, &assets, &tags, &data, &pool).unwrap()
+            validate_batched_export(&linked, &assets, &tags, &data, &pool).unwrap()
         else {
             panic!("invalid batches")
         };

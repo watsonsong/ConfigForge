@@ -56,7 +56,7 @@ impl ArtifactGenerator for BinaryDataExporter {
     }
 
     fn requirements(&self) -> GeneratorRequirements {
-        GeneratorRequirements::meta_and_data()
+        GeneratorRequirements::batched_data()
     }
 
     fn plan_artifacts(&self, input: &GeneratorCommonInput<'_>) -> Result<Vec<std::path::PathBuf>> {

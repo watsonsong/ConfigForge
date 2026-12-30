@@ -18,6 +18,8 @@ CASES = {
     "regular": (10, 1000, 30),
     "text": (10, 1000, 12),
     "nested": (5, 2000, 12),
+    "nested-large": (4, 25000, 12),
+    "lists": (4, 25000, 25),
     "short-default": (5, 2000, 12),
     "long-default": (5, 2000, 12),
     "medium": (100, 1000, 3),
@@ -33,17 +35,21 @@ CASES = {
 }
 
 
-def generate(root, case, tables, rows, width, rules="all", interleave=False):
+def data_formats(output_format):
+    return ["json", "bin", "messagepack"] if output_format == "mixed" else [output_format or "json"]
+
+
+def generate(root, case, tables, rows, width, rules="all", interleave=False, output_format=None):
     data = root / "data"
     data.mkdir()
     meta = ['[project]', 'name = "bench"', 'input = "data"',
             '[[targets]]', 'name = "bench"']
-    formats = ["json"]
+    formats = data_formats(output_format)
     if case == "multi":
         formats.extend(["bin", "messagepack", "rust", "typescript"])
     for fmt in formats:
         meta.extend(['[[targets.exports]]', f'type = "{fmt}"', f'output = "out/{fmt}"'])
-    if case in ("nested", "short-default", "long-default"):
+    if case in ("nested", "nested-large", "lists", "short-default", "long-default"):
         generate_trace_inputs(data, meta, case, tables, rows, width)
     else:
         generate_scalar_inputs(data, meta, case, tables, rows, width, rules, interleave)
@@ -58,12 +64,18 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
     names = ["id"] + [f"attr{i}" for i in range(width - 1)]
     text = "道具示例_" + "x" * 40
     suffix = [""] * (width - 1)
-    if case == "nested":
+    if case in ("nested", "nested-large"):
         meta.extend(['[[structs]]', 'name = "Stats"'])
         for field in names[1:]:
             meta.extend(['[[structs.fields]]', f'name = "{field}"', 'type = "string"'])
         suffix = [json.dumps(dict.fromkeys(names[1:], text), ensure_ascii=False)]
         names = ["id", "stats"]
+    elif case == "lists":
+        meta.extend(['[[structs]]', 'name = "Item"', '[[structs.fields]]', 'name = "id"',
+                     'type = "int"', '[[structs.fields]]', 'name = "name"', 'type = "string"'])
+        names = ["id", "values", "items"]
+        suffix = [json.dumps(list(range(16))),
+                  json.dumps([dict(id=i, name=text) for i in range(4)], ensure_ascii=False)]
     for i in range(tables):
         name = f"items{i}"
         meta.extend(['[[tables]]', f'name = "{name}"', f'sources = [{{ path = "{name}.csv" }}]'])
@@ -71,8 +83,10 @@ def generate_trace_inputs(data, meta, case, tables, rows, width):
             meta.extend(['[[tables.fields]]', f'name = "{field}"'])
             if field == "id":
                 meta.append('type = "int"')
-            elif case == "nested":
+            elif case in ("nested", "nested-large"):
                 meta.append('type = "Stats"')
+            elif case == "lists":
+                meta.append('type = "int[]"' if field == "values" else 'type = "Item[]"')
             elif case == "short-default":
                 meta.extend(['type = "int"', 'default = 1'])
             else:
@@ -218,6 +232,21 @@ def snapshot_digest(snapshot):
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
 
+def data_digest(root, tables, output_format):
+    out = root / "out"
+    hashes = {}
+    for fmt in data_formats(output_format):
+        suffix = "msgpack" if fmt == "messagepack" else fmt
+        files = list((out / fmt).glob(f"*.{suffix}"))
+        if len(files) != tables:
+            raise SystemExit(f"Unexpected {fmt} output count")
+        for path in files:
+            hashes[path.relative_to(out).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if len(hashes) != sum(p.is_file() for p in out.rglob("*")):
+        raise SystemExit("Unexpected extra output")
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=CASES)
@@ -227,6 +256,8 @@ def main():
     parser.add_argument("--jobs", type=int, nargs="+", default=[1, 4])
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--output-format", choices=["json", "bin", "messagepack", "mixed"],
+                        help="Select data formats and verify published outputs across samples and binaries")
     parser.add_argument("--verify-json", action="store_true",
                         help="Check JSON paths and contents across jobs and samples outside the CLI timer")
     parser.add_argument("--rss-ms", type=int, default=0,
@@ -240,12 +271,16 @@ def main():
     parser.add_argument("--publication-updates", type=int, metavar="N",
                         help="Medium/Heavy/publication: run new, unchanged, then update N tables")
     parser.add_argument("--dry-run", action="store_true",
-                        help="Medium/Heavy only: exercise validation and serialization without publishing")
+                        help="Exercise validation and serialization without publishing")
     args = parser.parse_args()
+    if args.output_format and (args.verify_json or args.publication_updates is not None
+                               or args.case in ("errors", "multi", "publication")):
+        parser.error("--output-format requires an ordinary data build without --verify-json")
     if args.verify_json and (args.dry_run or args.case == "errors"):
         parser.error("--verify-json requires a build that publishes JSON")
-    if args.dry_run and (args.case not in ("medium", "heavy") or args.publication_updates is not None):
-        parser.error("--dry-run requires medium or heavy without --publication-updates")
+    if args.dry_run and (args.publication_updates is not None or args.case == "unchanged"
+                         or (not args.output_format and args.case not in ("medium", "heavy"))):
+        parser.error("--dry-run requires medium, heavy or --output-format without updates or unchanged")
     if (args.heavy_rules or args.heavy_shape or args.interleave_ids) and args.case != "heavy":
         parser.error("heavy options require heavy")
     if args.heavy_shape and min(args.heavy_shape) < 1:
@@ -272,11 +307,12 @@ def main():
     verified = {}
     for sample in range(args.repeat):
         for jobs in args.jobs:
-            reference = verified if args.verify_json else {}
+            reference = verified if args.verify_json or args.output_format else {}
             for binary in (binaries if sample % 2 == 0 else reversed(binaries)):
                 with tempfile.TemporaryDirectory() as directory:
                     root = Path(directory).resolve()
-                    size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all", args.interleave_ids)
+                    size = generate(root, args.case, tables, rows, width, args.heavy_rules or "all",
+                                    args.interleave_ids, args.output_format)
                     iterations = 3 if updates else (2 if args.case == "unchanged" else 1)
                     changed_tables = set()
                     previous = {}
@@ -295,7 +331,14 @@ def main():
                             metrics["heavy_rules"] = args.heavy_rules or "all"
                             if args.interleave_ids:
                                 metrics["interleave_ids"] = True
-                        if args.verify_json or updates or (
+                        if args.output_format:
+                            metrics["output_format"] = args.output_format
+                        if args.output_format and not args.dry_run:
+                            digest = data_digest(root, tables, args.output_format)
+                            metrics["artifacts_sha256"] = digest
+                            if digest != reference.setdefault(iteration, digest):
+                                raise SystemExit(f"Outputs differ at jobs={jobs}, sample={sample}, iteration={iteration}")
+                        elif args.verify_json or updates or (
                             args.baseline_binary and not args.dry_run and args.case not in ("multi", "errors")
                         ):
                             snapshot = json_snapshot(root, tables)

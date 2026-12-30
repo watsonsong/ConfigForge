@@ -1,13 +1,11 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeMap;
-
 use crate::{
     Result,
     data::{
-        ArrayElementValue, ColorValue, DataValue, ExportTableView, ResolvedValue, ScalarValue,
-        VectorValue,
+        ArrayElementValue, ColorValue, DataValue, ExportTableView, ResolvedStruct, ResolvedValue,
+        ScalarValue, VectorValue,
     },
     meta::{
         EnumMeta, LinkedField, LinkedFieldMeta, LinkedFragmentMeta, LinkedStructType,
@@ -59,6 +57,9 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
     }
 
     fn write_collection(&mut self, table: &ExportTableView<'_, '_>) -> Result<()> {
+        if table.has_verified_scalars() {
+            return self.write_verified_scalars(table);
+        }
         let rows = table.resolved_rows()?;
         write_varuint(self.out, rows.len() as u64)?;
         for (visible, row) in rows {
@@ -69,6 +70,45 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
                     .row_source(visible.row_index)
                     .map(|source| &source.fragments),
             )?;
+        }
+        Ok(())
+    }
+
+    // Batch validation proved exact key and text equality, including presence.
+    // Parse in schema order and keep the standard wire and range checks.
+    fn write_verified_scalars(&mut self, table: &ExportTableView<'_, '_>) -> Result<()> {
+        let fields = self
+            .table_meta
+            .fields
+            .iter()
+            .filter(|field| table.is_field_visible(&field.meta.name))
+            .collect::<Vec<_>>();
+        write_varuint(self.out, table.visible_rows.len() as u64)?;
+        for visible in &table.visible_rows {
+            let row = &table.table.rows[visible.row_index];
+            write_optional_bitmap(
+                self.out,
+                fields
+                    .iter()
+                    .map(|field| PresenceSlot::field(field, row.contains_key(&field.meta.name))),
+            )?;
+            for &field in &fields {
+                let name = &field.meta.name;
+                if let Some(text) = row.get(name) {
+                    let scalar = crate::data::typed_value::parse_scalar_field_value(
+                        &table.table.name,
+                        visible.row_index + 1,
+                        name,
+                        field,
+                        text,
+                    )?;
+                    self.write_scalar(
+                        field.primitive_type().expect("verified primitive"),
+                        &scalar,
+                        name,
+                    )?;
+                }
+            }
         }
         Ok(())
     }
@@ -127,24 +167,23 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
         values: &crate::data::ResolvedRow,
         active_fragments: Option<&Vec<String>>,
     ) -> Result<()> {
+        let tags = self.target_tags;
         let fields = self
             .table_meta
             .fields
             .iter()
-            .filter(|field| field.meta.is_exported_for(self.target_tags))
-            .collect::<Vec<_>>();
+            .filter(|field| field.meta.is_exported_for(tags));
         let fragments = self
             .table_meta
             .fragments
             .iter()
-            .filter(|fragment| fragment.meta.is_exported_for(self.target_tags))
-            .collect::<Vec<_>>();
+            .filter(|fragment| fragment.meta.is_exported_for(tags));
         let presence_slots = fields
-            .iter()
+            .clone()
             .map(|field| PresenceSlot::field(field, values.contains_key(&field.meta.name)))
             .chain(
                 fragments
-                    .iter()
+                    .clone()
                     .map(|fragment| PresenceSlot::fragment(fragment, values, active_fragments)),
             );
         write_optional_bitmap(self.out, presence_slots)?;
@@ -215,17 +254,17 @@ impl<'a, 'meta, W: BinaryWriteTarget> BinaryEncoder<'a, 'meta, W> {
     fn write_record(
         &mut self,
         fields: &[LinkedFieldMeta<'meta>],
-        values: &BTreeMap<String, ResolvedValue>,
+        values: &ResolvedStruct,
         context: &str,
     ) -> Result<()> {
+        let tags = self.target_tags;
         let visible_fields = fields
             .iter()
-            .filter(|field| field.meta.is_exported_for(self.target_tags))
-            .collect::<Vec<_>>();
+            .filter(|field| field.meta.is_exported_for(tags));
         write_optional_bitmap(
             self.out,
             visible_fields
-                .iter()
+                .clone()
                 .map(|field| PresenceSlot::field(field, values.contains_key(&field.meta.name))),
         )?;
         for field in visible_fields {

@@ -76,7 +76,7 @@ fn compare(data: &DataSet) -> ValidationReport {
         .build()
         .unwrap();
     let full = validate_target_for_export(&linked, &assets, &tags, data, &pool).unwrap();
-    let candidate = validate_named_export(&linked, &assets, &tags, data, &pool).unwrap();
+    let candidate = validate_batched_export(&linked, &assets, &tags, data, &pool).unwrap();
     match (full, candidate) {
         (TargetValidation::Valid(expected), TargetValidation::Valid(actual)) => {
             assert!(
