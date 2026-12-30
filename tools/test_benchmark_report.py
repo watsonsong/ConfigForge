@@ -83,6 +83,9 @@ class BenchmarkReportTest(unittest.TestCase):
                                         for name in STAGES]))
                 for i in reversed(range(6)) for jobs in (4, 1)
             ]
+            if case == "heavy":
+                for record in self.records:
+                    record["heavy_rules"] = "all"
             self.file = self.directory / f"{case}.jsonl"
             self.save()
 
@@ -92,13 +95,26 @@ class BenchmarkReportTest(unittest.TestCase):
     def collect(self):
         return collect(self.directory, "rev", "cpu", "rustc")
 
+    def test_rules_are_explicit_and_heavy_only(self):
+        path = self.directory / "heavy.jsonl"
+        records = list(map(json.loads, path.read_text().splitlines()))
+        for value in (None, "partial", ""):
+            records[0]["heavy_rules"] = value
+            path.write_text("\n".join(map(json.dumps, records)))
+            with self.assertRaises(ValueError):
+                self.collect()
+        del records[0]["heavy_rules"]
+        path.write_text("\n".join(map(json.dumps, records)))
+        with self.assertRaises(ValueError):
+            self.collect()
+
     def test_preserves_warmup_and_sample_order_by_job(self):
         samples = self.collect()["samples"]["ten-million"]
         self.assertEqual(samples["4"]["peak_rss_bytes"], list(range(400, 406)))
         self.assertEqual(samples["1"]["validate_data_ms"], list(range(6)))
 
     def test_rejects_mixed_or_incomplete_series(self):
-        for changes in (dict(sample=0), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
+        for changes in (dict(sample=0), dict(heavy_rules="all"), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
                         dict(output_format="bin"), dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
             with self.subTest(changes=changes):
                 original = self.records[0]

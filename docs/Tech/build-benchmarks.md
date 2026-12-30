@@ -539,3 +539,5 @@ cargo test --lib million_row_index_profile -- --ignored --nocapture
 | shared / separate | 两个前缀和索引，分别用相同键列或等值的不同键列构建。核对第二个索引的总权重，再用第一个索引执行同一批单抽 |
 
 同一机器上比较同类场景。前缀和应结合查询次数、额外建表时间和内存预算评估。共享收益以 shared 和 separate 的差异衡量。不要用连续整数的结果推断稀疏键表现。
+
+The public report requires `heavy_rules` set to `all` on every heavy sample. Other workloads must omit it. Regenerate incomplete samples before aggregation.

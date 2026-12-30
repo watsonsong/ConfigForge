@@ -25,7 +25,7 @@ def collect(directory, revision, cpu, rustc):
         for record in sorted(records, key=lambda r: r["sample"]):
             if (record["case"] != case or record["iteration"] != 0
                     or (record["tables"], record["rows"], record["width"]) != CASES[case]
-                    or record.get("heavy_rules", "all") != "all" or record.get("interleave_ids")
+                    or (record.get("heavy_rules") != "all" if case == "heavy" else "heavy_rules" in record) or record.get("interleave_ids")
                     or any(k in record for k in ("variant", "output_format", "phase", "dry_run", "rss_interval_ms"))):
                 raise ValueError(f"{case}: unexpected workload or measurement mode")
             for field in ("binary_sha256", "artifacts_sha256"):
