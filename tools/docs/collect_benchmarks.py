@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 sys.path.insert(0, str(ROOT / "tools"))
-from benchmark import unique_object, validate_trace
+from benchmark import check_iteration, criterion_sample, unique_object, validate_trace
 
 
 def excel(path, case):
@@ -27,9 +27,9 @@ def excel(path, case):
         raise ValueError(f"Wrong workbook or sample count in {path}")
     samples = []
     for r in runs:
+        check_iteration(r)
         key = r["sample"], r["variant"], r["phase"]
         if (key not in expected or type(r["sample"]) is not int
-                or type(r["iteration"]) is not int or r["iteration"] != int(r["phase"] == "rebuild")
                 or type(r["artifacts"]) is not int
                 or any(type(r[k]) is not int or r[k] < 0 for k in ("stderr_bytes", "report_bytes"))
                 or any(v is not None and (type(v) is not int or v < 0)
@@ -61,12 +61,7 @@ CRITERION_CASES = {
 def criterion(directory):
     micro = {}
     for path in sorted((directory).glob("*/*/new/sample.json")):
-        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-        for field in ("times", "iters"):
-            if (not isinstance(data[field], list) or len(data[field]) != 30
-                    or not all(type(x) in (int, float) and math.isfinite(x) and x > 0
-                               and (field != "iters" or int(x) == x) for x in data[field])):
-                raise ValueError(f"Invalid Criterion samples in {path}")
+        data = criterion_sample(path)
         key = "/".join(path.parts[-4:-2])
         if key in micro:
             raise ValueError(f"Duplicate Criterion case: {key}")

@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -186,6 +187,29 @@ def trace_us(record, field="duration"):
     if type(value) is not int or value < 0:
         raise ValueError(f"expected nonnegative integer trace {key}")
     return value
+
+
+def criterion_sample(path, modes=("Flat", "Linear")):
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    if (not isinstance(data, dict) or set(data) != {"sampling_mode", "times", "iters"}
+            or data["sampling_mode"] not in modes):
+        raise ValueError(f"invalid Criterion metadata in {path}")
+    for field in ("times", "iters"):
+        values = data[field]
+        if (not isinstance(values, list) or len(values) != 30
+                or not all(type(x) in (int, float) and math.isfinite(x) and x > 0
+                           and (field != "iters" or int(x) == x) for x in values)):
+            raise ValueError(f"invalid Criterion samples in {path}")
+    return data
+
+
+def check_iteration(record):
+    phase = record.get("phase")
+    expected = {None: 0, "new": 0, "rebuild": 1, "unchanged": 1, "updated": 2}
+    if (not isinstance(phase, (str, type(None))) or phase not in expected
+            or type(record.get("iteration")) is not int or record["iteration"] != expected[phase]
+            or type(record.get("sample")) is not int or record["sample"] < 0):
+        raise ValueError("invalid sample or phase iteration")
 
 
 def unique_object(pairs):

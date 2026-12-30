@@ -554,3 +554,5 @@ publication_write、publication_sync 和 publication_prepare 可按批次出现�
 公开工作簿采样与常规报告共用完整 Trace 校验。每组 24 个样本必须具有正耗时、有效峰值内存和一致的构建标识。Criterion 必须完整覆盖 collect_benchmarks.py 中登记的 18 个用例。增删基准时同步更新登记表与公开样本，缺项或未知项均拒绝发布。每项的 30 对采样要求耗时为正、迭代次数为正整数。
 
 公开工作簿报告严格核对 benchmark_projects.py 的输出字段。每个变体包含六组配对样本，new 的 iteration 为 0，rebuild 为 1。缺失、多余或不一致的字段均拒绝。
+
+自动对照也验证迭代序号，单轮与 new 为 0，rebuild 或 unchanged 为 1，updated 为 2。GameConfig 另核对环境、夹具和输入摘要、跨秒标记及文档重写次数。公开 Criterion 接受 Flat、Linear，自动对照只用 Flat。每组要求 30 对正有限用时和正整数迭代次数，拒绝重复键。

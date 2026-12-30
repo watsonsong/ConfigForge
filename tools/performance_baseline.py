@@ -3,6 +3,7 @@
 """Build a platform-local reference from independent paired GameConfig runs."""
 import argparse
 import json
+from benchmark import unique_object
 from pathlib import Path
 import re
 from statistics import median
@@ -84,11 +85,11 @@ if __name__ == "__main__":
     parser.add_argument("--reference", type=Path, help="compare only a matching platform and project")
     parser.add_argument("logs", type=Path, nargs="+")
     args = parser.parse_args()
-    batches = [[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    batches = [[json.loads(line, object_pairs_hook=unique_object) for line in path.read_text(encoding="utf-8").splitlines()]
                for path in args.logs]
     if not all(batches) or any(batch in batches[:i] for i, batch in enumerate(batches)):
         parser.error("expected independent nonempty logs")
     result = summarize(batches, args.runner)
     if args.reference:
-        result["ratios"] = compare(result, json.loads(args.reference.read_text(encoding="utf-8")))
+        result["ratios"] = compare(result, json.loads(args.reference.read_text(encoding="utf-8"), object_pairs_hook=unique_object))
     print(json.dumps(result, indent=2, allow_nan=False))

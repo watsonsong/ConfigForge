@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from benchmark import trace_us
+from benchmark import trace_us, criterion_sample, check_iteration, unique_object
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
@@ -67,21 +67,15 @@ def build(root, work):
 
 
 def compare_case(case, reverse):
-    def load(label, filename):
-        return json.loads((case / label / filename).read_text())
-
     def mean(label):
-        data = load(label, "sample.json")
-        if data["sampling_mode"] != "Flat" or any(len(data[k]) != 30 for k in ("times", "iters")):
-            raise ValueError(f"incomplete Criterion samples in {case}")
-        if not all(math.isfinite(n) and n > 0 for k in ("times", "iters") for n in data[k]):
-            raise ValueError("invalid sample")
+        data = criterion_sample(case / label / "sample.json", modes=("Flat",))
         return statistics.mean(t / n for t, n in zip(data["times"], data["iters"]))
 
     a, b = mean("reference"), mean("new")
-    interval = load("change", "estimates.json")["mean"]["confidence_interval"]
+    interval = json.loads((case / "change" / "estimates.json").read_text(), object_pairs_hook=unique_object)["mean"]["confidence_interval"]
     lo, hi = interval["lower_bound"], interval["upper_bound"]
-    if interval["confidence_level"] != 0.95 or not -1 < lo <= hi < math.inf:
+    if (interval["confidence_level"] != 0.95 or any(type(x) not in (int, float) for x in (lo, hi))
+            or not -1 < lo <= hi < math.inf):
         raise ValueError("invalid confidence interval")
     if reverse:
         a, b = b, a
@@ -152,7 +146,18 @@ def publication_stats(group, variant):
 
 
 def cli_series(records, phases, hashes=None, *, game=False):
-    if hashes is not None and any(r["binary_sha256"] != hashes[r["variant"]] or r["jobs"] != 4
+    if not records or any(not isinstance(r, dict) for r in records):
+        raise ValueError("missing CLI records")
+    if any(r.get("case") != records[0].get("case") for r in records):
+        raise ValueError("mixed CLI cases")
+    for r in records:
+        check_iteration(r)
+        if (not re.fullmatch("[a-f0-9]{64}", r.get("artifacts_sha256", ""))
+                or any(type(r.get(k)) is not int or r[k] <= 0 for k in ("input_bytes", "artifacts", "artifact_bytes"))
+                or type(r["seconds"]) not in (int, float) or type(r["peak_rss_bytes"]) is not int):
+            raise ValueError("invalid CLI measurement")
+    if hashes is not None and any(r.get("variant") not in hashes or r.get("binary_sha256") != hashes[r["variant"]]
+                                  or type(r.get("jobs")) is not int or r["jobs"] != 4
                                   for r in records):
         raise ValueError("unexpected CLI identity or worker count")
     results = {}
@@ -160,6 +165,15 @@ def cli_series(records, phases, hashes=None, *, game=False):
     if len(records) != 2 * (pairs + 1) * len(phases):
         raise ValueError("unexpected number of CLI samples")
     if game:
+        machine = records[0].get("machine")
+        if (not isinstance(machine, dict)
+                or not all(isinstance(machine.get(k), str) and machine[k].strip()
+                           for k in ("system", "release", "arch", "timer"))
+                or machine.get("memory") not in ("peak_rss", "peak_working_set")
+                or type(machine.get("cores")) is not int or machine["cores"] <= 0
+                or not re.fullmatch("[a-f0-9]{64}", machine.get("fixture_sha256", ""))
+                or not re.fullmatch("[a-f0-9]{64}", records[0].get("input_sha256", ""))):
+            raise ValueError("invalid GameConfig inputs or machine")
         if any(r.get("machine") != records[0].get("machine") or r["case"] != "game-config"
                or r["input_sha256"] != records[0]["input_sha256"]
                for r in records):
@@ -187,7 +201,8 @@ def cli_series(records, phases, hashes=None, *, game=False):
                 raise ValueError("failed build stage")
         if group[0]["case"] in ("docs", "game-config"):
             for r in group:
-                if not r["cross_second"] or not 0 <= r["document_rewrites"] <= 2:
+                if (r.get("cross_second") is not True or type(r.get("document_rewrites")) is not int
+                        or not 0 <= r["document_rewrites"] <= 2):
                     raise ValueError("invalid cross-second documentation sample")
                 if r["variant"] == "candidate" and r["document_rewrites"]:
                     raise ValueError("unexpected document rewrite")
@@ -241,7 +256,7 @@ def cli(before, after, output, hashes, selected=None, *, game_config=None):
             subprocess.run([sys.executable, ROOT / "tools" / script, *args, "--jobs", "4", "--repeat", repeats,
                             "--baseline-binary", before["cli"], "--binary", after["cli"]],
                            check=True, stdout=stream)
-        results[name] = cli_series([json.loads(line) for line in log.read_text().splitlines()], phases, hashes, game=game)
+        results[name] = cli_series([json.loads(line, object_pairs_hook=unique_object) for line in log.read_text().splitlines()], phases, hashes, game=game)
     return results
 
 

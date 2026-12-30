@@ -126,6 +126,10 @@ class BenchmarkReportTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps(data))
         self.assertEqual(criterion(self.directory), cases)
+        path.write_text(json.dumps(dict(data, sampling_mode="Unknown")))
+        with self.assertRaises(ValueError):
+            criterion(self.directory)
+        path.write_text(json.dumps(data))
         path = self.directory / "rules/combined"
         with self.assertRaises(ValueError):
             criterion(self.directory / "rules")

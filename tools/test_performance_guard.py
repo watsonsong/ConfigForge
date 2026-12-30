@@ -67,6 +67,21 @@ class PerformanceTests(unittest.TestCase):
             self.assertAlmostEqual(item["ratio"], 1.2)
             self.assertAlmostEqual(item["lower"], 1 / 0.9 - 1)
             self.assertAlmostEqual(item["upper"], 1 / 0.75 - 1)
+            estimates = root / "change/estimates.json"
+            for invalid in (dict(lower_bound=False, upper_bound=1), dict(lower_bound=-1),
+                            dict(upper_bound=float("inf")), dict(confidence_level=0.90)):
+                estimates.write_text(json.dumps(dict(mean=dict(confidence_interval=dict(interval, **invalid)))))
+                with self.assertRaises(ValueError):
+                    compare_case(root, False)
+            estimates.write_text(json.dumps(dict(mean=dict(confidence_interval=interval))))
+            for bad in (dict(iters=[1.5]*30), dict(times=[True]*30), dict(sampling_mode="Linear"),
+                        dict(extra=True)):
+                path.write_text(json.dumps(dict(data, **bad)))
+                with self.assertRaises(ValueError):
+                    compare_case(root, False)
+            path.write_text('{"iters": [],' + json.dumps(data)[1:])
+            with self.assertRaises(ValueError):
+                compare_case(root, False)
             data["iters"].pop()
             path.write_text(json.dumps(data))
             with self.assertRaises(ValueError):
@@ -74,7 +89,7 @@ class PerformanceTests(unittest.TestCase):
 
     def test_cli_warmup_integrity_and_alert(self):
         pair = ("baseline", "candidate")
-        rows = [dict(case="deep", sample=i, variant=v, input_bytes=999, artifacts=3,
+        rows = [dict(case="deep", iteration=0, sample=i, variant=v, input_bytes=999, artifacts=3,
                      artifact_bytes=200, artifacts_sha256="a" * 64, peak_rss_bytes=200,
                      seconds=2 if (v == "candidate") == bool(i) else 1,
                      trace=dict(stages=[dict(status="succeeded")]))
@@ -99,7 +114,7 @@ class PerformanceTests(unittest.TestCase):
 
     def test_cross_second_docs_publication_excludes_warmup_and_parent(self):
         pair = ("baseline", "candidate")
-        rows = [dict(case="docs", phase="rebuild", sample=i, variant=v, cross_second=True,
+        rows = [dict(case="docs", phase="rebuild", iteration=1, sample=i, variant=v, cross_second=True,
                      document_rewrites=2 if v == "baseline" else 0,
                      input_bytes=344, artifacts=4, artifact_bytes=90,
                      artifacts_sha256="a" * 64, peak_rss_bytes=200, seconds=1,
@@ -123,8 +138,10 @@ class PerformanceTests(unittest.TestCase):
     def test_game_gate_checks_paired_tails_and_publication(self):
         stages = [dict(name="finish_artifacts", duration_us=2000, status="succeeded")]
         pair = ("baseline", "candidate")
-        rows = [dict(case="game-config", phase="rebuild", sample=i, variant=v,
-                     input_sha256="in", artifacts_sha256="out", input_bytes=1,
+        rows = [dict(case="game-config", phase="rebuild", iteration=1, sample=i, variant=v,
+                     machine=dict(system="macOS", release="1", arch="arm64", timer="clock", cores=4,
+                                  memory="peak_rss", fixture_sha256="c"*64),
+                     input_sha256="d"*64, artifacts_sha256="a"*64, input_bytes=1,
                      artifact_bytes=8, artifacts=1, cross_second=True, document_rewrites=0,
                      seconds=1 if v == "baseline" else (1.5 if i >= 9 else 1.05),
                      peak_rss_bytes=100 if v == "baseline" else 120,
@@ -133,6 +150,13 @@ class PerformanceTests(unittest.TestCase):
         def run():
             return cli_series(rows, ("rebuild",), game=True)
 
+        for key, value in (("iteration", 99), ("iteration", True), ("machine", None),
+                           ("document_rewrites", False), ("sample", False)):
+            original = rows[0][key]
+            rows[0][key] = value
+            with self.assertRaises(ValueError):
+                run()
+            rows[0][key] = original
         series = run()
         self.assertFalse(series["rebuild/seconds"]["alert"])
         self.assertTrue(series["rebuild/peak_rss_bytes"]["alert"])
@@ -143,7 +167,7 @@ class PerformanceTests(unittest.TestCase):
         rows[-1]["input_sha256"] = "different"
         with self.assertRaisesRegex(ValueError, "inputs"):
             run()
-        rows[-1]["input_sha256"] = "in"
+        rows[-1]["input_sha256"] = "d"*64
         rows[-1]["trace"] = dict(stages=stages + [dict(name="publication_journal")])
         with self.assertRaisesRegex(ValueError, "transaction"):
             run()

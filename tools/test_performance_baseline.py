@@ -17,7 +17,7 @@ def batch():
                 if phase != "rebuild":
                     names.append("publication_journal")
                 stages = [dict(name=name, status="succeeded", duration_us=1) for name in names]
-                rows.append(dict(case="game-config", sample=sample, phase=phase, variant=variant,
+                rows.append(dict(case="game-config", sample=sample, iteration=PHASES.index(phase), phase=phase, variant=variant,
                                  trace=dict(stages=stages), machine=machine, jobs=4, input_bytes=100,
                                  input_sha256="1"*64, binary_sha256=variant[0]*64, artifacts=91,
                                  artifact_bytes=32, artifacts_sha256=("d" if phase == "updated" else "e")*64,
