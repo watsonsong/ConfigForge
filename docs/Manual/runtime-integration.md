@@ -1,5 +1,7 @@
 # 客户端与服务端接入
 
+接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按包内 README 选择语言和格式。运行示例无需另装 Runtime。复制对应的 `runtime/<语言>/` 目录，保留模块间的相对路径。Lua 直接加载生成的表。
+
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件，解压到含 `examples.json` 的目录。在 `cases/` 和 `standard/` 所在目录执行。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，或在命令末尾加 `--cli 路径`。每次用新的输出目录，省略 `--output` 可临时运行。任选一种语言即可。
 
 ### 从单表到关联查询

@@ -64,7 +64,7 @@ jobs:
           pattern: 'config-forge-*'
           path: downloads
           merge-multiple: true
-      - name: Verify nine assets and generate SHA256SUMS
+      - name: Verify ten assets and generate SHA256SUMS
         run: python3 tools/distribution/release.py verify downloads
       - uses: actions/upload-artifact@v7
         with:

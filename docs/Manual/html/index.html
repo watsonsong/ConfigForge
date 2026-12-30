@@ -9492,6 +9492,7 @@ toast_offset.y<span class="hljs-punctuation">,</span><span class="hljs-number">2
 <p>Lua 表沿用自然有符号整数的数字输出，32 位整数输出数字，<code>uint</code>、<code>int64</code>、<code>uint64</code> 输出十进制字符串以避免浮点截断。读取无损 64 位值时应使用支持相应范围的整数库。</p>
 </article>
 <article id="runtime" data-page="zh-CN/runtime/"><h1 id="runtime-客户端与服务端接入">客户端与服务端接入</h1>
+<p>接入游戏工程时，从同一次 CI 或同一版本 Release 下载 <code>config-forge-&lt;version&gt;-runtime.zip</code>。核对 <code>runtime.json</code> 的 version 与 CLI 版本，按包内 README 选择语言和格式。运行示例无需另装 Runtime。复制对应的 <code>runtime/&lt;语言&gt;/</code> 目录，保留模块间的相对路径。Lua 直接加载生成的表。</p>
 <p><a href="https://watsonsong.github.io/ConfigForge/game-systems.zip">获取入门与运行时示例</a>。从 CI 下载时选与 CLI 同一次构建的 <code>-examples</code> 附件，解压到含 <code>examples.json</code> 的目录。在 <code>cases/</code> 和 <code>standard/</code> 所在目录执行。准备 Python 3.9+，将同版本 <code>config-forge</code> 加入 PATH，或在命令末尾加 <code>--cli 路径</code>。每次用新的输出目录，省略 <code>--output</code> 可临时运行。任选一种语言即可。</p>
 <h3 id="runtime-从单表到关联查询">从单表到关联查询</h3>
 <p>可直接从这里开始。先核对 <code>examples.json</code> 的版本与 <code>config-forge --version</code>。若刚完成<a href="#design-0-读回刚刚导出的铁剑">铁剑读回</a>，保留 <code>sword/</code> 即可。下面的命令在独立目录生成标准工程的代码和数据，验证另一件道具 <strong>2001 铁矿石</strong>。C#、C++ 和 TypeScript 从任务 5001 的首项消耗查到它，Lua 检查初始道具，Java 检查品质关联，Rust 背包直接按 ID 加载它。铁剑 1001 的攻击力不会影响这些断言。</p>

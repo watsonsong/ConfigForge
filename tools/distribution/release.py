@@ -12,6 +12,8 @@ import tempfile
 import tomllib
 import zipfile
 
+import runtime_bundle
+
 PLATFORMS = [
     ("linux-x64-gnu", "ubuntu-24.04", "x86_64-unknown-linux-gnu"),
     ("linux-x64-musl", "ubuntu-24.04", "x86_64-unknown-linux-musl"),
@@ -35,7 +37,7 @@ def inventory(version):
     prefix = f"config-forge-{version}-"
     files = {prefix + s + (".zip" if s == "windows-x64" else ".tar.gz")
              for s, _, _ in PLATFORMS}
-    files.update(prefix + kind + ".zip" for kind in ("examples", "docs", "skill"))
+    files.update(prefix + kind + ".zip" for kind in ("examples", "docs", "skill", "runtime"))
     files.add(f"configforge-cfs-{version}.vsix")
     return files
 
@@ -60,6 +62,7 @@ def verify(root, version, *, create=False):
         if examples.read(f"config-forge-{version}-examples/configforge-cfs.vsix") != vsix.read_bytes():
             raise ValueError("Examples contain a different VSIX")
     prefix = f"config-forge-{version}-"
+    runtime_bundle.verify(root / (prefix + "runtime.zip"), version)
     with zipfile.ZipFile(root / (prefix + "docs.zip")) as docs:
         manual = docs.read("index.html")
     for platform, _, _ in PLATFORMS:
@@ -108,6 +111,7 @@ def release(root, tag, mode):
                  "its directory to PATH. Open index.html for the offline manual.\n\n"
                  "Optional downloads: install the VSIX in VS Code, extract the skill ZIP "
                  "into your agent's skills directory, or open the docs ZIP separately. "
+                 "For game integration, extract the matching runtime ZIP and follow its README.md. "
                  "From the examples directory run "
                  "`config-forge --project standard/ConfigForge.toml --target client --dry-run`.")
         gh("release", "create", tag, "--draft", "--verify-tag", "--generate-notes",

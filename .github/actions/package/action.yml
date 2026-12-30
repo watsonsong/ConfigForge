@@ -68,6 +68,13 @@ runs:
     - uses: actions/upload-artifact@v7
       if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
       with:
+        name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-runtime
+        path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-runtime.zip
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      if: github.event_name != 'pull_request' && inputs.platform == 'linux-x64-gnu'
+      with:
         name: config-forge-${{ env.CONFIG_FORGE_VERSION }}-docs
         path: target/distribution/config-forge-${{ env.CONFIG_FORGE_VERSION }}-docs.zip
         if-no-files-found: error

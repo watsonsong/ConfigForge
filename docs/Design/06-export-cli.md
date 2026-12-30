@@ -818,3 +818,11 @@ Skill 面向在游戏工程中使用工具的 Agent，说明如何用 `schema` �
 示例工程单独提供跨平台 ZIP，每次构建只打包一次，按需下载。main 使用与平台包相同的提交标识，Release 使用相同版本号并将示例包纳入 SHA256SUMS。平台包 README 和发布说明注明下载位置及运行方式，Skill 不假设示例已安装。
 
 独立 VSIX 与示例内的扩展来自同一次打包。示例包包含独立 YAML 工程、editor-navigation 数据导航工程以及标准工程 ConfigForge.toml、Validators.toml、Content、data、i18n、meta 及使用说明、本地 Schema、Taplo 与 YAML 关联、CFS 扩展及 editor 混合格式工程，排除依赖源码树的 harness 和生成目录 out。CI 在源码树外解压，检查 VSIX 和 YAML 关联，预检 editor 工程，逐字节比对五份 Schema 与同次构建的 CLI 输出，检查 Taplo 规则是否指向包内的 project Schema 并覆盖工程入口与 Meta 片段，再对 client 和 showcase 目标执行 `--dry-run`。
+
+### Runtime 源码分发
+
+每次构建在 GNU Linux 上生成一份跨平台 `config-forge-<version>-runtime.zip`，沿用 CLI 的提交标识或发布版本，正式发布纳入 SHA256SUMS。项目接入使用完整源码包，示例包只携带演示需要的文件并可独立运行。
+
+包内保留 `runtime/` 下 cpp、csharp、java、rust、typescript 的相对路径和构建清单，方便按语言复制。入口 README 列出各格式所需模块、第三方依赖和最小接入步骤，随包提供许可证及记录读取器契约版本的 runtime.json。Lua 直接加载生成的表。
+
+[打包器](../../tools/distribution/runtime_bundle.py)在仓库外解压，用同次 CLI 生成代码和数据，各语言仅从解压包取得 ConfigForge 运行时依赖并完成读回。覆盖范围见[测试矩阵](../Tech/test-ci-matrix.md)。

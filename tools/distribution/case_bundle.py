@@ -27,32 +27,32 @@ def copy_standard(project):
 READERS = json.loads((CASES / "readers.json").read_text(encoding="utf-8"))
 
 
-def copy_reader(language, target):
+def copy_reader(language, target, sources=ROOT / "runtime"):
     target.mkdir()
     for name in READERS[language]["files"]:
         shutil.copyfile(FIXTURE / "harness" / language / name, target / name)
     if language == "csharp":
         for reader in ("json_reader", "system_text_json_reader", "messagepack_reader", "binary_reader"):
-            for source in (ROOT / "runtime/csharp" / reader).glob("*.cs"):
+            for source in (sources / "csharp" / reader).glob("*.cs"):
                 shutil.copyfile(source, target / source.name)
     elif language == "java":
         for reader in ("json", "messagepack", "binary"):
             package = Path("configforge/runtime") / reader
-            src = ROOT / "runtime/java" / (reader + "_reader") / "src" / package
+            src = sources / "java" / (reader + "_reader") / "src" / package
             (target / package).mkdir(parents=True)
             for source in src.glob("*.java"):
                 shutil.copyfile(source, target / package / source.name)
     elif language == "typescript":
-        runtime = ROOT / "runtime/typescript"
+        runtime = sources / "typescript"
         shutil.copyfile(runtime / "reader_core/src/runtime_reader.ts", target / "runtime_reader_core.ts")
         for reader in ("binary", "json", "messagepack", "node_fs"):
             folder = "loaders/node-fs" if reader == "node_fs" else reader + "_reader"
             shutil.copyfile(runtime / folder / "src/runtime_loader.ts", target / f"runtime_loader_{reader}.ts")
     elif language == "cpp":
-        shutil.copytree(ROOT / "runtime/cpp/binary_reader/include", target / "include")
+        shutil.copytree(sources / "cpp/binary_reader/include", target / "include")
 
 
-def copy_cases(destination):
+def copy_cases(destination, sources=ROOT / "runtime"):
     destination.mkdir(parents=True)
     for src in CASES.iterdir():
         if src.suffix in (".rs", ".py", ".lua", ".toml", ".json", ".md"):
@@ -63,9 +63,9 @@ def copy_cases(destination):
     for file in ("ConfigForge.toml", "pools.csv", "entries.csv"):
         shutil.copyfile(FIXTURE.parent / "pool_counts" / file, coverage / file)
     for language in READERS:
-        copy_reader(language, destination / language)
+        copy_reader(language, destination / language, sources)
     for crate in ("reader_core", "serde_json_reader"):
-        source = ROOT / "runtime/rust" / crate
+        source = sources / "rust" / crate
         target = destination / "runtime" / crate
         shutil.copytree(source / "src", target / "src")
         shutil.copyfile(source / "Cargo.toml", target / "Cargo.toml")

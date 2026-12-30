@@ -39,6 +39,8 @@ Sign in to GitHub and pick a successful [main CI run](https://github.com/watsons
 
 Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).
 
+For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the included README for your language and format. The examples run independently.
+
 Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.
 
 ```sh

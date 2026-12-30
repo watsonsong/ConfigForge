@@ -14,6 +14,7 @@ import tempfile
 import tomllib
 import zipfile
 
+import runtime_bundle
 from edition import pin_manual
 from case_bundle import check_examples, prepare_examples, write_manifest
 
@@ -213,6 +214,8 @@ def package(args, work):
     guide = unpacked / "skills/config-forge/SKILL.md"
     check_skill(guide.parent, binary)
     if args.examples:
+        runtime_bundle.exercise(runtime_bundle.build(args.output, version), version,
+                                work / "runtime-check", binary)
         shared_packages(args.output, version, unpacked, binary)
         examples(work, args.output, version, binary, guide)
 

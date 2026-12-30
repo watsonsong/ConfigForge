@@ -12,6 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import release
+import runtime_bundle
 
 
 class ReleaseTests(unittest.TestCase):
@@ -27,6 +28,8 @@ class ReleaseTests(unittest.TestCase):
                     page = tarfile.TarInfo(name.removesuffix(".tar.gz") + "/index.html")
                     page.size = 6
                     archive.addfile(page, io.BytesIO(b"manual"))
+            elif name.endswith("-runtime.zip"):
+                self.runtime = runtime_bundle.build(self.root, self.version)
             elif name.endswith(".zip"):
                 with zipfile.ZipFile(self.root / name, "w") as archive:
                     page = "index.html" if name.endswith("-docs.zip") else name[:-4] + "/index.html"
@@ -47,7 +50,7 @@ class ReleaseTests(unittest.TestCase):
     def test_manifest(self):
         digest = release.verify(self.root, self.version, create=True)
         self.assertEqual(digest, release.verify(self.root, self.version))
-        self.assertEqual(len((self.root / "SHA256SUMS").read_text().splitlines()), 9)
+        self.assertEqual(len((self.root / "SHA256SUMS").read_text().splitlines()), 10)
         (self.root / "SHA256SUMS").write_bytes(b"wrong")
         with self.assertRaisesRegex(ValueError, "Checksum"):
             release.verify(self.root, self.version)
@@ -60,6 +63,35 @@ class ReleaseTests(unittest.TestCase):
         extra.unlink()
         self.vsix.unlink()
         with self.assertRaisesRegex(ValueError, "vsix"):
+            release.verify(self.root, self.version, create=True)
+
+    def test_runtime_sources(self):
+        with zipfile.ZipFile(self.runtime) as archive:
+            prefix = self.runtime.stem + "/"
+            manifest = json.loads(archive.read(prefix + "runtime.json"))
+            self.assertEqual(manifest["version"], self.version)
+            self.assertEqual(manifest["runtimeReaderContract"], "1.0")
+            self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp"})
+            for path in archive.namelist():
+                self.assertFalse(set(Path(path).parts) & {"node_modules", "dist", "target", "build"})
+            for language, formats in manifest["languages"].items():
+                self.assertEqual(set(formats), {"bin", "json", "messagepack"})
+                for module in formats.values():
+                    folder = f"{prefix}runtime/{language}/{module}/"
+                    self.assertTrue(any(name.startswith(folder) for name in archive.namelist()), folder)
+
+    def test_wrong_runtime_version(self):
+        stale = runtime_bundle.contents("old")["runtime.json"]
+        with zipfile.ZipFile(self.runtime, "w") as archive:
+            for name, data in runtime_bundle.contents(self.version).items():
+                archive.writestr(self.runtime.stem + "/" + name, stale if name == "runtime.json" else data)
+        with self.assertRaisesRegex(ValueError, "runtime.json"):
+            release.verify(self.root, self.version, create=True)
+
+    def test_unexpected_runtime_file(self):
+        with zipfile.ZipFile(self.runtime, "a") as archive:
+            archive.writestr("target/stale", b"")
+        with self.assertRaisesRegex(ValueError, "runtime archive inventory"):
             release.verify(self.root, self.version, create=True)
 
     def test_stale_manual(self):

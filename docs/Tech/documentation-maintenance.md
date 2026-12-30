@@ -38,7 +38,7 @@ npm run docs:public --prefix tools/docs
 python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
 ```
 
-直接打开 `target/public-docs/pages/index.html`，在同级 wiki 目录检查 Home、侧栏、页脚和各章。预览链接指向正式站。CI 的 documentation-preview 保留 14 天，独立于九个发行附件。正式构建的 DOCS_VERSION 为不含 v 的三段版本号。
+直接打开 `target/public-docs/pages/index.html`，在同级 wiki 目录检查 Home、侧栏、页脚和各章。预览链接指向正式站。CI 的 documentation-preview 保留 14 天，独立于十个发行附件。正式构建的 DOCS_VERSION 为不含 v 的三段版本号。
 
 ### 产品首页与直达链接
 

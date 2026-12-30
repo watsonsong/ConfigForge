@@ -52,6 +52,8 @@ function showcase(en) {
       'Sign in to GitHub and pick a successful [main CI run]('+ci+'). Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. For expired artifacts or access without an account, [try the source checkout]('+source+').'),
     t('按操作系统和 CPU 选择平台包，解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。正式版可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。',
       'Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).'),
+    t('接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按包内 README 选择语言和格式。运行示例无需另装 Runtime。',
+      'For game integration, download `config-forge-<version>-runtime.zip` from the same CI run or release. Match the version in `runtime.json` to the CLI and follow the included README for your language and format. The examples run independently.'),
     t('先导出。退出成功后，若清单 `readers` 含 `cases/read_sword.lua` 且已安装 Lua 5.3+，再执行第二行。','Export first. Run the second line only after success, with Lua 5.3+ and `cases/read_sword.lua` listed in `readers`.'),
     '```sh\n'+commands+'\n```',
     t('没有 Lua 或旧包不含 Lua 脚本时，若清单含 `cases/read_sword.py`，用 ','Without Lua or its script, if `cases/read_sword.py` is listed, run ')+code(swordRead('py'))+
