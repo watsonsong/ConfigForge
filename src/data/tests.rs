@@ -2759,3 +2759,67 @@ fn repeated_struct_cells_match_independent_resolution_and_keep_row_sources() {
         table.rows[1]["value"].as_str()
     ));
 }
+
+#[test]
+fn varied_struct_cells_keep_exact_arrays_and_decoded_scalar_sources() {
+    let model = MetaModel::from_toml_str(
+        r#"
+[[structs]]
+name="Entry"
+fields=[{name="id",type="int",required=true},{name="label",type="string"}]
+[[structs]]
+name="Bundle"
+fields=[{name="id",type="int"},{name="list",type="Entry[]"}]
+[[tables]]
+name="items"
+sources=[{path="items.csv"}]
+fields=[{name="bundle",type="Bundle"}]
+"#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let meta = &linked.tables[0];
+    let rows = [
+        r#"{"id":1,"list":[{"id":-3,"label":"\u91d1"}]}"#,
+        r#"{"id":2,"list":[{"id":-3,"label":"\u91d1"}]}"#,
+        r#"{"id":3,"list":[],"l\u0069st":[ {"id":9,"label":"a long name with 23+ bytes"} ]}"#,
+        r#"{"id":4,"list":[{}]}"#,
+    ]
+    .map(|raw| DataRow::from([("bundle".into(), raw.to_owned())]));
+    let data = DataTable::new("items", Vec::from(rows));
+    let mut errors = Vec::new();
+    let all = DataResolver::resolve_table_rows(meta, &data, None, 0..4, |i, _, _| {
+        errors.push(i);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(errors, [3]);
+    for (i, row) in all.rows.iter().enumerate().take(3) {
+        let single =
+            DataResolver::resolve_table_rows(meta, &data, None, [i], |_, _, _| Ok(())).unwrap();
+        assert_eq!(row, &single.rows[0]);
+        let DataValue::Struct(bundle) = &row["bundle"].value else {
+            panic!()
+        };
+        let list = &bundle["list"];
+        let DataValue::Array(values) = &list.value else {
+            panic!()
+        };
+        let DataValue::Struct(entry) = &values[0].value else {
+            panic!()
+        };
+        if i == 2 {
+            assert_eq!(
+                list.source.raw_value.as_deref(),
+                Some(r#"[ {"id":9,"label":"a long name with 23+ bytes"} ]"#)
+            );
+            assert_eq!(
+                entry["label"].source.raw_value.as_deref(),
+                Some("a long name with 23+ bytes")
+            );
+        } else {
+            assert_eq!(entry["label"].source.raw_value.as_deref(), Some("金"));
+            assert_eq!(entry["id"].source.raw_value.as_deref(), Some("-3"));
+        }
+    }
+}

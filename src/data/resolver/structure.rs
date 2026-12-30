@@ -55,8 +55,10 @@ pub(super) fn resolve_struct_cell(
     {
         // Only successful, explicit JSON cells within one schema and target
         // are self-contained. Keep the current row's own source block.
-        if let Some(last) = previous.and_then(|row| row.get(context.field_path))
-            && last.source.kind == ValueSourceKind::ExplicitCell
+        let previous = previous
+            .and_then(|row| row.get(context.field_path))
+            .filter(|v| v.source.kind == ValueSourceKind::ExplicitCell);
+        if let Some(last) = previous
             && last.source.raw_value.as_deref() == Some(&raw)
         {
             return Ok(Some(context.explicit(last.value.clone(), raw)));
@@ -74,7 +76,11 @@ pub(super) fn resolve_struct_cell(
                 "Use JSON object syntax or expanded struct child columns, not malformed JSON.",
             )
         })?;
-        let children = resolve_struct_json_value(context, struct_type, &value, Some(&raw))?;
+        let prior = previous.and_then(|v| match &v.value {
+            DataValue::Struct(fields) => Some(fields),
+            _ => None,
+        });
+        let children = resolve_object(context, struct_type, &value, Some(&raw), prior)?;
         return Ok(Some(context.explicit(DataValue::Struct(children), raw)));
     }
 
@@ -103,6 +109,16 @@ pub(super) fn resolve_struct_json_value(
     struct_type: &LinkedStructType<'_>,
     value: &serde_json::Value,
     raw: Option<&str>,
+) -> Result<ResolvedStruct> {
+    resolve_object(context, struct_type, value, raw, None)
+}
+
+fn resolve_object(
+    context: ValueContext<'_, '_>,
+    struct_type: &LinkedStructType<'_>,
+    value: &serde_json::Value,
+    raw: Option<&str>,
+    previous: Option<&ResolvedStruct>,
 ) -> Result<ResolvedStruct> {
     let object = value.as_object().ok_or_else(|| {
         resolver_value_error(
@@ -148,21 +164,30 @@ pub(super) fn resolve_struct_json_value(
         .children(&struct_type.fields, context.target_tags)
     {
         let child_context = context.at(child_path);
-        let default_value = child.meta.default.as_ref().map(toml_default_to_json_value);
-        let Some(child_value) = object.get(&child.meta.name).or(default_value.as_ref()) else {
+        let default;
+        let (child_value, source_is_default) = if let Some(value) = object.get(&child.meta.name) {
+            (value, false)
+        } else if let Some(value) = &child.meta.default {
+            default = toml_default_to_json_value(value);
+            (&default, true)
+        } else {
             continue;
         };
         if json_value_is_empty(child_value) {
             continue;
         }
-        let source_is_default = !object.contains_key(&child.meta.name) && default_value.is_some();
+
         let resolved_value = match &child.linked_field {
             LinkedField::Struct(nested_struct) => {
                 let children = resolve_struct_json_value(
                     child_context,
                     nested_struct,
                     child_value,
-                    raw_child(&child.meta.name),
+                    if can_reuse_members(nested_struct) {
+                        None
+                    } else {
+                        raw_child(&child.meta.name)
+                    },
                 )?;
                 let value = DataValue::Struct(children);
                 if source_is_default {
@@ -172,9 +197,21 @@ pub(super) fn resolve_struct_json_value(
                 }
             }
             LinkedField::List(element_type) => {
-                let raw = matches!(element_type.as_ref(), LinkedField::Struct(_))
+                let token = matches!(element_type.as_ref(), LinkedField::Struct(_))
                     .then(|| raw_child(&child.meta.name))
-                    .flatten()
+                    .flatten();
+                // The enclosing object may differ. Only explicit struct arrays
+                // retain their original spelling, including numeric tokens.
+                if let Some(raw) = token
+                    && child_value.is_array()
+                    && let Some(last) = previous.and_then(|p| p.get(&child.meta.name))
+                    && last.source.kind == ValueSourceKind::ExplicitCell
+                    && last.source.raw_value.as_deref() == Some(raw)
+                {
+                    children.push(last.clone());
+                    continue;
+                }
+                let raw = token
                     .map(|s| Ok(s.to_owned()))
                     .unwrap_or_else(|| json_value_to_cell(child_value))
                     .map_err(|_| {
@@ -258,6 +295,29 @@ pub(super) fn resolve_struct_json_value(
                 }
             }
             _ => {
+                // JSON strings are already decoded. Preserve the scalar parser's
+                // range checks and diagnostics without cloning a second String.
+                if !source_is_default && let Some(text) = child_value.as_str() {
+                    let scalar = child_context.parse_scalar_field(child, text)?;
+                    children.push(child_context.explicit(
+                        DataValue::Scalar(scalar),
+                        crate::data::RawText::derived(text),
+                    ));
+                    continue;
+                }
+                if !source_is_default
+                    && matches!(
+                        child.linked_field,
+                        LinkedField::Primitive(PrimitiveFieldType::Int | PrimitiveFieldType::Int64)
+                    )
+                    && let Some(n) = child_value.as_i64()
+                {
+                    children.push(child_context.explicit(
+                        DataValue::Scalar(crate::data::ScalarValue::Int(n)),
+                        crate::data::RawText::derived(&n.to_string()),
+                    ));
+                    continue;
+                }
                 let raw = child_context.json_value_to_scalar_cell(child_value)?;
                 let scalar = child_context.parse_scalar_field(child, &raw)?;
                 if source_is_default {

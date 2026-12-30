@@ -40,6 +40,19 @@ pub struct RawText(Storage);
 enum Storage {
     Cell(Arc<Vec<String>>, usize),
     Owned(Box<str>),
+    // Fit short derived tokens into the space already needed by Cell.
+    Inline([u8; 22], u8),
+}
+
+impl RawText {
+    pub(super) fn derived(text: &str) -> Self {
+        let mut bytes = [0; 22];
+        if text.len() > bytes.len() {
+            return Self(Storage::Owned(text.into()));
+        }
+        bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Self(Storage::Inline(bytes, text.len() as u8))
+    }
 }
 
 impl From<String> for RawText {
@@ -54,6 +67,9 @@ impl std::ops::Deref for RawText {
         match &self.0 {
             Storage::Cell(values, i) => &values[*i],
             Storage::Owned(text) => text,
+            Storage::Inline(bytes, len) => {
+                std::str::from_utf8(&bytes[..*len as usize]).expect("copied UTF-8 token")
+            }
         }
     }
 }

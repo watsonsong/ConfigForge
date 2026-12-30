@@ -58,6 +58,44 @@ impl WorkbookCache {
     }
 }
 
+// Each immutable package is opened lazily at most once. Keep the error so
+// concurrent sheet reads report it at their own planned source location.
+enum SnapshotState {
+    Bytes(Vec<u8>),
+    Opened(Box<std::result::Result<Xlsx<std::io::Cursor<Vec<u8>>>, calamine::XlsxError>>),
+}
+
+pub(crate) struct WorkbookSnapshot {
+    path: PathBuf,
+    state: Mutex<SnapshotState>,
+}
+
+impl WorkbookSnapshot {
+    pub(crate) fn new(path: PathBuf, bytes: Vec<u8>) -> Self {
+        Self {
+            path,
+            state: Mutex::new(SnapshotState::Bytes(bytes)),
+        }
+    }
+
+    pub(crate) fn read(&self, source: &DataSourcePlan) -> Result<DataTable> {
+        let mut state = self.state.lock().expect("snapshot lock poisoned");
+        if let SnapshotState::Bytes(bytes) = &mut *state {
+            *state = SnapshotState::Opened(Box::new(Xlsx::new(std::io::Cursor::new(
+                std::mem::take(bytes),
+            ))));
+        }
+        let SnapshotState::Opened(result) = &mut *state else {
+            unreachable!()
+        };
+        let book = result
+            .as_mut()
+            .as_mut()
+            .map_err(|err| read_error(source, &self.path, source.sheet.as_deref(), err))?;
+        read_sheet(book, source, &self.path)
+    }
+}
+
 pub(super) fn workbook_reader<'a>(
     first: &DataSourcePlan,
     path: &'a Path,

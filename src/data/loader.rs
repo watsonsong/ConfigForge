@@ -102,12 +102,13 @@ impl DataLoader {
         plans: Vec<Option<SourceReadPlan>>,
         pool: &rayon::ThreadPool,
         probe: Option<F>,
+        snapshot: &(dyn Fn(&DataSourcePlan) -> Option<Result<DataTable>> + Sync),
     ) -> Result<impl Iterator<Item = Result<Option<RawSourceData>>> + use<F>> {
         let cache = super::xlsx::WorkbookCache::default();
         let limit = (32 * 1024 * 1024).min(128 * 1024 * 1024 / pool.current_num_threads() as u64);
         Self::read_shared_with_reader(plans, pool, &|source| match &probe {
             Some(probe) => self.load_snapshot(source, limit, |bytes| probe(source, bytes)),
-            None => self.load_source_with_cache(source, &cache),
+            None => snapshot(source).unwrap_or_else(|| self.load_source_with_cache(source, &cache)),
         })
     }
 

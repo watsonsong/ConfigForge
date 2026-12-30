@@ -25,6 +25,7 @@ pub(crate) mod source_path;
 pub(crate) mod typed_value;
 pub(crate) mod value_conversion;
 mod xlsx;
+pub(crate) use xlsx::WorkbookSnapshot;
 
 use crate::{ConfigForgeError, Diagnostic, DiagnosticLocation, DiagnosticSeverity};
 

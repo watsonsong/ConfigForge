@@ -449,6 +449,8 @@ pub(super) fn execute_multiple(
         }
         pool.install(|| sink.reserve_task_paths(paths))
     })?;
+    let mut books = None;
+    let mut recipes = Vec::new();
     let (mut sources, groups) = trace.record("load_shared_sources", None, || {
         let mut reads = plans
             .iter()
@@ -480,6 +482,24 @@ pub(super) fn execute_multiple(
             ));
         }
         let probe = super::incremental::shared(raw_meta, targets, tags, &reads, sink);
+        recipes = targets
+            .iter()
+            .zip(tags)
+            .map(|(target, tags)| {
+                super::mixed_reuse::prepare(sink, raw_meta, target, tags, project_info)
+            })
+            .collect();
+        if probe.is_none() {
+            books = super::mixed_reuse::Workbooks::prepare(
+                &linked_meta,
+                targets,
+                &reads,
+                &recipes,
+                sink,
+                &loader,
+                pool,
+            );
+        }
         // Adjacent identical plans can share both the merge and defaults.
         // Never reorder targets or change the first failing target.
         let mut groups = Vec::new();
@@ -493,9 +513,14 @@ pub(super) fn execute_multiple(
             groups.push(start..end);
             start = end;
         }
-        let sources = rayon::iter::Either::Right(loader.read_shared(reads, pool, probe)?);
+        let sources = rayon::iter::Either::Right(
+            loader.read_shared(reads, pool, probe, &|s| books.as_ref().map(|b| b.read(s)))?,
+        );
         Ok((sources, groups))
     })?;
+    if let Some(books) = &mut books {
+        trace.stages.last_mut().unwrap().detail = Some(books.finish_read());
+    }
     let mut output = TargetPipelineOutput {
         warnings: Vec::new(),
         diagnostics: Vec::new(),
@@ -511,17 +536,15 @@ pub(super) fn execute_multiple(
                     sources.next().expect("one plan per target")
                 })?;
                 if let Some(raw) = &raw {
-                    // Only the first member owns raw rows. Probe each target
-                    // with its own projection before normalization consumes them.
                     for j in group.clone() {
-                        super::mixed_reuse::probe(
-                            sink,
-                            raw.as_data_set(),
-                            raw_meta,
-                            &targets[j],
-                            &tags[j],
-                            project_info,
-                        );
+                        if let Some(recipe) = recipes.get(j) {
+                            super::mixed_reuse::probe(
+                                sink,
+                                raw.as_data_set(),
+                                recipe,
+                                books.as_ref(),
+                            );
+                        }
                     }
                 }
                 let meta = trace.record("meta_only", Some(target_name.clone()), || {

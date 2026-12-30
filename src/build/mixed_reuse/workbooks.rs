@@ -1,0 +1,223 @@
+// Copyright (c) 2026 ConfigForge contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A table can skip loading only when its own input, all direct validation
+//! dependencies and every consuming output match. A miss recursively pulls
+//! its references into validation, even if their JSON is already reusable.
+use super::{JsonRecipe, NormalizedTargetConfig, field};
+use crate::{
+    Result,
+    artifact::ArtifactSink,
+    data::{DataLoader, DataProvider, DataSourcePlan, DataTable, SourceReadPlan},
+    meta::{LinkedMetaModel, TableKind, ValidationSeverity},
+};
+use rayon::prelude::*;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
+
+struct Book {
+    reader: crate::data::WorkbookSnapshot,
+    digest: [u8; 32],
+}
+
+pub(in crate::build) struct Workbooks {
+    files: BTreeMap<PathBuf, Book>,
+    covered: BTreeSet<String>,
+    skipped: BTreeSet<String>,
+}
+
+struct Dependencies<'a> {
+    links: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    required: BTreeSet<&'a str>,
+}
+
+fn dependencies<'a>(model: &'a LinkedMetaModel<'_>) -> Option<Dependencies<'a>> {
+    let mut links = BTreeMap::<&str, BTreeSet<&str>>::new();
+    let mut required = BTreeSet::new();
+    for table in &model.tables {
+        let name = table.meta.name.as_str();
+        let edges = links.entry(name).or_default();
+        let mut connect = |other: &'a str| {
+            edges.insert(other);
+        };
+        for fk in &table.foreign_keys {
+            connect(fk.target_table_name);
+        }
+        // Include nested and fragment references from the same linked view
+        // used by validation. Unknown dependency semantics disable this path.
+        for (_, v) in table.field_validators() {
+            match v.kind.as_str() {
+                "range" | "string_length" | "unique_within_list" => {}
+                "foreign_key"
+                    if !v.params.contains_key("cases")
+                        && !v.params.contains_key("discriminator") =>
+                {
+                    connect(v.params.get("target_table")?.as_str()?)
+                }
+                _ => return None,
+            }
+            if v.severity != ValidationSeverity::Error {
+                required.insert(name);
+            }
+        }
+        if table.meta.kind != TableKind::Collection {
+            required.insert(name);
+        }
+        for v in &table.meta.validators {
+            match v.kind.as_str() {
+                "arithmetic" | "fragment_presence" | "compare" | "cross_table_compare" => {}
+                "continuous" | "group_count" => {
+                    required.insert(name);
+                }
+                _ => return None,
+            }
+            if v.severity != ValidationSeverity::Error {
+                required.insert(name);
+            }
+        }
+    }
+    Some(Dependencies { links, required })
+}
+
+impl Workbooks {
+    pub(in crate::build) fn prepare(
+        model: &LinkedMetaModel<'_>,
+        targets: &[NormalizedTargetConfig],
+        plans: &[Option<SourceReadPlan>],
+        recipes: &[Vec<JsonRecipe<'_>>],
+        sink: &ArtifactSink,
+        loader: &DataLoader,
+        pool: &rayon::ThreadPool,
+    ) -> Option<Self> {
+        if targets.iter().zip(recipes).any(|(target, r)| {
+            r.len() != 1
+                || target
+                    .exports
+                    .iter()
+                    .filter(|t| t.requirements.needs_data)
+                    .count()
+                    != 1
+        }) {
+            return None;
+        }
+        let mut paths = BTreeMap::new();
+        let mut consumers = BTreeMap::<&str, BTreeSet<usize>>::new();
+        let mut inputs = BTreeMap::<&str, BTreeSet<&PathBuf>>::new();
+        for (i, plan) in plans.iter().enumerate() {
+            for s in plan.as_ref()?.sources() {
+                if s.provider != DataProvider::Xlsx {
+                    return None;
+                }
+                paths.insert(&s.path, s);
+                consumers.entry(&s.table_name).or_default().insert(i);
+                inputs.entry(&s.table_name).or_default().insert(&s.path);
+            }
+        }
+        let Dependencies {
+            links,
+            mut required,
+        } = dependencies(model)?;
+        if required.len() == links.len() || paths.is_empty() || paths.len() > 128 {
+            return None;
+        }
+        // Bound total additional compressed input, including concurrent reads.
+        let limit = 32 * 1024 * 1024 / paths.len() as u64;
+        let files = pool.install(|| {
+            paths
+                .into_par_iter()
+                .map(|(key, s)| {
+                    let (path, bytes) = loader.snapshot(s, limit)?;
+                    let digest = Sha256::digest(&bytes).into();
+                    Some((
+                        key.clone(),
+                        Book {
+                            reader: crate::data::WorkbookSnapshot::new(path, bytes),
+                            digest,
+                        },
+                    ))
+                })
+                .collect::<Option<BTreeMap<_, _>>>()
+        })?;
+        let digests = inputs
+            .iter()
+            .map(|(&name, paths)| {
+                let mut hash = Sha256::new();
+                field(&mut hash, name);
+                for path in paths {
+                    hash.update(files[*path].digest);
+                }
+                (name, hash.finalize())
+            })
+            .collect::<BTreeMap<_, _>>();
+        let mut covered = BTreeSet::new();
+        for (&name, targets) in &consumers {
+            if required.contains(name) {
+                continue;
+            }
+            let mut hash = Sha256::new()
+                .chain_update(b"workbook-links-v1")
+                .chain_update(digests[name]);
+            for &other in &links[name] {
+                field(&mut hash, other);
+                if let Some(digest) = digests.get(other) {
+                    hash.update([1]);
+                    hash.update(digest);
+                } else {
+                    hash.update([0]);
+                }
+            }
+            let input = hash.finalize();
+            for &i in targets {
+                let r = &recipes[i][0];
+                let key = r.key.clone().chain_update(input).finalize();
+                let path = r.task.output.join(format!("{name}.json"));
+                if !sink.probe_reuse(r.target, &[path], &key) {
+                    required.insert(name);
+                }
+            }
+            covered.insert(name.to_owned());
+        }
+        let mut pending = required.iter().copied().collect::<Vec<_>>();
+        while let Some(name) = pending.pop() {
+            for &other in links.get(name).into_iter().flatten() {
+                if required.insert(other) {
+                    pending.push(other);
+                }
+            }
+        }
+        let skipped = covered
+            .iter()
+            .filter(|name| !required.contains(name.as_str()))
+            .cloned()
+            .collect();
+        Some(Self {
+            files,
+            covered,
+            skipped,
+        })
+    }
+
+    pub(in crate::build) fn read(&self, source: &DataSourcePlan) -> Result<DataTable> {
+        if self.skipped.contains(&source.table_name) {
+            return Ok(DataTable::new(
+                &source.table_name,
+                Vec::<crate::data::DataRow>::new(),
+            ));
+        }
+        let book = &self.files[&source.path];
+        book.reader.read(source)
+    }
+
+    pub(super) fn covered(&self, name: &str) -> bool {
+        self.covered.contains(name)
+    }
+
+    pub(in crate::build) fn finish_read(&mut self) -> String {
+        let count = self.files.len();
+        self.files.clear();
+        format!("workbooks={count}, skipped_tables={}", self.skipped.len())
+    }
+}

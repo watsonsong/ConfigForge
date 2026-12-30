@@ -184,13 +184,32 @@ fn checksum_file(path: &Path, mut file: File) -> Result<String> {
 }
 
 fn read_state<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    decode_state(path, None)
+}
+
+// Bind the initial digest to the bytes actually decoded. Finish still reopens
+// the file for a fresh check before committing.
+fn decode_state<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    hash: Option<&mut Sha256>,
+) -> Result<T> {
+    struct Reader<'a>(File, Option<&'a mut Sha256>);
+    impl Read for Reader<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let n = self.0.read(buf)?;
+            if let Some(h) = &mut self.1 {
+                h.update(&buf[..n]);
+            }
+            Ok(n)
+        }
+    }
     if !regular(path)? {
         return Err(conflict(path, "missing publication state"));
     }
     // Decode small manifests directly from a slice. Never trust the length
     // from stat: a concurrent append must still be checked for trailing data.
     const LIMIT: u64 = 64 * 1024;
-    let mut file = File::open(path).map_err(io_error(path))?;
+    let mut file = Reader(File::open(path).map_err(io_error(path))?, hash);
     let mut bytes = Vec::new();
     file.by_ref()
         .take(LIMIT)
@@ -242,13 +261,13 @@ fn checked_output_key(
     root: &Path,
     relative: &Path,
     dest: &Path,
+    meta: Option<&fs::Metadata>,
 ) -> Result<PathBuf> {
-    let meta = check_output(root, relative)?;
     #[cfg(unix)]
     if let Some(meta) = meta
         && dest.strip_prefix(root).ok() == Some(relative)
     {
-        return Ok(super::path::file_identity_key(&meta));
+        return Ok(super::path::file_identity_key(meta));
     }
     #[cfg(not(unix))]
     let _ = meta;
@@ -399,8 +418,7 @@ impl Publication {
                 target: target.to_owned(),
                 files: BTreeMap::new(),
             };
-            let hash = checksum(&root.join(empty.path()))?;
-            previous.insert(target.to_owned(), (empty, hash));
+            previous.insert(target.to_owned(), (empty, None));
         }
         let mut owners = BTreeMap::new();
         // Also reserve inode aliases of state files against direct writes.
@@ -416,7 +434,8 @@ impl Publication {
                 if owners.insert(state_key, (path.clone(), None)).is_some() {
                     return Err(conflict(&path, "aliased manifest"));
                 }
-                let manifest: Manifest = read_state(&path)?;
+                let mut hash = Sha256::new();
+                let manifest: Manifest = decode_state(&path, Some(&mut hash))?;
                 if manifest.version != 1 || root.join(manifest.path()) != path {
                     return Err(conflict(&path, "unknown manifest version or owner"));
                 }
@@ -427,15 +446,22 @@ impl Publication {
                 let files = manifest.files.iter().collect::<Vec<_>>();
                 // Fold in manifest order, including ownership errors.
                 let keys = ordered_results(&files, |_, &(relative, record)| {
-                    Ok(
-                        checked_output_key(&boundary, &root, relative, &root.join(relative))
-                            .and_then(|key| {
-                                if !valid_digest(&record.sha256) {
-                                    return Err(conflict(&path, "invalid manifest checksum"));
-                                }
-                                Ok(key)
-                            }),
-                    )
+                    Ok(check_output(&root, relative)
+                        .and_then(|meta| {
+                            checked_output_key(
+                                &boundary,
+                                &root,
+                                relative,
+                                &root.join(relative),
+                                meta.as_ref(),
+                            )
+                        })
+                        .and_then(|key| {
+                            if !valid_digest(&record.sha256) {
+                                return Err(conflict(&path, "invalid manifest checksum"));
+                            }
+                            Ok(key)
+                        }))
                 })?;
                 for ((relative, _), key) in files.into_iter().zip(keys) {
                     let key = key?;
@@ -446,7 +472,8 @@ impl Publication {
                         return Err(conflict(relative, "multiple manifest owners"));
                     }
                 }
-                if let Some((old, _)) = selected {
+                if let Some((old, original)) = selected {
+                    *original = Some(hex(&hash.finalize()));
                     *old = manifest;
                 }
             }
@@ -581,10 +608,11 @@ impl Publication {
                 return Ok(None);
             };
             let path = self.relative(&entry.path)?;
-            let key = checked_output_key(&boundary, &self.root, &path, &entry.path)?;
+            let meta = check_output(&self.root, &path)?;
+            let key = checked_output_key(&boundary, &self.root, &path, &entry.path, meta.as_ref())?;
             self.check_plan(&entry.path, Some(target), Some((&self.root, &key)))?;
             let dest = self.root.join(&path);
-            check_protected(&dest, &protected)?;
+            check_protected_output(&dest, &protected, meta.as_ref())?;
             let reused = self.reused_size(&entry.path).is_some();
             let sha256 = if reused {
                 self.previous[target].0.files[&path].sha256.clone()
@@ -774,6 +802,22 @@ fn protected_keys(paths: &BTreeSet<PathBuf>) -> Result<ProtectedKeys> {
         .map(|path| artifact_conflict_key(None, path))
         .collect::<Result<_>>()
         .map(ProtectedKeys::Paths)
+}
+
+fn check_protected_output(
+    path: &Path,
+    protected: &ProtectedKeys,
+    _meta: Option<&fs::Metadata>,
+) -> Result<()> {
+    #[cfg(unix)]
+    if let ProtectedKeys::Files(ids) = protected {
+        use std::os::unix::fs::MetadataExt;
+        if _meta.is_some_and(|m| ids.contains(&(m.dev(), m.ino()))) {
+            return Err(conflict(path, "managed path overlaps a protected input"));
+        }
+        return Ok(());
+    }
+    check_protected(path, protected)
 }
 
 fn check_protected(path: &Path, protected: &ProtectedKeys) -> Result<()> {

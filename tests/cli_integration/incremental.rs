@@ -807,3 +807,165 @@ fields = [{name = "id", type = "int", desc = "2026-12-30T00:00:00Z"}]
     command(root).assert().failure();
     assert_eq!(fs::read(&index).unwrap(), b"external");
 }
+
+// A mixed build may omit a table only when neither target needs its rows.
+#[test]
+fn workbook_hits_follow_foreign_keys_and_each_consumer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut config = String::from("[project]\ninput=\".\"\n");
+    for name in ["client", "server"] {
+        config.push_str(&format!(
+            r#"
+[[targets]]
+name="{name}"
+[[targets.exports]]
+type="json"
+output="{name}"
+[[targets.exports]]
+type="rust"
+output="{name}"
+file_name="tables"
+"#
+        ));
+    }
+    let bytes = include_bytes!("../fixtures/xlsx/single.xlsx");
+    for (name, parent) in [
+        ("parents", None),
+        ("children", Some("parents")),
+        ("leaves", Some("children")),
+        ("others", None),
+    ] {
+        config.push_str(&format!(
+            r#"
+[[tables]]
+name="{name}"
+sources=[{{provider="xlsx",path="{name}.xlsx",sheet="only"}}]
+primary_index="pk"
+indexes=[{{name="pk",fields=["id"],unique=true,primary=true}}]
+[[tables.fields]]
+name="id"
+type="int"
+required=true
+"#
+        ));
+        if let Some(key) = parent {
+            config.push_str(&format!(
+                "foreign_key={{target_table=\"{key}\",target_index=\"pk\"}}\n"
+            ));
+        }
+        fs::write(root.join(format!("{name}.xlsx")), bytes).unwrap();
+    }
+    let project = root.join("project.toml");
+    fs::write(&project, &config).unwrap();
+    let run = || {
+        let mut cmd = Command::cargo_bin("config-forge").unwrap();
+        cmd.current_dir(root).args([
+            "--project",
+            "project.toml",
+            "--all-targets",
+            "--jobs",
+            "4",
+            "--trace-tasks",
+            "trace.json",
+        ]);
+        cmd
+    };
+    let check = |n| {
+        run().assert().success();
+        let trace: Value =
+            serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
+        let stage = trace["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "load_shared_sources")
+            .unwrap();
+        assert_eq!(stage["detail"], format!("workbooks=4, skipped_tables={n}"));
+    };
+    check(0);
+    check(4);
+    let output = root.join("server/leaves.json");
+    let original = fs::read(&output).unwrap();
+    fs::remove_file(&output).unwrap();
+    check(1);
+    assert_eq!(fs::read(&output).unwrap(), original);
+    // Changing just the package comment invalidates the parent and direct
+    // consumer. The leaf reads only the unchanged child table.
+    let parent = root.join("parents.xlsx");
+    let mut changed = bytes.to_vec();
+    let n = changed.len();
+    changed[n - 2] = 1;
+    changed.push(b'x');
+    fs::write(&parent, &changed).unwrap();
+    check(2);
+    check(4);
+    let mtime = fs::metadata(&parent).unwrap().modified().unwrap();
+    fs::write(&parent, vec![0; changed.len()]).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&parent)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(&output).unwrap(), original);
+    // A valid replacement workbook with a different key must still reject
+    // the unchanged referencing sheet, without installing the new parent.
+    let published = root.join("server/parents.json");
+    let before = fs::read(&published).unwrap();
+    {
+        use std::io::{Cursor, Read, Write};
+        let mut input = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(fs::File::create(&parent).unwrap());
+        for i in 0..input.len() {
+            let mut item = input.by_index(i).unwrap();
+            out.start_file(
+                item.name().unwrap().as_ref(),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            if item.name().unwrap().as_ref() == "xl/worksheets/sheet1.xml" {
+                let mut sheet = String::new();
+                item.read_to_string(&mut sheet).unwrap();
+                out.write_all(sheet.replace("<v>1</v>", "<v>2</v>").as_bytes())
+                    .unwrap();
+            } else {
+                std::io::copy(&mut item, &mut out).unwrap();
+            }
+        }
+        out.finish().unwrap();
+    }
+    run()
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("children"));
+    assert_eq!(fs::read(published).unwrap(), before);
+    fs::write(&parent, changed).unwrap();
+    check(4);
+    fs::write(
+        &project,
+        config.replacen(
+            "required=true",
+            "required=true\nvalidators=[{kind=\"range\",min=2}]",
+            1,
+        ),
+    )
+    .unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(&output).unwrap(), original);
+    fs::write(&project,config.replacen(
+        "required=true","required=true\nvalidators=[{kind=\"range\",min=2,severity=\"warning\",message=\"keep warning\"}]",1)).unwrap();
+    check(0);
+    check(3);
+    run()
+        .assert()
+        .success()
+        .stderr(predicates::str::contains("keep warning"));
+    fs::write(&project, config).unwrap();
+    check(0);
+    check(4);
+    fs::write(&output, vec![b'x'; original.len()]).unwrap();
+    run().assert().failure();
+    assert_eq!(fs::read(output).unwrap(), vec![b'x'; original.len()]);
+}

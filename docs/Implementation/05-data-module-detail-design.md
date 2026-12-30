@@ -71,9 +71,9 @@ Resolved 数据提供共享类型解释：
 - `ValueSourceTrace.raw_field_path` 从 `Arc<str>` 改为 `Arc<String>`，将每个值内的路径引用缩为一个指针。路径的 String 和内容由同一位置的各行共享。显式标注旧类型的 Rust 调用方需更新类型，读取文本可用 `.as_str()`。行键迭代及查找继续使用 `&str`。
 - ResolvedValue 包含 DataValue 与 ValueSourceTrace；DataValue 支持 typed scalar、struct、array、color、vector，scalar 支持 string/int/float/bool/enum。
 - 结构体内的 JSON 数组可直接使用父对象已解析的元素。叶结构体列表沿用必填检查、路径和诊断顺序，保留整个列表的来源文本。含嵌套结构体、列表、整数向量的元素仍解析原始片段。普通标量数组复用已解析值，含浮点数或用字符串表达的数组继续沿用原转换。默认结构体列表仍解析生成的文本。对于 int 和 int64 数组，在 i64 范围内的 JSON 整数直接构造类型值，保留规范十进制文本。字符串、浮点数和越界值沿用原解析与带下标的诊断。
-- 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
+- 整数向量的 tuple 和 expanded 使用文本分量，JSON array / object 通过 serde_json 的 `raw_value` 特性保留数字字面量。Struct JSON 解析按需缓存当前对象子项的原文并向下传递。没有列表、嵌套对象或整数向量的叶对象可直接使用已解码成员。相邻显式对象即使其他成员改变，仍可在同一字段、同一目标内复用原始数组文本完全相同的结构体列表。缺省、展开列和失败结果不参加该复用。整数解析先尝试 i64，再按十进制有效位与指数判定整除性和安全范围，全程不经 f64 舍入。
 - ValueSourceTrace 记录 field path 和显式值/default/空 object 类型。来源路径和行号按行保存，字段不单独复制。POT 用 VisibleRow.row_index 查询原表的 RowSource。精确单元格定位继续使用 DataTable 的物理列映射或 ObjectTable 逐键来源。
-- 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。
+- 显式单元格的 RawText 通过共享行值和列下标保留原文，使用 `raw_value.as_deref()` 读取。派生的 JSON 子值、拼接文本及解析时生成的默认值独立持有文本。显式结构体的短字符串和有符号整数来源可在 RawText 内保存至多 22 个 UTF-8 字节。长文本仍独立分配。解析后的字符串值可单独修改，资源路径补齐不改变来源记录。
 - 行值采用写时复制。修改或释放原始表不影响已有的来源快照。一个单元格引用会保留所属块中的原文，包括相邻行和未导出的列。每块最多 64 行、1,024 个单元格、64 KiB 文本。单行超出任一容量时独占一块。修改时只复制当前行。RawText 的比较和调试输出仅使用当前单元格。
 - 默认按表解析，在 TypedExportView 持有 resolved companion。整份 ResolvedDataSet 与 dataset-level resolver 仅作 `#[cfg(test)]` 辅助，不是生产 public API。
 
