@@ -541,3 +541,5 @@ cargo test --lib million_row_index_profile -- --ignored --nocapture
 同一机器上比较同类场景。前缀和应结合查询次数、额外建表时间和内存预算评估。共享收益以 shared 和 separate 的差异衡量。不要用连续整数的结果推断稀疏键表现。
 
 The public report requires `heavy_rules` set to `all` on every heavy sample. Other workloads must omit it. Regenerate incomplete samples before aggregation.
+
+公开样本必须使用 benchmark.py 默认测量字段，只有 heavy 提供 heavy_rules=all。汇总拒绝额外字段、重复阶段和缺少成功阶段的记录，包括显式传入 interleave_ids=0 的记录。

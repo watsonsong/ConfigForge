@@ -23,10 +23,21 @@ def collect(directory, revision, cpu, rustc):
             raise ValueError(f"{case}: expected samples 0..5 for jobs 1 and 4")
         data = report["samples"][case] = {}
         for record in sorted(records, key=lambda r: r["sample"]):
-            if (record["case"] != case or record["iteration"] != 0
+            counts = set("tables rows width jobs sample iteration input_bytes artifacts artifact_bytes "
+                         "peak_rss_bytes stderr_bytes report_bytes".split())
+            fields = counts | set("case binary_sha256 artifacts_sha256 platform seconds trace "
+                                  "input_blocks output_blocks".split())
+            if case == "heavy":
+                fields.add("heavy_rules")
+            if (set(record) != fields or record["case"] != case
+                    or any(type(record[k]) is not int or record[k] < 0 for k in counts)
+                    or not isinstance(record["platform"], str) or not record["platform"].strip()
+                    or type(record["seconds"]) not in (float, int)
+                    or any(v is not None and (type(v) is not int or v < 0)
+                           for v in (record["input_blocks"], record["output_blocks"]))
+                    or record["iteration"] != 0
                     or (record["tables"], record["rows"], record["width"]) != CASES[case]
-                    or (record.get("heavy_rules") != "all" if case == "heavy" else "heavy_rules" in record) or record.get("interleave_ids")
-                    or any(k in record for k in ("variant", "output_format", "phase", "dry_run", "rss_interval_ms"))):
+                    or (case == "heavy" and record["heavy_rules"] != "all")):
                 raise ValueError(f"{case}: unexpected workload or measurement mode")
             for field in ("binary_sha256", "artifacts_sha256"):
                 if not re.fullmatch("[a-f0-9]{64}", record[field]):
@@ -42,8 +53,17 @@ def collect(directory, revision, cpu, rustc):
                 if not math.isfinite(record[field]) or record[field] <= 0:
                     raise ValueError(f"{case}: invalid {field}")
                 series.setdefault(field, []).append(record[field])
-            stages = {s["name"]: trace_us(s) / 1000 for s in record["trace"]["stages"]
-                      if s["status"] == "succeeded"}
+            stages = {}
+            seen = set()
+            for stage in record["trace"]["stages"]:
+                name = stage["name"]
+                if name in seen:
+                    raise ValueError(f"{case}: duplicate stage {name}")
+                seen.add(name)
+                if stage["status"] == "succeeded":
+                    stages[name] = trace_us(stage) / 1000
+            if not set(STAGES) <= stages.keys():
+                raise ValueError(f"{case}: missing successful stages")
             for name in STAGES:
                 series.setdefault(name + "_ms", []).append(stages[name])
     return report

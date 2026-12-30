@@ -76,6 +76,7 @@ class BenchmarkReportTest(unittest.TestCase):
             tables, rows, width = CASES[case]
             self.records = [
                 dict(case=case, tables=tables, rows=rows, width=width, jobs=jobs, sample=i,
+                     input_blocks=0, output_blocks=0, stderr_bytes=0, report_bytes=0,
                      iteration=0, binary_sha256="a"*64, artifacts_sha256="b"*64,
                      input_bytes=100, artifacts=tables, artifact_bytes=300, platform="test",
                      seconds=6-i, peak_rss_bytes=jobs*100+i,
@@ -114,7 +115,9 @@ class BenchmarkReportTest(unittest.TestCase):
         self.assertEqual(samples["1"]["validate_data_ms"], list(range(6)))
 
     def test_rejects_mixed_or_incomplete_series(self):
-        for changes in (dict(sample=0), dict(heavy_rules="all"), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
+        trace = self.records[0]["trace"]["stages"]
+        for changes in (dict(trace=dict(stages=trace + trace[:1])), dict(interleave_ids=0),
+                        dict(unexpected=False), dict(iteration=False), dict(sample=0), dict(heavy_rules="all"), dict(artifacts_sha256="c"*64), dict(binary_sha256="d"*64),
                         dict(output_format="bin"), dict(interleave_ids=True), dict(rss_interval_ms=10), dict(rows=20), dict(peak_rss_bytes=0)):
             with self.subTest(changes=changes):
                 original = self.records[0]
