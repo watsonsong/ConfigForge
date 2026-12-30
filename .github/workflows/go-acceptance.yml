@@ -1,4 +1,4 @@
-name: Go macOS large table acceptance
+name: Go macOS Intel large table acceptance
 on:
   push:
     branches: [ci/go-acceptance-20261230]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
+        os: [macos-15-intel]
         go: ['1.27.5']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
