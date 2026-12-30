@@ -17,6 +17,8 @@
 
 ## 阶段记录
 
+- [Go 后端初始计划](2026-12-30-go-plan.md) · [实际验收](../Tech/go-plan.md)
+
 - [多格式前端的备选方案和迁移依据](frontend-design.md)
 
 - [文件前端 P0 基线与 P1 回归](frontend-baseline.md)

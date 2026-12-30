@@ -58,9 +58,14 @@ def main():
         subprocess.run(cmd, cwd=work, check=True, env=env, **kwargs)
     run("go", "version")
     source = "soak.go" if args.soak else "measure.go"
-    shutil.copyfile(HERE / source, work / source)
+    sources = [source]
+    if args.soak:
+        platform = {"darwin": "darwin", "linux": "linux"}.get(sys.platform, "other")
+        sources.extend(["readers.go", f"rss_{platform}.go"])
+    for name in sources:
+        shutil.copyfile(HERE / name, work / name)
     start = time.monotonic()
-    run("go", "build", *(["-race"] if args.soak else []), "-o", "probe", source)
+    run("go", "build", *(["-race"] if args.soak else []), "-o", "probe", *sources)
     print("compile seconds", time.monotonic() - start, flush=True)
     if args.soak:
         with (work / "soak.csv").open("w") as out:

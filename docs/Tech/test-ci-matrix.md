@@ -176,5 +176,6 @@ python3 tools/agent_work.py run --keep -- sh -c 'python3 tools/go_acceptance/run
 
 - [测量程序](../../tools/go_acceptance/measure.go)在 macOS 或 Linux 上每个组合启动独立进程，GOMAXPROCS=4。每次重新打开文件，含解码、生成行与索引。不清空系统文件缓存。先预热一次，结果写入 results.jsonl，二元数组分别为中位数与 P90，按最近秩取值。eager 为全量读取，lazy 的 first_ns 为构造与首次取物品表，load_ns 含后续全部预热。两者均测试全部可见表。
 - allocated_bytes 为每次加载新增分配量，live_bytes 为实例仍在使用时 GC 后相对启动基线的堆增量，peak_rss_bytes 是整个进程生命周期的最高常驻内存。mixed_ns_per_op 是 16 个并发读者总墙钟时间除以 16,384 次混合查询，每次包含物品主键、任务消耗与单例列表关联。它衡量吞吐，不能解读为单请求尾延迟。
-- [压力程序](../../tools/go_acceptance/soak.go)用竞争检测运行，同表 16 个并发读者竞争首次加载，验证查询值、分组或复合键、跨表关联，随后预加载剩余表。每五轮包含 client 三种格式与 server 两种格式，每轮各创建一个 eager 和 lazy 实例。soak.csv 依次记录 elapsed_seconds、cycles、heap_alloc_bytes、heap_objects、goroutines、gc_count。约每 30 秒在释放实例并强制 GC 后采样。检查进程退出状态、时长、完成轮数、预热后堆趋势与剩余 goroutine。
+- [压力程序](../../tools/go_acceptance/soak.go)用竞争检测运行，复用[固定的 16 个读者](../../tools/go_acceptance/readers.go)竞争同表首次加载，验证查询值、分组或复合键、跨表关联，随后预加载剩余表。每五轮包含 client 三种格式与 server 两种格式，每轮各创建一个 eager 和 lazy 实例。soak.csv 依次记录 elapsed_seconds、cycles、heap_alloc_bytes、heap_objects、goroutines、gc_count、current_rss_bytes。约每 30 秒释放实例并强制 GC 后采样，最后一次采样前关闭并等待全部读者退出。macOS 使用 Mach task_info，Linux 读取 /proc/self/statm，其他平台或读数不可用时记为 -1。检查退出状态、时长、完成轮数、预热后堆及当前 RSS 趋势。运行期间通常有 17 个 goroutine，退出前通常剩 1 个。
+- 排查 RSS 增长时保持业务操作数一致，分别比较普通版、竞争检测版和去掉业务逻辑的空任务。每轮新建 goroutine 会增加竞争检测器的历史记录，即使当前 goroutine 数稳定也会抬高 RSS。Linux CI 用[并发回归](../../tools/go_acceptance/readers_test.go)检查读者是否能同时到达屏障，并用累计创建数检查复用。
 - PR 中 Linux 的一个版本固定额外生成 10 万条物品，要求全部十种组合读回成功。共享 runner 不以毫秒或 RSS 的绝对值阻断合并。Windows 和 macOS 同时验证编译、合规和离线示例。

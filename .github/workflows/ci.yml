@@ -60,6 +60,7 @@ jobs:
       - name: Race detection and fuzz smoke
         if: runner.os == 'Linux'
         run: |
+          go test -race -timeout 30s tools/go_acceptance/readers.go tools/go_acceptance/readers_test.go
           go -C runtime/go test -race ./...
           go -C runtime/go test -fuzz=FuzzRead -fuzztime=10s
           python3 tools/distribution/check_go.py target/debug/config-forge --race

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Run in the generated consumer module with go build soak.go.
+// Run in the generated consumer module with run.py --soak.
 package main
 
 import (
@@ -9,7 +9,6 @@ import (
 	"runtime"
 	c "sample/out/client_code/go"
 	s "sample/out/server_code/go"
-	"sync"
 	"time"
 )
 
@@ -18,7 +17,7 @@ func must(ok bool) {
 		panic("incorrect query result")
 	}
 }
-func cycle(i int) {
+func cycle(i int, r *readers) {
 	f := []string{"json", "bin", "messagepack", "bin", "messagepack"}[i%5]
 	dir := map[string]string{"json": "json", "bin": "binary", "messagepack": "msgpack"}[f]
 	if i%5 >= 3 {
@@ -28,7 +27,7 @@ func cycle(i int) {
 			panic(e)
 		}
 		lazy := s.NewLazy(l)
-		parallel(func() {
+		r.parallel(func() {
 			rows, e := lazy.Items()
 			if e != nil {
 				panic(e)
@@ -51,7 +50,7 @@ func cycle(i int) {
 		panic(e)
 	}
 	lazy := c.NewLazy(l)
-	parallel(func() {
+	r.parallel(func() {
 		rows, e := lazy.Items()
 		if e != nil {
 			panic(e)
@@ -67,33 +66,31 @@ func cycle(i int) {
 		panic(e)
 	}
 }
-func parallel(fn func()) {
-	var wg sync.WaitGroup
-	for range 16 {
-		wg.Go(fn)
-	}
-	wg.Wait()
-}
 func main() {
 	d, e := time.ParseDuration(os.Args[1])
 	if e != nil || d <= 0 {
 		panic("expected duration")
 	}
+	r := newReaders()
 	start := time.Now()
 	next := start
 	count := 0
 	for {
 		for range 5 {
-			cycle(count)
+			cycle(count, r)
 			count++
 		}
-		if time.Now().After(next) || time.Since(start) >= d {
+		finished := time.Since(start) >= d
+		if time.Now().After(next) || finished {
+			if finished {
+				r.close()
+			}
 			runtime.GC()
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
-			fmt.Printf("%.3f,%d,%d,%d,%d,%d\n", time.Since(start).Seconds(), count, m.HeapAlloc, m.HeapObjects, runtime.NumGoroutine(), m.NumGC)
+			fmt.Printf("%.3f,%d,%d,%d,%d,%d,%d\n", time.Since(start).Seconds(), count, m.HeapAlloc, m.HeapObjects, runtime.NumGoroutine(), m.NumGC, currentRSS())
 			next = time.Now().Add(30 * time.Second)
-			if time.Since(start) >= d {
+			if finished {
 				return
 			}
 		}
