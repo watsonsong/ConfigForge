@@ -11,7 +11,7 @@ Define game tables in **ConfigForge DSL** (`.cfs`), validate CSV or Excel, and g
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 export types](#features)** · **[34 built-in validators](#features)** · **[100,000 rows validated and exported to JSON · 0.60 s (4 workers)](#build-performance)**
+**[14 export types](#features)** · **[34 built-in validators](#features)** · **[500,000 Excel rows → 3 formats on first export · 1.27 s (4 workers)](#build-performance)**
 
 ## One iron sword, from spreadsheet to game
 
@@ -57,7 +57,7 @@ Without Lua or its script, if `cases/read_sword.py` is listed, run `python3 case
 | Look up an error | Use **Download raw file** on [index.html](docs/Manual/html/index.html), open it and select English. Press `Ctrl/⌘ + K` and paste `CF_VALIDATION_RANGE_VIOLATION`. Fix the value and preview again. |
 | Find references | Search the manual for `refs` to find uses of Iron Ore 2001. |
 | Run game examples | Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`. |
-| Edit .cfs files | Install the [VS Code extension](editors/vscode/README.md) from the same CI run. Search the manual for `VSIX`. |
+| Edit .cfs files | Get the [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md) extension and CLI from the same CI run. |
 
 <details>
 <summary>Source checkout · preview the standard project and find uses of Iron Ore</summary>
@@ -73,23 +73,21 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 ## Build performance
 
-Exporting 10,000,000 CSV rows to JSON with 4 workers took a median of 7.81 s (range 6.79–22.63 s), with a median peak RSS of 5.61 GiB. Each row holds three integers except in the long-text test, which uses two integers and ten 259-byte strings.
+With 4 workers, the first export of 500,000 Excel rows to JSON, binary and MessagePack took a median of 1.27 s (range 1.22 s–1.73 s). Unchanged builds reuse all three files.
 
 <details>
-<summary>Compare workloads, memory and throughput</summary>
+<summary>Compare first exports, unchanged builds and memory</summary>
 
-| Workload | Tables × rows | Serial | 4 workers | Peak RSS | Rows/s | Output |
+| Excel rows | Build | Previous | Optimized | Previous RSS | Optimized RSS | Output |
 | --- | --- | --- | --- | --- | --- | --- |
-| Keys, references, group sums + JSON | 100 × 1,000 | 0.95 s | 0.60 s | 71.6 MiB | 165,707 | 7.0 MiB |
-| JSON + bin + MessagePack + Rust + TypeScript | 100 × 1,000 | 3.22 s | 1.58 s | 71.0 MiB | 63,270 | 10.5 MiB |
-| Long text + JSON | 10 × 1,000 | 1.34 s | 0.49 s | 85.7 MiB | 20,212 | 27.1 MiB |
-| Single table → JSON | 1 × 1,000,000 | 0.83 s | 0.85 s | 594.3 MiB | 1,176,794 | 72.4 MiB |
-| Multiple tables → JSON | 200 × 10,000 | 3.44 s | 2.34 s | 1.13 GiB | 854,317 | 140.9 MiB |
-| Multiple tables → JSON | 100 × 100,000 | 31.27 s | 7.81 s | 5.61 GiB | 1,280,852 | 714.2 MiB |
+| 200,000 | First export | 0.57 s | 0.52 s | 263.4 MiB | 134.4 MiB | 81.2 MiB |
+| 200,000 | Unchanged | 0.55 s | 31.2 ms | 263.1 MiB | 13.7 MiB | 81.2 MiB |
+| 500,000 | First export | 1.44 s | 1.27 s | 633.4 MiB | 313.2 MiB | 206.2 MiB |
+| 500,000 | Unchanged | 1.39 s | 66.8 ms | 633.6 MiB | 23.7 MiB | 206.2 MiB |
 
 </details>
 
-<sub>Apple M5 Pro · macOS 26.6.2 · cae6b39 · Local release build. Medians of five runs after one warm-up, including CLI startup and first publication. RSS and throughput use 4 workers. JSON digests matched across runs. Other formats were excluded from the digest check. [Samples](tools/docs/benchmark.json) · [Method](docs/Tech/build-benchmarks.md) · [Stage breakdown](docs/Archive/2026-12-30-export.md)</sub>
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · b4f382e → Dev build SHA-256 fbf0e6f127c7… · One generated XLSX sheet with 10 integer columns, no formulas or styles. Release CLI startup through publication. Median time and peak RSS over five runs after one warm-up. All three outputs matched across versions. [Samples](docs/Archive/2026-12-30-incremental.json) · [Method](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
 
 <!-- /generated:sword -->
 

@@ -176,52 +176,60 @@ export function highlights(en, data, href) {
 }
 
 export function measurements(en) {
-  const bench = JSON.parse(read('tools/docs/benchmark.json'));
-  const median = values => {
-    if (values.length !== 6 || values.some(n => !Number.isFinite(n) || n <= 0)) throw Error('Bad benchmark samples');
-    return values.slice(1).sort((a,b)=>a-b)[2];
-  };
+  const {archive,runs,baseline,candidate} = JSON.parse(read('tools/docs/benchmark.json'));
+  const bench = JSON.parse(read(archive));
   const count = value => value.toLocaleString('en-US');
-  const size = bytes => bytes >= 2**30 ? (bytes / 2**30).toFixed(2)+' GiB' : (bytes / 2**20).toFixed(1)+' MiB';
-  const names = {
-    heavy: en ? 'Keys, references, group sums + JSON' : '主键、外键、分组求和与 JSON',
-    multi: 'JSON + bin + MessagePack + Rust + TypeScript',
-    text: en ? 'Long text + JSON' : '长文本与 JSON',
-    million: en ? 'Single table → JSON' : '单表 → JSON',
-    large: en ? 'Multiple tables → JSON' : '多表 → JSON',
-    'ten-million': en ? 'Multiple tables → JSON' : '多表 → JSON'
-  };
-  const serial = en ? 'Serial' : '串行';
-  const parallel = en ? '4 workers' : '4 线程';
-  const headers = en ? ['Workload','Tables × rows',serial,parallel,'Peak RSS','Rows/s','Output'] :
-    ['构建内容','表数 × 每表行数',serial,parallel,'峰值 RSS','行/秒','产物大小'];
-  const rows = Object.entries(names).map(([key,name]) => {
-    const sample = bench.samples[key];
-    const seconds = median(sample[4].seconds);
-    const throughput = Math.round(sample.tables * sample.rows / seconds);
-    return [name, count(sample.tables)+' × '+count(sample.rows), median(sample[1].seconds).toFixed(2)+' s',
-      seconds.toFixed(2)+' s', size(median(sample[4].peak_rss_bytes)), count(throughput), size(sample.artifact_bytes)];
-  });
-  const heavy = bench.samples.heavy;
-  const biggest = bench.samples['ten-million'];
-  const volume = count(biggest.tables * biggest.rows);
-  const times = biggest[4].seconds.slice(1);
-  const range = Math.min(...times).toFixed(2)+'–'+Math.max(...times).toFixed(2)+' s';
-  const time = median(biggest[4].seconds).toFixed(2)+' s';
-  const rss = size(median(biggest[4].peak_rss_bytes));
+  const size = bytes => (bytes/2**20).toFixed(1)+' MiB';
+  const duration = ms => ms < 100 ? ms.toFixed(1)+' ms' : (ms/1000).toFixed(2)+' s';
+  const parallel = bench.jobs+(en?' workers':' 线程');
+  const headers = en ? ['Excel rows','Build','Previous','Optimized','Previous RSS','Optimized RSS','Output'] :
+    ['Excel 行数','构建','优化前','优化后','原峰值 RSS','现峰值 RSS','产物大小'];
+  const col = name => bench.columns.indexOf(name);
+  function stats(sample, version) {
+    const data = sample.samples.filter(row=>row[col('version')]===version && row[col('sample')]!==bench.warmup_sample);
+    if (data.length!==5 || new Set(data.map(row=>row[col('sample')])).size!==5 ||
+        (version===candidate && sample.phase==='rebuild' && data.some(row=>row[col('reused_runtime_files')]!==sample.artifacts)))
+      throw Error('Check Excel samples and output reuse in '+sample.run);
+    function series(name) {
+      const numbers = data.map(row=>row[col(name)]).sort((a,b)=>a-b);
+      if (numbers.some(n=>!Number.isFinite(n) || n<=0)) throw Error('Invalid Excel '+name);
+      return numbers;
+    }
+    const times = series('wall_ms');
+    return {time:duration(times[2]),range:duration(times[0])+'–'+duration(times[4]),rss:size(series('peak_rss_bytes')[2])};
+  }
+  const rows = [];
+  let largest;
+  for (const run of runs) {
+    let first;
+    for (const phase of ['new','rebuild']) {
+      const sample = bench.comparisons.find(c=>c.run===run && c.phase===phase && c.case==='xlsx');
+      if (!sample || sample.tables!==1 || sample.width!==10 || sample.artifacts!==3 ||
+          sample.output_format!=='mixed' || !sample.artifacts_sha256 ||
+          (first && (first.artifacts_sha256!==sample.artifacts_sha256 || first.rows!==sample.rows)))
+        throw Error('Expected matching three-format Excel outputs for '+run);
+      first ??= sample;
+      const before = stats(sample,baseline), after = stats(sample,candidate);
+      const label = phase==='new' ? (en?'First export':'首次导出') : (en?'Unchanged':'无改动重建');
+      rows.push([count(sample.rows),label,before.time,after.time,before.rss,after.rss,size(sample.artifact_bytes)]);
+      if (phase==='new' && (!largest || sample.rows>largest.rows)) largest = {rows:sample.rows,...after};
+    }
+  }
+  const {rows:rowCount,time:excelTime,range} = largest;
   const intro = en ?
-    `Exporting ${volume} CSV rows to JSON with 4 workers took a median of ${time} (range ${range}), with a median peak RSS of ${rss}. Each row holds three integers except in the long-text test, which uses two integers and ten 259-byte strings.` :
-    `4 线程将 ${volume} 行 CSV 导出为 JSON，耗时中位数为 ${time}（五轮范围 ${range}），峰值 RSS 中位数为 ${rss}。长文本组每行含两个整数和十个 259 字节字符串，其余各组均为三列整数。`;
+    `With ${parallel}, the first export of ${count(rowCount)} Excel rows to JSON, binary and MessagePack took a median of ${excelTime} (range ${range}). Unchanged builds reuse all three files.` :
+    `${parallel}将 ${count(rowCount)} 行 Excel 首次导出为 JSON、二进制和 MessagePack，耗时中位数 ${excelTime}，五轮范围 ${range}。无改动重建复用全部三个文件。`;
   const method = en ?
-    'Local release build. Medians of five runs after one warm-up, including CLI startup and first publication. RSS and throughput use 4 workers. JSON digests matched across runs. Other formats were excluded from the digest check.' :
-    '本机 Release 构建，预热一次后取五次中位数，含 CLI 启动与首次写盘。峰值 RSS 和吞吐量取 4 线程结果。各轮仅核对 JSON 摘要，结果一致。';
-  const setup = `${bench.cpu} · ${bench.platform.split('-').slice(0,2).join(' ')} · ${bench.revision}`;
-  return {headers, rows, intro, method, setup, sampleLabel:en?'Samples':'采样记录',
-    rowCount:heavy.tables * heavy.rows, heavyTime:median(heavy[4].seconds).toFixed(2)+' s', parallel, cases:Object.keys(names)};
+    'One generated XLSX sheet with 10 integer columns, no formulas or styles. Release CLI startup through publication. Median time and peak RSS over five runs after one warm-up. All three outputs matched across versions.' :
+    '生成的单工作表 XLSX，每行 10 列整数，无公式和样式。Release 版从 CLI 启动计至发布完成，预热一次后取五轮耗时和峰值 RSS 的中位数。三种产物跨版本摘要一致。';
+  const digest = bench.binary_sha256[candidate].slice(0,12);
+  const setup = `${bench.cpu} · ${bench.platform} · ${bench.baseline} → ${en?'Dev build':'开发版'} SHA-256 ${digest}…`;
+  return {headers, rows, intro, method, setup, archive, sampleLabel:en?'Samples':'采样记录',
+    rowCount, excelTime, parallel, jobs:bench.jobs};
 }
 
 export function evidence(en) {
-  const {headers, rows, intro, method, setup, sampleLabel, cases} = measurements(en);
+  const {headers, rows, intro, method, setup, jobs, rowCount, sampleLabel} = measurements(en);
   return `<h2>${en?'Build performance':'构建性能'}</h2>
     <p>${inventory.generators} ${en?'export types':'导出类型'} · ${rules.length} ${en?'validators':'内置校验器'}</p>
     <p>${intro}</p>
@@ -232,10 +240,8 @@ export function evidence(en) {
       <div><b>${en?'Method':'测量方式'}</b>${method}</div>
     </aside>
     <details><summary>${en?'Reproduce from the source checkout':'从源码复测'}</summary>
-    <p>${en?'Check available memory before running the largest case.':'运行千万行场景前请先检查可用内存。'}</p>
+    <p>${en?'Set BASELINE to the previous release-mode CLI and build the candidate locally.':'将 BASELINE 指向优化前的 Release 可执行文件，在本地编译待测版。'}</p>
     <pre>cargo build --release --locked
-for case in ${cases.join(' ')}; do
-  python3 tools/benchmark.py "$case" --jobs 1 4 --repeat 6 --verify-json
-done</pre>
-    <a href="https://github.com/watsonsong/ConfigForge/blob/main/tools/docs/benchmark.json">${sampleLabel} ↗</a></details>`;
+python3 tools/benchmark_projects.py --xlsx --rows ${rowCount} --jobs ${jobs} --rebuild --baseline-binary "$BASELINE"</pre>
+    <a href="https://github.com/watsonsong/ConfigForge/blob/main/docs/Tech/build-benchmarks.md#更新公开样本">${sampleLabel} ↗</a></details>`;
 }

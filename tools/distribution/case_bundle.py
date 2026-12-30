@@ -155,6 +155,20 @@ def check_sword(root, binary, lua=None):
         csv.write_bytes(original.replace(b",15", b",16"))
         subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)
         read(16)
+        # Follow the quick start's optional column exercise in a disposable copy.
+        cfs = root / SWORD
+        schema = cfs.read_bytes()
+        try:
+            csv.write_bytes(original.replace(b"attack", b"attack,price").replace(b",15", b",15,80"))
+            cfs.write_bytes(schema.replace(b"primary unique", b"price: uint32;\n    primary unique"))
+            subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)
+            row = json.loads((root / "sword/out/items.json").read_bytes())["rows"][0]
+            if row.get("price") != "80":
+                raise ValueError("Sword column exercise did not export price")
+            if lua:
+                subprocess.run([lua, "cases/read_sword.lua", "15", "80"], cwd=root, check=True)
+        finally:
+            cfs.write_bytes(schema)
     finally:
         csv.write_bytes(original)
     subprocess.run(build, cwd=root, check=True, stdout=subprocess.DEVNULL)

@@ -6,7 +6,13 @@ const equivalents = {
     ['导出配置','Export configuration'],['验证生成代码','Verify generated code']
   ]])),
   CLI: [['子命令速查','Command reference'],['构建参数','Build options'],['6.7 ','Exit codes']],
-  'First-Project': [['在 VS Code 中','Install the VS Code'],['使用 XLSX','Read an XLSX'],
+  Configuration: [['文件导入','Import files'],['3.2 Project','Check the project']],
+  Assets: [['Project Config：search paths','Configure asset'],['8.6 ','Validate asset']],
+  Indexes: [['唯一与分组','Unique and grouped'],['有序查询','Ordered queries']],
+  'Index-Operations': [['先确定','Check the query'],['13 连续','Estimate dense'],['14 权重','Estimate weighted']],
+  'Validation-Report': [['10.3 ','Generate a report'],['10.5.3 ','Read report details']],
+  'Schema-Docs': [['11.3 ','Configure dictionary'],['11.4 ','Inspect dictionary']],
+  'First-Project': [['在 Zed','Install the Zed'],['在 VS Code 中','Install the VS Code'],['使用 XLSX','Read an XLSX'],
     ['1. 编写数据表','Data/items.csv'],['2. 编写 Meta','Meta/items.toml'],['3. 编写 Project Config','ConfigForge.toml']],
   'Target-Validation': [['5.2 ExportView','Filter rows and fields']],
   Relations: [['逐项检查任务消耗','Follow an item'],['检查任务前置环','Prevent cycles']],
@@ -18,7 +24,8 @@ const equivalents = {
     ...['C#','C++','TypeScript','Lua','Java','Rust'].map(lang => [lang, lang]),
     ['选择一套','Pick a target'], ['按条件选择','Follow a composite']
   ],
-  'Quick-Start': [['选择下载与安装','Choose a download'],['用 CFS 导出','Export and test'], ['读回刚刚','Read back']],
+  'Quick-Start': [['升级版本','Upgrade ConfigForge'],['给铁剑新增','Add a column'],
+    ['选择下载与安装','Choose a download'],['用 CFS 导出','Export and test'], ['读回刚刚','Read back']],
   DSL: [['读取 CSV','Sources and'],['类型与字段','Types and'],['表、片段','Tables,'],
     ['注解与业务','Fragments and'],['选择目标','Targets']],
   'Index-Cookbook': ['Items and','Experience','Weighted','Draw without','Level eligibility','Reverse references']

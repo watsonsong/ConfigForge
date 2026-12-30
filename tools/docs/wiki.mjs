@@ -3,7 +3,7 @@ import { tasks, tutorials } from './manual.mjs';
 
 // Use the same keys as the task catalog and the same heading IDs as Pages.
 const shortcuts = [
-  ['CLI','导出','Export'], ['Errors','报错','Errors'],
+  ['Quick-Start','试用铁剑','Try the sword'], ['CLI','导出','Export'], ['Errors','报错','Errors'],
   ['Editing','查引用','References'], ['Runtime','运行时','Runtime']
 ];
 
@@ -21,7 +21,24 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
   for (const en of [false,true]) {
     const home = en ? 'Home-en' : 'Home';
     const prefix = en ? 'EN-' : '';
-    const quick = shortcuts.map(([key,zh,us])=>link(en?us:zh,prefix+key)).join(' · ');
+    const sectionLink = (key,title,pattern) => {
+      const chapter = records.get((en?'en/':'zh-CN/')+key.toLowerCase()+'/');
+      const id = [...chapter.headings].find(([,heading])=>pattern.test(heading))?.[0];
+      if (!id) throw Error('Missing Wiki shortcut '+key+' '+title);
+      return link(title,prefix+key+'#'+id);
+    };
+    const quick = [
+      link(en?'Try the sword':'试用铁剑',prefix+'Quick-Start'),
+      sectionLink('Quick-Start',en?'Choose a download':'选择下载',/^(选择下载与安装|Choose a download)/),
+      link(en?'Look up errors':'查错误码',prefix+'Errors'),
+      link(en?'Integrate a game':'接入游戏',prefix+'Runtime')
+    ];
+    const actions = [
+      sectionLink('Quick-Start',en?'Add a column':'新增一列',/^(给铁剑新增|Add a column)/),
+      sectionLink('Editing',en?'Change quest 5001':'修改任务 5001',/^Quest 5001$/),
+      link(en?'Find references':'查引用',prefix+'Editing'),
+      link(en?'CLI reference':'CLI 参考',prefix+'CLI')
+    ];
     const footer = key => {
       const tutorial = labs.has(key) ? key : key.startsWith('Index') || key==='Runtime' ? 'Index-Tutorial' :
         ['Data-Model','DSL','Configuration','Parameters'].includes(key) ? 'Modeling' : 'Tutorial';
@@ -33,9 +50,12 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       return '\n---\n\n'+link(en?'Guide index':'返回目录',home)+
         ' · ['+(en?'Try the lesson':'打开互动示例')+']('+target+')\n';
     };
-    const body = en ? output.get(home).replace(label,preview) : output.get(home);
-    const first = body.indexOf('\n');
-    output.set(home,body.slice(0,first)+'\n\n'+quick+body.slice(first)+footer('Quick-Start'));
+    const language = en ? link('简体中文','Home') : link('English','Home-en');
+    const cases = scenarios.map(([id,names])=>link(names[en?'en':'zh'][0].split(' · ')[0],prefix+pageName(id)));
+    const online = en ? '[Try the interactive sword]('+site+'en/tutorial/)' : '[在线修改铁剑]('+site+'#lab-sword)';
+    output.set(home,[en?'# ConfigForge':'# ConfigForge 用户手册', (en?preview:label)+' · '+language+' · '+online,
+      quick.join(' · '), actions.join(' · '), (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
+      output.get(home)].join('\n\n')+footer('Quick-Start'));
     for (const {key,relative,content,headings} of records.values()) {
       if (relative.startsWith('en/')!==en) continue;
       const page = prefix+key;

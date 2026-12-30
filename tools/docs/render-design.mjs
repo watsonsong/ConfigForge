@@ -184,7 +184,7 @@ function render({ user, chapters, output: relative }) {
     .replace('<!-- sword -->', () => swordPanel(false,'#design-0'))
     .replace('<!-- highlights -->', () => highlights(false, labData, key =>
       '#' + manual.find(([, , page]) => page === key)[1]))
-    .replace('<!-- editor -->', () => editorIntro(false))
+    .replace('<!-- editor -->', () => editorIntro(false,'#first-project-'))
     .replace('<!-- game-cases -->', () => scenarios.map(([id, {zh}]) => {
       const [title, question] = zh[0].split(' · ');
       return '<button type="button" data-case="' + id + '" aria-pressed="false">' + title + '<span>' + question + '</span></button>';

@@ -217,7 +217,7 @@ jobs:
           platform: ${{ matrix.suffix }}
 
   downloads:
-    needs: build-cross-platform
+    needs: [build-cross-platform, zed]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:

@@ -48,6 +48,12 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 
 ## 更新公开样本
 
+公开表格复用[逐轮采样记录](../Archive/2026-12-30-incremental.json)与[增量构建与首次发布](#增量构建和首次发布)的两组 Excel 对照。[样本选择](../../tools/docs/benchmark.json)只指定归档路径、实验名和两个版本的代号。更新时先按下方命令在同机交替复测，归档逐轮数据，再更新选择并运行 `npm run docs:build --prefix tools/docs` 和 `npm run docs:check --prefix tools/docs`。README、Pages 与离线手册共用同一份计算结果。
+
+每组使用一张自动生成的 XLSX，含十列整数，不含公式、样式或共享字符串。首次在新目录导出 JSON、bin、MessagePack，随即用相同输入重建。脚本检查三种产物的摘要与时间戳。各版本分别去掉第 0 轮预热，对剩余五轮取墙钟耗时和峰值 RSS 中位数。首屏使用首次导出时间。无改动重建的结果仅适用于可复用全部三个文件的情形。
+
+## 复查历史 CSV 样本
+
 先构建 Release，在同一台机器上顺序测量。下例保留原始记录以便复查。用实际 CPU 名称替换示例值，确认构建所用源码与记录的提交一致。
 
 ```bash
@@ -58,10 +64,8 @@ python3 tools/agent_work.py run --keep -- sh -ec '
   done
   python3 tools/benchmark_report.py "$AGENT_WORK" --revision "$(git rev-parse --short HEAD)" \
     --cpu "Apple M5 Pro" --rustc "$(rustc -V)" > "$AGENT_WORK/benchmark.json"
-  cp "$AGENT_WORK/benchmark.json" tools/docs/benchmark.json
+  echo "$AGENT_WORK/benchmark.json"
 '
-npm run docs:build --prefix tools/docs
-npm run docs:check --prefix tools/docs
 ```
 
 [汇总脚本](../../tools/benchmark_report.py)按场景和并发度保留六轮耗时、峰值 RSS、四个子阶段耗时及共同的规模、产物字节数和 JSON 指纹。缺轮、混用二进制、正式规模变化或摘要不一致都会失败。运行 `python3 tools/test_benchmark_report.py` 检查汇总。第 0 轮仅预热，页面分别取后五轮墙钟时间和峰值的中位数。吞吐量用输入总行数除以未舍入的 4 线程墙钟中位数，多格式构建只计一次输入。输出大小含全部正式产物。JSON 指纹仅覆盖 JSON 文件。
@@ -89,6 +93,21 @@ python3 tools/benchmark.py lists --output-format mixed --jobs 4 --repeat 6 --bas
 python3 tools/benchmark.py nested-large --output-format mixed --jobs 4 --repeat 6 --dry-run --baseline-binary "$BASELINE"
 python3 tools/benchmark.py heavy --heavy-shape 10 1000000 --interleave-ids --output-format bin --jobs 4 --repeat 4 --baseline-binary "$BASELINE"
 ```
+
+## 增量构建和首次发布
+
+[第六阶段实测](../Archive/2026-12-30-incremental.md)区分首次导出、输入不变的重建和局部更新。将 `BASELINE` 指向旧版 release 可执行文件，当前版默认使用 `target/release/config-forge`。在同一台机器顺序执行以下命令。
+
+```bash
+python3 tools/benchmark.py publication --publication-updates 10 --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py deep --output-format mixed --rebuild --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark.py million --output-format mixed --rebuild --jobs 4 --repeat 6 --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --xlsx --rows 200000 --rebuild --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --xlsx --rows 500000 --rebuild --baseline-binary "$BASELINE"
+python3 tools/benchmark_projects.py --game-config ../GameConfig --baseline-binary "$BASELINE"
+```
+
+`--rebuild` 在同一目录再次运行并核对内容与时间戳。普通数据场景需要 `--output-format` 且实际发布。GameConfig 默认重建。查看 `finish_artifacts` 的复用文件数以区分整表命中与完整生成后不改写。比较 XLSX 读取时可参考 `prepare_export_branches`，该阶段包含并行链接及规划，不能当作独立的解压时间。
 
 ## 暂存、复杂结构体与工程输入
 

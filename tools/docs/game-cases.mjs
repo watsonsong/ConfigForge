@@ -18,13 +18,16 @@ export const swordCommand = firstBlock('sh');
 export const swordRead = extension => guide.find(t => t.type === 'code' && t.lang === 'sh' &&
   t.text.includes('cases/read_sword.' + extension + ' ')).text;
 
-export function editorIntro(en) {
+export function editorIntro(en, prefix) {
+  const vs = prefix+(en?'install-the-vs-code-extension':'在-vs-code-中修复一处数据错误');
+  const zed = prefix+(en?'install-the-zed-extension':'在-zed-中编辑-cfs');
   const heading = en ? 'Define your sword in ConfigForge DSL' : '用 ConfigForge DSL 定义铁剑';
   const intro = en ? 'In ConfigForge.cfs, limit attack to <strong>1–99</strong> and require a unique item ID.' :
     '在 ConfigForge.cfs 中把攻击力限制在 <strong>1 到 99</strong>，用唯一索引防止道具编号重复。';
-  const action = en ? 'With the ConfigForge extension in VS Code, press <kbd>F12</kbd> on id inside by_id(id) to jump to the field. Use <kbd>Shift+F12</kbd> to find references.' :
-    '安装 VS Code 的 ConfigForge 扩展，在 by_id(id) 的 id 上按 <kbd>F12</kbd> 跳到字段定义，按 <kbd>Shift+F12</kbd> 查找引用。';
-  return '<h2>' + heading + '</h2><p>' + intro + '</p>' + highlightCfs(landingCfs.slice(landingCfs.indexOf('collection items'))) + '<p>' + action + '</p>';
+  const action = en ? 'Open .cfs in VS Code or Zed with the ConfigForge extension. Use Go to Definition on <code>id</code> in <code>by_id(id)</code> to jump to the field.' :
+    '在 VS Code 或 Zed 安装 ConfigForge 扩展，打开 .cfs 文件，在 <code>by_id(id)</code> 的 <code>id</code> 上执行「转到定义」即可找到字段。';
+  return '<h2>' + heading + '</h2><p>' + intro + '</p>' + highlightCfs(landingCfs.slice(landingCfs.indexOf('collection items'))) + '<p>' +
+    action.replace('VS Code',`<a href="${vs}">VS Code</a>`).replace('Zed',`<a href="${zed}">Zed</a>`) + '</p>';
 }
 
 export function caseSettings(key,en,data) {

@@ -21,6 +21,10 @@ def summary(sha, result, artifacts):
         name = prefix + key
         state = "Available / 已上传" if name in present else "Missing / 缺失"
         lines.append(f"| `{name}` | {state} |")
+    zed = f"configforge-zed-{version}.zip"
+    state = "Available / 已上传" if zed in present else "Missing / 缺失"
+    lines += [f"| `{zed}` | {state} |", "",
+              "Zed is a separate ZIP. Zed 插件单独解压，按 README.md 安装。"]
     lines += ["", "If incomplete or expired, download the [source ZIP](https://github.com/watsonsong/ConfigForge/archive/"
               + sha + ".zip). 附件缺失或过期时，解压源码并在仓库根目录运行。", "",
               "```sh", "cargo build --locked", "python3 tools/distribution/try_sword.py", "```"]

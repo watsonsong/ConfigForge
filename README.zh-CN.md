@@ -11,7 +11,7 @@
 
 <!-- generated:sword · npm run docs:build --prefix tools/docs -->
 
-**[14 种导出类型](#核心能力)** · **[34 个内置校验器](#核心能力)** · **[100,000 行校验与 JSON 导出实测 · 0.60 s (4 线程)](#构建性能)**
+**[14 种导出类型](#核心能力)** · **[34 个内置校验器](#核心能力)** · **[500,000 行 Excel 首次导出 → 三种格式 · 1.27 s (4 线程)](#构建性能)**
 
 ## 一把铁剑，从表格到游戏
 
@@ -57,7 +57,7 @@ lua cases/read_sword.lua 15
 | 查错误码 | 下载 [index.html](docs/Manual/html/index.html) 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 `CF_VALIDATION_RANGE_VIOLATION`。修复后重新预检。 |
 | 查引用 | 在手册搜索 `refs`，查看哪些表引用铁矿石 2001。 |
 | 运行游戏案例 | 在含 `examples.json` 的解压目录按[案例说明](tools/distribution/cases/README.md)运行。 |
-| 编辑 .cfs | 从同一次 CI 安装 [VS Code 插件](editors/vscode/README.md)，在手册搜索 `VSIX`。 |
+| 编辑 .cfs | 同一次 CI 提供 [VS Code](editors/vscode/README.md) 和 [Zed](editors/zed/INSTALL.md) 插件，请搭配同版 CLI。 |
 
 <details>
 <summary>源码用户：预检标准工程并反查铁矿石</summary>
@@ -73,23 +73,21 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 ## 构建性能
 
-4 线程将 10,000,000 行 CSV 导出为 JSON，耗时中位数为 7.81 s（五轮范围 6.79–22.63 s），峰值 RSS 中位数为 5.61 GiB。长文本组每行含两个整数和十个 259 字节字符串，其余各组均为三列整数。
+4 线程将 500,000 行 Excel 首次导出为 JSON、二进制和 MessagePack，耗时中位数 1.27 s，五轮范围 1.22 s–1.73 s。无改动重建复用全部三个文件。
 
 <details>
-<summary>展开各组负载、内存和吞吐量</summary>
+<summary>展开各组首次导出、无改动重建和内存对比</summary>
 
-| 构建内容 | 表数 × 每表行数 | 串行 | 4 线程 | 峰值 RSS | 行/秒 | 产物大小 |
+| Excel 行数 | 构建 | 优化前 | 优化后 | 原峰值 RSS | 现峰值 RSS | 产物大小 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 主键、外键、分组求和与 JSON | 100 × 1,000 | 0.95 s | 0.60 s | 71.6 MiB | 165,707 | 7.0 MiB |
-| JSON + bin + MessagePack + Rust + TypeScript | 100 × 1,000 | 3.22 s | 1.58 s | 71.0 MiB | 63,270 | 10.5 MiB |
-| 长文本与 JSON | 10 × 1,000 | 1.34 s | 0.49 s | 85.7 MiB | 20,212 | 27.1 MiB |
-| 单表 → JSON | 1 × 1,000,000 | 0.83 s | 0.85 s | 594.3 MiB | 1,176,794 | 72.4 MiB |
-| 多表 → JSON | 200 × 10,000 | 3.44 s | 2.34 s | 1.13 GiB | 854,317 | 140.9 MiB |
-| 多表 → JSON | 100 × 100,000 | 31.27 s | 7.81 s | 5.61 GiB | 1,280,852 | 714.2 MiB |
+| 200,000 | 首次导出 | 0.57 s | 0.52 s | 263.4 MiB | 134.4 MiB | 81.2 MiB |
+| 200,000 | 无改动重建 | 0.55 s | 31.2 ms | 263.1 MiB | 13.7 MiB | 81.2 MiB |
+| 500,000 | 首次导出 | 1.44 s | 1.27 s | 633.4 MiB | 313.2 MiB | 206.2 MiB |
+| 500,000 | 无改动重建 | 1.39 s | 66.8 ms | 633.6 MiB | 23.7 MiB | 206.2 MiB |
 
 </details>
 
-<sub>Apple M5 Pro · macOS 26.6.2 · cae6b39 · 本机 Release 构建，预热一次后取五次中位数，含 CLI 启动与首次写盘。峰值 RSS 和吞吐量取 4 线程结果。各轮仅核对 JSON 摘要，结果一致。 [采样记录](tools/docs/benchmark.json) · [复测方法](docs/Tech/build-benchmarks.md) · [阶段分析](docs/Archive/2026-12-30-export.md)</sub>
+<sub>Apple M5 Pro · macOS 26.6.2 arm64 · b4f382e → 开发版 SHA-256 fbf0e6f127c7… · 生成的单工作表 XLSX，每行 10 列整数，无公式和样式。Release 版从 CLI 启动计至发布完成，预热一次后取五轮耗时和峰值 RSS 的中位数。三种产物跨版本摘要一致。 [采样记录](docs/Archive/2026-12-30-incremental.json) · [复测方法](docs/Tech/build-benchmarks.md#更新公开样本)</sub>
 
 <!-- /generated:sword -->
 

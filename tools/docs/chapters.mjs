@@ -65,9 +65,9 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
     const link = key => '[' + (en && key === 'Configuration' ? 'Project files and imports' : titleOf(lang, key)) + '](' + wiki + key + ')';
     const list = keys => [...keys].map(key => '- ' + link(key)).join('\n');
     const groups = tasks.map(g => [en ? g.en : g.zh, g.entries.map(row => row[2])]);
-    const directory = [intro, ...groups.flatMap(([title,keys]) => ['## ' + title, list(keys)]),
-      en ? '## Runnable game examples' : '## 工程案例', list(cases.keys())].join('\n\n');
-    if (en) output.set('Home-en', '[简体中文](' + wiki + 'Home) · [Read online](' + site + 'en/)\n\n# ConfigForge\n\n' + directory.replaceAll(wiki, wiki + 'EN-') + '\n');
+    const sections = groups.flatMap(([title,keys]) => ['## ' + title, list(keys)]).join('\n\n');
+    const directory = [intro, sections, en ? '## Runnable game examples' : '## 工程案例', list(cases.keys())].join('\n\n');
+    output.set(en?'Home-en':'Home',en ? sections.replaceAll(wiki, wiki + 'EN-') : sections);
     for (const key of ['', ...names]) {
       const entry = pages.get(key);
       const title = key ? titleOf(lang, key) : heading;
@@ -134,7 +134,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
           '<h2>'+targets+'</h2><p>'+(en ? 'Switch targets and break a prerequisite to see which side fails validation.' :
           '切换客户端和服务端，再试着制造失效的前置任务引用。')+'</p>' +
           demo('Targets',en,labData) + '<a href="targets/">'+(en?'Run this case':'运行双端案例')+' →</a>' +
-          `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en));
+          `<script>mountSword(document.querySelector('.swordDemo'));</script>` + editorIntro(en,'first-project/#'));
       }
       if (cases.has(key)) article = '<p><a href="../#'+(en?'runnable-game-examples':'工程案例')+'">'+
         (en?'All game examples':'全部游戏案例')+' ↑</a></p>' + article.replace('</p>', () => '</p>' + demo(key, en, labData));

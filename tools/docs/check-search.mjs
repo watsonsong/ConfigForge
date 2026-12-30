@@ -33,6 +33,18 @@ export function checkSearch(rows,lang) {
     ['如何隔离输入','Isolate inputs',/^--isolate-inputs$/],
     ['只校验不写文件','Validate without writing files',/^--dry-run$/]
   ]) for (const q of [cn,en]) assert(find(q).slice(0,3).some(hit=>part.test(hit.row[2])),lang+' '+q);
+  for (const [pattern,...queries] of [
+    [/在 Zed|Install the Zed/,'Zed','安装Zed插件','Zed extension'],
+    [/升级版本|Upgrade ConfigForge/,'升级版本','upgrade ConfigForge'],
+    [/给铁剑新增|Add a column/,'怎么新增一列','添加字段','how to add a new column'],
+    [/使用 XLSX|Read an XLSX/,'公式没更新','formula not updating'],
+    [/用 CFS 导出|Export and test/,'铁剑','Iron Sword'],
+    [/如何配置文档导出|Configure dictionary/,'导出表字典','publish a table dictionary'],
+    [/search paths|Configure asset/,'资源路径','missing icon'],
+    [/先确定|Check the query/,'索引查不到','empty index']
+  ]) for (const q of queries) assert.match(find(q)[0]?.row[2],pattern,lang+' '+q);
+  assert.equal(find('新增字段 --jobs 4')[0]?.row[2],'--jobs');
+  assert.equal(find('升级版本 CF_VALIDATION_FOREIGN_KEY')[0]?.row[2],'CF_VALIDATION_FOREIGN_KEY');
   const commandPath = name => lang+'/cli/#config-forge-'+name;
   for (const {name,examples,flags} of commands) {
     for (const q of [name,'config-forge '+name+' --help', 'cargo run -- '+name+' --help',

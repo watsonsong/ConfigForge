@@ -16,6 +16,10 @@ If the CI summary lacks the **Ready** list, your platform or `examples.json`, us
 
 Install the CLI from a platform archive, add it to PATH and run `config-forge --version`. Create a sword directory with two UTF-8 files or use sword/ from the matching examples archive. No editor extension is required.
 
+### Upgrade ConfigForge safely
+
+Keep the previous CLI, project and outputs. Extract the new build separately. Match `config-forge --version` to the versions in `examples.json` and `runtime.json`. Run the original target and tags with `--dry-run` in a project copy. Remove the flag to regenerate code and data, update the corresponding readers and recompile. Verify the sword below before switching the game to the new path.
+
 ### sword/items.csv
 
 {{swordCsv}}
@@ -51,6 +55,18 @@ Expect `PASS sword · Iron Sword · id=1001 · attack=15`. Change attack to **16
 **Still seeing the old value?** The argument is the expected attack. The script finds ID 1001 and converts the JSON string to an integer. A failed export can leave an older file in place. Check your working directory and output path if the value is still 15. Restore 15 and export again.
 
 Continue with [DSL fields and indexes](https://watsonsong.github.io/ConfigForge/en/dsl/) or [choose a generated reader](https://watsonsong.github.io/ConfigForge/en/runtime/). The standard project adds cross-table lookups.
+
+### Add a column to the sword
+
+Start with a copy of the sword project at attack 15.
+
+1. Add `price: uint32;` after `attack` in `sword/ConfigForge.cfs`.
+2. Append `,price` to the header and `,80` to the data row in `sword/items.csv`. Editing the sheet alone leaves the schema and generated code unaware of the new field.
+3. Repeat the export above. Check for `"price": "80"` on item 1001 in `sword/out/items.json`. Recompile generated code for statically typed clients.
+
+Run the matching Lua reader to check both attack and price. Expect `Iron Sword`, `15` and `price=80`. If the price is absent, check the examples version.
+
+{{readPrice}}
 
 ### Runnable game examples
 
@@ -114,6 +130,10 @@ Place a real PNG at `assets/icons/iron_sword.png`. The shipping target excludes 
 
 Remove the last flag from the second command to generate JSON data and TypeScript access code.
 
+### Install the Zed extension
+
+Download `configforge-zed-*.zip` and your platform CLI from the same CI run. Check `BUILD.txt`, quit Zed and follow the [installation instructions](https://github.com/watsonsong/ConfigForge/blob/main/editors/zed/INSTALL.md) to copy the entire `configforge` folder into `extensions/installed/`. Add the CLI to PATH and restart Zed. Open a trusted `sword/` folder and check that `ConfigForge.cfs` shows CFS. Use Go to Definition on `id` in `by_id(id)`. If only highlighting works, check the CLI path and language server arguments `lsp --stdio`.
+
 ### Install the VS Code extension
 
 Use the full examples archive. In Extensions, choose **Install from VSIX** and select `configforge-cfs.vsix`. Open the extracted `editor/` folder as a trusted workspace and open `ConfigForge.cfs`. Press F12 on `id` in `by_id(id)`. If only highlighting works, set `configforge.languageServer.path` to the absolute path of the matching CLI.
@@ -136,9 +156,13 @@ The dictionary describes the schema. It cannot catch bad row values. Repeat the 
 
 ## Configuration | Choose TOML, YAML or CFS
 
+### Import files and control visibility
+
 The file extension selects the parser. Use an explicit project path for YAML and CFS. Keep import extensions and import a shared type directly where it is used.
 
 {{checks}}
+
+### Check the project configuration
 
 For these two optional checks use only the **full examples archive** from the {{fullRelease}}. Run each command beside `examples.json`.
 
@@ -185,17 +209,25 @@ Place field rules under `[[tables.fields.validators]]` or `[[structs.fields.vali
 
 ## Validation-Report | Give designers a validation report
 
+### Generate a report
+
 From the examples directory, export the client and request a separate HTML report. Use a disposable copy because this command writes files.
 
 {{buildReport}}
+
+### Read report details
 
 Open `standard/client-report.html` from the examples root. For a failing export, locate the source row and correct the spreadsheet. Run the same command again and check the exit status. The report path controls only the extra report. A dry run does not write it.
 
 ## Schema-Docs | Publish a table dictionary
 
+### Configure dictionary export
+
 Build the schema documentation from the standard example.
 
 {{dictionary}}
+
+### Inspect dictionary output
 
 Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its destination table and check which fields form the key. Validate a data target separately before shipping.
 
@@ -318,9 +350,13 @@ Look for `costs[1].origin_id` in quests 5001 and 5002. One comes from a JSON cel
 
 ## Indexes | Choose an index for a game query
 
+### Unique and grouped indexes
+
 Use a unique key to fetch one item. Use a group when several rows share a rarity. A loot entry number is unique only within its pool, so look it up with both fields.
 
 {{lookup}}
+
+### Ordered queries
 
 For a progression curve, group by class and order by experience. Use the last threshold at or below the player's XP. For eligibility windows use an interval index and decide whether both bounds count.
 
@@ -350,11 +386,19 @@ Build the standard client without extra tags. These assertions use its default r
 
 ## Index-Operations | Diagnose missing rows and expensive lookups
 
+### Check the query scope
+
 Check the active target and tags before debugging a lookup. Confirm the key type and field order. For an empty interval result, test the lower bound, upper bound and one value beyond the upper bound.
 
 {{intervals}}
 
-Dense storage depends on the span between IDs. Compare that span with the number of records before choosing it. A prefix sum pays a preparation cost to reduce repeated draw work. Benchmark with representative pool sizes and update rates.
+### Estimate dense storage
+
+Dense storage depends on the span between IDs. Compare that span with the number of records before choosing it.
+
+### Estimate weighted draw costs
+
+A prefix sum pays a preparation cost to reduce repeated draw work. Benchmark with representative pool sizes and update rates.
 
 ## CLI | Preview and export safely
 
@@ -553,9 +597,13 @@ Read the TOML project schema from the root down. Use the type column to find the
 
 ## Assets | Resolve icons and build asset manifests
 
+### Configure asset search paths
+
 Register a search path in the project, declare a texture kind in Meta and bind the item icon to it. Check the path relative to the declared root, extension and letter case on the target filesystem. Use the first project files for this check.
 
 {{project}}
+
+### Validate asset references
 
 With the shipping target selected, remove the iron sword icon from a disposable copy, run the dry run and inspect the failure. Restore the file and repeat. Use an asset_manifest task for a list of references. A manifest does not copy the referenced assets.
 

@@ -378,7 +378,7 @@ async function exerciseReader(edition, flags, commands) {
   if (['Manual','en','zh-CN'].includes(edition)) {
     const table = pick('.measurements');
     const rows = [...table.tBodies[0].rows];
-    if (rows.length !== 6 || !table.tHead.textContent.includes('RSS') ||
+    if (rows.length < 3 || !table.tHead.textContent.includes('Excel') || !table.tHead.textContent.includes('RSS') ||
         rows.some(row => row.cells.length !== 7 || !/^[0-9.]+ [MG]iB$/.test(row.cells[4].textContent) ||
           [...row.cells].some(cell => cell.clientWidth && cell.scrollWidth > cell.clientWidth + 1)))
       throw Error('Missing or clipped benchmark values');
@@ -426,7 +426,7 @@ async function exerciseReader(edition, flags, commands) {
       throw Error('Command does not wrap');
     if (edition.endsWith('/parameters')) return;
   }
-  if (!local && /\/(tutorial|index-tutorial|modeling|relations|engine-mappings|validators|validation-recipes)$/.test(edition)) {
+  if (!local && /\/(tutorial|index-tutorial|modeling|relations|engine-mappings|validators|validation-recipes|configuration|assets|indexes|index-operations|validation-report|schema-docs|first-project)$/.test(edition)) {
     const paired = document.querySelectorAll('main [data-peer]');
     if (paired.length<2) throw Error('Missing section peers '+edition);
     for (const section of paired) {
@@ -505,6 +505,15 @@ async function exerciseReader(edition, flags, commands) {
   }
   if (edition !== 'Design') {
     checkCommands(local?'design-6-':'');
+    for (const [q,zh,en] of [
+      ['怎么新增一列','给铁剑新增一列','add-a-column-to-the-sword'],
+      ['Zed','在-zed-中编辑-cfs','install-the-zed-extension'],
+      ['升级版本','升级版本并检查旧数据','upgrade-configforge-safely']
+    ]) {
+      const hash = decodeURIComponent(query(q)?.hash || '');
+      if (!hash.endsWith(edition.startsWith('en') ? en : zh))
+        throw Error(edition+' task '+q+' '+hash);
+    }
     for (const flag of flags) {
       const expected = local ? '#design-6-'+flag : '#'+flag;
       if (query(flag)?.hash !== expected) throw Error('Option lookup '+flag+' '+query(flag)?.hash);
@@ -542,6 +551,7 @@ async function exerciseReader(edition, flags, commands) {
     if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-cf_validation_range_violation') throw Error('Language switch');
     pick('.findDocs').click();
     checkCommands('en-cli-');
+    if (query('add a new column')?.hash !== '#en-quick-start-add-a-column-to-the-sword') throw Error('English field lookup');
     if (query('change quest 5001 cost')?.hash !== '#en-editing-quest-5001') throw Error('English quest lookup');
     if (query('Which tables reference an item?')?.hash !== '#en-editing') throw Error('English search');
     for (const flag of flags) {
@@ -566,6 +576,19 @@ async function exerciseReader(edition, flags, commands) {
       location.hash = id;
       window.dispatchEvent(new Event('hashchange'));
       if (peer.hash !== (id.startsWith('en')?'#design-6---jobs':'#en-cli---jobs')) throw Error('CLI peer '+peer.hash);
+    }
+    for (const section of ['quick-start-add-a-column-to-the-sword','first-project-install-the-zed-extension',
+      'configuration-import-files-and-control-visibility','assets-configure-asset-search-paths',
+      'indexes-ordered-queries','index-operations-check-the-query-scope',
+      'validation-report-generate-a-report','schema-docs-inspect-dictionary-output']) {
+      const target = '#en-'+section;
+      location.hash = target;
+      window.dispatchEvent(new Event('hashchange'));
+      const paired = document.getElementById(decodeURIComponent(peer.hash.slice(1)));
+      if (!paired?.matches('h2,h3,h4,h5,h6')) throw Error('Missing offline peer '+target);
+      peer.click();
+      window.dispatchEvent(new Event('hashchange'));
+      if (peer.hash !== target) throw Error('Offline return '+target);
     }
     for (const step of document.querySelectorAll('.lesson[id]')) {
       location.hash = step.id;
@@ -642,7 +665,8 @@ async function exerciseResume() {
 const games = ['en','zh-CN'].flatMap(lang=>[lang,...scenarios.map(([id])=>lang+'/'+id)])
   .concat('en/tutorial','en/index-tutorial');
 const cases = [...games,'en/modeling','zh-CN/modeling','zh-CN/tutorial','zh-CN/index-tutorial',
-  ...['relations','engine-mappings','validators','validation-recipes','parameters','cli','quick-start','runtime']
+  ...['configuration','assets','indexes','index-operations','validation-report','schema-docs','first-project',
+      'relations','engine-mappings','validators','validation-recipes','parameters','cli','quick-start','runtime']
   .flatMap(page=>['en/'+page,'zh-CN/'+page])];
 const site = new URL('../../target/public-docs/pages/', import.meta.url);
 for (const name of ['reader.js','search-en.js','search-zh-CN.js'])

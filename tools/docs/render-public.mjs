@@ -5,12 +5,11 @@ import { Resvg, initWasm } from '@resvg/resvg-wasm';
 import { navigateWiki } from './wiki.mjs';
 import { offlineChapters } from './reading.mjs';
 import { execFileSync } from 'node:child_process';
-import { scenarios, pageName } from './game-cases.mjs';
 import { chaptersSite } from './chapters.mjs';
 import { statSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Marked } from 'marked';
-import { taskStart, chapters, tutorials, navigationTitle } from './manual.mjs';
+import { chapters, tutorials } from './manual.mjs';
 
 if (process.argv.includes('--public')) {
   const resolve = createRequire(import.meta.url).resolve;
@@ -43,12 +42,10 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
   const design = path.join(root, 'docs/Design');
   const files = new Map();
   const pages = new Map();
-  const menu = [];
   for (const [name, id, page] of catalog) {
     if (!anchorSet.has(id) || files.has(path.resolve(design, name)) || pages.has(page))
       throw Error('Invalid manual entry: ' + name);
     const source = sources.get(name);
-    const title = source.match(/^# (.+)$/m)[1];
     const headings = new Set();
     md.walkTokens(md.lexer(source), token => {
       if (token.type === 'heading') headings.add(slug(token.text));
@@ -56,9 +53,6 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
     const entry = {name, page, source, headings, id};
     files.set(path.resolve(design, name), entry);
     pages.set(page, entry);
-    const group = taskStart(page);
-    if (group) menu.push('\n## ' + group.zh + '\n');
-    menu.push('- [' + navigationTitle(title) + '](' + wiki + page + ')');
   }
 
   function rewrite(entry) {
@@ -82,27 +76,15 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
     }).trim() + '\n\n[在互动手册中打开本章](' + site + '#' + entry.id + ')\n';
   }
 
-  const nav = menu.join('\n') + '\n';
-  const output = new Map([
-    ['Home', '# ConfigForge 用户手册\n\n[修改铁剑](' + site + '#lab-sword) → [用 CFS 导出](' + wiki + 'Quick-Start) → [查 DSL 语法](' + wiki + 'DSL)\n\n[在线阅读](' + site + '#design-0) · [下载工具和示例](https://github.com/watsonsong/ConfigForge/releases/latest)\n\n' + nav],
-  ]);
+  const output = new Map();
   for (const entry of pages.values()) output.set(entry.page, rewrite(entry));
   const records = new Map();
   const standalone = chaptersSite({records,pages, labData, site, wiki, rewrite, label, slug, anchorSet, output});
   html = offlineChapters(catalog,records,site,html,sources);
-  const links = '[English](' + wiki + 'Home-en) · ' + scenarios.map(([id, {zh}]) =>
-    '[' + zh[0].split(' · ')[0] + '](' + wiki + pageName(id) + ')').join(' · ') + '\n\n';
-  output.set('Home', links + output.get('Home'));
-  for (const name of ['Home','Home-en']) {
-    const path = name==='Home' ? 'Quick-Start' : 'EN-Quick-Start';
-    const title = name==='Home' ? '用 CLI 导出并读回铁剑' : 'Export and read the sword with the CLI';
-    output.set(name, label + ' · [' + title + '](' + wiki + path + ')\n\n' + output.get(name));
-  }
   navigateWiki({output,records,wiki,site,slug,label});
   const brand = 'https://raw.githubusercontent.com/watsonsong/ConfigForge/' + (version ? 'v' + version : 'main') + '/docs/brand/';
-  output.set('Home', '<img src="' + brand + 'configforge-icon.svg" width="88" alt="">\n\n' + output.get('Home'));
-  output.set('Home-en', output.get('Home-en').replace('# ConfigForge\n',
-    '![ConfigForge · Build game configs from spreadsheets](' + brand + 'configforge-banner.svg)\n'));
+  for (const name of ['Home','Home-en'])
+    output.set(name,output.get(name).replace('# ConfigForge', '# <img src="' + brand + 'configforge-icon.svg" width="44" alt=""> ConfigForge'));
   standalone.set('configforge-icon.svg', readFileSync(path.join(root, 'docs/brand/configforge-icon.svg')));
   const out = process.env.DOCS_OUTPUT || path.join(root, 'target/public-docs');
   const wikiTokens = new Map([...output].map(([page,body])=>[page,md.lexer(body)]));

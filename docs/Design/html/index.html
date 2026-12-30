@@ -1094,7 +1094,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <p><strong>本地实现</strong>　30 对分章中有 24 对包含明确对应的小节，共 312 对小节。三组教程的 18 个实验通过讲义标识双向定位。关联查询、校验器与引擎接入按任务配对。没有对应步骤时切换入口提示将回到章首。五个英文案例均可返回英文案例列表，中文互动实验另列。</p>
 <p>刷新时优先恢复当前历史记录的小节和偏移。重新打开不带锚点的离线文件时，若浏览器允许本地存储且原小节仍存在，快速开始提供继续阅读入口。显式链接优先。只在本机保存小节标识，不保存表格输入或搜索词到本地存储。体积、耗时和验收条件见<a href="../../Tech/documentation-maintenance.md#阅读位置与双语映射">阅读位置与双语映射</a>。</p>
 <h3 id="design-0-第九阶段--从公开试用到接入自己的工程">第九阶段 · 从公开试用到接入自己的工程</h3>
-<p><strong>状态</strong>　基于 <code>cf0b6e9</code> 规划。9.1、9.2 已在本地实施，原生 Windows 和公开部署待验收。9.3、9.4 仍为计划。保留 README、Pages、Wiki、离线手册的分工和稳定地址。继续使用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成流程</a>。以下把首次上线、同版下载和游戏接入分开验收。</p>
+<p><strong>状态</strong>　基于 <code>cf0b6e9</code> 规划。9.1、9.2 已推送，9.3 已在本地实施。公开部署仍待验收。9.4 的互动部分留待后续。保留 README、Pages、Wiki、离线手册的分工和稳定地址。继续使用<a href="../../Tech/documentation-maintenance.md#wikipages-与离线手册">统一生成流程</a>。以下把首次上线、同版下载和游戏接入分开验收。</p>
 <h4 id="design-0-91--p0-让公开入口与可用构建一致">9.1 · P0 让公开入口与可用构建一致</h4>
 <p>规划时匿名检查发现，<a href="https://github.com/watsonsong/ConfigForge/blob/main/README.md">公开英文 README</a>和<a href="https://github.com/watsonsong/ConfigForge/blob/main/README.zh-CN.md">中文 README</a>首屏仍指向未上线的站点。<a href="https://watsonsong.github.io/ConfigForge/">Pages 首页</a>、英文首页、中文快速开始、站点地图和游戏案例 ZIP 返回 404。<a href="https://github.com/watsonsong/ConfigForge/wiki">Wiki</a>跳回仓库，<a href="https://github.com/watsonsong/ConfigForge/releases/latest">最新版</a>跳到发布列表。本地 README 已提供源码路径，铁剑脚本读回 JSON 和 Lua 均通过。提交和线上可用分开记录。</p>
 <p><a href="https://github.com/watsonsong/ConfigForge/actions/runs/52573467680">规划时的 main 推送构建</a>的 Windows x64 打包步骤失败，仍有部分附件。仅凭步骤名无法确定根因。<a href="https://github.com/watsonsong/ConfigForge/actions/runs/52544853573">当时的成功构建</a>对应 <code>d73ec017</code>，该提交的打包代码尚无当前 <code>examples.json</code> 和铁剑读回脚本。只引导读者寻找绿色构建会选到旧包。</p>
@@ -1104,7 +1104,7 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 <li>沿用<a href="../../Tech/documentation-maintenance.md#首次启用与重试">首次启用步骤</a>，授权发布前只做只读检查。保持正式标签发布策略。补充部署前检查和分渠道结果，Pages 与 Wiki 任一失败仍报告另一侧状态。发布后用<a href="../../../tools/docs/verify_publication.py">匿名检查</a>逐项确认最终地址、语言、版本和锚点，再启用对应 README 入口。</li>
 <li><strong>验收</strong>　未登录用户从两份 README 均可走通源码铁剑。登录用户能选中同批产物，缺包、错误跳转、版本混用都有明确提示。正式上线后匿名从首屏进入对应语言教程、Wiki 和下载，完成 15 → 150 报错 → 16 读回。单独记录本地、CI、公开部署三种结果。</li>
 </ul>
-<p><strong>本地进展</strong>　Windows 日志指向打包前的 VS Code 语法测试。CRLF 残留的回车使文档注释断言失败，已复现并覆盖两种换行。<a href="https://github.com/watsonsong/ConfigForge/actions/runs/52663752258">另一轮 CI</a>暴露的范围错误码旧锚点也已同步修正。源码 ZIP 已可匿名下载，无 Git 目录的本地归档通过铁剑试用。CI 摘要和分渠道验证已接入工作流，仍需在包含这些改动的构建中核验。Pages 预检返回 404，Wiki 跳回仓库，尚未确认正式发布入口可用。</p>
+<p><strong>本地进展</strong>　Windows 日志指向打包前的 VS Code 语法测试。CRLF 残留的回车使文档注释断言失败，已复现并覆盖两种换行。<a href="https://github.com/watsonsong/ConfigForge/actions/runs/52663752258">另一轮 CI</a>暴露的范围错误码旧锚点也已同步修正。源码 ZIP 已可匿名下载，无 Git 目录的本地归档通过铁剑试用。<a href="https://github.com/watsonsong/ConfigForge/actions/runs/52665160345/job/162984572267"><code>a38992b</code> 的 Windows x64 原生构建</a>已通过编译、平台测试、打包和上传，附件版本为 <code>dev-a38992b04adc</code>。分渠道验证待正式部署。Pages 预检返回 404，Wiki 跳回仓库，尚未确认正式发布入口可用。</p>
 <h4 id="design-0-92--p0-从示例包走到自己的游戏">9.2 · P0 从示例包走到自己的游戏</h4>
 <p>规划时两份 README 和中文接入章已有独立 Runtime 包说明。英文接入章和英文 Wiki Runtime 尚未解释 <code>runtime.json</code>。现有浏览器清单检查以铁剑示例为主，示例运行通过仍不足以说明游戏工程已链接正确的读取器。</p>
 <ul>
@@ -1114,17 +1114,18 @@ a[data-online]::after{content:" ↗";font-size:.8em;vertical-align:super}
 </ul>
 <p><strong>本地进展</strong>　双语手册和 Wiki 复用选包说明与示例命令。可在手册本地检查两个清单，再用 <a href="../../../tools/distribution/cases/run.py">运行脚本</a> 的 <code>--runtime</code> 指定独立包。已从临时副本移除内置 C#、C++ 读取器，分别编译并读回任务 5001。Unity、Unreal 工程内的加载和打包仍需由具体项目验证。</p>
 <h4 id="design-0-93--p1-让查阅结果直接落在操作步骤">9.3 · P1 让查阅结果直接落在操作步骤</h4>
-<p>在本地生成的 Pages 索引上复用<a href="../../../tools/docs/reader.mjs">实际检索器</a>，中文“下载哪个包”“升级版本”“怎么新增一列”“公式没更新”未命中，英文 <code>runtime.json</code>、<code>which package should I download</code>、<code>how to add a new column</code> 无结果。两种语言单搜铁剑时首页目录占据前三项。配置、资源、索引、索引排错、校验报告和表字典六对章节尚无小节配对。</p>
+<p>规划时在本地生成的 Pages 索引上复用<a href="../../../tools/docs/reader.mjs">实际检索器</a>，中文“下载哪个包”“升级版本”“怎么新增一列”“公式没更新”未命中，英文 <code>runtime.json</code>、<code>which package should I download</code>、<code>how to add a new column</code> 无结果。两种语言单搜铁剑时首页目录占据前三项。配置、资源、索引、索引排错、校验报告和表字典六对章节尚无小节配对。</p>
 <ul>
 <li>先补可执行的短步骤，再补搜索词。按用户任务复用 CLI 参数、教程、标准工程和已有错误码。将“加一列”做成小型练习，覆盖 DSL、CSV、重新生成及读回，说明旧生成代码为何没有新字段。将 Excel 缓存问题和游戏仍读旧数据分开。</li>
 <li>复用<a href="../../../tools/docs/reading.mjs">小节映射</a>补齐上述六章有实际对应内容的段落。Wiki 首页在标题前已有多组链接，优先展示试用、下载、查错和接入，案例与完整任务目录留在下方。长页为常见任务提供直达链接，沿用现有码表、参数索引和分章标识。</li>
 <li><strong>验收</strong>　<a href="../../../tools/docs/check-search.mjs">检索回归</a>新增正反例，Pages 和无网络的单文件都在前三项命中具体步骤，错误码和限定子命令的精确结果不退化。两种语言从 Wiki 首页两次点击内找到选包、任务改表和运行时示例。验证缺少等价小节时的章首提示。</li>
 </ul>
+<p><strong>本地进展</strong>　Pages 和离线手册共用任务检索与双向小节映射。新增铁剑价格列的步骤由示例包验证 JSON 和 Lua，区分公式缓存与游戏读取旧文件。六对章节补齐对应小节。Wiki 先展示试用、选包、查错和接入，再提供改表与工具快捷入口。CFS 编辑说明覆盖 VS Code 与 <a href="../../../editors/zed/INSTALL.md">Zed 预编译扩展</a>，两者共用 CLI 语言服务，资源管理器操作仅按各自能力说明。</p>
 <h4 id="design-0-94--p1-让首页亮点可体验可复核">9.4 · P1 让首页亮点可体验、可复核</h4>
 <p>保留铁剑作为首个练习。中文根页已有引用分组和游戏案例，英文首页提供铁剑和双端任务预览。把任务 5001 的改表和导出结果作为两种语言共享的下一步，避免继续堆叠功能表。</p>
 <ul>
 <li>使用<a href="../../../tools/distribution/cases/review.py">改表案例</a>已验证的输入输出，展示客户端 4 处、服务端 3 处直接引用，修复前后的单字段差异和 Lua 读回。交互预览说明数据来源，真实执行留给同版 CLI。案例标题、字段和输出从公共数据提取，Wiki 与离线手册直接链接相同步骤。</li>
-<li><a href="../../../tools/docs/benchmark.json">公开样本</a>来自 <code>cae6b39</code>，后续已有<a href="../../Archive/2026-12-30-throughput.md">宽表和多格式实测</a>。用候选发布版本按<a href="../../Tech/build-benchmarks.md#更新公开样本">统一口径</a>复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。</li>
+<li><a href="../../../tools/docs/benchmark.json">公开样本</a>已改用<a href="../../Archive/2026-12-30-incremental.md">增量构建对照</a>中的 Excel 单工作表实测，三种格式一次导出。历史 CSV 样本与<a href="../../Archive/2026-12-30-throughput.md">宽表和多格式实测</a>保留在归档。用候选发布版本按<a href="../../Tech/build-benchmarks.md#更新公开样本">统一口径</a>复测。区分单格式、混合导出和长文本负载，展示版本、线程数、波动及内存。仅在同负载同统计口径下对比，沿用同一份数据生成双语首页与 README。</li>
 <li><strong>验收</strong>　390 和 1280 像素宽度都能从首页看到一次影响分析、定位故障、打开修复和读回步骤。预览与下载包的实际输出核对一致。首屏保留一个可复现样本，详情按需展开，发布构建不自动重跑性能测试。</li>
 </ul>
 </article>
@@ -11275,6 +11276,14 @@ route();
     .map(e=>[e.part.split(' ')[1],e.part]));
   const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
+    [/\bzed\b/, /./, 'first-project', /在 zed|install the zed/],
+    [/升级|更新版本|upgrade|update.*version/, /版本|工具|cli|configforge|config-forge|^upgrade$|version/, 'quick-start', /升级版本|upgrade configforge/],
+    [/加|新增|添加|增加|add|new/, /一列|字段|新列|column|field/, 'quick-start', /给铁剑新增|add a column/],
+    [/公式|formula/, /未更新|没更新|旧|缓存|重算|stale|cache|recalculat|not updat/, 'first-project', /使用 xlsx|read an xlsx/],
+    [/^(铁剑|iron sword|sword)$/, /./, 'quick-start', /用 cfs 导出|export and test/],
+    [/表字典|数据字典|table dictionary|schema docs/, /./, 'schema-docs', /如何配置文档导出|configure dictionary/],
+    [/资源|asset|icon/, /路径|path|找不到|missing/, 'assets', /project config:search paths|configure asset/],
+    [/索引|index/, /查不到|找不到|missing|empty/, 'index-operations', /先确定|check the query/],
     [/runtime\.(zip|json)|--runtime|独立运行时|standalone runtime/, /./, 'runtime', /使用 runtime 包|use the runtime package/],
     [/下载|选包|download|which package/, /包|选|平台|package|platform|download/, 'quick-start', /选择下载与安装|choose a download/],
     [/unity|unreal|虚幻/, /读取|接入|加载|导出|read|load|export|integrat/, 'engine-mappings', /工程配置片段|unity and unreal/],
@@ -11298,7 +11307,7 @@ route();
     [/权重|概率|weights?|probabilit/, /合计|总和|100|超|不对|total|sum|wrong|mismatch/, 'validators', /break a loot pool|\bsum\b|求和/],
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
     [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /^--dry-run$/],
-    [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|generate a report/],
     [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
     [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|filter rows and fields/],

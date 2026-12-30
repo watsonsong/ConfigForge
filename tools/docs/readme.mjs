@@ -22,7 +22,7 @@ function showcase(en) {
   const lookup = code(query);
   const result = code('sword.attack') + ' → **' + attack + '**';
   const error = code('CF_VALIDATION_RANGE_VIOLATION');
-  const {headers,rows,intro,method,setup,sampleLabel,rowCount,heavyTime,parallel} = measurements(en);
+  const {headers,rows,intro,method,setup,archive,sampleLabel,rowCount,excelTime,parallel} = measurements(en);
   const exports = inventory.generators + t(' 种导出类型',' export types');
   const checks = inventory.rules.length + t(' 个内置校验器',' built-in validators');
   const commands = [swordCommand, swordRead('lua')].join('\n');
@@ -31,8 +31,8 @@ function showcase(en) {
   }
   return [
     '**['+exports+']('+t('#核心能力','#features')+')** · **['+checks+']('+t('#核心能力','#features')+')**' +
-      ' · **['+rowCount.toLocaleString('en-US')+t(' 行校验与 JSON 导出实测',' rows validated and exported to JSON')+
-      ' · '+heavyTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
+      ' · **['+rowCount.toLocaleString('en-US')+t(' 行 Excel 首次导出 → 三种格式',' Excel rows → 3 formats on first export')+
+      ' · '+excelTime+' ('+parallel+')]('+t('#构建性能','#build-performance')+')**',
     '## ' + t('一把铁剑，从表格到游戏','One iron sword, from spreadsheet to game'),
     table([t('步骤','Step'), t('道具','Item')+' '+id+' · '+name],[
       [t('定义 DSL','Define the DSL'), code(field)+' · '+code(landingCfs.match(/primary unique index [^;]+;/)[0])],
@@ -63,16 +63,16 @@ function showcase(en) {
       [t('查错误码','Look up an error'), t('下载 '+manual+' 原文件并打开，按 `Ctrl/⌘ + K`，粘贴 '+error+'。修复后重新预检。','Use **Download raw file** on '+manual+', open it and select English. Press `Ctrl/⌘ + K` and paste '+error+'. Fix the value and preview again.')],
       [t('查引用','Find references'),t('在手册搜索 `refs`，查看哪些表引用铁矿石 2001。','Search the manual for `refs` to find uses of Iron Ore 2001.')],
       [t('运行游戏案例','Run game examples'),t('在含 `examples.json` 的解压目录按[案例说明](tools/distribution/cases/README.md)运行。','Follow the [case guide](tools/distribution/cases/README.md) in the extracted folder containing `examples.json`.')],
-      [t('编辑 .cfs','Edit .cfs files'),t('从同一次 CI 安装 [VS Code 插件](editors/vscode/README.md)，在手册搜索 `VSIX`。','Install the [VS Code extension](editors/vscode/README.md) from the same CI run. Search the manual for `VSIX`.')]
+      [t('编辑 .cfs','Edit .cfs files'),t('同一次 CI 提供 [VS Code](editors/vscode/README.md) 和 [Zed](editors/zed/INSTALL.md) 插件，请搭配同版 CLI。','Get the [VS Code](editors/vscode/README.md) or [Zed](editors/zed/INSTALL.md) extension and CLI from the same CI run.')]
     ]),
     '<details>\n<summary>'+t('源码用户：预检标准工程并反查铁矿石','Source checkout · preview the standard project and find uses of Iron Ore')+'</summary>\n\n'+
       t('在含 `Cargo.toml` 的仓库根目录运行。去掉第一行的 `--dry-run` 可生成客户端文件。','Run at the repository root containing `Cargo.toml`. Remove `--dry-run` from the first line to write client files.')+
       '\n\n```sh\n'+sourceCommands.join('\n')+'\n```\n\n</details>',
     '## '+t('构建性能','Build performance'),
     intro,
-    '<details>\n<summary>'+t('展开各组负载、内存和吞吐量','Compare workloads, memory and throughput')+'</summary>\n\n'+table(headers,rows)+'\n\n</details>',
-    '<sub>'+setup+' · '+method+' ['+sampleLabel+'](tools/docs/benchmark.json) · ['+
-      t('复测方法','Method')+'](docs/Tech/build-benchmarks.md) · ['+t('阶段分析','Stage breakdown')+'](docs/Archive/2026-12-30-export.md)</sub>'
+    '<details>\n<summary>'+t('展开各组首次导出、无改动重建和内存对比','Compare first exports, unchanged builds and memory')+'</summary>\n\n'+table(headers,rows)+'\n\n</details>',
+    '<sub>'+setup+' · '+method+' ['+sampleLabel+']('+archive+') · ['+
+      t('复测方法','Method')+'](docs/Tech/build-benchmarks.md#更新公开样本)</sub>'
   ].join('\n\n');
 }
 

@@ -30,6 +30,8 @@
 
 ## 性能测量
 
+- [增量构建、XLSX 与首次发布实测](2026-12-30-incremental.md) · [逐轮记录](2026-12-30-incremental.json)
+
 - [暂存、嵌套结构体、项目与 XLSX 实测](2026-12-30-staging.md) · [逐轮记录](2026-12-30-staging.json)
 - [复杂解析、宽表与多格式吞吐实测](2026-12-30-throughput.md) · [逐轮记录](2026-12-30-throughput.json)
 - [复杂字段与二进制导出实测](2026-12-30-binary.md) · [逐轮记录](2026-12-30-binary.json)

@@ -16,6 +16,14 @@ export function finder(rows, glossary, commandFlags) {
     .map(e=>[e.part.split(' ')[1],e.part]));
   const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
+    [/\bzed\b/, /./, 'first-project', /在 zed|install the zed/],
+    [/升级|更新版本|upgrade|update.*version/, /版本|工具|cli|configforge|config-forge|^upgrade$|version/, 'quick-start', /升级版本|upgrade configforge/],
+    [/加|新增|添加|增加|add|new/, /一列|字段|新列|column|field/, 'quick-start', /给铁剑新增|add a column/],
+    [/公式|formula/, /未更新|没更新|旧|缓存|重算|stale|cache|recalculat|not updat/, 'first-project', /使用 xlsx|read an xlsx/],
+    [/^(铁剑|iron sword|sword)$/, /./, 'quick-start', /用 cfs 导出|export and test/],
+    [/表字典|数据字典|table dictionary|schema docs/, /./, 'schema-docs', /如何配置文档导出|configure dictionary/],
+    [/资源|asset|icon/, /路径|path|找不到|missing/, 'assets', /project config:search paths|configure asset/],
+    [/索引|index/, /查不到|找不到|missing|empty/, 'index-operations', /先确定|check the query/],
     [/runtime\.(zip|json)|--runtime|独立运行时|standalone runtime/, /./, 'runtime', /使用 runtime 包|use the runtime package/],
     [/下载|选包|download|which package/, /包|选|平台|package|platform|download/, 'quick-start', /选择下载与安装|choose a download/],
     [/unity|unreal|虚幻/, /读取|接入|加载|导出|read|load|export|integrat/, 'engine-mappings', /工程配置片段|unity and unreal/],
@@ -39,7 +47,7 @@ export function finder(rows, glossary, commandFlags) {
     [/权重|概率|weights?|probabilit/, /合计|总和|100|超|不对|total|sum|wrong|mismatch/, 'validators', /break a loot pool|\bsum\b|求和/],
     [/经验|\bxp\b|experience/, /等级|升级|门槛|level|threshold/, 'index-cookbook', /累计经验|experience thresholds/],
     [/不写|不生成|仅检查|只校验|预检|预览|without writing|preview|dry[ -]?run/, /./, 'cli', /^--dry-run$/],
-    [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|^$/],
+    [/报错|错误|报告|report|error/, /策划|报告|html|designer/, 'validation-report', /如何生成报告|generate a report/],
     [/改完表|游戏|数据|game|data/, /旧值|旧数据|没更新|没变|stale|old value|old data/, 'quick-start', /读回|read back/],
     [/铁剑|攻击力|sword|attack/, /读回|旧|没变|read|stale|old/, 'quick-start', /读回|read back/],
     [/客户端|服务端|client|server/, /看不到|隐藏|可见|过滤|不可见|missing|hidden|visible|filter/, 'target-validation', /exportview 过滤规则|filter rows and fields/],

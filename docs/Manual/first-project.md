@@ -14,6 +14,12 @@
 
 每个文件按自身后缀解析。跨格式导入时保留扩展名，检查使用处能否直接看到声明。改入口格式无需同时改写所有导入文件。
 
+### 在 Zed 中编辑 CFS
+
+从同一次 CI 下载 `configforge-zed-*.zip` 和平台 CLI。核对 `BUILD.txt`，退出 Zed，按[安装说明](https://github.com/watsonsong/ConfigForge/blob/main/editors/zed/INSTALL.md)将整个 `configforge` 目录复制到 Zed 的 `extensions/installed/` 下。把 CLI 加入 PATH，再启动 Zed，打开受信任的 `sword/` 工程。
+
+打开 `ConfigForge.cfs`，确认语言为 CFS，在 `by_id(id)` 的 `id` 上执行 Go to Definition。若只有语法高亮，检查 CLI 路径和语言服务器参数 `lsp --stdio`。
+
 ### 在 VS Code 中修复一处数据错误
 
 使用包含 `editor/` 的示例包。在扩展面板选择「… → 从 VSIX 安装」，选择独立下载的 `configforge-cfs-<version>.vsix` 或示例包中的 `configforge-cfs.vsix`。用 VS Code 单独打开示例包的 `editor/` 文件夹，在受信任的工作区打开 `ConfigForge.cfs`。若只有高亮、无法跳转，在用户设置中将 `configforge.languageServer.path` 指向 CLI 的绝对路径。

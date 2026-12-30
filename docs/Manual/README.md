@@ -14,6 +14,7 @@ Windows x64 选 windows-x64，Apple 芯片选 macos-arm64，Intel Mac 选 macos-
 | 验证或导出 | CLI | `config-forge --version` |
 | 试用铁剑或任务改表 | CLI + examples.zip | `examples.json` · `cases/run.py` |
 | 接入自己的游戏 | CLI + runtime.zip | `runtime.json` · `runtime/` |
+| 在 Zed 编辑 | CI · `configforge-zed-*.zip` + CLI | `BUILD.txt` · `configforge/` |
 | 在 VS Code 编辑 | VSIX / examples.zip | `*.vsix` |
 | 交给 Agent 操作 | skill.zip / CLI | `config-forge/SKILL.md` |
 
@@ -26,6 +27,10 @@ CLI 指对应系统的平台包，已含离线手册和 Skill。只跑案例无�
 **没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。查看运行摘要中的 **Ready / 可试用** 清单。清单、平台或 `examples.json` 缺失，版本不符或附件过期时，请使用上方源码步骤。
 
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)即可从铁剑学到读取游戏数据。[完整示例包](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
+
+### 升级版本并检查旧数据
+
+先保留旧版 CLI、配置和导出目录。将新版本解压到单独目录，核对 `config-forge --version`、`examples.json` 和 `runtime.json` 中的版本。在工程副本上用原来的目标和标签加 `--dry-run` 预检。通过后去掉该参数，重新生成数据和代码，替换同版读取器并重新编译。完成下方铁剑读回后，再切换游戏加载路径。
 
 ## 用 CFS 导出一把铁剑
 
@@ -98,11 +103,25 @@ python3 cases/read_sword.py 16
 
 **读到旧值？** 参数是预期值。脚本从 JSON 按 ID 查找铁剑，将攻击力转成整数再比较。若仍读到 15，先核对工作目录、上次导出的退出状态和输出路径。练习结束后改回 15 并重新导出。
 
+### 给铁剑新增一列
+
+在铁剑示例的副本上操作，先确认攻击力为 15。
+
+1. 在 `sword/ConfigForge.cfs` 的 `attack` 声明下添加 `price: uint32;`。
+2. 在 `sword/items.csv` 表头和数据行末尾分别追加 `,price` 和 `,80`。只改表格时，旧的字段定义和已生成的代码都不知道这个字段。
+3. 重跑上面的导出命令。在 `sword/out/items.json` 里编号为 1001 的记录中确认 `"price": "80"`。使用静态类型的游戏还要重新编译生成代码。
+
+用同版示例包的 Lua 脚本同时校验攻击力和价格。应看到 `Iron Sword`、`15` 和 `price=80`。若脚本没有打印价格，检查示例包版本。
+
+```sh
+lua cases/read_sword.lua 15 80
+```
+
 ## 下一步
 
 - **在游戏中读取**　进入[运行时接入](runtime-integration.md)，在同一个示例包里选择 C#、C++、TypeScript、Lua、Java 或 Rust。标准工程有任务和道具两张关联表，可以继续验证生成代码与跨表查询。
 - **继续建模**　[用枚举和结构描述道具](dsl.md#类型与字段)，再[给掉落表添加外键和权重索引](dsl.md#表片段与索引)。
-- **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误)，打开 sword 目录，在 by_id 的 id 上按 F12 跳到字段。
+- **边写边查**　[配置 VS Code](first-project.md#在-vs-code-中修复一处数据错误) 或 [安装 Zed 插件](first-project.md#在-zed-中编辑-cfs)，打开 sword 目录，在 by_id 的 id 上跳到字段定义。
 - **接入已有工程**　按下方对应格式检查入口。后续操作都以完整 examples 包为基础，只需铁剑示例的读者可在此结束。
 
 ## 五分钟跑通三个入口

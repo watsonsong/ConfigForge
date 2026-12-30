@@ -109,7 +109,7 @@ def check_site(folder, version):
             editing = (wiki / (prefix + "Editing.md")).read_text(encoding="utf8")
             assert "config-forge refs --project standard/ConfigForge.toml --target client --table items --key 2001" in editing
             intro = (wiki / (prefix + "Quick-Start.md")).read_text(encoding="utf8")
-            assert "lua cases/read_sword.lua 15" in intro
+            assert "lua cases/read_sword.lua 15 80" in intro
             for attack in ("15", "16"):
                 assert "python3 cases/read_sword.py " + attack in intro
             package = f"/releases/download/v{version}/config-forge-{version}-examples.zip"
@@ -242,6 +242,12 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     for home, prefix in (("Home", ""), ("Home-en", "EN-")):
         body = (wiki / (home + ".md")).read_text(encoding="utf8")
         assert "ConfigForge "+version in body
+        assert body.splitlines()[1].startswith("# "), home
+        top = body.split("## ")[0]
+        for route in ("Quick-Start#"+("choose-a-download" if prefix else "选择下载与安装"),
+                      "Quick-Start#"+("add-a-column-to-the-sword" if prefix else "给铁剑新增一列"),
+                      "Editing#quest-5001"):
+            assert base + prefix + route + ")" in top, route
         for key in ("CLI", "Errors", "Editing", "Runtime"):
             link = "(" + base + prefix + key + ")"
             assert link in sidebar and link in body.split("## ")[0], link

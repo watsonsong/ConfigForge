@@ -54,6 +54,9 @@ class ReleaseTests(unittest.TestCase):
         names = [r["suffix"] for r in release.matrix("")["include"]] + ["examples", "runtime", "docs", "skill", "vsix"]
         items = [dict(name="config-forge-dev-" + sha[:12] + "-" + k, expired=False, size_in_bytes=10) for k in names]
         self.assertIn("Ready /", ci_downloads.summary(sha, "success", items))
+        zed = "configforge-zed-dev-" + sha[:12] + ".zip"
+        items.append(dict(name=zed, expired=False, size_in_bytes=100))
+        self.assertIn(zed + "` | Available", ci_downloads.summary(sha, "success", items))
         self.assertIn("Incomplete /", ci_downloads.summary(sha, "failure", items))
         items[0]["expired"] = True
         self.assertIn("Missing /", ci_downloads.summary(sha, "success", items))

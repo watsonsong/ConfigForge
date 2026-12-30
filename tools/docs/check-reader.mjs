@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { renderCode, indexArticle } from './reader.mjs';
-import { inventory, validatorCatalog } from './reference.mjs';
+import { inventory, measurements, validatorCatalog } from './reference.mjs';
 import { diagnostics, dictionary } from './diagnostics.mjs';
+
+const excel = measurements(false);
+const englishExcel = measurements(true);
+assert.deepEqual(excel.rows.map(row=>row.slice(2)), englishExcel.rows.map(row=>row.slice(2)));
+assert.equal(excel.rows.find(row=>row[0]===excel.rowCount.toLocaleString('en-US') && row[1]==='首次导出')[3], excel.excelTime);
+for (const {intro, method, headers} of [excel, englishExcel]) {
+  assert.match(headers[0], /Excel/);
+  assert.match(intro, /Excel.*JSON.*MessagePack/);
+  assert.match(method, /XLSX/);
+  assert.doesNotMatch(intro + method, /CSV/i);
+}
 
 const catalog = validatorCatalog();
 assert.doesNotMatch(catalog, /\p{Script=Han}/u);
