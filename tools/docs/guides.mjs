@@ -5,6 +5,7 @@ import { cfsExample } from './cfs.mjs';
 import { repo } from './downloads.mjs';
 import { consumerCommands, landingCfs, swordCsv, swordCommand, swordRead, scenarios, sourceFile, pageName } from './game-cases.mjs';
 import { dictionary } from './diagnostics.mjs';
+import { englishRecipes } from './catalog.mjs';
 import { reference, validatorCatalog } from './reference.mjs';
 import { readFileSync } from 'node:fs';
 import { Marked } from 'marked';
@@ -90,8 +91,7 @@ export function guides(pages, labData, site) {
       ['dsl'+i, fence('cfs',code('DSL','cfs',part))])),
     cfs: fence('cfs', cfsExample),
     reference: reference(true), diagnostics: dictionary(true),
-    recipes: ['arithmetic','range','sum'].map(rule =>
-      '### `' + rule + '`\n\n' + fence('toml', code('Validation-Recipes', 'toml', 'kind = "' + rule + '"'))).join('\n\n'),
+    recipes: englishRecipes(),
     checks: fence('sh', checks), build: fence('sh', build),
     buildReport: fence('sh', 'cd standard\n' + build.replace('standard/', '') + ' --report html --report-output client-report.html'),
     review: walkthrough(true), editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),

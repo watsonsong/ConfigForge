@@ -16,6 +16,13 @@ def pin_manual(html, version):
     if not stable and os.getenv("GITHUB_RUN_ID"):
         examples = release = f"{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     html = html.replace("开发版 · 本地预览", f"ConfigForge {version}")
+
+    def target(match):
+        if not stable and not os.getenv("GITHUB_RUN_ID"):
+            return match[1]
+        return 'href="' + (examples if match[2] == "examples" else release) + '"'
+
+    html = re.sub(r'(href="[^"]+") data-download="(examples|release)"', target, html)
     html = html.replace(WEB_ZIP, examples).replace(f"{REPO}/releases/latest", release)
     for kind in ("blob", "tree"):
         prefix = f"{REPO}/{kind}/"

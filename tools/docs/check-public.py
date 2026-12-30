@@ -194,11 +194,17 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         text = Path(name).read_text(encoding="utf8")
         assert "/actions/workflows/ci.yml" in text and "examples.json" in text, name
         assert "github.io/ConfigForge/game-systems.zip" not in text and "/releases/latest" not in text, name
+        assert "status%3Asuccess" in text, name
         if name.startswith("README"):
             assert "tools/distribution/try_sword.py" in text and "docs/Manual/html/index.html" in text
             assert "CF_VALIDATION_RANGE_VIOLATION" in text and "Ctrl/⌘ + K" in text
+    raw = Path("docs/Manual/html/index.html").read_text(encoding="utf8")
+    assert 'status%3Asuccess" data-download="examples"' in raw and "/releases/latest" not in raw and "game-systems.zip" not in raw
     bundle_docs(tmp, "dev-123456789abc")
     dev = (tmp / "index.html").read_text(encoding="utf8")
+    assert "data-download=" not in dev
+    if os.environ.get("GITHUB_RUN_ID"):
+        assert "/actions/runs/" + os.environ["GITHUB_RUN_ID"] in dev
     assert "/actions/" in dev and "/blob/123456789abc/" in dev
     assert "/releases/latest" not in dev and "game-systems.zip" not in dev
     bundle_docs(tmp, version)
@@ -210,6 +216,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     subprocess.run(command, env=env, check=True)
     assert (public / "pages/index.html").read_bytes() == manual.read_bytes()
     released = manual.read_text(encoding="utf8")
+    assert "data-download=" not in released
     assert "game-systems.zip" not in released and "/releases/latest" not in released
     assert f"/releases/download/v{version}/config-forge-{version}-examples.zip" in released
     check_site(public / "pages", version)
@@ -218,6 +225,8 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     for slug, anchor in [("", "lab-sword"), ("en/", ""), ("zh-CN/", ""),
                          ("en/quick-start/", "read-back-the-exported-sword"),
                          ("zh-CN/quick-start/", "读回刚刚导出的铁剑"),
+                         ("en/parameters/", "export-json"), ("zh-CN/parameters/", "export-json"),
+                         ("en/validation-recipes/", "range"), ("zh-CN/validation-recipes/", "暴击百分比--range"),
                          ("en/cli/", "--jobs"), ("zh-CN/cli/", "--jobs"),
                          ("en/errors/", "cf_validation_range_violation"), ("zh-CN/errors/", "cf_validation_range_violation")]:
         page = (public / "pages" / slug / "index.html").read_bytes()
@@ -250,6 +259,8 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         top = body.split("## ")[0]
         for route in ("Quick-Start#"+("choose-a-download" if prefix else "选择下载与安装"),
                       "Quick-Start#"+("add-a-column-to-the-sword" if prefix else "给铁剑新增一列"),
+                      "Parameters#"+("built-in-validators" if prefix else "内置校验器"),
+                      "Parameters#"+("export-types" if prefix else "导出类型"),
                       "Editing#quest-5001"):
             assert base + prefix + route + ")" in top, route
         for key in ("CLI", "Errors", "Editing", "Runtime"):
@@ -292,11 +303,18 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     sync = [sys.executable, "tools/docs/sync-wiki.py", str(public / "wiki"), str(checkout)]
     home = checkout / "Home.md"
     home.write_text("Manual page")
+    conflict = subprocess.run(sync + ["--dry-run"], capture_output=True, text=True)
+    assert conflict.returncode and "conflict (1): Home.md" in conflict.stdout
     assert subprocess.run(sync, capture_output=True).returncode
     assert home.read_text() == "Manual page"
     home.rename(checkout / "Community.md")
     for _ in range(2):
-        subprocess.run(sync, check=True)
+        before = {p.name: p.read_bytes() for p in checkout.iterdir()}
+        preview = subprocess.check_output(sync + ["--dry-run"], text=True)
+        assert before == {p.name: p.read_bytes() for p in checkout.iterdir()}
+        assert ("Old.md" if "Old.md" in before else "Home.md") in preview
+        subprocess.run(sync, check=True, capture_output=True)
+        assert subprocess.check_output(sync + ["--dry-run"], text=True).count("(0)") == 4
         assert (checkout / "Community.md").read_text() == "Manual page"
         assert "Quick-Start" in home.read_text()
         assert "1.2.3" in (checkout / "_Footer.md").read_text()

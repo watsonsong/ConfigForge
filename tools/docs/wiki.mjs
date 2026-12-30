@@ -33,6 +33,10 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       link(en?'Look up errors':'查错误码',prefix+'Errors'),
       link(en?'Integrate a game':'接入游戏',prefix+'Runtime')
     ];
+    const examples = [
+      sectionLink('Parameters',en?'Choose a validator':'选择校验器',/^(内置校验器|Built-in validators)$/),
+      sectionLink('Parameters',en?'Choose an export':'选择导出类型',/^(导出类型|Export types)$/)
+    ];
     const actions = [
       sectionLink('Quick-Start',en?'Add a column':'新增一列',/^(给铁剑新增|Add a column)/),
       sectionLink('Editing',en?'Change quest 5001':'修改任务 5001',/^Quest 5001$/),
@@ -54,7 +58,7 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
     const cases = scenarios.map(([id,names])=>link(names[en?'en':'zh'][0].split(' · ')[0],prefix+pageName(id)));
     const online = en ? '[Try the interactive sword]('+site+'en/tutorial/)' : '[在线修改铁剑]('+site+'#lab-sword)';
     output.set(home,[en?'# ConfigForge':'# ConfigForge 用户手册', (en?preview:label)+' · '+language+' · '+online,
-      quick.join(' · '), actions.join(' · '), (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
+      quick.join(' · '), actions.join(' · '), examples.join(' · '), (en?'**Game examples** ':'**游戏案例** ')+cases.join(' · '),
       output.get(home)].join('\n\n')+footer('Quick-Start'));
     for (const {key,relative,content,headings} of records.values()) {
       if (relative.startsWith('en/')!==en) continue;

@@ -6,7 +6,7 @@ const equivalents = {
     ['导出配置','Export configuration'],['验证生成代码','Verify generated code']
   ]])),
   CLI: [['子命令速查','Command reference'],['构建参数','Build options'],['6.7 ','Exit codes']],
-  Parameters: [['导出类型','Export types'],['内置校验器','Built-in validators'],['校验器声明位置','Validator placement']],
+  Parameters: [['导出示例','Export examples'],['导出类型','Export types'],['内置校验器','Built-in validators'],['校验器声明位置','Validator placement']],
   Configuration: [['文件导入','Import files'],['3.2 Project','Check the project']],
   Assets: [['Project Config：search paths','Configure asset'],['8.6 ','Validate asset']],
   Indexes: [['唯一与分组','Unique and grouped'],['有序查询','Ordered queries']],

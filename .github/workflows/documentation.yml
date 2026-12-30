@@ -8,18 +8,56 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Retry documentation for the latest published stable tag (vX.Y.Z)
+        description: Latest published stable tag (vX.Y.Z). Leave empty for a read-only rehearsal on main.
         type: string
-        required: true
+        required: false
 permissions:
   contents: read
 concurrency:
-  group: public-documentation
+  group: ${{ inputs.tag && 'public-documentation' || 'documentation-rehearsal' }}
   cancel-in-progress: false
 env:
   TAG: ${{ inputs.tag }}
 jobs:
+  preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag == '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: |
+          npm ci --prefix tools/docs --include=dev --ignore-scripts
+          npm run schemas:check --prefix tools/docs
+          npm run docs:check --prefix tools/docs
+          npm run docs:public --prefix tools/docs
+          python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
+      - name: Check latest successful trial artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/distribution/ci_downloads.py --check
+      - name: Check Pages source and Wiki entry
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/docs/verify_publication.py --preflight
+      - name: Preview managed Wiki changes
+        if: ${{ !cancelled() && hashFiles('target/public-docs/wiki/Home.md') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git clone --depth=1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" wiki
+          python3 tools/docs/sync-wiki.py target/public-docs/wiki wiki --dry-run
   prepare:
+    if: inputs.tag != ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -90,6 +128,7 @@ jobs:
         run: |
           gh auth setup-git
           git clone "https://github.com/$GITHUB_REPOSITORY.wiki.git" wiki
+          python3 tools/docs/sync-wiki.py generated wiki --dry-run
           python3 tools/docs/sync-wiki.py generated wiki
           cd wiki
           git add -A -- '*.md'

@@ -50,6 +50,8 @@ right = "originalPrice"
 - `compare.mode` 缺省为原标量模式。逐项模式只接受两列列表，长度不等就停止逐项检查并报长度错误。若同一行已有同级或更严重的等长错误覆盖两列，仅展示后者，保留规则来源和修改建议。若只配逐项比较，长度不等时同样产生 `CF_VALIDATION_SAME_LENGTH`。两列等长时逐项失败沿用 `CF_VALIDATION_COMPARE_FAILED`。不得用短列截断后判成功。两列都空通过。每个失败位置报告序号、两值和算符。
 - 原价 [80, 60]，现价 [70, 65]，提示“第 2 件商品现价 65 高于原价 60，请核对第二项价格或商品顺序”。若商品数量为 3，还需独立提示两列价格均缺一项。
 
+### 套装不能包含自身 · `list_contains`
+
 ```toml
 [[tables.validators]]
 kind = "list_contains"
@@ -61,6 +63,8 @@ expected = false
 `field` 为列表，`value_field` 为同行标量，均必填。布尔 `expected` 默认 true。套装 42 含 [7,42] 时指出第 2 项，建议移除自身。反向用途为默认武器必须在可用武器中。空列表只通过禁止包含，重复命中只报首次。A 包含 B、B 包含 A 不触发本例。
 
 ## 区服定价
+
+同一道具的两行定价若分别覆盖 [CN,JP] 和 [JP,US]，请从第二行移除 JP，使每个区服只采用一行价格。
 
 ```toml
 [[tables.validators]]
@@ -94,6 +98,8 @@ right = "deny"
 
 ## 每组数量与末级经验
 
+职业已有武器却没有默认武器时，将其中一把的 `isDefault` 改为 true，确保该职业恰有一把默认武器。
+
 ```toml
 [[tables.validators]]
 kind = "group_count"
@@ -120,6 +126,8 @@ position = { group_by = ["classId"], order_by = "level", select = "not_last" }
 `position` 可选。必填单一整数排序键与 `select`（first、last、not_first、not_last），可选分组。按键升序，先确定成员位置再检查值。单行同时为首尾，空组不报错。重复排序键报告双方并跳过该组位置判断，缺失或解析失败也跳过该组判断。普通范围仍执行。等级 1、2、3 的经验 [10,0,0] 仅第 2 级失败。起点与断档另用 `continuous`。首版不改变通用行条件的求值范围。
 
 ## 同场次事件互斥
+
+同场次 A 排斥 B 而 B 未排斥 A 时，在 B 的 `exclusiveTags` 中补入 A，让关系双向成立。
 
 ```toml
 [[tables.validators]]

@@ -259,7 +259,7 @@ ${asset('design.js')}</script>
   const output = path.join(root, 'docs', relative);
   if (process.argv.includes('--check')) {
     if (readFileSync(output, 'utf8').replaceAll('\r\n', '\n') !== html) {
-      throw new Error('HTML is stale; run npm run docs:build --prefix tools/docs');
+      throw new Error(relative+' is stale. Run npm run docs:build --prefix tools/docs');
     }
     console.log(`${relative} is current: ${chapters.length} documents, ${anchors.length} anchors`);
   } else {

@@ -35,7 +35,7 @@ Look for `PASS Iron Sword 1001`. You can also [download the source ZIP](https://
 
 ### Download the CLI and examples
 
-Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Check the **Ready** list in its summary. Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. If the list or platform is missing, artifacts expired or you cannot sign in, [try the source checkout](#try-the-sword-from-source).
+Sign in to GitHub and pick a successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess). Check the **Ready** list in its summary. Download `config-forge-dev-<sha>-<platform>` and `config-forge-dev-<sha>-examples` from that run. If the list or platform is missing, artifacts expired or you cannot sign in, [try the source checkout](#try-the-sword-from-source).
 
 Choose the build for your OS and CPU. Unpack both artifacts and the archives inside. Add the CLI directory to PATH. Beside `examples.json`, match `config-forge --version` to its version. For stable builds, take both archives from [one release](https://github.com/watsonsong/ConfigForge/releases).
 
@@ -73,17 +73,17 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 ## Built-in validators
 
-Choose a rule by task. Each name links to a configuration example with Chinese notes.
+Choose a rule by task. Each rule links to a configuration example, a failing input and a fix.
 
 | What to check | 34 built-in validators |
 | --- | --- |
-| Field values and formats | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
-| Conditional fields | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
-| Lists and duplicates | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
-| Comparisons and arithmetic | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
-| Groups and weights | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
-| Sequences and intervals | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
-| References and graphs | [`foreign_key`](docs/Design/09b-validator-recipes.md#上线道具引用--foreign_key) · [`max_depth`](docs/Design/09b-validator-recipes.md#合成依赖深度--max_depth) · [`no_cycle`](docs/Design/09b-validator-recipes.md#任务前置环--no_cycle) · [`no_isolated`](docs/Design/09b-validator-recipes.md#孤立天赋--no_isolated) · [`reachable`](docs/Design/09b-validator-recipes.md#关卡可达性--reachable) · [`symmetric_relation`](docs/Design/09a-validator-extensions.md#同场次事件互斥) |
+| Field values and formats | [`range`](docs/Manual/catalog.en.md#range) · [`regex`](docs/Manual/catalog.en.md#regex) · [`string_length`](docs/Manual/catalog.en.md#string_length) · [`color`](docs/Manual/catalog.en.md#color) · [`vector`](docs/Manual/catalog.en.md#vector) · [`placeholder`](docs/Manual/catalog.en.md#placeholder) |
+| Conditional fields | [`required_when`](docs/Manual/catalog.en.md#required_when) · [`at_least_one`](docs/Manual/catalog.en.md#at_least_one) · [`exactly_one`](docs/Manual/catalog.en.md#exactly_one) · [`mutually_exclusive`](docs/Manual/catalog.en.md#mutually_exclusive) · [`fragment_presence`](docs/Manual/catalog.en.md#fragment_presence) |
+| Lists and duplicates | [`list_length`](docs/Manual/catalog.en.md#list_length) · [`same_length`](docs/Manual/catalog.en.md#same_length) · [`list_contains`](docs/Manual/catalog.en.md#list_contains) · [`unique_within_list`](docs/Manual/catalog.en.md#unique_within_list) · [`unique_across_lists`](docs/Manual/catalog.en.md#unique_across_lists) |
+| Comparisons and arithmetic | [`compare`](docs/Manual/catalog.en.md#compare) · [`arithmetic`](docs/Manual/catalog.en.md#arithmetic) · [`cross_table_compare`](docs/Manual/catalog.en.md#cross_table_compare) · [`date_range`](docs/Manual/catalog.en.md#date_range) |
+| Groups and weights | [`group_count`](docs/Manual/catalog.en.md#group_count) · [`sum`](docs/Manual/catalog.en.md#sum) · [`weighted_sum`](docs/Manual/catalog.en.md#weighted_sum) |
+| Sequences and intervals | [`continuous`](docs/Manual/catalog.en.md#continuous) · [`monotonic`](docs/Manual/catalog.en.md#monotonic) · [`interval_coverage`](docs/Manual/catalog.en.md#interval_coverage) · [`no_gap`](docs/Manual/catalog.en.md#no_gap) · [`no_overlap`](docs/Manual/catalog.en.md#no_overlap) |
+| References and graphs | [`foreign_key`](docs/Manual/catalog.en.md#foreign_key) · [`max_depth`](docs/Manual/catalog.en.md#max_depth) · [`no_cycle`](docs/Manual/catalog.en.md#no_cycle) · [`no_isolated`](docs/Manual/catalog.en.md#no_isolated) · [`reachable`](docs/Manual/catalog.en.md#reachable) · [`symmetric_relation`](docs/Manual/catalog.en.md#symmetric_relation) |
 
 Run `config-forge validators list` to check your build or `config-forge validators describe range` for one rule’s parameters.
 
@@ -91,11 +91,11 @@ Run `config-forge validators list` to check your build or `config-forge validato
 
 | Use | 14 export types |
 | --- | --- |
-| Runtime data | `json` · `bin` · `messagepack` |
-| Generated readers | `rust` · `cpp` · `cpp_unreal` · `csharp` · `java` · `typescript` |
-| Embedded data and lookups | `lua_table` |
-| Localization and assets | `gettext_pot` · `asset_manifest` |
-| Dictionaries and reports | `schema_doc` · `validation_report` |
+| Runtime data | [`json`](docs/Manual/catalog.en.md#export-json) · [`bin`](docs/Manual/catalog.en.md#export-bin) · [`messagepack`](docs/Manual/catalog.en.md#export-messagepack) |
+| Generated readers | [`rust`](docs/Manual/catalog.en.md#export-rust) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`java`](docs/Manual/catalog.en.md#export-java) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) |
+| Embedded data and lookups | [`lua_table`](docs/Manual/catalog.en.md#export-lua_table) |
+| Localization and assets | [`gettext_pot`](docs/Manual/catalog.en.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.en.md#export-asset_manifest) |
+| Dictionaries and reports | [`schema_doc`](docs/Manual/catalog.en.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.en.md#export-validation_report) |
 
 Use these identifiers inside a DSL `target`, for example `export json { output = "out"; }`. See the [DSL export example](docs/Manual/dsl.md#选择目标并导出) (Chinese).
 

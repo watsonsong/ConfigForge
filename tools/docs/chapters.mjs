@@ -109,7 +109,7 @@ export function chaptersSite({pages, labData, site, wiki, rewrite, label, slug, 
         link({href, tokens}) {
           if (href === site + 'game-systems.zip') href = base + 'game-systems.zip';
           else if (href.startsWith(wiki)) {
-            const [page, hash] = href.slice(wiki.length).split('#');
+            const [page, hash] = href.slice(wiki.length).replace(/^EN-/, '').split('#');
             if (!names.includes(page)) throw Error('Unknown chapter ' + page);
             href = base + url(lang, page) + (hash ? '#' + hash : '');
           } else if (href.startsWith(site + lang + '/')) {

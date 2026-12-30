@@ -4,6 +4,8 @@
 
 [品牌图标与横幅](brand/README.md) · [错误码字典](Manual/errors.md) · [配置参数速查](Manual/parameters.md) · 发布时从项目 Schema 生成参数表。
 
+[标准工程导出示例](Manual/catalog.zh-CN.md) · [Validator and export examples](Manual/catalog.en.md) · 根据现有配方和客户端目标生成。
+
 [DSL 语法参考](Manual/dsl.md) · [English field guide](Manual/english.md) · 本地构建时从手册和标准工程插入示例。
 
 [CFS 语法迁移](Design/03-configuration.md#cfs-语法迁移) · [前端与编辑器迁移清单](Implementation/16-editor-language-service.md#cfs-前端与编辑器迁移清单)

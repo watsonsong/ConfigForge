@@ -35,9 +35,9 @@ python3 tools/distribution/try_sword.py
 
 ### 下载 CLI 和示例
 
-登录 GitHub，打开 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)。查看成功运行摘要的 **Ready / 可试用** 清单，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。缺少清单、目标平台、附件过期或没有账号时可[直接从源码试用](#从源码试用铁剑)。
+登录 GitHub，打开 [main 的成功构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)。查看成功运行摘要的 **Ready / 可试用** 清单，同时下载 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`。缺少清单、目标平台、附件过期或没有账号时可[直接从源码试用](#从源码试用铁剑)。
 
-按操作系统和 CPU 选择平台包，解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。正式版可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。
+按操作系统和 CPU 选择平台包，解开两份附件及其中的归档，将 CLI 所在目录加入 PATH。进入含 `examples.json` 的目录，核对 `config-forge --version` 与清单版本。有正式版后可从[同一版本](https://github.com/watsonsong/ConfigForge/releases)取平台包和示例包。
 
 接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按[接入步骤](tools/distribution/cases/README.md)验证 C# 或 C++。只跑示例无需另装 Runtime。
 
@@ -79,7 +79,7 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 | --- | --- |
 | 字段格式与取值 | [`range`](docs/Design/09b-validator-recipes.md#暴击百分比--range) · [`regex`](docs/Design/09b-validator-recipes.md#资源短名--regex) · [`string_length`](docs/Design/09b-validator-recipes.md#称号长度--string_length) · [`color`](docs/Design/09b-validator-recipes.md#队伍标记颜色--color) · [`vector`](docs/Design/09b-validator-recipes.md#出生点偏移--vector) · [`placeholder`](docs/Design/09b-validator-recipes.md#译文参数--placeholder) |
 | 条件与互斥 | [`required_when`](docs/Design/09b-validator-recipes.md#启用后必填--required_when) · [`at_least_one`](docs/Design/09b-validator-recipes.md#奖励至少填一种--at_least_one) · [`exactly_one`](docs/Design/09b-validator-recipes.md#奖励二选一--exactly_one) · [`mutually_exclusive`](docs/Design/09b-validator-recipes.md#可选奖励互斥--mutually_exclusive) · [`fragment_presence`](docs/Design/09b-validator-recipes.md#装备不可堆叠--fragment_presence) |
-| 列表与去重 | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
+| 列表与去重 | [`list_length`](docs/Design/09b-validator-recipes.md#队伍出战名单--list_length) · [`same_length`](docs/Design/09a-validator-extensions.md#商品包与套装) · [`list_contains`](docs/Design/09a-validator-extensions.md#套装不能包含自身--list_contains) · [`unique_within_list`](docs/Design/09b-validator-recipes.md#重复技能--unique_within_list) · [`unique_across_lists`](docs/Design/09a-validator-extensions.md#区服定价) |
 | 比较与计算 | [`compare`](docs/Design/09b-validator-recipes.md#限购数量--compare) · [`arithmetic`](docs/Design/09b-validator-recipes.md#强化总消耗--arithmetic) · [`cross_table_compare`](docs/Design/09b-validator-recipes.md#礼包堆叠限制--cross_table_compare) · [`date_range`](docs/Design/09b-validator-recipes.md#活动起止时间--date_range) |
 | 分组与权重 | [`group_count`](docs/Design/09a-validator-extensions.md#每组数量与末级经验) · [`sum`](docs/Design/09b-validator-recipes.md#掉落权重--sum) · [`weighted_sum`](docs/Design/09b-validator-recipes.md#奖池加权总量--weighted_sum) |
 | 顺序与区间 | [`continuous`](docs/Design/09b-validator-recipes.md#等级缺档--continuous) · [`monotonic`](docs/Design/09b-validator-recipes.md#升级经验递增--monotonic) · [`interval_coverage`](docs/Design/09b-validator-recipes.md#排行榜奖励覆盖--interval_coverage) · [`no_gap`](docs/Design/09b-validator-recipes.md#奖励档位空档--no_gap) · [`no_overlap`](docs/Design/09b-validator-recipes.md#排期重叠--no_overlap) |
@@ -91,11 +91,11 @@ cargo run -- refs --project tests/fixtures/standard_project/ConfigForge.toml --t
 
 | 用途 | 14 种导出类型 |
 | --- | --- |
-| 运行时数据 | `json` · `bin` · `messagepack` |
-| 访问代码 | `rust` · `cpp` · `cpp_unreal` · `csharp` · `java` · `typescript` |
-| 嵌入式数据与查询 | `lua_table` |
-| 本地化与资源 | `gettext_pot` · `asset_manifest` |
-| 表字典与校验报告 | `schema_doc` · `validation_report` |
+| 运行时数据 | [`json`](docs/Manual/catalog.zh-CN.md#export-json) · [`bin`](docs/Manual/catalog.zh-CN.md#export-bin) · [`messagepack`](docs/Manual/catalog.zh-CN.md#export-messagepack) |
+| 访问代码 | [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) |
+| 嵌入式数据与查询 | [`lua_table`](docs/Manual/catalog.zh-CN.md#export-lua_table) |
+| 本地化与资源 | [`gettext_pot`](docs/Manual/catalog.zh-CN.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.zh-CN.md#export-asset_manifest) |
+| 表字典与校验报告 | [`schema_doc`](docs/Manual/catalog.zh-CN.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.zh-CN.md#export-validation_report) |
 
 在 DSL 的 `target` 中使用这些标识，例如 `export json { output = "out"; }`。详见 [DSL 导出配置](docs/Manual/dsl.md#选择目标并导出)。
 

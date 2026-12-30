@@ -109,6 +109,10 @@ export function renderPublic({root, labData, sources, html, anchorSet, slug}) {
           || (base === site && hash && !anchorSet.has(hash))) throw Error(page + ': broken link ' + href);
     });
   }
+  // The checked-in manual also works before the first release. Preserve
+  // download intent so the packager can pin a specific run or release.
+  for (const [type,url] of [['examples',site+'game-systems.zip'],['release',repo+'/releases/latest']])
+    html = html.replaceAll('href="'+url+'"','href="'+ci+'" data-download="'+type+'"');
   const bytes = build ? execFileSync(python, [path.join(root, 'tools/distribution/edition.py'), build],
     {input: html, maxBuffer: 16 * 1024 * 1024}) : Buffer.from(html);
   if (process.env.DOCS_RELEASE_HTML && !bytes.equals(readFileSync(process.env.DOCS_RELEASE_HTML)))

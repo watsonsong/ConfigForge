@@ -78,7 +78,10 @@ class ReleaseTests(unittest.TestCase):
         items.append(dict(name=zed, expired=False, size_in_bytes=100))
         self.assertIn(zed + "` | Available", ci_downloads.summary(sha, "success", items))
         self.assertIn("Incomplete /", ci_downloads.summary(sha, "failure", items))
+        items[0]["id"] = 456
+        self.assertIn("runs/123/artifacts/456", ci_downloads.summary(sha, "success", items, "runs/123"))
         items[0]["expired"] = True
+        self.assertNotIn("artifacts/456", ci_downloads.summary(sha, "success", items, "runs/123"))
         self.assertIn("Missing /", ci_downloads.summary(sha, "success", items))
         self.assertIn("Incomplete /", ci_downloads.summary("b" * 40, "success", items))
 

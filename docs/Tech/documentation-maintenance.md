@@ -63,7 +63,19 @@ python3 tools/agent_work.py run -- python3 tools/docs/check-public.py
 
 [基准样本](../../tools/docs/benchmark.json)供中英文 README、离线首页和分章首页共用。[更新步骤与统计口径](build-benchmarks.md#更新公开样本)使用同一工作簿生成器，核对三种导出文件的摘要。历史 CSV 样本保留在归档中。发布构建不重新计时。
 
+### 校验器与导出示例
+
+[分类生成器](../../tools/docs/catalog.mjs)从 09b 配方和 09a 扩展提取各规则第一个 TOML 声明。保留单个规则的小节与标题锚点。新增规则时补充[英文失败与修复说明](../../tools/docs/catalog-examples.mjs)，若示例报错与规则名不同，在分类生成器中指定诊断后缀。导出声明使用标准工程 client 下该类型的首个任务，补充产物相对路径及双语读取方法。README 使用生成的 [English examples](../Manual/catalog.en.md) 与[中文导出示例](../Manual/catalog.zh-CN.md)，中文规则直接链接原文。勿手动编辑生成页。
+
+`npm run docs:build --prefix tools/docs` 更新生成物。`schemas:check` 核对声明，`docs:check` 检查目标小节，`docs:cli` 在临时目录运行标准工程并验证示例产物。浏览器检查双语分类表的逐项跳转、配置标识与错误码入口。
+
 ### 首次启用与重试
+
+从 main 手动运行 **Publish documentation**，将标签留空可执行只读演练。工作流构建预览、验证发行包一致性、检查试用附件与站点设置，并在 Wiki 检出副本上预览差异。该路径没有写权限，不推送、不部署，也无法证明正式写权限已开通。
+
+- `python3 tools/distribution/ci_downloads.py --check` 用已登录的 gh 检查最近成功的 main 推送，按构建矩阵核对同一 SHA 的附件是否存在、非空、未过期。Zed 为额外附件，单独列出。摘要记录构建当时的可用性，附件过期后请使用源码路径。
+- 运行 `npm run docs:public --prefix tools/docs` 后，可用 `python3 tools/docs/sync-wiki.py target/public-docs/wiki <Wiki检出目录> --dry-run` 查看新增、更新、清理与冲突。目标须是独立目录，预览不会写入。正式同步前也会再次检查。开发版与稳定版的版本标记不同，预览的更新数量可能不同。
+- 仓库 HTML 使用成功构建入口和 `data-download` 区分示例与发行页。打包时[版本替换脚本](../../tools/distribution/edition.py)去掉标记，替换为同次 CI 或固定版本链接。Pages 分章可直接使用同目录的游戏示例包。
 
 先运行 `python3 tools/docs/verify_publication.py --preflight`。它通过已登录的 gh 读取 Pages 来源，再匿名检查 Wiki 跳转，不修改设置。Pages API 返回 404 时同时核对账号权限与站点配置。发布后按实际标签运行 `python3 tools/docs/verify_publication.py vX.Y.Z`，加 `--channel pages`、`--channel wiki` 或 `--channel downloads` 可单独复查。Zed 的 CI 附件为直接下载的 ZIP，`README.md` 来自[安装说明](../../editors/zed/INSTALL.md)。安装时核对 `BUILD.txt`，与双层压缩的 CLI 包使用同一提交。CI 的[构建摘要](../../tools/distribution/ci_downloads.py)只列同次构建的附件，不能替代匿名正式版验收。
 

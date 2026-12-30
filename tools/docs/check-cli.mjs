@@ -1,3 +1,4 @@
+import { artifacts } from './catalog-examples.mjs';
 import { commands as guides, drops as dropTable, dropCsv } from './cli-commands.mjs';
 import { buildFlags, examples } from './cli-reference.mjs';
 import { landingCfs, swordCsv, swordCommand } from './game-cases.mjs';
@@ -179,6 +180,9 @@ try {
   const build = ['--project','ConfigForge.toml','--target','client'];
   run([...build,'--report','html','--report-output','client-report.html'], standard);
   assert.ok(readFileSync(path.join(standard,'client-report.html'),'utf8').length);
+  assert.deepEqual([...artifacts.keys()].sort(),[...inventory.generatorNames].sort());
+  for (const [id,artifact] of artifacts)
+    assert(readFileSync(path.join(standard,artifact.path)).length, id+' missing '+artifact.path);
   const rows = name => JSON.parse(readFileSync(path.join(standard,'out/client_data/json',name+'.json'),'utf8')).rows;
   const level = job => Math.max(...rows('class_levels').filter(r => +r.class_id === job && +r.min_exp <= 350).map(r => +r.level));
   const drops = (pool, n) => rows('loot_pools').filter(r => +r.pool_id === pool && +r.min_player_level <= n && n <= +r.max_player_level).length;

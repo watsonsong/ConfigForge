@@ -45,6 +45,19 @@ for (const name of ["ConfigForge.toml", "Validators.toml"]) {
     loadFragment(name);
 }
 check(project, parse(read("tests/fixtures/xlsx/ConfigForge.toml")), "xlsx");
+const recipes = new Set();
+for (const [,code] of read("docs/Manual/catalog.en.md").matchAll(/```toml\n([^`]+)\n```/g)) {
+    const fragment = parse(code);
+    if (fragment.targets) {
+        check(project, {targets:[{name:"client", ...fragment.targets}]}, "documented client export");
+        continue;
+    }
+    const entry = fragment.tables;
+    const [rule] = entry.validators ?? entry.fields.validators;
+    check(validator, rule, rule.kind);
+    recipes.add(rule.kind);
+}
+assert.deepEqual(recipes, used, "Recipe samples must match the showcase");
 const documented = new Set();
 for (const [kind, rule] of Object.entries(validator.schema.definitions)) {
     if (!rule.examples) continue;

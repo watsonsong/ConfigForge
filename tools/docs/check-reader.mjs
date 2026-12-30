@@ -23,9 +23,19 @@ const catalog = validatorCatalog();
 for (const [file,heading,slug] of [['README.md','Built-in validators','built-in-validators'],['README.zh-CN.md','内置校验器','内置校验器']]) {
   const source = readFileSync(new URL('../../'+file,import.meta.url),'utf8');
   assert(source.includes('['+inventory.rules.length+(file==='README.md'?' ':' 个')+heading.toLowerCase()+'](#'+slug+')'));
-  const section = source.split('## '+heading+'\n')[1].split('\n## ')[0];
-  const links = [...section.matchAll(/\[`(\w+)`\]\(docs\/Design\/09[ab]-[\w-]+\.md#[^)]+\)/g)];
-  assert.deepEqual(links.map(m=>m[1]).sort(),[...inventory.rules].sort());
+  for (const [title,names,key] of [[heading,inventory.rules,'kind'],
+    [file==='README.md'?'Export types':'导出类型',inventory.generatorNames,'type']]) {
+    const section = source.split('## '+title+'\n')[1].split('\n## ')[0];
+    const links = [...section.matchAll(/\[`(\w+)`\]\((docs\/[^#]+)#([^)]+)\)/g)];
+    assert.deepEqual(links.map(m=>m[1]).sort(),[...names].sort());
+    for (const [,name,path,hash] of links) {
+      if (file==='README.md') assert.equal(path,'docs/Manual/catalog.en.md');
+      const text = readFileSync(new URL('../../'+path,import.meta.url),'utf8').replaceAll('\r\n','\n');
+      const block = text.split(/^#+ /m).find(s=>s.split('\n')[0].toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu,'').replaceAll(' ','-')===hash);
+      assert(block?.includes(key+' = "'+name+'"'),path+'#'+hash+' does not demonstrate '+name);
+    }
+  }
 }
 assert.doesNotMatch(catalog, /\p{Script=Han}/u);
 for (const rule of inventory.rules) assert(catalog.includes('| `' + rule + '` |'), rule);

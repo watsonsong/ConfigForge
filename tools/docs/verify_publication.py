@@ -63,6 +63,7 @@ def check_archive(data, version, full):
             if name not in manifest["readers"]:
                 raise ValueError("Missing reader in manifest: " + name)
         for name in [*manifest["readers"], *manifest["projects"], "sword/ConfigForge.cfs", "sword/items.csv",
+                     "standard/ConfigForge.toml", "standard/Validators.toml",
                      "cases/run.py", "cases/consumer.py", "cases/readers.json", "cases/csharp/Program.cs",
                      "cases/cpp/runtime_check.cpp", "cases/review.lua", "cases/review.py", "cases/review.json"]:
             if not archive.getinfo(prefix + name).file_size:
@@ -94,6 +95,8 @@ def pages(version):
         for chapter, anchor in {
             "quick-start": "read-back-the-exported-sword" if lang == "en" else "读回刚刚导出的铁剑",
             "errors": "cf_validation_range_violation", "cli": "--jobs", "editing": "quest-5001",
+            "parameters": "export-json",
+            "validation-recipes": "range" if lang == "en" else "暴击百分比--range",
             "runtime": "use-the-runtime-package" if lang == "en" else "使用-runtime-包",
         }.items():
             url = home + chapter + "/"
@@ -109,9 +112,11 @@ def wiki(version):
         base = REPO + "/wiki"
         index = base + ("/Home-en" if prefix else "")
         check_page(index, index, marker)
-        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters"):
+        for chapter in ("CLI", "Errors", "Editing", "Runtime", "Parameters", "Validation-Recipes"):
             url = base + "/" + prefix + chapter
-            check_page(url, url, marker, {"CLI": "--jobs", "Parameters": "rootassets", "Editing": "quest-5001"}.get(chapter, ""))
+            anchors = {"CLI": "--jobs", "Parameters": "rootassets", "Editing": "quest-5001",
+                       "Validation-Recipes": "range" if prefix else "暴击百分比--range"}
+            check_page(url, url, marker, anchors.get(chapter, ""))
 
 
 def downloads(version):

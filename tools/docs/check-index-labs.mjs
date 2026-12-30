@@ -1,3 +1,4 @@
+import { inventory } from './reference.mjs';
 import { commands } from './cli-commands.mjs';
 import { scenarios } from './game-cases.mjs';
 import { buildFlags } from './cli-reference.mjs';
@@ -410,7 +411,7 @@ function exerciseCase() {
 const dir = mkdtempSync(path.join(process.env.AGENT_WORK, 'labs-'));
 const browser = process.env.CHROME || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
-async function exerciseReader(edition, flags, commands) {
+async function exerciseReader(edition, flags, commands, catalogs) {
   const pick = s => document.querySelector(s);
   const local = !!pick('#contents');
   if (['Manual','en','zh-CN'].includes(edition)) {
@@ -467,6 +468,32 @@ async function exerciseReader(edition, flags, commands) {
     await check(sdk);
     if (input.closest('details').querySelector('[role=status] a')) throw Error('Accepted missing C++ readers');
     if ((await check({})).includes('read_sword')) throw Error('Stale command list');
+  }
+  if (edition==='Manual' || edition.endsWith('/parameters')) {
+    for (const en of local ? [false,true] : [edition.startsWith('en/')]) {
+      const prefix = local ? (en?'en-parameters-':'parameters-') : '';
+      for (const [i,heading] of (en?['built-in-validators','export-types']:['内置校验器','导出类型']).entries()) {
+        const table = document.getElementById(prefix+heading).nextElementSibling;
+        const links = [...table.querySelectorAll('a')];
+        if (links.map(a=>a.textContent).sort().join()!==catalogs[i].slice().sort().join())
+          throw Error('Incomplete example links '+heading);
+        for (const link of links) {
+          const id = decodeURIComponent(link.hash.slice(1));
+          if (!id || (local && !link.getAttribute('href').startsWith('#'))) throw Error('External example '+link.href);
+          if (!local && !i) continue;
+          const section = document.getElementById(id);
+          let node = section?.nextElementSibling, code = '', diagnostic;
+          while (node && !/^H[1-6]$/.test(node.tagName)) {
+            code += node.textContent;
+            diagnostic ||= node.querySelector('a[href*="cf_validation_"]');
+            node = node.nextElementSibling;
+          }
+          if (!code.includes((i?'type':'kind')+' = "'+link.textContent+'"') ||
+              (!i && !document.getElementById(diagnostic?.hash.slice(1))))
+            throw Error('Wrong example or diagnostic '+id);
+        }
+      }
+    }
   }
   if (edition.endsWith('/parameters') || edition.endsWith('/cli')) {
     const tables = [...document.querySelectorAll('table')];
@@ -756,7 +783,7 @@ for (const edition of selected) {
       await (${exerciseLesson})();
       if (${games.includes(edition)}) (${exerciseCase})();
     } else (${exercise})();
-    await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))},${JSON.stringify(commands.map(c=>c.name))});
+    await (${exerciseReader})(${JSON.stringify(edition)},${JSON.stringify(buildFlags.map(row=>row.flag))},${JSON.stringify(commands.map(c=>c.name))},${JSON.stringify([inventory.rules,inventory.generatorNames])});
     if (${edition.endsWith('/parameters') || edition.endsWith('/cli')}) {
       const style = document.createElement('style');
       style.textContent = ${JSON.stringify(printCSS)};

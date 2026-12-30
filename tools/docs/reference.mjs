@@ -1,6 +1,7 @@
 import { measurements } from './measurements.mjs';
 export { measurements };
-import { catalogRows } from './catalog.mjs';
+import { exportExamples } from './catalog-examples.mjs';
+import { annotateRecipes, catalogRows } from './catalog.mjs';
 import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { consumerCommands } from './game-cases.mjs';
@@ -61,6 +62,7 @@ export function reference(en) {
     en?'## Validator placement':'## 校验器声明位置'];
   for (const key of ['fieldValidator','tableValidator'])
     lines.push('', '**' + key + '** — ' + defs[key].oneOf.map(ref).join(', '));
+  lines.push('',exportExamples(en));
   for (const [name, node] of blocks) {
     lines.push('', '## ' + name, '');
     if (node.description) lines.push(descriptionFor(name, node, en), '');
@@ -143,7 +145,8 @@ export function userSource(name, source) {
   if (name.endsWith('/errors.md')) return source.replace('<!-- diagnostics -->', () => dictionary(false));
   if (name.endsWith('/parameters.md')) return source.replace('<!-- reference -->', () => reference(false));
   const choice = selections[name.slice(0,3)];
-  if (name.startsWith('09a-')) return source.split('## 诊断与回归验证')[0];
+  if (name.startsWith('09a-')) return annotateRecipes(name,source.split('## 诊断与回归验证')[0]);
+  if (name.startsWith('09b-')) return annotateRecipes(name,source);
   if (!choice) return source;
   const [title, pattern] = choice;
   let body = select(source, pattern);

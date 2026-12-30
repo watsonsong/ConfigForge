@@ -4,7 +4,7 @@
 
 {{runtimeDownload}} for the sword and runtime readers. For editor projects, get the full examples archive from the {{fullRelease}}. Compare `config-forge --version` with `version` in `examples.json`. For development builds use the CLI and examples from one CI run. Run commands beside `examples.json`.
 
-Before the first release, sign in and get the platform and examples artifacts from the same successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush). Unpack both layers. If the artifacts expired, run `cargo build --locked` and `python3 tools/distribution/try_sword.py` from the repository root for a temporary demo.
+Before the first release, sign in and get the platform and examples artifacts from the same successful [main CI run](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess). Unpack both layers. If the artifacts expired, run `cargo build --locked` and `python3 tools/distribution/try_sword.py` from the repository root for a temporary demo.
 
 ### Choose a download
 

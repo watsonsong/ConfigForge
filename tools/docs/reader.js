@@ -138,13 +138,8 @@
   const canonical = document.querySelector('link[rel=canonical]')?.href;
   if (local && canonical && location.protocol==='file:') {
     const chapters = new Map([...document.querySelectorAll('article[data-page]')].map(el=>[el.dataset.page,el]));
-    const pinned = document.querySelector('header .meta')?.textContent.startsWith('ConfigForge ');
     for (const a of document.querySelectorAll('a[href^="https://"]')) {
       const url = new URL(a.href);
-      if (!pinned &&
-          (url.href==='https://github.com/watsonsong/ConfigForge/releases/latest' ||
-           url.href==='https://watsonsong.github.io/ConfigForge/game-systems.zip'))
-        a.href = /* ci */null;
       const route = url.href.startsWith(canonical) && url.href.slice(canonical.length).split('#')[0];
       const chapter = chapters.get(route);
       const id = chapter && chapter.id + (url.hash ? '-' + decodeURIComponent(url.hash.slice(1)) : '');

@@ -24,9 +24,9 @@ CLI 指对应系统的平台包，已含离线手册和 Skill。只跑案例无�
 
 **从源码试用**　在含 `Cargo.toml` 的仓库根目录运行 `cargo build --locked` 和 `python3 tools/distribution/try_sword.py`。脚本在临时目录验证下方的铁剑工程，无需下载示例包。
 
-**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。查看运行摘要中的 **Ready / 可试用** 清单。清单、平台或 `examples.json` 缺失，版本不符或附件过期时，请使用上方源码步骤。
+**没有正式版时**　登录 GitHub，从 [main 的 CI 构建](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)选同一次成功运行的 `config-forge-dev-<sha>-<平台>` 和 `config-forge-dev-<sha>-examples`，解开两层归档。查看运行摘要中的 **Ready / 可试用** 清单。清单、平台或 `examples.json` 缺失，版本不符或附件过期时，请使用上方源码步骤。
 
-[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)即可从铁剑学到读取游戏数据。[完整示例包](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
+[获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)即可从铁剑学到读取游戏数据。[完整示例包](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess) 还提供编辑器、Schema 和多格式对照工程。解压到新目录，在 `examples.json` 所在目录执行命令。核对其中的 `version` 与 `config-forge --version`，开发版从同一次 CI 构建下载。离线时使用已解压的同版示例。
 
 ### 升级版本并检查旧数据
 

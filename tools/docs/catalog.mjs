@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { diagnostics } from './diagnostics.mjs';
+import { repo } from './downloads.mjs';
+import { fixes } from './catalog-examples.mjs';
 import { Marked } from 'marked';
 
 // These labels group identifiers by user task. The Schema and registry own membership.
@@ -19,6 +22,7 @@ const exports = [
   ['表字典与校验报告','Dictionaries and reports','schema_doc validation_report']
 ];
 
+const headingId = text => text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu,'').replaceAll(' ','-');
 const recipes = new Map();
 const md = new Marked();
 for (const file of ['09b-validator-recipes','09a-validator-extensions']) {
@@ -27,24 +31,66 @@ for (const file of ['09b-validator-recipes','09a-validator-extensions']) {
   let anchor;
   for (const token of md.lexer(source)) {
     if (token.type==='heading') {
-      anchor = token.text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu,'').replaceAll(' ','-');
-      const name = token.text.match(/ · `(\w+)`$/)?.[1];
-      if (name) recipes.set(name,path+'#'+anchor);
+      anchor = headingId(token.text);
     }
-    if (token.type==='code' && token.lang==='toml')
-      for (const [,name] of token.text.matchAll(/^kind = "(\w+)"/gm))
-        if (!recipes.has(name)) recipes.set(name,path+'#'+anchor);
+    if (token.type !== 'code' || token.lang !== 'toml') continue;
+    for (const block of token.text.split(/(?=^\[\[tables(?:\.fields)?\.validators\]\])/m)) {
+      const name = block.match(/^kind = "(\w+)"/m)?.[1];
+      if (!name || recipes.has(name)) continue;
+      recipes.set(name,{url:path+'#'+anchor,code:block.trim()});
+    }
   }
 }
+// These are the failures shown in the examples. A rule can have other codes.
+const suffixes = {
+  color:'COLOR_VIOLATION', compare:'COMPARE_FAILED', fragment_presence:'FRAGMENT',
+  monotonic:'MONOTONIC_VIOLATION', no_gap:'INTERVAL_GAP', no_isolated:'ISOLATED',
+  no_overlap:'INTERVAL_OVERLAP', range:'RANGE_VIOLATION', reachable:'UNREACHABLE',
+  regex:'REGEX_MISMATCH', required_when:'REQUIRED_WHEN_MISSING', string_length:'STRING_TOO_LONG',
+  sum:'SUM_MISMATCH', unique_within_list:'DUPLICATE_LIST_ELEMENT', vector:'VECTOR_VIOLATION'
+};
+function errorLink(name,en,github=false) {
+  const code = 'CF_VALIDATION_'+(suffixes[name] || name.toUpperCase());
+  if (!diagnostics.some(d=>d.code===code)) throw Error('Unknown example diagnostic '+code);
+  if (github) return 'Diagnostic · `'+code+'`';
+  return '[`'+code+'`]('+(en?repo+'/wiki/EN-Errors':'../Manual/errors.md')+'#'+code.toLowerCase()+')';
+}
 
-export function catalogRows(en, kind, expected, links=false) {
+export function annotateRecipes(name,source) {
+  const headings = md.lexer(source).filter(t=>t.type==='heading');
+  for (const [id,{url}] of recipes) {
+    const [file,hash] = url.split('#');
+    if (file!=='docs/Design/'+name) continue;
+    const token = headings.find(t=>headingId(t.text)===hash);
+    if (!token) throw Error('Missing recipe '+url);
+    source = source.replace(token.raw,()=>token.raw+'\n'+errorLink(id,false)+'\n\n');
+  }
+  return source;
+}
+
+export function englishRecipes(github=false) {
+  return ['Place each TOML fragment after its owning field or inside its table. Replace the example names with your fields. The graph examples use a self-reference named `item`. Use nullable fields for presence checks. To check all rules from the extracted examples, run `config-forge --project standard/Validators.toml --target showcase --dry-run`.',
+    ...[...recipes].map(([name,{code}])=>{
+      if (!fixes[name]) throw Error('Missing English recipe '+name);
+      return ['### `'+name+'`',errorLink(name,true,github),fixes[name],'```toml\n'+code+'\n```'].join('\n\n');
+    })].join('\n\n');
+}
+
+function destination(en,kind,name,readme) {
+  const file = 'docs/Manual/catalog.'+(en?'en':'zh-CN')+'.md';
+  if (kind==='exports') return (readme?file:'')+'#export-'+name;
+  if (!recipes.has(name)) throw Error('Missing validator recipe '+name);
+  if (en) return (readme?file:repo+'/wiki/EN-Validation-Recipes')+'#'+name;
+  const url = recipes.get(name).url;
+  return readme ? url : url.replace('docs/Design/','../Design/');
+}
+
+export function catalogRows(en, kind, expected, readme=false) {
   const groups = kind==='validators' ? validators : exports;
   const names = groups.flatMap(row=>row[2].split(' '));
   if (names.slice().sort().join()!==[...expected].sort().join()) throw Error('Update task groups for '+kind);
   return groups.map(([zh,us,ids])=>[en?us:zh,ids.split(' ').map(name=>{
     const label = '`'+name+'`';
-    if (!links) return label;
-    if (!recipes.has(name)) throw Error('Missing validator recipe '+name);
-    return '['+label+']('+recipes.get(name)+')';
+    return '['+label+']('+destination(en,kind,name,readme)+')';
   }).join(' · ')]);
 }
