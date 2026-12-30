@@ -73,6 +73,9 @@ def exercise(name, work, binary):
     for folder in ("Content", "data", "meta", "i18n"):
         shutil.copytree(STANDARD / folder, work / folder)
     shutil.copyfile(STANDARD / "ConfigForge.toml", work / "ConfigForge.toml")
+    if name == "review":
+        from review import review
+        return review(work, binary, find_tool("lua"))
     if name in READERS:
         return run_reader(name, work, binary)
     case = CASES[name]
@@ -124,7 +127,7 @@ def exercise(name, work, binary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=[*CASES, "all", *READERS])
+    parser.add_argument("case", choices=[*CASES, "all", "review", *READERS])
     parser.add_argument("--cli", default="config-forge")
     parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated code and data")
     args = parser.parse_args()
@@ -136,7 +139,8 @@ def main():
         actual = subprocess.check_output([binary, "--version"], text=True).strip()
         if actual != f"config-forge {version}":
             parser.error(f"Examples require config-forge {version}, found {actual}. Use --cli PATH")
-    for tool in READERS[args.case]["tools"] if args.case in READERS else ["cargo"]:
+    reader = "lua" if args.case == "review" else args.case
+    for tool in READERS[reader]["tools"] if reader in READERS else ["cargo"]:
         if not find_tool(tool):
             parser.error(f"Missing {tool} on PATH. See cases/README.md for prerequisites")
     with tempfile.TemporaryDirectory(dir=os.getenv("AGENT_WORK")) as tmp:
@@ -146,7 +150,7 @@ def main():
             root.mkdir(parents=True, exist_ok=False)
         os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "target"))
         for name in CASES if args.case == "all" else [args.case]:
-            work = root if name in READERS else root / name
+            work = root if name == "review" or name in READERS else root / name
             if work != root:
                 work.mkdir()
             exercise(name, work, str(Path(binary).resolve()))

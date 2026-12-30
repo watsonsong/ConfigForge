@@ -49,7 +49,10 @@ export function checkSearch(rows,lang) {
   assert.equal(find('config-forge refs --table items CF_VALIDATION_FOREIGN_KEY')[0]?.row[2],'CF_VALIDATION_FOREIGN_KEY');
   assert.equal(find('如何比较两个版本')[0]?.row[0],commandPath('diff'));
   assert.equal(find('compare snapshots')[0]?.row[0],commandPath('diff'));
+  for (const q of ['版本比较','version comparison']) assert.equal(find(q)[0]?.row[0],commandPath('diff'));
+  for (const q of ['任务 5001 改消耗','change quest 5001 cost']) assert.equal(find(q)[0]?.row[2],'Quest 5001');
   const tasks = [
+    ['Unity 读取','engine-mappings'],['Load data in Unity','engine-mappings'],['Unreal 接入','engine-mappings'],
     ['删道具影响哪些表','editing'],['Which tables reference an item?', 'editing'],
     ['空池漏检','group-coverage'],['Why was an empty pool missed?', 'group-coverage'],
     ['权重总和不对','validators'],['经验等级','index-cookbook'],

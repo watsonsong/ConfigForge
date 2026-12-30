@@ -44,7 +44,16 @@ export function navigateWiki({output, records, wiki, site, slug, label}) {
       // The generated flag index already links each --option in this chapter.
       const anchors = sections.length >= 3 ? sections : ids('[23]').filter(id=>!id.startsWith('--'));
       const title = id => headings.get(id).replaceAll('`','');
-      const text = output.get(page);
+      let text = output.get(page);
+      if (key === 'Errors') {
+        text = text.replaceAll(site+'en/editing/#', wiki+'EN-Editing#');
+        text = text.replace(/^## .+$(?:(?!^## )[\s\S])*/gm, section => {
+          const codes = [...section.matchAll(/^### (\S+)$/gm)].map(([,code])=>link('`'+code+'`',page+'#'+slug(code)));
+          if (!codes.length) return section;
+          const summary = en ? 'Jump to a code' : '按错误码跳转';
+          return section.replace('\n','\n\n<details><summary>'+summary+'</summary>\n\n'+codes.join(' · ')+'\n\n</details>\n');
+        });
+      }
       const rows = [];
       if (anchors.length>=3) {
         rows.push('**'+(en?'On this page':'本页目录')+'**');

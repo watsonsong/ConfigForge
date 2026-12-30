@@ -1,0 +1,9 @@
+{
+  "snapshot": "snapshot --project Review.toml --target client",
+  "client": "refs --project ConfigForge.toml --target client --table items --key 2001 --diagnostic-format json",
+  "server": "refs --project ConfigForge.toml --target server --table items --key 2001 --diagnostic-format json",
+  "impact": "impact --current before.json --table items --key 2001",
+  "check": "--project ConfigForge.toml --target client --dry-run --diagnostic-format json",
+  "diff": "diff --baseline before.json --current after.json",
+  "build": "--project ConfigForge.toml --target client"
+}

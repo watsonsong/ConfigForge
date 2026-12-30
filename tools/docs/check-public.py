@@ -89,6 +89,8 @@ def check_site(folder, version):
         assert any(row[2] == "CF_DATA_INVALID_FOREIGN_KEY" for row in rows)
     with ZipFile(folder / "game-systems.zip") as archive:
         assert archive.testzip() is None
+        for ext in ("py", "lua", "json"):
+            assert archive.getinfo("cases/review." + ext).file_size
         manifest = json.loads(archive.read("examples.json"))
         assert manifest["version"] == version and manifest["package"] == "game-systems"
         assert manifest["projects"] == list(SHARED)
@@ -231,6 +233,10 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         for key in ("CLI", "Errors", "Editing", "Runtime"):
             link = "(" + base + prefix + key + ")"
             assert link in sidebar and link in body.split("## ")[0], link
+        errors = (wiki / (prefix+"Errors.md")).read_text(encoding="utf8")
+        codes = re.findall(r"^### (\S+)$", errors, re.M)
+        assert codes and re.findall(r"\[`([^`]+)`\]\(" + re.escape(base + prefix + "Errors#"), errors) == codes
+        assert base + prefix + "Editing#quest-5001)" in errors
         params = (wiki / (prefix+"Parameters.md")).read_text(encoding="utf8")
         assert "<details>" in params and base + prefix + "Parameters#rootassets)" in params
         for source in wiki.glob("*.md"):

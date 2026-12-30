@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
         raise RuntimeError("Example runner accepted an incompatible CLI")
     manifest.write_bytes(original)
     scenarios = json.loads((Path(work) / "cases/scenarios.json").read_text(encoding="utf-8"))
-    for name in (*READERS, *scenarios):
+    for name in ("review", *READERS, *scenarios):
         subprocess.run([sys.executable, "cases/run.py", name, "--output", "demo-" + name,
                         "--cli", binary], cwd=work, check=True,
                        env=dict(os.environ, CARGO_TARGET_DIR=str(Path(work) / "target")))

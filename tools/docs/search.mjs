@@ -16,7 +16,9 @@ export function finder(rows, glossary, commandFlags) {
     .map(e=>[e.part.split(' ')[1],e.part]));
   const options = new Map([...commands].map(([name,part])=>[part,new Set(commandFlags[name])]));
   const tasks = [
-    [/比较|对比|差异|compare|changes?/, /版本|快照|versions?|snapshots?/, 'cli', /^config-forge diff$/],
+    [/unity|unreal|虚幻/, /读取|接入|加载|导出|read|load|export|integrat/, 'engine-mappings', /工程配置片段|unity and unreal/],
+    [/任务|quest/, /5001|换消耗|改消耗|change.*cost/, 'editing', /^quest 5001$/],
+    [/比较|对比|差异|compare|comparison|changes?/, /版本|快照|versions?|snapshots?/, 'cli', /^config-forge diff$/],
     [/多跳|间接引用|传递依赖|indirect references?|transitive/, /./, 'cli', /^config-forge impact$/],
     [/环境|工具链|toolchain/, /检查|诊断|check|missing/, 'cli', /^config-forge doctor$/],
     [/vs\s*code|vsix/, /安装|扩展|插件|跳转|补全|高亮|install|extension|go to definition/, 'first-project', /在 vs code 中修复|install the vs code/],

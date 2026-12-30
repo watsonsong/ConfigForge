@@ -6,6 +6,8 @@
 
 ## 13.1 工程配置片段
 
+用 [C# 和 C++ 读取器](../Manual/runtime-integration.md)先验证数据。`client_unity` 只生成代码，还要配套导出字段可见性一致的数据，在 Unity 项目中编译、加载并核对坐标。Unreal 也需在引擎内验证头文件和类型映射。
+
 以下片段展示不同目标如何共用 Meta，需另行提供表声明与数据。可运行的 Unity 和 .NET 示例见[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)的 `client_unity` 与 `server_dotnet`。
 
 ```toml

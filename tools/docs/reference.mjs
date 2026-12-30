@@ -1,3 +1,4 @@
+import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { manualDownloads } from './downloads.mjs';
 import { expandOptions } from './cli-reference.mjs';
@@ -130,6 +131,7 @@ export function userSource(name, source) {
     .replace('<!-- cpp-reader -->', () => readerExample('cpp', 'cpp/runtime_check.cpp', [
       'config_forge_runtime::BinaryFsRuntimeDataLoader loader(data_dir)', 'cfg::GameData data =', 'const auto* quest = data.Quests()', 'const cfg::ItemsRow* item = data.Items()'
     ]));
+  if (name.endsWith('/editing.md')) return source.replace(/<!-- review -->.*?<!-- \/review -->/s, () => walkthrough(false));
   if (name.endsWith('/errors.md')) return source.replace('<!-- diagnostics -->', () => dictionary(false));
   if (name.endsWith('/parameters.md')) return source.replace('<!-- reference -->', () => reference(false));
   const choice = selections[name.slice(0,3)];
@@ -161,14 +163,14 @@ export function highlights(en, data, href) {
   const tables = new Set(hits.map(hit => hit.table)).size;
   const cards = [
     ['Editing', en ? `${hits.length} references in ${tables} tables` : `${tables} 张表 · ${hits.length} 处引用`,
-      en ? 'Trace Iron Ore to the affected CSV rows before deleting it.' : '删掉铁矿石前，查到受影响的 CSV 行。'],
+      en ? 'Keep Iron Ore for other uses. Quest 5001 now consumes Health Herb in Lua.' : '保留其他铁矿石引用，Lua 读回任务 5001 的新消耗药草。'],
     ['Group-Coverage', en ? `${rules.length} built-in validators` : `${rules.length} 种内置校验器`,
       en ? 'Find empty loot pools that a weight sum misses.' : '发现权重求和漏检的空掉落池。'],
     ['Runtime', en ? `${inventory.generators} export types` : `${inventory.generators} 种导出类型`,
       en ? 'Resolve a quest cost in C# or C++ with generated readers.' : '用生成的 C# 或 C++ 代码查出任务消耗。']
   ];
   return '<div class="proofLinks">' + cards.map(([key,title,body]) =>
-    `<a href="${href(key)}"><strong>${title} ↗</strong>${body}</a>`).join('') + '</div>';
+    `<a href="${href(key)}${key==="Editing" ? (href(key).startsWith("#") ? "-" : "#")+"quest-5001" : ""}"><strong>${title} ↗</strong>${body}</a>`).join('') + '</div>';
 }
 
 export function measurements(en) {

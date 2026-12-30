@@ -1,3 +1,4 @@
+import { walkthrough } from './review.mjs';
 import { commandReference } from './cli-commands.mjs';
 import { optionReference } from './cli-reference.mjs';
 import { cfsExample } from './cfs.mjs';
@@ -85,7 +86,7 @@ export function guides(pages, labData, site) {
       fence('toml', code('Validation-Recipes', 'toml', 'kind = "' + rule + '"'))).join('\n\n'),
     checks: fence('sh', checks), build: fence('sh', build),
     buildReport: fence('sh', 'cd standard\n' + build.replace('standard/', '') + ' --report html --report-output client-report.html'),
-    editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),
+    review: walkthrough(true), editing: fence('sh', editing), dictionary: fence('sh', editing.split('\n')[0]),
     csv: fence('csv', code('First-Project', 'csv', 'Iron Sword')),
     meta: fence('toml', code('First-Project', 'toml', '[[asset_kinds]]').replace(/^desc = .*\n?/gm, '')),
     project: fence('toml', code('First-Project', 'toml', 'client_json_shipping')),

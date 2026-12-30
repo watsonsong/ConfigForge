@@ -66,6 +66,9 @@ function exercise() {
     if (links.length !== 3 || links.some(link => !el(link.hash.slice(1))) ||
         !links[0].textContent.includes('4 处引用') || links[2].hash !== '#runtime')
       throw Error('Missing product evidence or runtime link');
+    if (links[0].hash !== '#editing-quest-5001' ||
+        !el('error-codes').querySelector('a[href="#editing-quest-5001"]') ||
+        !el('en-errors').querySelector('a[href="#en-editing-quest-5001"]')) throw Error('Local review links');
     expect('design-0','cases/read_sword.py 16');
     expect('incoming','4 处直接引用');
     expect('incoming','3 张表');
@@ -483,6 +486,7 @@ async function exerciseReader(edition, flags, commands) {
       const route = local ? document.getElementById(decodeURIComponent(result?.hash.slice(1)))?.closest('article')?.dataset.page : result?.pathname;
       if (!route?.includes('/'+page+'/')) throw Error(phrase + ' ' + result?.href);
     }
+    if (!query('任务 5001 改消耗')?.hash.endsWith('quest-5001')) throw Error('Quest review lookup');
     if (!query('Error CF_VALIDATION_FOREIGN_KEY: row 3')?.hash.endsWith('cf_validation_foreign_key')) throw Error('Pasted diagnostic');
     const hit = query('CF_DATA_INVALID_FOREIGN_KEY');
     if (!hit?.hash.endsWith('cf_data_invalid_foreign_key')) throw Error('Diagnostic rank ' + hit?.href);
@@ -509,6 +513,7 @@ async function exerciseReader(edition, flags, commands) {
     if (document.documentElement.lang !== 'en' || pick('#en-errors').hidden || peer.hash !== '#error-codes-fieldrange_violation') throw Error('Language switch');
     pick('.findDocs').click();
     checkCommands('en-cli-');
+    if (query('change quest 5001 cost')?.hash !== '#en-editing-quest-5001') throw Error('English quest lookup');
     if (query('Which tables reference an item?')?.hash !== '#en-editing') throw Error('English search');
     for (const flag of flags) {
       if (query(flag)?.hash !== '#en-cli-'+flag) throw Error('English option lookup '+flag);

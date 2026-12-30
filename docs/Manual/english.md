@@ -120,6 +120,8 @@ From either examples root, generate the data dictionary, inspect direct referenc
 
 The dictionary describes the schema. It cannot catch bad row values. Repeat the reference check for each shipping target because filtering changes which rows are visible. After editing a spreadsheet, save it and rerun the same target with the same tags.
 
+{{review}}
+
 ## Configuration | Choose TOML, YAML or CFS
 
 The file extension selects the parser. Use an explicit project path for YAML and CFS. Keep import extensions and import a shared type directly where it is used.

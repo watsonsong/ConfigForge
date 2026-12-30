@@ -4,6 +4,10 @@
 
 要按业务场景选择索引，可先看 [Index Cookbook](index-cookbook.md)，再打开[进阶互动实验](html/index.html#lab-lookup)验证查询边界。存储选择、性能实测及常见错误见[索引排错](index-operations.md)。
 
+<!-- review -->
+[任务 5001 改表案例](../../tools/distribution/cases/README.md)可以单独运行，验证把第一笔消耗从铁矿石换成药草后的客户端读回。
+<!-- /review -->
+
 ## 策划改表
 
 1. 查清列名、单位、必填项和外键。已有表文档时先查表名和关联索引。需要重新生成时可运行下方的 `schema_docs` 命令，结果在工程目录的 `out/schema_docs_html/index.html`。此目标只生成文档，不能验证表中数值。

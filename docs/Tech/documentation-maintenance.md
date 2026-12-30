@@ -188,6 +188,10 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 
 [浏览器检查](../../tools/docs/check-index-labs.mjs)每种屏宽启动一次 Chrome，每页使用新 iframe。页面断言和进程退出状态都必须通过。测试覆盖键盘检索、历史恢复、复制受限时的手动选择、长命令和参数表。打印检查在测试页面应用打印样式，确认控件隐藏且正文不超宽，不验证实体打印机分页。可附加 `--cli-only` 复查单文件和双语命令页。
 
+### 任务改表案例
+
+[review.json](../../tools/distribution/cases/review.json) 保存 CLI 参数，[review.lua](../../tools/distribution/cases/review.lua) 保存客户端读回代码。[双语步骤](../../tools/docs/review.mjs)和[运行脚本](../../tools/distribution/cases/review.py)共用两者。执行 [check-cases.py](../../tools/docs/check-cases.py) 会从实际示例包运行 `review`，检查目标差异、引用来源、二跳依赖、外键失败、单字段变更和 Lua 读回。更改名字表或快照主键要求时复核 `snapshot_project`。Wiki 码表从同页错误标题提取，首页和错误字典共用 `quest-5001` 锚点。
+
 ### 试用入口与子命令
 
 - [下载路径](../../tools/docs/downloads.mjs)把仓库中的示例下载入口转换为构建期链接。仓库原文保留同次 main CI 的路径，独立 Pages 使用同目录示例，正式手册和 Wiki 使用固定标签的完整示例。修改下载文案时同步更新映射，并用 `check-public.py` 检查两种语言的实际目标。

@@ -1,4 +1,5 @@
 // Read the same registry as the CLI. Fail the build if its shape changes.
+import { reviewFix } from './review.mjs';
 import { readFileSync } from 'node:fs';
 import { englishHint } from './diagnostic-hints.mjs';
 import { scenarios } from './game-cases.mjs';
@@ -35,6 +36,7 @@ export function dictionary(en) {
       const label = en ? d.code.replace(/^CF_/,'').replaceAll(/[._]/g,' ').toLowerCase() : d.title;
       text.push('### ' + d.code, '**' + label + '** · ' + d.since + (d.legacy ? (en?' · Legacy':' · 兼容旧码'):''),
         en ? fixHint : escape(d.why) + (d.hint ? ' **修复** ' + escape(d.hint) : ''));
+      if (d.code === 'CF_VALIDATION_FOREIGN_KEY') text.push(reviewFix(en));
       if (example) {
         const [key,s] = example;
         const [title,,fix] = s[en?'en':'zh'];
