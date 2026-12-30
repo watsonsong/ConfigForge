@@ -1,6 +1,6 @@
 ---
 name: config-forge-agent-cleanup
-description: 管理 ConfigForge 中 Agent 的临时脚本、测试文件、构建缓存和遗留任务。在执行一次性实验、隔离 Cargo 输出或回收磁盘空间时使用。
+description: 回收旧版调试库与程序。管理 ConfigForge 中 Agent 的临时脚本、测试文件、构建缓存和遗留任务。在执行一次性实验、隔离 Cargo 输出或回收磁盘空间时使用。
 ---
 
 # ConfigForge 临时文件管理
@@ -33,3 +33,15 @@ python3 tools/agent_work.py incremental --offline --apply
 2. 第三行单独估算共享 target 下 debug 和 release 的 incremental。第四行需要明确清理授权并确认所有 Agent、IDE 后台编译和 Cargo 已停止。--offline 是操作者声明，脚本无法检测外部构建。下次编译会重建缓存。
 3. 历史 /private/tmp、deps、其他 target、无标记目录均不批量删除。按来源、用途和在用情况逐项确认。禁止用全仓 git clean、cargo clean 或通配删除兜底。
 4. 回收后重复预览，报告删除路径、跳过项和 df -h . 的变化。脚本测试用 python3 tools/test_agent_work.py。
+
+## 旧版调试库与程序（Unix）
+
+在 ConfigForge 根目录检查 `git status --short`、`df -h .`、进程和打开的文件。确认没有相关构建、测试、调试和服务使用候选。配套工具缺失时跳过。单独预览，默认七天，磁盘紧张可加 `--hours 24`。
+
+```sh
+python3 -B ../GameServerFramework/tools/cargo_versions.py config-forge
+```
+
+工具只处理指定包在 `target/debug` 下的旧库、程序和测试。核对 Cargo 锁、指纹、依赖文件中记录的产物路径和二进制格式，兼容 deps、examples 和 build/包名/哈希/out。按包、目标和布局保留最新及同时间的成功构建。跳过硬链接、未知格式和近期修改。有多种 feature 时复用旧组合可能重编。保留依赖记录供对象检查。无论其他清理命令有无候选都可单独预览此项。
+
+仅在已获准且确认停编后，原命令追加 `--offline --apply`。锁忙时等待并重新预览。完成后复查同期限候选、Git 状态和磁盘余量。其他独立 target 和 /private/tmp 仍按来源逐项核查，保护工作树和测试证据。
