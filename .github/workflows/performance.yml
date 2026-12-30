@@ -1,0 +1,55 @@
+name: Performance comparison
+permissions:
+  contents: read
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'tools/microbench/**'
+      - 'tools/*benchmark*.py'
+      - 'tools/*performance_guard.py'
+      - '.github/workflows/performance.yml'
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Git revision for comparison
+        required: true
+        default: main
+
+concurrency:
+  group: performance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: before
+          ref: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: after
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.101.0"
+      - name: Check measurement and comparison tools
+        working-directory: after
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
+      - name: Compare CPU, export time, memory and outputs
+        working-directory: after
+        run: python3 tools/performance_guard.py ../before ../results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: performance-results
+          path: results
+          retention-days: 14
+          if-no-files-found: warn

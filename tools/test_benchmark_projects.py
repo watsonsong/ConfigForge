@@ -82,6 +82,14 @@ class ProjectBenchmarkTests(unittest.TestCase):
             self.assertIn('foreign_key = {target_table = "catalog"}', config)
             self.assertEqual((linked / "data/catalog.csv").read_text().splitlines()[2:], list("01234"))
 
+    def test_secondary_index_values_are_unique(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_targets(root, 3, "split", True, True, True, True)
+            self.assertIn('name = "by_label"', (root / "ConfigForge.toml").read_text())
+            self.assertEqual((root / "data/catalog.csv").read_text().splitlines()[2:],
+                             [f"{i},original{i}" for i in range(4)])
+
     def test_catalog_update_has_separate_key_and_label(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

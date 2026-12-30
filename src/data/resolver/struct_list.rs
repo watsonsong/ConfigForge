@@ -68,31 +68,57 @@ pub(super) fn parse(
             "Use a JSON array of objects.",
         )
     })?;
-    let parsed =
-        elements
-            .into_iter()
-            .enumerate()
-            .map(|(i, element)| -> Result<ArrayElementValue> {
-                let fallback = OnceCell::new();
-                let path = ctx.path.element(i, &fallback);
-                let child = ctx.at(path);
-                let value = serde_json::from_str(element.get()).map_err(|err| {
-                    resolver_value_error(
-                        child,
-                        CF_DATA_INVALID_TYPE,
-                        format!("invalid element {}: {err}", path.text),
-                        element.get(),
-                        "JSON object",
-                        "Check element values.",
-                    )
-                })?;
-                let children = resolve_struct_json_value(child, ty, &value, Some(element.get()))?;
-                required(child, ty, &children)?;
-                Ok(ArrayElementValue {
-                    value: DataValue::Struct(children),
-                    raw_value: None,
-                })
-            });
+    resolve_elements(ctx, ty, elements.into_iter().map(Element::Raw))
+}
+
+enum Element<'a> {
+    Raw(&'a serde_json::value::RawValue),
+    Parsed(&'a serde_json::Value),
+}
+
+pub(super) fn parsed(
+    ctx: ValueContext<'_, '_>,
+    ty: &LinkedStructType<'_>,
+    values: &[serde_json::Value],
+) -> Result<Vec<ArrayElementValue>> {
+    resolve_elements(ctx, ty, values.iter().map(Element::Parsed))
+}
+
+fn resolve_elements<'a>(
+    ctx: ValueContext<'_, '_>,
+    ty: &LinkedStructType<'_>,
+    elements: impl ExactSizeIterator<Item = Element<'a>>,
+) -> Result<Vec<ArrayElementValue>> {
+    let parsed = elements
+        .enumerate()
+        .map(|(i, element)| -> Result<ArrayElementValue> {
+            let fallback = OnceCell::new();
+            let path = ctx.path.element(i, &fallback);
+            let child = ctx.at(path);
+            let owned;
+            let (value, raw) = match element {
+                Element::Parsed(value) => (value, None),
+                Element::Raw(text) => {
+                    owned = serde_json::from_str(text.get()).map_err(|err| {
+                        resolver_value_error(
+                            child,
+                            CF_DATA_INVALID_TYPE,
+                            format!("invalid element {}: {err}", path.text),
+                            text.get(),
+                            "JSON object",
+                            "Check element values.",
+                        )
+                    })?;
+                    (&owned, Some(text.get()))
+                }
+            };
+            let children = resolve_struct_json_value(child, ty, value, raw)?;
+            required(child, ty, &children)?;
+            Ok(ArrayElementValue {
+                value: DataValue::Struct(children),
+                raw_value: None,
+            })
+        });
     let mut result = Vec::with_capacity(parsed.len());
     let mut diagnostics = Vec::new();
     for element in parsed {

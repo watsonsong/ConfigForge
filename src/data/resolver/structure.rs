@@ -171,15 +171,35 @@ pub(super) fn resolve_struct_json_value(
                             "Use JSON array syntax for list field values.",
                         )
                     })?;
-                let array = child_context.parse_list_cell(
-                    element_type,
-                    &raw,
-                    if source_is_default {
-                        ValueSourceKind::DefaultValue
-                    } else {
-                        ValueSourceKind::ExplicitCell
-                    },
-                )?;
+                let kind = if source_is_default {
+                    ValueSourceKind::DefaultValue
+                } else {
+                    ValueSourceKind::ExplicitCell
+                };
+                // The parent has already parsed real arrays. Preserve the raw
+                // text for source traces and token-sensitive nested fields.
+                let array = match (element_type.as_ref(), child_value.as_array()) {
+                    (LinkedField::Struct(ty), Some(values))
+                        if !source_is_default && can_reuse_members(ty) =>
+                    {
+                        super::struct_list::parsed(child_context, ty, values)?
+                    }
+                    (LinkedField::Struct(_), _) => {
+                        child_context.parse_list_cell(element_type, &raw, kind)?
+                    }
+                    (_, Some(values)) if values.iter().all(|v| !v.is_f64()) => {
+                        crate::data::typed_value::parse_list_json_value(
+                            child_context.table_name,
+                            child_context.row_number,
+                            child_context.field_path,
+                            element_type,
+                            child_value,
+                            child_context.row_source,
+                            kind,
+                        )?
+                    }
+                    _ => child_context.parse_list_cell(element_type, &raw, kind)?,
+                };
                 if source_is_default {
                     child_context.defaulted(DataValue::Array(array), raw)
                 } else {
@@ -231,4 +251,15 @@ pub(super) fn resolve_struct_json_value(
         children.push(resolved_value);
     }
     Ok(ResolvedStruct::new(context.field_path, children))
+}
+
+// Only leaf objects can discard the per-element JSON spelling. Nested
+// structures, lists and integer vectors can require original number tokens.
+fn can_reuse_members(ty: &LinkedStructType<'_>) -> bool {
+    ty.fields.iter().all(|field| {
+        !matches!(
+            field.linked_field,
+            LinkedField::Struct(_) | LinkedField::List(_)
+        ) && !field.primitive_type().is_some_and(|p| p.is_int_vector())
+    })
 }

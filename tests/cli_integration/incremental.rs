@@ -692,3 +692,58 @@ fields=[{name="id",type="int"},{name="name",type="string"}]
     fs::write(&book, bytes).unwrap();
     assert_eq!(build(root, &[]), 2);
 }
+
+#[test]
+fn each_consumer_observes_its_own_index_and_invalid_changes_do_not_publish() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(
+        root.join("project.toml"),
+        r#"
+[project]
+input="."
+[[targets]]
+name="client"
+[[targets.exports]]
+type="json"
+output="out"
+[[tables]]
+name="catalog"
+sources=[{path="catalog.csv"}]
+primary_index="by_id"
+indexes=[{name="by_id", fields=["id"],unique=true},{name="by_code",fields=["code"],unique=true}]
+fields=[{name="id",type="int"},{name="code",type="int"}]
+[[tables]]
+name="ids"
+sources=[{path="ids.csv"}]
+fields=[{name="id",type="int",foreign_key={target_table="catalog"}}]
+[[tables]]
+name="codes"
+sources=[{path="codes.csv"}]
+fields=[{name="code",type="int",foreign_key={target_table="catalog",target_index="by_code"}}]
+"#,
+    )
+    .unwrap();
+    let write =
+        |s: &str| fs::write(root.join("catalog.csv"), format!("id,code\nID,C\n{s}\n")).unwrap();
+    fs::write(root.join("ids.csv"), "id\nID\n1\n").unwrap();
+    fs::write(root.join("codes.csv"), "code\nC\n10\n").unwrap();
+    write("1,10\n2,20");
+    assert_eq!(build(root, &[]), 0);
+    assert_eq!(build(root, &[]), 3);
+    write("1,10\n2,21");
+    assert_eq!(build(root, &[]), 1);
+    write("1,10\n3,21");
+    assert_eq!(build(root, &[]), 1);
+    let snapshot = || {
+        ["catalog", "ids", "codes"].map(|n| fs::read(root.join(format!("out/{n}.json"))).unwrap())
+    };
+    let good = snapshot();
+    for values in ["1,11\n3,21", "2,10\n3,21", "1,10\n3,10"] {
+        write(values);
+        command(root).assert().failure();
+        assert_eq!(snapshot(), good);
+    }
+    write("1,10\n3,21");
+    assert_eq!(build(root, &[]), 3);
+}

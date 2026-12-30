@@ -322,6 +322,32 @@ cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench encodin
 cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench encoding -- --baseline before
 ```
 
+### 第十二阶段与回归检查
+
+[实测与限制](../Archive/2026-12-30-parsing.md) · [自动化脚本](../../tools/performance_guard.py) · [GitHub Actions](../../.github/workflows/performance.yml)
+
+在 macOS 或 Linux 上准备两个源码目录，以候选版本的脚本为准。以下命令假设相邻的 ConfigForge-before 是基线源码，输出目录尚不存在。也可对 main 的相关 PR 自动运行，或在 Actions 中指定基线提交。CI 保留原始记录和 report.json 14 天。两版必须兼容当前基准接口、锁文件和 CLI 参数。比较时保持相同硬件、线程数和本机负载，避免在同机同时跑其他构建。
+
+```bash
+python3 tools/performance_guard.py ../ConfigForge-before target/performance/run-01
+python3 -m unittest discover -s tools -p 'test_*.py'
+```
+
+- 两版使用相同的微基准工程和 Cargo.lock，分别指向被测库。先编译再计时，分别保存可执行文件。CLI 依源码目录分隔 Cargo 目标目录，避免同名可执行文件被另一版覆盖。
+- [解析组](../../tools/microbench/benches/parsing.rs)以 2,048 行内联 JSON 分别测 2 个和 16 个叶对象、64 个整数和混合数组。复用 4 线程池，计时包含按目标解析与释放。原有 encoding 组同步执行，覆盖嵌套对象、三种编码和内存哈希。
+- 两组均先旧后新、先新后旧各一次。每例预热 1 秒，测量目标 2 秒，固定迭代模式 30 个样本。反向对照先将变化区间转成相同分母。两轮均值都慢 10% 以上，且两轮 95% 置信区间下界均大于零时告警。加 `--strict` 可让这种 CPU 回归返回 1。阈值是初始预警策略，仍需同机复核。
+- CLI 组使用 4 线程。双目标备用索引更新、深层三格式导出和 100 表更新 32 表分别跑 6 对，先后顺序交替，第 0 对只预热。墙钟或峰值 RSS 中位数上升超过 20% 且 5 对中至少 4 对上升时告警。磁盘波动大，CLI 告警始终不阻断。样本缺失、构建失败或产物差异会直接失败。
+- 日常 CI 只提供当次同机对照。工具链或夹具升级时应保留新旧两轮原始结果，不能直接跨机器比较绝对值。单独查看发布长尾时追加多批样本，分开查看整体发布、安装与端到端时间。
+
+单项复测沿用上文的 BASE 约定。覆盖安装计时在相同目录中交换串行和并行顺序，复用 32 个 64 KiB 文件和一份清单，每轮验证新文件和备份并还原夹具。计时不含准备、同步与清理。
+
+```bash
+cargo test --release --locked --lib benchmark_replacement_install -- --ignored --nocapture --test-threads=1
+python3 tools/benchmark_projects.py --targets split --secondary-update --rows 20000 --baseline-binary "$BASE"
+python3 tools/benchmark.py publication --publication-updates 32 --baseline-binary "$BASE" --jobs 4 --repeat 6
+cargo bench --locked --manifest-path tools/microbench/Cargo.toml --bench parsing
+```
+
 ## Rust 运行时索引基准
 
 在 macOS 或 Linux 上准备 Python 3 和 rustc，单独运行下列测试。默认全量测试跳过该性能用例。

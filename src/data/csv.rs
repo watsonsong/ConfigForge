@@ -58,13 +58,14 @@ impl CsvDataReader {
 
     // Match read_records' CSV settings, logical record numbering and BOM
     // handling. Only a successfully validated full source can seed reuse.
-    pub(crate) fn key_digest(
+    pub(crate) fn key_digests(
         source: &super::DataSourcePlan,
         bytes: &[u8],
-        names: &BTreeSet<String>,
-    ) -> Option<[u8; 32]> {
+        groups: &[BTreeSet<String>],
+    ) -> Option<Vec<[u8; 32]>> {
         use sha2::{Digest, Sha256};
-        if source.header_row == 0 || source.data_start_row <= source.header_row {
+        if groups.is_empty() || source.header_row == 0 || source.data_start_row <= source.header_row
+        {
             return None;
         }
         let mut reader = csv::ReaderBuilder::new()
@@ -76,30 +77,42 @@ impl CsvDataReader {
                 return None;
             }
         }
-        let columns = names
+        let mut states = groups
             .iter()
-            .map(|name| {
-                let mut matches = row
+            .map(|names| {
+                let columns = names
                     .iter()
-                    .enumerate()
-                    .filter(|(_, v)| *v == name.as_bytes());
-                let (index, _) = matches.next()?;
-                matches.next().is_none().then_some(index)
+                    .map(|name| {
+                        let mut matches = row
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, v)| *v == name.as_bytes());
+                        let (index, _) = matches.next()?;
+                        matches.next().is_none().then_some(index)
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some((columns, Sha256::new()))
             })
             .collect::<Option<Vec<_>>>()?;
-        let mut hash = Sha256::new();
         let mut number = source.header_row;
         while reader.read_byte_record(&mut row).ok()? {
             number += 1;
             if number >= source.data_start_row {
-                for &col in &columns {
-                    let value = row.get(col)?;
-                    hash.update((value.len() as u64).to_le_bytes());
-                    hash.update(value);
+                for (columns, hash) in &mut states {
+                    for &col in columns.iter() {
+                        let value = row.get(col)?;
+                        hash.update((value.len() as u64).to_le_bytes());
+                        hash.update(value);
+                    }
                 }
             }
         }
-        Some(hash.finalize().into())
+        Some(
+            states
+                .into_iter()
+                .map(|(_, hash)| hash.finalize().into())
+                .collect(),
+        )
     }
 
     pub(super) fn snapshot(

@@ -158,7 +158,7 @@ ConfigForge 的功能性校验在 source 读取、组合、过滤后执行。普
 - Meta link 后必须规划所有 export task 的完整输出路径，通过共享 ArtifactSink 统一检查并预留；输出路径冲突必须在任何 generator 写文件前发现，覆盖 MetaOnly / MetaAndData 跨分支及附属文件。
 - 独立 artifact 可并行生成。
 - 写文件通过统一 Artifact Writer。默认 `temp-commit` 完成整个 target 后提交差异，显式 `direct` 允许直接写入。校验报告和 trace 单独写出，详见[提交规则](06-export-cli.md#651-按-target-暂存与差异提交)。
-- 单目标默认提交时，仅导出默认选项 JSON、MessagePack 或 bin 的单源 Collection 表可按内容复用成功产物。支持索引、表级与字段级外键、嵌套结构体的固定外键，以及错误级别的表 sum、字段 range。多个表来自同一 XLSX 时可按整个工作簿复用，任一工作表变更均须重新读取。对于无行筛选、索引条件简单的 CSV，被引用表只改非索引列时可以复用直接引用方。被引用表本身仍须校验。键变化或无法确定键范围时重新检查引用方，校验需要的所有依赖都加载真实行。仍检查路径、所有权和文件摘要。详见[复用条件](../Implementation/10-build-module-detail-design.md#独立表增量构建)。
+- 单目标默认提交时，仅导出默认选项 JSON、MessagePack 或 bin 的单源 Collection 表可按内容复用成功产物。支持索引、表级与字段级外键、嵌套结构体的固定外键，以及错误级别的表 sum、字段 range。多个表来自同一 XLSX 时可按整个工作簿复用，任一工作表变更均须重新读取。对于无行筛选、索引条件简单的 CSV，按每条外键实际引用的索引判断是否复用。改动其他索引不会使只依赖未变键的表失效。被引用表本身仍须校验。引用键变化或无法确定键范围时重新检查引用方，校验需要的所有依赖都加载真实行。仍检查路径、所有权和文件摘要。详见[复用条件](../Implementation/10-build-module-detail-design.md#独立表增量构建)。
 - 多目标仅导出 JSON、MessagePack 或二进制时，独立 CSV 表可按目标复用上次成功的结果，包括嵌套结构体和数组。只有全部使用方都命中才跳过该来源的行读取。任一目标缺文件时读取原表并补齐缺失输出。当所有目标的读取计划一致时，也能追踪普通外键和嵌套结构体的固定外键。动态外键、警告、资源等超出[多目标复用范围](../Implementation/10-build-module-detail-design.md#多目标独立表复用)的工程继续完整读取和校验。
 - 多目标默认提交时，同时生成代码和数据的目标可分别复用上次发布的 Rust、Unreal C++ 与小表 JSON。仍读取和校验当前数据，独立处理每个目标的标签和任务。动态文件头、文档和报告照常生成。直接写入和预演不使用跨构建复用。详见[混合导出复用](../Implementation/10-build-module-detail-design.md#混合导出复用)。
 - 最终 manifest 按路径稳定排序。

@@ -459,3 +459,99 @@ fn fresh_apply_joins_before_rollback_and_keeps_manifests_last() {
     recover(root, &BTreeSet::new()).unwrap();
     assert!(!root.join(PENDING).exists());
 }
+
+fn replacements(root: &Path, count: usize) -> Journal {
+    let mut journal = Journal {
+        version: 1,
+        id: "build-1234567890abcdef".into(),
+        changes: Vec::new(),
+    };
+    fs::create_dir_all(root.join(MANIFESTS)).unwrap();
+    let old = vec![1; 65536];
+    let new = vec![2; 65536];
+    for index in 0..=count {
+        let name = if index == count {
+            format!("{MANIFESTS}/{}.json", digest(b"target"))
+        } else {
+            format!("data-{index}")
+        };
+        journal.changes.push(Change::new(
+            Path::new(&name),
+            Some(digest(&old)),
+            Some(digest(&new)),
+        ));
+        let paths = journal.paths(root, index);
+        fs::write(&paths.dest, &old).unwrap();
+    }
+    journal.validate(root, &BTreeSet::new(), true).unwrap();
+    for i in 0..=count {
+        fs::write(journal.paths(root, i).new, &new).unwrap();
+    }
+    journal
+}
+
+#[test]
+fn replacement_failure_preserves_external_write_and_recovers_noncontiguous_backups() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let journal = replacements(root, 6);
+    save(&root.join(PENDING), &serde_json::to_vec(&journal).unwrap()).unwrap();
+    let external = journal.paths(root, 1).dest;
+    fs::write(&external, b"external").unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    assert!(pool.install(|| journal.apply_all(root)).is_err());
+    assert!(journal.paths(root, 4).old.is_file());
+    assert!(journal.paths(root, 6).new.is_file());
+    assert!(!journal.paths(root, 6).old.exists());
+    assert!(recover(root, &BTreeSet::new()).is_err());
+    assert_eq!(fs::read(&external).unwrap(), b"external");
+    assert!(root.join(PENDING).is_file());
+    fs::write(&external, vec![1; 65536]).unwrap();
+    recover(root, &BTreeSet::new()).unwrap();
+    verify(root, &journal, false);
+}
+
+#[test]
+#[ignore = "release timing of checked replacement installs"]
+fn benchmark_replacement_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let journal = replacements(root, 32);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let run = |parallel: bool| {
+        let elapsed = pool.install(|| {
+            let start = std::time::Instant::now();
+            if parallel {
+                journal.apply_all(root).unwrap()
+            } else {
+                for i in 0..journal.changes.len() {
+                    journal.apply(root, i).unwrap();
+                }
+            }
+            start.elapsed().as_nanos()
+        });
+        for i in 0..journal.changes.len() {
+            let paths = journal.paths(root, i);
+            assert_eq!(checksum(&paths.dest).unwrap(), journal.changes[i].after);
+            assert_eq!(checksum(&paths.old).unwrap(), journal.changes[i].before);
+            fs::rename(&paths.dest, &paths.new).unwrap();
+            fs::rename(&paths.old, &paths.dest).unwrap();
+        }
+        elapsed
+    };
+    for i in 0..31 {
+        let (a, b) = if i % 2 == 0 {
+            (run(false), run(true))
+        } else {
+            let b = run(true);
+            (run(false), b)
+        };
+        println!("install {i} {a} {b}");
+    }
+}

@@ -2651,3 +2651,60 @@ fn csv_snapshot_and_stream_keep_identical_values_and_locations() {
         );
     }
 }
+
+#[test]
+fn parsed_inline_arrays_keep_traces_required_checks_and_diagnostics() {
+    let model = MetaModel::from_toml_str(
+        r#"
+        [[structs]]
+        name="Member"
+        fields=[{name="id",type="int",required=true},{name="note",type="string"}]
+        [[structs]]
+        name="Bundle"
+        fields=[{name="list",type="Member[]"},{name="ids",type="int[]"}]
+        [[tables]]
+        name="items"
+        sources=[{path="items.csv"}]
+        fields=[{name="bundle",type="Bundle"}]
+    "#,
+    )
+    .unwrap();
+    let linked = model.link().unwrap();
+    let resolve = |json: &str| {
+        let data = DataTable::new(
+            "items",
+            vec![DataRow::from([("bundle".into(), json.into())])],
+        );
+        DataResolver::resolve_table(&linked.tables[0], &data, None)
+    };
+    let list = r#"[ {"id":1,"id":2,"note":"a\"b"}, {"id":"003"} ]"#;
+    let data = resolve(&format!(r#"{{"ids":[1,"002"],"list":{list}}}"#)).unwrap();
+    let DataValue::Struct(bundle) = &data.rows[0]["bundle"].value else {
+        panic!()
+    };
+    assert_eq!(bundle["list"].source.raw_value.as_deref(), Some(list));
+    let DataValue::Array(entries) = &bundle["list"].value else {
+        panic!()
+    };
+    for (i, id) in ["2", "003"].into_iter().enumerate() {
+        let DataValue::Struct(member) = &entries[i].value else {
+            panic!()
+        };
+        assert_eq!(member["id"].source.raw_value.as_deref(), Some(id));
+        assert_eq!(
+            member["id"].source.raw_field_path.as_str(),
+            format!("bundle.list[{i}].id")
+        );
+    }
+    let quoted = resolve(r#"{"ids":"[1,\"002\"]"}"#).unwrap();
+    let DataValue::Struct(other) = &quoted.rows[0]["bundle"].value else {
+        panic!()
+    };
+    assert_eq!(bundle["ids"], other["ids"]);
+    let error = resolve(r#"{"list":[{},{"id":1,"wrong":0},null]}"#).unwrap_err();
+    let diagnostics = error.diagnostics();
+    assert_eq!(diagnostics.len(), 3);
+    for (i, d) in diagnostics.iter().enumerate() {
+        assert!(d.message.contains(&format!("bundle.list[{i}]")));
+    }
+}

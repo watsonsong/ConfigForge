@@ -50,9 +50,15 @@ fn eligible(model: &MetaModel) -> bool {
         })
 }
 
+#[derive(Debug, PartialEq)]
+struct Edge {
+    target: usize,
+    projection: Option<usize>,
+}
+
 struct Dependencies {
-    edges: Vec<Vec<usize>>,
-    columns: Vec<Option<BTreeSet<String>>>,
+    edges: Vec<Vec<Edge>>,
+    columns: Vec<Vec<BTreeSet<String>>>,
 }
 
 fn dependencies(
@@ -66,6 +72,24 @@ fn dependencies(
         .enumerate()
         .map(|(i, s)| (s.table_name.as_str(), i))
         .collect::<BTreeMap<_, _>>();
+    let mut columns = vec![Vec::new(); plan.sources().len()];
+    let mut edge = |table: &str, index: Option<&str>| {
+        let target = *positions.get(table)?;
+        let projection =
+            reference_columns(model, &plan.sources()[target], index).and_then(|names| {
+                let groups = &mut columns[target];
+                if let Some(i) = groups.iter().position(|g| g == &names) {
+                    return Some(i);
+                }
+                // Bound hash state and work even with many unrelated secondary keys.
+                if groups.len() >= 8 {
+                    return None;
+                }
+                groups.push(names);
+                Some(groups.len() - 1)
+            });
+        Some(Edge { target, projection })
+    };
     let edges = model
         .tables
         .iter()
@@ -74,7 +98,7 @@ fn dependencies(
             let mut targets = t
                 .resolved_foreign_keys()
                 .iter()
-                .map(|fk| positions.get(fk.target_table).copied())
+                .map(|fk| edge(fk.target_table, fk.target_index))
                 .collect::<Option<Vec<_>>>()?;
             // Follow both inline and list members. Include hidden links
             // conservatively, and visit each struct once per source table.
@@ -89,10 +113,13 @@ fn dependencies(
                         continue;
                     }
                     for fk in &s.foreign_keys {
-                        targets.push(*positions.get(fk.target_table.as_deref()?)?);
+                        targets.push(edge(
+                            fk.target_table.as_deref()?,
+                            fk.target_index.as_deref(),
+                        )?);
                     }
                     for fk in s.fields.iter().filter_map(|f| f.foreign_key.as_ref()) {
-                        targets.push(*positions.get(fk.target_table.as_str())?);
+                        targets.push(edge(&fk.target_table, fk.target_index.as_deref())?);
                     }
                     pending.push(&s.fields);
                 }
@@ -102,10 +129,6 @@ fn dependencies(
         .collect::<Option<Vec<_>>>()?;
     if positions.len() != edges.len() || edges.len() != plan.sources().len() {
         return None;
-    }
-    let mut columns = vec![None; edges.len()];
-    for target in edges.iter().flatten().copied().collect::<BTreeSet<_>>() {
-        columns[target] = reference_columns(model, &plan.sources()[target]);
     }
     Some(Dependencies { edges, columns })
 }
@@ -352,31 +375,32 @@ pub(super) fn prepare<'a>(
     })
 }
 
-// FK membership depends on the exact raw key tuples, not the other
-// columns. Include every index, even if a consumer is hidden by tags.
-// Unrecognized layouts keep the full source as the dependency.
-fn reference_columns(model: &MetaModel, source: &DataSourcePlan) -> Option<BTreeSet<String>> {
+// Each FK observes one index. An unsupported index keeps its original
+// full-source dependency without disabling projections for other consumers.
+fn reference_columns(
+    model: &MetaModel,
+    source: &DataSourcePlan,
+    name: Option<&str>,
+) -> Option<BTreeSet<String>> {
     let table = model.table(&source.table_name)?;
+    let index = match name {
+        Some(name) => table.index(name)?,
+        None => table.primary_index()?,
+    };
     if source.provider != DataProvider::Csv
         || table.row_export.is_some()
         || table.polymorphic
-        || table.indexes.is_empty()
-        || table
-            .indexes
-            .iter()
-            .any(|i| !i.filter.is_empty() || i.fields.is_empty())
+        || !index.filter.is_empty()
+        || !index.distinct_by.is_empty()
+        || index.start.is_some()
+        || index.end.is_some()
+        || index.fields.is_empty()
+        || index.fields.len() >= table.fields.len()
+        || index.fields.iter().any(|name| table.field(name).is_none())
     {
         return None;
     }
-    let names = table
-        .indexes
-        .iter()
-        .flat_map(|idx| &idx.fields)
-        .collect::<BTreeSet<_>>();
-    if names.len() >= table.fields.len() || names.iter().any(|name| table.field(name).is_none()) {
-        return None;
-    }
-    Some(names.into_iter().cloned().collect())
+    Some(index.fields.iter().cloned().collect())
 }
 
 fn read_related(
@@ -399,9 +423,8 @@ fn read_related(
             .map(|(i, source)| {
                 let (path, bytes) = loader.snapshot(source, limit)?;
                 let hash: [u8; 32] = Sha256::digest(&bytes).into();
-                let projection = graph.columns[i].as_ref().and_then(|names| {
-                    crate::data::CsvDataReader::key_digest(source, &bytes, names)
-                });
+                let projection =
+                    crate::data::CsvDataReader::key_digests(source, &bytes, &graph.columns[i]);
                 Some((path, bytes, hash, projection))
             })
             .collect::<Option<Vec<_>>>()
@@ -418,10 +441,14 @@ fn read_related(
         // The FK predicate reads the referenced table's own keys,
         // never values obtained by following its other references.
         let mut key = recipe(name).chain_update(inputs[i].2);
-        for &to in &edges[i] {
-            match inputs[to].3 {
+        for edge in &edges[i] {
+            let to = edge.target;
+            match edge
+                .projection
+                .and_then(|slot| inputs[to].3.as_ref()?.get(slot))
+            {
                 Some(digest) => {
-                    key.update(b"csv-keys-v1");
+                    key.update(b"csv-index-v2");
                     key.update(digest);
                 }
                 None => key.update(inputs[to].2),
@@ -435,7 +462,7 @@ fn read_related(
     // cycles. A loaded dependency can still reuse its serialized file.
     while let Some(i) = stack.pop() {
         if !std::mem::replace(&mut load[i], true) {
-            stack.extend(&edges[i]);
+            stack.extend(edges[i].iter().map(|edge| edge.target));
         }
     }
     loader.read_sources_with_reader_and_pool(plan, pool, |source| {
@@ -466,8 +493,10 @@ mod tests {
         .unwrap();
         let plan = SourceReadPlan::from_meta_model(&model).unwrap();
         let source = &plan.sources()[0];
-        let columns = reference_columns(&model, source).unwrap();
-        let digest = |csv: &str| crate::CsvDataReader::key_digest(source, csv.as_bytes(), &columns);
+        let columns = [reference_columns(&model, source, Some("pair")).unwrap()];
+        let digest = |csv: &str| {
+            crate::CsvDataReader::key_digests(source, csv.as_bytes(), &columns).map(|v| v[0])
+        };
         let good = digest("x,y,z\na,b,label\nA,B,L\n1,23,old\n").unwrap();
         assert_eq!(
             Some(good),
@@ -509,7 +538,16 @@ mod tests {
         let tags = TargetTags::empty();
         let plan = SourceReadPlan::from_meta_model(&model).unwrap();
         let graph = dependencies(&model, &tags, &plan).unwrap();
-        assert_eq!(graph.edges, vec![vec![1], vec![]]);
+        assert_eq!(
+            graph.edges,
+            vec![
+                vec![Edge {
+                    target: 1,
+                    projection: None
+                }],
+                vec![]
+            ]
+        );
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(2)
             .build()

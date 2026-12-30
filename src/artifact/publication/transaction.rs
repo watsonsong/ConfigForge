@@ -265,9 +265,15 @@ impl Journal {
 
     fn apply_all(&self, root: &Path) -> Result<()> {
         let mut start = 0;
-        // A fresh artifact has no backup dependency. Wait for every
-        // worker before moving any manifest, or starting rollback.
-        if self.changes.iter().all(|change| change.before.is_none()) {
+        // Preflight reserved disjoint destination and backup names. Keep
+        // each backup + install on one worker. Join all workers before
+        // touching a manifest or rolling back a non-contiguous subset.
+        let fresh = self.changes.iter().all(|change| change.before.is_none());
+        let replacing = self
+            .changes
+            .iter()
+            .all(|c| c.before.is_some() && c.after.is_some());
+        if fresh || replacing {
             start = self
                 .changes
                 .iter()

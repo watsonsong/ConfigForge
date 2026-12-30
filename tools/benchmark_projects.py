@@ -108,7 +108,7 @@ def make_two_sheets(root, rows):
     path.with_suffix(".tmp").replace(path)
 
 
-def make_targets(root, rows, mode, paired, linked=False, catalog_update=False):
+def make_targets(root, rows, mode, paired, linked=False, catalog_update=False, secondary_update=False):
     """Same CSV and schema, with or without a tag-dependent field."""
     generate(root, "deep", 1, rows, 13, output_format="json")
     project = root / "ConfigForge.toml"
@@ -138,10 +138,15 @@ indexes = [{name = "by_id", fields = ["id"], unique = true}]
         if catalog_update:
             tables = tables.replace('fields = [{name = "id", type = "int"}]',
                                     'fields = [{name = "id", type = "int"}, {name = "label", type = "string"}]')
+        if secondary_update:
+            tables = tables.replace('fields = ["id"], unique = true}]',
+                                    'fields = ["id"], unique = true}, '
+                                    '{name = "by_label", fields = ["label"], unique = true}]')
         with (root / "data/catalog.csv").open("w") as stream:
             stream.write("id,label\nID,Label\n" if catalog_update else "id\nID\n")
             for i in range(max(3, rows + 1)):
-                stream.write(f"{i},original\n" if catalog_update else f"{i}\n")
+                label = f"original{i}" if secondary_update else "original"
+                stream.write(f"{i},{label}\n" if catalog_update else f"{i}\n")
     project.write_text(project_config + "".join(targets) + "[[structs]]" + tables)
 
 
@@ -195,7 +200,7 @@ def run(args):
         if real:
             copy_inputs(args.game_config, source)
         elif args.targets:
-            make_targets(source, args.rows, args.targets, args.target_update, args.linked, args.catalog_update)
+            make_targets(source, args.rows, args.targets, args.target_update, args.linked, args.catalog_update, args.secondary_update)
         elif args.two_sheets:
             make_two_sheets(source, args.rows)
         else:
@@ -221,7 +226,7 @@ def run(args):
                         if args.two_sheets:
                             case = "two-sheets"
                         if args.linked:
-                            case += "-catalog" if args.catalog_update else "-linked"
+                            case += "-secondary" if args.secondary_update else "-catalog" if args.catalog_update else "-linked"
                         if args.mixed_xlsx:
                             case = "mixed-xlsx"
                         result = measure(root, binaries[index], case, args.rows, args.jobs,
@@ -281,6 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--linked", action="store_true", help="Reference a catalog from nested structs and lists")
     inputs.add_argument("--mixed-xlsx", action="store_true", help="Shared strings, Unicode, boolean, decimal and cached formula cells")
     inputs.add_argument("--xlsx", action="store_true", help="Generate a single numeric sheet")
+    parser.add_argument("--secondary-update", action="store_true", help="Change an unused unique index in the referenced catalog")
     parser.add_argument("--catalog-update", action="store_true", help="Edit only a non-key catalog field in the linked pair")
     parser.add_argument("--target-update", action="store_true", help="Edit a nested field in one of two shared tables")
     parser.add_argument("--game-update", action="store_true", help="Also edit a client field in the copied GameConfig")
@@ -291,6 +297,10 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=Path("target/release/config-forge"))
     parser.add_argument("--baseline-binary", type=Path, required=True)
     options = parser.parse_args()
+    if options.secondary_update:
+        if options.catalog_update:
+            parser.error("choose only one edit")
+        options.catalog_update = True
     if options.catalog_update:
         if options.target_update:
             parser.error("choose only one edit")

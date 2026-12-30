@@ -27,3 +27,7 @@ harness = false
 [[bench]]
 name = "encoding"
 harness = false
+
+[[bench]]
+name = "parsing"
+harness = false
