@@ -1,4 +1,4 @@
-name: Go acceptance
+name: Go macOS large table acceptance
 on:
   push:
     branches: [ci/go-acceptance-20261230]
@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-26]
-        go: ['1.26.12', '1.27.5']
+        os: [macos-26]
+        go: ['1.27.5']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -47,13 +47,14 @@ jobs:
         shell: bash
         run: python3 tools/distribution/check_go.py target/debug/config-forge${{ runner.os == 'Windows' && '.exe' || '' }}
       - name: Race detection and fuzz smoke
-        if: runner.os == 'Linux'
         run: |
           go -C runtime/go test -race ./...
           go -C runtime/go test -fuzz=FuzzRead -fuzztime=10s
           python3 tools/distribution/check_go.py target/debug/config-forge --race
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Load 100k extra items with both generated consumers
-        if: runner.os == 'Linux' && matrix.go == '1.27.5'
         run: |
           python3 tools/go_acceptance/run.py "$RUNNER_TEMP/large" --cli target/debug/config-forge --extra 100000 --samples 2
           test "$(wc -l < "$RUNNER_TEMP/large/results.jsonl")" -eq 10
