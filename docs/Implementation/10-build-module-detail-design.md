@@ -240,14 +240,14 @@ pub struct BuildTrace {
     pub target: String,
     pub jobs: usize,
     pub serial: bool,
-    pub total_duration_ms: u128,
+    pub total_duration_us: u128,
     pub stages: Vec<BuildTraceStage>,
 }
 
 pub struct BuildTraceStage {
     pub name: String,
-    pub started_at_ms: u128,
-    pub duration_ms: u128,
+    pub started_at_us: u128,
+    pub duration_us: u128,
     pub status: BuildTraceStageStatus,
     pub detail: Option<String>,
 }

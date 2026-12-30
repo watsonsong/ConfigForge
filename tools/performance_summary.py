@@ -104,15 +104,15 @@ def write_summary(report, output, history):
                                  f"| {stats['cleanup_ms']} / {stats['max_cleanup_ms']} |")
     lines.extend(["", "### Stage timings", "",
                   "Median / P90 in µs. A dash means the stage was absent. "
-                  "Legacy ms traces retain their original precision. Load shared includes Read rows. Finish includes publication steps. Diff includes Inputs, Inspect and Records.", "",
-                  "| Case | Version | µs traces | Load shared | Read rows | Open | Diff | Inputs | Inspect | Records | Preflight | Journal | Hints | Release | Finish |",
+                  "Load shared includes Read rows. Finish includes publication steps. Diff includes Inputs, Inspect and Records.", "",
+                  "| Case | Version | Samples | Load shared | Read rows | Open | Diff | Inputs | Inspect | Records | Preflight | Journal | Hints | Release | Finish |",
                   "|---|---|" + "---:|" * 13])
     for prefix, run in (("", report), ("Recheck ", report["recheck"])):
         for case, series in run["cli"].items():
             for key, sample in series.items():
                 for version, stats in sample.get("publication", {}).items():
                     def cell(name):
-                        step = stats.get("stages_us", {}).get(name)
+                        step = stats["stages_us"].get(name)
                         if not step:
                             return "—"
                         return f"{step['median']:g} / {step['p90']}"
@@ -121,7 +121,7 @@ def write_summary(report, output, history):
                         "publication_inputs", "publication_inspect", "publication_records", "publication_preflight",
                         "publication_journal", "publication_hints", "publication_release", "finish_artifacts"))
                     lines.append(f"| {prefix}{case}/{key.split('/')[0]} | {version} "
-                                 f"| {stats.get('microsecond_traces', 0)}/{stats['samples']} | {values} |")
+                                 f"| {stats['samples']} | {values} |")
     changes = trend(report, output, history)
     lines.extend(["", "### Candidate history", "",
                   "Absolute values across baselines on matching environments. "

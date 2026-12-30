@@ -5589,7 +5589,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <li>生成器只能向计划内的路径写出，每个路径只允许打开一次；成功完成构建时，预留路径必须全部生成。</li>
 <li>按选定的写入模式处理产物。dry-run 返回写入计划，显式 trace 仍受路径检查约束。</li>
 <li>如果传入 <code>--trace-tasks</code>，在构建成功或阶段式 build 失败后写出 trace JSON，用于分析 Project load、input preparation、exporter、artifact write 等阶段耗时；失败阶段会标记为 <code>failed</code>，未开始的后续阶段不会出现在 trace 中。单目标构建的 <code>run_exporters</code> 包含分支准备（<code>prepare_export_branches</code>）以及按需执行的归一化（<code>normalize_data</code>）、校验（<code>validate_data</code>）和数据产物生成（<code>generate_data_artifacts</code>）。分析总耗时时不要重复累加父子阶段。<ul>
-<li>总耗时 <code>total_duration_us</code>、阶段起点 <code>started_at_us</code> 和耗时 <code>duration_us</code> 使用同一单调时钟，以整数微秒记录。原有同名 <code>_ms</code> 字段继续向下取整。小于 1 ms 的工作在旧字段中可能为零。</li>
+<li>总耗时 <code>total_duration_us</code>、阶段起点 <code>started_at_us</code> 和耗时 <code>duration_us</code> 使用同一单调时钟，以整数微秒记录。仅输出 <code>_us</code> 时间字段。小于 1 ms 的阶段按实际微秒数计入统计。</li>
 <li>多目标的 <code>load_shared_sources</code> 包含按需读取的 <code>read_shared_rows</code>。当表由多个工作簿组成时，<code>reused_fragments</code> 统计从当前工作簿通过位置索引恢复的片段数，仍须合并和校验。对这种表直接引用的表和直接引用它的表，<code>reused_dependencies</code> 统计同样通过位置索引恢复的基础来源数。两项均与整表跳过数 <code>skipped_tables</code> 分开统计。</li>
 <li><code>open_publication</code> 记录发布状态打开过程。<code>publication_diff</code> 包含输入保护与收尾准备（<code>publication_inputs</code>）、逐文件检查（<code>publication_inspect</code>）和整理变更与清单（<code>publication_records</code>）。<code>finish_artifacts</code> 内的 <code>publication_hints</code> 记录提交后的本地提示处理，<code>publication_release</code> 记录释放暂存资源的时间。</li>
 </ul>

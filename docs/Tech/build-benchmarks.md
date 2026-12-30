@@ -38,11 +38,11 @@ python3 tools/benchmark.py publication --jobs 1 4 --repeat 3 > target/publicatio
 | unchanged | 100 × 1,000 | 同目录连续构建两次，iteration 0 为首次，1 为无变更 |
 | publication | 100 × 1,000 | 依次首次发布、无改动重建、每表修改一个值后重新发布 |
 
-`publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_ms` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮内容变化的文件集合符合预期，并核对其余文件的修改时间，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
+`publication` 的 `phase` 依次为 `new`、`unchanged`、`updated`。比较同一 phase 和 jobs 下 `trace.stages` 中 `finish_artifacts` 的 `duration_us` 中位数，并对照总耗时。脚本在计时结束后校验无变更文件的摘要和修改时间，检查更新轮内容变化的文件集合符合预期，并核对其余文件的修改时间，并记录按相对路径排序的摘要集合指纹 `artifacts_sha256`，便于对比不同版本。
 
 默认三列整数并导出 JSON。`width` 按叶子字段数计，nested 的 12 个叶子字段对应 CSV 两列。`--smoke` 缩小到最多两表、每表 20 行。large、million、ten-million 建议在有足够内存的独立机器上逐个运行。千万行组在本机约需 6 GiB 进程内存，另需为系统、输入、暂存和正式产物预留空间。先用 --smoke 验证环境。errors 以独立单元格错误衡量报告成本，避免旧版 sum 造成平方级资源消耗。
 
-每行 JSON 记录 CLI 墙钟秒数、子进程峰值 RSS 字节数、完整 BuildTrace（阶段毫秒数可能重叠）、正式产物数量与总字节数、报告及 stderr 字节数。输入大小包含工程配置与 CSV。产物大小为构建后存量，无变更时仍包含已有文件。input_blocks 和 output_blocks 来自 wait4 的系统 I/O 计数，受缓存和平台支持影响，零值不能证明没有读写。需要物理读写字节时另用平台 I/O profiler。
+每行 JSON 记录 CLI 墙钟秒数、子进程峰值 RSS 字节数、完整 BuildTrace（各阶段用微秒计时，时间区间可能重叠）、正式产物数量与总字节数、报告及 stderr 字节数。输入大小包含工程配置与 CSV。产物大小为构建后存量，无变更时仍包含已有文件。input_blocks 和 output_blocks 来自 wait4 的系统 I/O 计数，受缓存和平台支持影响，零值不能证明没有读写。需要物理读写字节时另用平台 I/O profiler。
 
 比较时固定机器、工具链与电源模式，记录 Git revision、脚本版本和硬件信息，核对记录中的二进制 SHA-256、平台与规模。默认每轮依次使用 --serial 和 --jobs 4，另可用 --jobs 4 1 反向复测。生成输入、编译和清理不计时，文件系统缓存未清空。每组先预热，再按场景、jobs、iteration 分别取多次样本中位数，串行耗时除以并行耗时得到加速比。对比两个版本可通过 `--binary` 指定不同构建。单目标的 `run_exporters` 包含 [分支准备和数据处理子阶段](../Design/06-export-cli.md)，`finish_artifacts` 单独记录发布耗时。保留原始 JSONL 供阶段对比，避免将单次测量用作 CI 门槛。
 
@@ -416,7 +416,7 @@ python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jso
 
 [第十八阶段三平台对照](../Archive/2026-12-30-platform-publication.md) · [第十七阶段实测与平台校准](../Archive/2026-12-30-fragment-publication.md) · [第十六阶段测量](../Archive/2026-12-30-workbook-reuse.md) · [比较工具](../../tools/performance_guard.py) · [历史摘要](../../tools/performance_summary.py)
 
-- CLI trace 先按整数微秒累计同名步骤，再转换到毫秒。旧版本只提供毫秒时按其原精度比较。阶段摘要另列微秒覆盖率和中位数 / P90，缺失与零用时分开。读取行属于共享加载，发布子项属于完成阶段。端到端计时继续从启动子进程到回收，包含 CLI 启动与退出。RSS 的阶段定位依赖 trace 写入时间和采样间隔，不能推断微秒级内存峰值。
+- CLI trace 先按整数微秒累计同名步骤，再转换到毫秒。基线和候选均需提供整数微秒 trace，只有毫秒记录的历史数据留在归档中。阶段摘要列出样本数和微秒中位数 / P90，缺失与零用时分开。读取行属于共享加载，发布子项属于完成阶段。端到端计时继续从启动子进程到回收，包含 CLI 启动与退出。RSS 的阶段定位依赖 trace 写入时间和采样间隔，不能推断微秒级内存峰值。
 - 实测前核对输入摘要、每个阶段的产物摘要及工作线程数。文件路径按区分大小写的路径分量排序，在 Windows 和 Unix 上使用同一顺序。只复制配置和输入文件的内容，避免将原文件的只读属性带到要修改的副本。虚拟机在本地临时盘完成计时，不用共享目录做输出。分平台记录基线、候选、计时器、架构和内存指标。两轮样本只用于校准本机，不据此调整其他运行器的阈值。
 - 手动运行和每周二、五 UTC 03:17 的定时任务使用 Ubuntu 24.04、macOS 15、Windows 2025。PR 继续在 Ubuntu 检查。定时任务将默认分支当前提交与第一父提交配对。每个平台单独归档，只有定时任务读写平台与架构隔离的缓存，保留最近 30 份 report.json。缓存可能被清退。私有 GameConfig 仍只在持有工程的环境中测试。
 - Unix 从 wait4 读取进程峰值，macOS 直接用字节，Linux 从 KiB 换算。Windows 在进程退出、句柄关闭前通过 K32GetProcessMemoryInfo 读取峰值工作集，I/O 块计数为 null，阶段采样仅支持 Unix。Windows 运行基准请启用 UTF-8 模式并使用 .exe 文件。只在同一平台内比较。

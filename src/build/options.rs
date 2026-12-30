@@ -62,7 +62,6 @@ pub struct BuildTrace {
     pub target: String,
     pub jobs: usize,
     pub serial: bool,
-    pub total_duration_ms: u128,
     pub total_duration_us: u128,
     pub stages: Vec<BuildTraceStage>,
 }
@@ -70,8 +69,6 @@ pub struct BuildTrace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BuildTraceStage {
     pub name: String,
-    pub started_at_ms: u128,
-    pub duration_ms: u128,
     pub started_at_us: u128,
     pub duration_us: u128,
     pub status: BuildTraceStageStatus,
@@ -92,7 +89,6 @@ impl BuildTrace {
             target: target.to_owned(),
             jobs: execution.jobs,
             serial: execution.serial,
-            total_duration_ms: 0,
             total_duration_us: 0,
             stages: Vec::new(),
         }
@@ -187,8 +183,6 @@ impl BuildTraceStage {
         let duration_us = end.duration_since(start).as_micros();
         Self {
             name: name.to_owned(),
-            started_at_ms: started_at_us / 1000,
-            duration_ms: duration_us / 1000,
             started_at_us,
             duration_us,
             status,

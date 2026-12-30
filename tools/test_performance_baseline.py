@@ -16,7 +16,7 @@ def batch():
                 names = ["finish_artifacts"]
                 if phase != "rebuild":
                     names.append("publication_journal")
-                stages = [dict(name=name, status="succeeded", duration_us=1, duration_ms=0) for name in names]
+                stages = [dict(name=name, status="succeeded", duration_us=1) for name in names]
                 rows.append(dict(case="game-config", sample=sample, phase=phase, variant=variant,
                                  trace=dict(stages=stages), machine=machine, jobs=4, input_bytes=100,
                                  input_sha256="1"*64, binary_sha256=variant[0]*64, artifacts=91,

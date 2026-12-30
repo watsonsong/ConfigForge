@@ -65,7 +65,6 @@ impl BuildTraceRecorder {
 
     pub(super) fn finish(self, mut trace: BuildTrace) -> BuildTrace {
         trace.total_duration_us = self.started_at.elapsed().as_micros();
-        trace.total_duration_ms = trace.total_duration_us / 1000;
         trace.stages = self.stages;
         trace
     }

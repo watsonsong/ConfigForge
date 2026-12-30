@@ -143,7 +143,6 @@ def publication_stats(group, variant):
         if values:
             steps[name] = dict(samples=len(values), median=statistics.median(values), p90=p90(values))
     return dict(samples=len(rows), stages_us=steps,
-                microsecond_traces=sum(all("duration_us" in s for s in t) for t in stages),
                 p90_prepare_ms=p90(prep),
                 sync_samples=sum(any(s.get("name") == "publication_sync" for s in t) for t in stages),
                 p90_sync_ms=p90(sync), journals=sum(any(s.get("name") == "publication_journal" for s in t) for t in stages),

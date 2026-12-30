@@ -1041,13 +1041,13 @@ file_name="tables"
         let trace: Value =
             serde_json::from_slice(&fs::read(root.join("trace.json")).unwrap()).unwrap();
         let total = trace["total_duration_us"].as_u64().unwrap();
-        assert_eq!(trace["total_duration_ms"], total / 1000);
+        assert!(trace.get("total_duration_ms").is_none());
         let stages = trace["stages"].as_array().unwrap();
         for s in stages {
             let start = s["started_at_us"].as_u64().unwrap();
             let duration = s["duration_us"].as_u64().unwrap();
-            assert_eq!(s["started_at_ms"], start / 1000);
-            assert_eq!(s["duration_ms"], duration / 1000);
+            assert!(s.get("started_at_ms").is_none());
+            assert!(s.get("duration_ms").is_none());
             assert!(start + duration <= total);
         }
         let duration = |name: &str| {

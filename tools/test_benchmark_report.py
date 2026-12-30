@@ -79,7 +79,7 @@ class BenchmarkReportTest(unittest.TestCase):
                      iteration=0, binary_sha256="a"*64, artifacts_sha256="b"*64,
                      input_bytes=100, artifacts=tables, artifact_bytes=300, platform="test",
                      seconds=6-i, peak_rss_bytes=jobs*100+i,
-                     trace=dict(stages=[dict(name=name, status="succeeded", duration_ms=i)
+                     trace=dict(stages=[dict(name=name, status="succeeded", duration_us=i * 1000)
                                         for name in STAGES]))
                 for i in reversed(range(6)) for jobs in (4, 1)
             ]

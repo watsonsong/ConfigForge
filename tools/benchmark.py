@@ -180,13 +180,20 @@ def sample_rss(pid, interval_ms, samples):
 
 
 def trace_us(record, field="duration"):
-    """Read additive microsecond fields and keep archived millisecond traces usable."""
-    if field + "_us" in record:
-        value = record[field + "_us"]
-        if type(value) is not int or value < 0 or record[field + "_ms"] != value // 1000:
-            raise ValueError(f"inconsistent trace {field}")
-        return value
-    return record[field + "_ms"] * 1000
+    key = field + "_us"
+    value = record.get(key)
+    if type(value) is not int or value < 0:
+        raise ValueError(f"expected nonnegative integer trace {key}")
+    return value
+
+
+def read_trace(path):
+    trace = json.loads(path.read_bytes())
+    trace_us(trace, "total_duration")
+    for stage in trace["stages"]:
+        trace_us(stage, "started_at")
+        trace_us(stage)
+    return trace
 
 
 def stage_samples(trace, samples, trace_written_ns):
@@ -274,7 +281,7 @@ def measure(root, binary, case, rows, jobs, iteration, rss_ms, dry_run=False, *,
                 input_blocks=reads, output_blocks=writes,
                 artifacts=len(artifacts), artifact_bytes=sum(p.stat().st_size for p in artifacts),
                 stderr_bytes=log.stat().st_size, report_bytes=report.stat().st_size if report.exists() else 0,
-                trace=json.loads(trace.read_bytes()))
+                trace=read_trace(trace))
     if rss_ms:
         if not samples:
             raise SystemExit("No RSS samples, check ps permissions or use a longer workload")

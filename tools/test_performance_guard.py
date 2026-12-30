@@ -7,26 +7,38 @@ import unittest
 
 from unittest.mock import patch
 
-from benchmark import stage_samples, trace_us
+from benchmark import read_trace, stage_samples, trace_us
 from performance_guard import publication_stats, cli_target, cli_series, compare, compare_case, failed, regression
 from performance_summary import previous, write_summary
 
 
 class PerformanceTests(unittest.TestCase):
-    def test_microsecond_trace_and_legacy_boundaries(self):
-        stage = dict(name="publication_hints", started_at_ms=0, started_at_us=300,
-                     duration_ms=0, duration_us=125)
-        trace = dict(total_duration_ms=1, total_duration_us=1200, stages=[stage])
+    def test_microsecond_trace_boundaries(self):
+        stage = dict(name="publication_hints", started_at_us=300,
+                     duration_us=125)
+        trace = dict(total_duration_us=1200, stages=[stage])
         samples = [(299999, 99), (300000, 10), (424999, 12), (425000, 50)]
         self.assertEqual(stage_samples(trace, samples, 1200000),
                          [dict(stage="publication_hints", count=2, max_rss_bytes=12)])
         stats = publication_stats([dict(variant="a", sample=1, trace=trace)], "a")
         self.assertEqual(stats["stages_us"]["publication_hints"]["median"], 125)
-        self.assertEqual(stats["microsecond_traces"], 1)
         self.assertNotIn("publication_journal", stats["stages_us"])
-        self.assertEqual(trace_us(dict(duration_ms=7)), 7000)
-        with self.assertRaises(ValueError):
-            trace_us(dict(duration_us=900, duration_ms=1))
+        for invalid in (dict(duration_ms=7), {}, *[dict(duration_us=v) for v in (-1, True, 1.5, None)]):
+            with self.assertRaisesRegex(ValueError, "duration_us"):
+                trace_us(invalid)
+        self.assertEqual(trace_us(dict(duration_us=0)), 0)
+        for record, key in ((trace, "total_duration_us"), (stage, "started_at_us")):
+            value = record.pop(key)
+            with self.assertRaisesRegex(ValueError, key):
+                stage_samples(trace, samples, 1200000)
+            record[key] = value
+
+    def test_trace_without_rss_still_requires_microseconds(self):
+        from unittest.mock import Mock
+        path = Mock()
+        path.read_bytes.return_value = b'{"total_duration_us":1000,"stages":[{"started_at_us":0,"duration_ms":1}]}'
+        with self.assertRaisesRegex(ValueError, "duration_us"):
+            read_trace(path)
 
     def test_checkout_targets_do_not_alias(self):
         with patch.dict("os.environ", {"CARGO_TARGET_DIR": "/tmp/target"}):
@@ -91,7 +103,7 @@ class PerformanceTests(unittest.TestCase):
                      document_rewrites=2 if v == "baseline" else 0,
                      input_bytes=344, artifacts=4, artifact_bytes=90,
                      artifacts_sha256="a" * 64, peak_rss_bytes=200, seconds=1,
-                     trace=dict(stages=[dict(name=name, duration_ms=t, status="succeeded")
+                     trace=dict(stages=[dict(name=name, duration_us=t * 1000, status="succeeded")
                                         for name,t in (("publication_journal", 2),
                                                        ("publication_write", 3),
                                                        ("publication_sync", 5),
@@ -109,7 +121,7 @@ class PerformanceTests(unittest.TestCase):
                 cli_series([rows[0], dict(rows[1], **change), *rows[2:]], ("rebuild",))
 
     def test_game_gate_checks_paired_tails_and_publication(self):
-        stages = [dict(name="finish_artifacts", duration_ms=2, status="succeeded")]
+        stages = [dict(name="finish_artifacts", duration_us=2000, status="succeeded")]
         pair = ("baseline", "candidate")
         rows = [dict(case="game-config", phase="rebuild", sample=i, variant=v,
                      input_sha256="in", artifacts_sha256="out", input_bytes=1,
