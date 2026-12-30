@@ -1066,6 +1066,62 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_table_probes_keep_misses_and_recheck_same_size_edits() {
+        use crate::artifact::ArtifactWriter;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let paths = [root.join("a.json"), root.join("b.json")];
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let run = |expected: [bool; 2]| {
+            let mode = ArtifactWriteMode::TempCommit;
+            let mut lock = None;
+            let sink = ArtifactWriter::new(mode)
+                .with_output_root(&root)
+                .open_sink();
+            sink.set_publication(Publication::open(
+                &root.join("project.toml"),
+                &["client"],
+                mode,
+                BTreeSet::new(),
+                None,
+                &mut lock,
+            )?);
+            sink.reserve_task_paths(
+                paths
+                    .iter()
+                    .map(|path| (path.clone(), Some(("client".to_owned(), "json".to_owned())))),
+            )?;
+            assert!(sink.enable_reuse("client"));
+            let hits = pool.install(|| {
+                paths
+                    .par_iter()
+                    .map(|path| sink.probe_table("client", path, b"recipe"))
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(hits, expected);
+            for (path, hit) in paths.iter().zip(hits) {
+                if hit {
+                    sink.create(path)?.finish()?;
+                } else {
+                    sink.write_text(path, "[]")?;
+                }
+            }
+            sink.finish()
+        };
+        run([false, false]).unwrap();
+        fs::remove_file(&paths[0]).unwrap();
+        run([false, true]).unwrap();
+        assert_eq!(fs::read(&paths[0]).unwrap(), b"[]");
+        fs::write(&paths[1], "{}").unwrap();
+        let error = run([true, true]).unwrap_err();
+        assert!(error.to_string().contains("modified outside"), "{error}");
+        assert_eq!(fs::read(&paths[1]).unwrap(), b"{}");
+    }
+
+    #[test]
     fn batched_pages_preserve_order_and_reject_external_edits() {
         use crate::artifact::ArtifactWriter;
         let tmp = tempfile::tempdir().unwrap();
