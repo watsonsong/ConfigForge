@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmark import BATCH, BUILD_STAGES, CASES, data_digest, generate
+from benchmark import validate_trace, BATCH, BUILD_STAGES, CASES, data_digest, generate
 from benchmark_report import WORKLOADS, collect
 
 
@@ -85,11 +85,20 @@ class BenchmarkReportTest(unittest.TestCase):
                                         for j, name in enumerate(BUILD_STAGES)]))
                 for i in reversed(range(6)) for jobs in (4, 1)
             ]
+            for r in self.records:
+                self.time_stages(r["trace"]["stages"])
             if case == "heavy":
                 for record in self.records:
                     record["heavy_rules"] = "all"
             self.file = self.directory / f"{case}.jsonl"
             self.save()
+
+    @staticmethod
+    def time_stages(stages):
+        for j, stage in enumerate(stages):
+            stage["started_at_us"] = j * 6000
+        for i, a, b in ((7, 8, 12), (16, 13, 16), (-1, 13, len(stages)-1)):
+            stages[i].update(started_at_us=a*6000, duration_us=(b-a)*6000)
 
     def save(self):
         self.file.write_text("\n".join(map(json.dumps, self.records)))
@@ -107,10 +116,22 @@ class BenchmarkReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             self.collect()
 
+    def test_stage_intervals(self):
+        trace = self.records[0]["trace"]
+        stages = trace["stages"]
+        stages[1]["started_at_us"] = 1
+        validate_trace(trace, 4, published=True)
+        with self.assertRaises(ValueError):
+            validate_trace(dict(trace, jobs=1, serial=True), 1, published=True)
+        stages[BUILD_STAGES.index("publication_sync")]["started_at_us"] = 0
+        with self.assertRaises(ValueError):
+            validate_trace(trace, 4, published=True)
+
     def test_publication_batches(self):
         stages = self.records[0]["trace"]["stages"]
         index = BUILD_STAGES.index(BATCH[0])
         stages[index:index] = [dict(stage) for stage in stages[index:index+3]]
+        self.time_stages(stages)
         self.save()
         self.collect()
 

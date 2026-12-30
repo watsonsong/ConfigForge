@@ -216,6 +216,9 @@ def validate_trace(trace, jobs=None, *, published=False):
         raise ValueError("unexpected trace execution settings")
     total = trace_us(trace, "total_duration")
     seen = set()
+    intervals = {}
+    previous_end = 0
+    publication_end = 0
     for stage in trace["stages"]:
         if not isinstance(stage, dict) or not total or trace_us(stage, "started_at") + trace_us(stage) > total:
             raise ValueError("invalid trace stage interval")
@@ -226,6 +229,18 @@ def validate_trace(trace, jobs=None, *, published=False):
                 or not isinstance(name, str) or not re.fullmatch("[a-z][a-z0-9_]*", name)
                 or (name in seen and name not in BATCH)):
             raise ValueError("invalid or duplicate stage")
+        start = trace_us(stage, "started_at")
+        end = start + trace_us(stage)
+        intervals[name] = start, end
+        # Inclusive timers share their children's clock, not their position in the list.
+        if name not in ("run_exporters", "publication_diff", "finish_artifacts"):
+            if trace["serial"] and start < previous_end:
+                raise ValueError("serial stages overlap or run backwards")
+            previous_end = end
+            if name.startswith("publication_"):
+                if start < publication_end:
+                    raise ValueError("publication stages overlap or run backwards")
+                publication_end = end
         seen.add(name)
     if published:
         names = tuple(s["name"] for s in trace["stages"])
@@ -235,6 +250,14 @@ def validate_trace(trace, jobs=None, *, published=False):
         if (trace["target"] != "bench" or not count or names != expected
                 or any(s["status"] != "succeeded" for s in trace["stages"])):
             raise ValueError("incomplete benchmark trace")
+        for parent, children in (
+                ("run_exporters", BUILD_STAGES[8:12]),
+                ("publication_diff", BUILD_STAGES[13:16]),
+                ("finish_artifacts", BUILD_STAGES[13:-1])):
+            start, end = intervals[parent]
+            # Integer microseconds truncate the start and duration independently.
+            if any(intervals[c][0] < start or intervals[c][1] > end + 1 for c in children):
+                raise ValueError(f"stage outside {parent}")
     return trace
 
 
