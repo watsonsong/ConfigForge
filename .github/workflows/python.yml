@@ -31,3 +31,118 @@ jobs:
       - run: cargo test --locked --test python_runtime
       - shell: bash
         run: python tools/distribution/check_python.py target/debug/config-forge${{ runner.os == 'Windows' && '.exe' || '' }}
+  build-cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            suffix: linux-x64-gnu
+          - os: windows-latest
+            suffix: windows-x64
+          - os: macos-15-intel
+            suffix: macos-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      CONFIG_FORGE_VERSION: '0.1.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: cargo build --release --locked
+      - run: python tools/distribution/package.py target/release/config-forge${{ runner.os == 'Windows' && '.exe' || '' }} ${{ matrix.suffix }}
+      - uses: actions/setup-node@v6
+        if: runner.os == 'Linux'
+        with:
+          node-version: '24'
+      - if: runner.os == 'Linux'
+        working-directory: editors/vscode
+        run: |
+          npm ci --ignore-scripts
+          npm run package
+      - if: runner.os == 'Linux'
+        run: |
+          python - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, 'tools/distribution')
+          import package, runtime_bundle
+          dest = Path('target/distribution').resolve()
+          version = '0.1.0'
+          runtime_bundle.build(dest, version)
+          with tempfile.TemporaryDirectory() as work:
+              package.examples(Path(work), dest, version, Path('target/release/config-forge').resolve(), Path('skills/config-forge/SKILL.md'))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: config-forge-0.1.0-${{ matrix.suffix }}
+          path: target/distribution/config-forge-0.1.0-${{ matrix.suffix }}.*
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: config-forge-0.1.0-examples
+          path: target/distribution/*-examples.zip
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: config-forge-0.1.0-runtime
+          path: target/distribution/*-runtime.zip
+          retention-days: 3
+  python-distribution:
+    needs: build-cross-platform
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15-intel]
+        python: ['3.9', '3.12']
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64-gnu
+          - os: windows-latest
+            platform: windows-x64
+          - os: macos-15-intel
+            platform: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      # Runtime ZIP verification compares exact bytes against the Linux checkout.
+      - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: 'config-forge-*-{${{ matrix.platform }},examples,runtime}'
+          path: downloads
+          merge-multiple: true
+      - name: Test extracted CLI, examples and Runtime together
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          cd downloads
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -e config-forge-*-"$PLATFORM".zip .
+            exe=.exe
+          else
+            tar -xzf config-forge-*-"$PLATFORM".tar.gz
+            exe=
+          fi
+          python ../tools/distribution/check_python.py config-forge-*-"$PLATFORM"/config-forge"$exe" --archives .

@@ -1403,7 +1403,8 @@
                 "csharp",
                 "gdscript",
                 "lua_table",
-                "go"
+                "go",
+                "python"
               ],
               "type": "string"
             }
@@ -1471,7 +1472,8 @@
               "csharp",
               "gdscript",
               "lua_table",
-              "go"
+              "go",
+              "python"
             ],
             "type": "string"
           }
@@ -1945,6 +1947,7 @@
             "json",
             "lua_table",
             "messagepack",
+            "python",
             "rust",
             "schema_doc",
             "typescript",
