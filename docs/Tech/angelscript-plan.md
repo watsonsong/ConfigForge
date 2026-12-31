@@ -20,6 +20,36 @@ if (Common.length() > 0 && Data.TryResolveItemsRarity(Common[0], Rarity))
 - GameData 上的 TryResolve 方法按来源表和 linked_field 命名，未声明 linked_field 时使用外键名。支持表行和单例上的正向外键。查询时查目标唯一键，缺少可选键或查不到目标时返回 false 并重置输出。列表按输入顺序返回，空列表成功，任一元素缺失时不返回部分结果。加载时不额外检查悬空外键。
 - [标准工程](../../tests/fixtures/angelscript/Standard.as)验证复合键、分组顺序、重载换组、关联和回滚。[整数工程](../../tests/fixtures/angelscript/Widths.as)验证 64 位复合键、零值与缺失、重复次级键。运行命令见 P0。当前不提供反向、嵌套结构体关联及过滤、排序、倒排、区间或加权抽取接口。Unreal 配置仍使用 P1 查询，PIE 和打包待验证。
 
+### 十万行纯 AS 基准
+
+从仓库根目录运行[驱动](../../tools/angelscript_benchmark.py)。使用 macOS 或 Linux 的标准 SDK asrun，需要 print 和 getInput。默认三次启动独立进程，`--runs 1` 可快速复查。
+
+```sh
+cargo build --locked --bin config-forge
+python3 tools/agent_work.py run -- python3 tools/angelscript_benchmark.py --asrun /path/to/asrun
+```
+
+测量环境为 Apple M5 Pro、macOS 26.6.2 arm64、AngelScript 2.38.0 asrun、ConfigForge `4a4ee3d`。从小表工程生成 100000 行 CSV 后用 CLI 导出 8266845 字节 JSON 和 SDK 脚本。每行有 uint32 id、字符串 name 和 int64 price，price 取 id 除以 1000 的余数。构建 id、(price, id) 两个唯一索引及 price 分组索引。
+
+[脚本](../../tests/fixtures/angelscript/Benchmark.as)在编译完成后发出信号，驱动用单调时钟测量首次 LoadJson，包含文件读取、解析、校验、索引构建和发布。未清除系统文件缓存。RSS 由 ps 在脚本等待时采样，权限不足时输出 null。峰值来自 wait4，覆盖整个 asrun 进程，包括查询和退出。RSS 包含虚拟机和分配器保留空间，不能据此推算索引净大小。
+
+| 进程 | 首次加载（秒） | 加载前 RSS（MiB） | 加载后 RSS（MiB） | 峰值 RSS（MiB） |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 12.885 | 4.47 | 279.92 | 290.17 |
+| 2 | 12.622 | 4.55 | 279.41 | 279.45 |
+| 3 | 12.133 | 4.50 | 278.64 | 290.30 |
+
+每进程预热一轮，再测十轮。单键与复合键每批各遍历十万个键，未命中每批十万次，分组每批查询一千组，每组返回一百行副本。每批耗时除以查询次数，再对三十个批均值取中位数和最近秩 P90，包含脚本循环、返回值复制、断言及每批一次进程通信。数据不代表单次请求尾延迟。
+
+| 查询 | 中位数（微秒/次） | P90（微秒/次） |
+| --- | ---: | ---: |
+| 主键命中 | 3.337 | 4.313 |
+| 复合键命中 | 4.840 | 5.816 |
+| 主键未命中 | 3.105 | 3.817 |
+| 分组返回 100 行 | 262.911 | 360.062 |
+
+本次验证检查查询结果和脚本退出状态，未设置耗时或内存门槛。数据仅适用于该三字段样本和标准 SDK。后续可对比分行解码与当前整文件解析的峰值内存，以及只返回行号与复制分组记录的耗时。
+
 ## P2 标准 SDK 自动加载
 
 在同一可见范围导出 JSON 和 `profile = "sdk"` 的脚本。生成的单个文件已内嵌[纯 AS 读取器](../../src/generator/angelscript/sdk_json.as)。宿主需注册标准字符串及数值转换、数组、字典和文件扩展。无需 Unreal、项目 C++ 产物或额外 JSON 库。以下使用[小表工程](../../tests/fixtures/angelscript/ConfigForge.toml)的目录，运行时工作目录为工程根目录。
