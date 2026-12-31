@@ -234,7 +234,7 @@ CFS 代码围栏使用 `cfs`。构建时读取 VS Code 扩展的 [TextMate 语�
 
 ```sh
 python3 tools/agent_work.py run -- sh -ec '
-  python3 tools/distribution/cases/run.py review --cli target/debug/config-forge --output "$AGENT_WORK/ore"
+  python3 tools/distribution/source_case.py review --cli target/debug/config-forge --output "$AGENT_WORK/ore"
   diff -u tools/docs/review-result.json "$AGENT_WORK/ore/review-result.json"
 '
 ```

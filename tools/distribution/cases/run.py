@@ -14,9 +14,6 @@ if __package__:
 else:
     from consumer import READERS, check_runtime, install, read_manifest
 CASES = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
-PACKAGED = not (HERE.parent / "case_bundle.py").is_file()
-STANDARD = HERE.parent / "standard" if PACKAGED else HERE.parents[2] / "tests/fixtures/standard_project"
-RUNTIME = HERE / "runtime" if PACKAGED else HERE.parents[2] / "runtime/rust"
 
 
 def find_tool(tool):
@@ -24,16 +21,16 @@ def find_tool(tool):
     return next((path for cmd in candidates if (path := shutil.which(cmd))), None)
 
 
-def run_reader(name, work, binary, runtime):
+def run_reader(name, work, binary, runtime, standard, packaged):
     def run(*args, **kwargs):
         subprocess.run(args, cwd=work, check=True, **kwargs)
 
     run(binary, "--project", "ConfigForge.toml", "--target", "client")
     project = work / "reader"
     if runtime:
-        harness = HERE / name if PACKAGED else STANDARD / "harness" / name
+        harness = HERE / name if packaged else standard / "harness" / name
         install(name, runtime, harness, READERS[name]["files"], project)
-    elif PACKAGED:
+    elif packaged:
         shutil.copytree(HERE / name, project)
     else:
         import sys
@@ -75,23 +72,28 @@ def run_reader(name, work, binary, runtime):
     print(f"PASS {name}", flush=True)
 
 
-def exercise(name, work, binary, runtime=None):
+def exercise(name, work, binary, runtime, source_root):
+    standard = HERE.parent / "standard" if source_root is None else source_root / "tests/fixtures/standard_project"
+    rust = HERE / "runtime" if source_root is None else source_root / "runtime/rust"
     for folder in ("Content", "data", "meta", "i18n"):
-        shutil.copytree(STANDARD / folder, work / folder)
-    shutil.copyfile(STANDARD / "ConfigForge.toml", work / "ConfigForge.toml")
+        shutil.copytree(standard / folder, work / folder)
+    shutil.copyfile(standard / "ConfigForge.toml", work / "ConfigForge.toml")
     if name == "review":
-        from review import review
+        if __package__:
+            from .review import review
+        else:
+            from review import review
         return review(work, binary, find_tool("lua"))
     if name in READERS:
-        return run_reader(name, work, binary, runtime)
+        return run_reader(name, work, binary, runtime, standard, source_root is None)
     case = CASES[name]
     for src, dst in [("Play.toml", "Play.toml"), ("PlayCargo.toml", "Cargo.toml"),
                      ("main.rs", "main.rs"), (name + ".rs", "example.rs")]:
         shutil.copyfile(HERE / src, work / dst)
     for crate in ("reader_core", "serde_json_reader"):
         dest = work / "runtime" / crate
-        shutil.copytree(RUNTIME / crate / "src", dest / "src")
-        shutil.copyfile(RUNTIME / crate / "Cargo.toml", dest / "Cargo.toml")
+        shutil.copytree(rust / crate / "src", dest / "src")
+        shutil.copyfile(rust / crate / "Cargo.toml", dest / "Cargo.toml")
 
     path = work / "data" / (case["file"] + ".csv")
     original = path.read_bytes()
@@ -131,20 +133,21 @@ def exercise(name, work, binary, runtime=None):
     print(f"PASS {name}", flush=True)
 
 
-def main():
+def main(source_root=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=[*CASES, "all", "review", *READERS])
     parser.add_argument("--cli", default="config-forge")
     parser.add_argument("--runtime", type=Path, help="Extracted Runtime directory containing runtime.json (csharp or cpp)")
     parser.add_argument("--output", type=Path, help="New directory to keep inputs, diagnostics and generated code and data")
     args = parser.parse_args()
+    packaged = source_root is None
     binary = shutil.which(args.cli)
     if not binary:
         parser.error("Install config-forge or specify --cli PATH")
     runtime = None
-    if PACKAGED or args.runtime:
+    if packaged or args.runtime:
         actual = subprocess.check_output([binary, "--version"], text=True).strip()
-    if PACKAGED:
+    if packaged:
         try:
             version = read_manifest(HERE.parent)["version"]
         except (ValueError, OSError) as error:
@@ -172,7 +175,7 @@ def main():
             work = root if name == "review" or name in READERS else root / name
             if work != root:
                 work.mkdir()
-            exercise(name, work, str(Path(binary).resolve()), runtime)
+            exercise(name, work, str(Path(binary).resolve()), runtime, source_root)
 
 
 if __name__ == "__main__":
