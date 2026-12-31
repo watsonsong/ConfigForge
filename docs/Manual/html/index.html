@@ -5286,7 +5286,7 @@ assets/icons/classes/warrior.png</code></pre>
 <p>当前 export task 的 type_id 没有注册对应 generator。 <strong>修复</strong> 检查 targets.exports.type，或确认对应 generator 是否已接入 registry。</p>
 <h3 id="error-codes-cf_generator_ambiguous_type">CF_GENERATOR_AMBIGUOUS_TYPE</h3>
 <p><strong>导出生成器类型存在歧义</strong> · 0.1.0</p>
-<p>多个 generator 注册了相同 type_id 或 alias，导致无法稳定解析。 <strong>修复</strong> 检查 generator descriptor，确保 type_id 与 alias 全局唯一。</p>
+<p>多个 generator 注册了相同 type_id，导致无法稳定解析。 <strong>修复</strong> 检查 generator descriptor，确保 type_id 全局唯一。</p>
 <h3 id="error-codes-cf_generator_invalid_option">CF_GENERATOR_INVALID_OPTION</h3>
 <p><strong>导出配置选项格式错误</strong> · 0.1.0</p>
 <p>generator option 的类型或格式无法按该 generator 的配置 schema 解析。 <strong>修复</strong> 检查该 export task 的 options 类型和值。</p>

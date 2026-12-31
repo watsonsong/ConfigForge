@@ -213,8 +213,8 @@ pub const DIAGNOSTIC_CODE_METADATA: &[DiagnosticCodeMetadata] = &[
         CF_GENERATOR_AMBIGUOUS_TYPE,
         "generator",
         "导出生成器类型存在歧义",
-        "多个 generator 注册了相同 type_id 或 alias，导致无法稳定解析。",
-        Some("检查 generator descriptor，确保 type_id 与 alias 全局唯一。"),
+        "多个 generator 注册了相同 type_id，导致无法稳定解析。",
+        Some("检查 generator descriptor，确保 type_id 全局唯一。"),
         "0.1.0",
     ),
     DiagnosticCodeMetadata::error(
