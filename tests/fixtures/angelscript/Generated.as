@@ -1,39 +1,26 @@
-// Compile the generated SDK profile unchanged. P1 callers supply rows.
+// No hand-written reader or row construction. Both files come from ConfigForge.
 #include "Sdk/Tables.as"
-#include "Sdk.as"
-#include "Probe.as"
-#include "Queries.as"
 
 int main()
 {
-    file Input;
-    if (Input.open("Content/Probe/items.json", "r") < 0)
-        return 1;
-    FProbeReader Reader;
-    FProbeTable Parsed;
-    if (!Reader.Load(Input.readString(Input.getSize()), Parsed))
-        return 2;
-    Input.close();
-
-    FItemsTable Data;
-    for (int I = 0; I < Parsed.Count(); ++I)
-    {
-        FItemsRow Row;
-        Row.Id = Parsed.Rows[I].Id;
-        Row.Name = Parsed.Rows[I].Name;
-        Row.Price = Parsed.Rows[I].Price;
-        Data.Rows.insertLast(Row);
-    }
+    FGameData Data;
     FItemsRow Item;
-    if (!Data.TryGetById(2001, Item) || Item.Price != 6 || Item.Name != "铁矿石")
-        return 3;
+    string Error;
+    if (!Data.LoadJson("Original", Error)) { print(Error); return 1; }
+    if (!Data.Items.TryGetById(2001, Item) || Item.Price != 5) return 2;
+    if (!Data.LoadJson("Content/Probe/", Error)) { print(Error); return 3; }
+    if (!Data.Items.TryGetById(2001, Item) || Item.Price != 6 || Item.Name != "铁矿石") return 4;
     Item.Price = 0;
-    if (!Data.TryGetById(2001, Item) || Item.Price != 6)
-        return 4;
-    if (!Data.TryGetById(4294967295, Item) || Item.Price != 9007199254740993)
-        return 5;
-    if (Data.TryGetById(0, Item) || Item.Id != 0 || Item.Price != 0 || Item.Name != "")
-        return 6;
-    print("PASS: generated SDK declarations, lookup, copy and miss\n");
+    if (!Data.Items.TryGetById(2001, Item) || Item.Price != 6) return 5;
+    if (!Data.Items.TryGetById(4294967295, Item) || Item.Price != 9007199254740993) return 6;
+    if (Data.Items.TryGetById(0, Item) || Item.Id != 0 || Item.Price != 0 || Item.Name != "") return 7;
+    for (int I = 0; I < 13; ++I)
+    {
+        if (Data.LoadJson("Invalid" + I, Error) || Error == "") return 10 + I;
+        if (!Data.Items.TryGetById(2001, Item) || Item.Price != 6) return 20 + I;
+    }
+    if (!Data.LoadJson("Escaped", Error) || !Data.Items.TryGetById(2001, Item) || Item.Name != "铁矿石🪨") return 34;
+    if (!Data.LoadJson("Original", Error) || Error != "") return 30;
+    print("PASS: automatic JSON loading, reload, copy, miss, failure isolation and retry\n");
     return 0;
 }

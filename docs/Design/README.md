@@ -66,7 +66,7 @@
 
 ## Unreal AngelScript 规划
 
-**Partial**。已实现 P1 的 `angelscript_unreal` 类型与唯一键查询预览，调用方提供行数据。自动加载和原生绑定仍在规划中。 [公共读表逻辑](../Tech/angelscript-plan.md#p0-原型验证)已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 [Hazelight 的 UnrealEngine-Angelscript](https://angelscript.hazelight.se/)，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。
+**Partial**。`angelscript_unreal` 的 [SDK 配置](../Tech/angelscript-plan.md#p2-标准-sdk-自动加载)可独立加载 JSON 并按唯一键查询。默认 Unreal 配置由调用方提供行数据，原生绑定仍在规划中。 [公共读表逻辑](../Tech/angelscript-plan.md#p0-原型验证)已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 [Hazelight 的 UnrealEngine-Angelscript](https://angelscript.hazelight.se/)，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。
 
 - **独立脚本**　生成强类型 `.as` 代码，配套脚本运行时直接读取配置、创建索引并查询。项目无需编译 ConfigForge C++ 产物。
 - **C++ 绑定**　由 [Unreal C++ 后端](../Implementation/09j-codegen-cpp-unreal-backend.md)额外生成脚本可见的只读接口。C++ 持有数据和索引，脚本沿用宿主已加载的实例。

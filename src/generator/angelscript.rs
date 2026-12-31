@@ -1,7 +1,8 @@
 // Copyright (c) 2026 ConfigForge contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! P1: value declarations and exact queries over caller-supplied rows.
+//! AngelScript declarations, exact lookups and SDK JSON loading.
+mod json;
 use super::*;
 use crate::{
     Result,
@@ -140,6 +141,9 @@ fn plan(input: &CodeExportInput<'_>) -> Result<(PathBuf, Vec<String>)> {
     }
     for t in &model.tables {
         output.table(t)?;
+    }
+    if output.sdk() {
+        output.json_loader(&model)?;
     }
     Ok((target.out_dir.join(file), output.lines))
 }

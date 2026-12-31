@@ -4,9 +4,30 @@
 
 **已确认的方向**　面向 Unreal / Hazelight AngelScript，优先让生成的 `.as` 独立读表，同时保留由 C++ 读表、AngelScript 查询的选择。两个目标可以分别构建、验收和启用。A 的代码导出已可试用。B 的 `angelscript = true` 仍是提案，当前 CLI 不接受该选项。
 
+## P2 标准 SDK 自动加载
+
+在同一可见范围导出 JSON 和 `profile = "sdk"` 的脚本。生成的单个文件已内嵌[纯 AS 读取器](../../src/generator/angelscript/sdk_json.as)。宿主需注册标准字符串及数值转换、数组、字典和文件扩展。无需 Unreal、项目 C++ 产物或额外 JSON 库。以下使用[小表工程](../../tests/fixtures/angelscript/ConfigForge.toml)的目录，运行时工作目录为工程根目录。
+
+```angelscript
+#include "Sdk/Tables.as"
+int main() {
+    FGameData Data;
+    string Error;
+    if (!Data.LoadJson("Content/Probe", Error)) { print(Error); return 1; }
+    FItemsRow Item;
+    if (!Data.Items.TryGetById(2001, Item)) return 2;
+    print("Price = " + Item.Price);
+    return 0;
+}
+```
+
+- 一次调用读取全部可见表。集合检查表名、行数组和唯一键，单例直接解码对象。按 ConfigForge JSON 的标量字符串解析整数、浮点、布尔和枚举，向量和颜色分量使用 JSON 数字。缺少可选字段时对应的 Has 标志为 false。
+- 任一读取或校验失败返回 false，保留上次成功的数据。Error 给出文件或表内路径，重试成功后清空。按文件解析到内存，每文件最多 64 MiB、100 万个节点，根深度为 0，最大深度 64，每对象最多 4096 个键。
+- 下方 asrun 命令依次运行手写原型、[生成脚本](../../tests/fixtures/angelscript/Generated.as)、[标准工程](../../tests/fixtures/angelscript/Standard.as)和[整数边界](../../tests/fixtures/angelscript/Widths.as)。覆盖重新导出、损坏输入、后续表失败时保留旧数据和重试。默认 unreal 配置仍由调用方填充行，文件绑定和打包待实机验证。
+
 ## P1 类型和查询预览
 
-[代码生成器](../../src/generator/angelscript.rs)只需要目标可见的 Meta。用[小表工程](../../tests/fixtures/angelscript/ConfigForge.toml)的 `script` 和 `sdk` 目标分别生成 Unreal 结构体与标准 SDK 类。两者都以值语义使用记录。生成时不要求 CSV 或引擎，运行 SDK 版本需要字符串和数组扩展。
+[代码生成器](../../src/generator/angelscript.rs)只需要目标可见的 Meta。用[小表工程](../../tests/fixtures/angelscript/ConfigForge.toml)的 `script` 和 `sdk` 目标分别生成 Unreal 结构体与标准 SDK 类。两者都以值语义使用记录。生成时不要求 CSV 或引擎，SDK 扩展要求见上节。
 
 ```sh
 config-forge --project tests/fixtures/angelscript/ConfigForge.toml --target script --target sdk --dry-run
@@ -14,8 +35,8 @@ config-forge --project tests/fixtures/angelscript/ConfigForge.toml --target scri
 
 - `[targets.exports.angelscript_unreal]` 下的 `profile` 默认为 `unreal`，可选 `sdk`。多份配置同时使用时给 `type_name_prefix` 设置不同前缀。默认文件为 `GameConfig.as`。命名用 PascalCase，检测大小写、可选标志与类型冲突。doctor 的 export 范围无需引擎，SDK 工具检查仅定位 asrun。
 - 调用方填充 `FItemsTable.Rows`，用 `TryGetById(Id, OutRow)` 查询。复合唯一键按声明顺序传入。未命中返回 false 并重置输出，缺少可选键时跳过该行。当前线性扫描，调用方应保证唯一性。单例生成 Object，片段和可选字段配 Has 标志，向量与颜色用分量数组。自然整数按 64 位映射。
-- [集成测试](../../tests/angelscript.rs)检查仅代码构建、预演、目标过滤、复合键和诊断。下方 asrun 命令还会执行[生成代码测试](../../tests/fixtures/angelscript/Generated.as)，由 P0 解析器提供行，验证改价、宽整数、返回副本和未命中。标准工程 client 的 SDK 类型已在本地虚拟机编译。UE 分支仍待实机验证。
-- 自动 JSON 加载、索引构建、分组及关联留给 P2 和 P3。P0 的两个暂存目录继续使用手写原型，避免混淆测试范围。
+- [集成测试](../../tests/angelscript.rs)检查仅代码构建、预演、目标过滤、复合键和诊断。下方 asrun 命令还会执行[生成代码测试](../../tests/fixtures/angelscript/Generated.as)，由生成的加载器读取 JSON，验证改价、宽整数、返回副本和未命中。标准工程 client 的 SDK 类型已在本地虚拟机编译。UE 分支仍待实机验证。
+- 索引构建、分组及关联留给 P3。P0 的两个暂存目录继续使用手写原型，避免混淆测试范围。
 
 ## P0 原型验证
 

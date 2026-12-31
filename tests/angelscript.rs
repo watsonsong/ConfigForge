@@ -32,6 +32,7 @@ fn profiles_need_no_source_files_or_engine() {
         ("Sdk", "class FItemsRow", "array<FItemsRow>"),
     ] {
         let text = fs::read_to_string(root.join(dir).join("Tables.as")).unwrap();
+        assert_eq!(text.contains("bool LoadJson("), dir == "Sdk");
         for piece in [
             record,
             container,
@@ -97,6 +98,8 @@ unique = true
     assert!(out.status.success(), "{out:?}");
     let text = fs::read_to_string(tmp.path().join("Sdk/Tables.as")).unwrap();
     assert!(!text.contains("Secret"));
+    assert!(text.contains("class FDemoGameData"));
+    assert!(text.contains("namespace CFDemoJson"));
     assert!(text.contains("class FDemoItemsRow"));
     assert!(text.contains("TryGetByPair(uint Key0, uint64 Key1"));
     assert!(text.contains("Rows[I].HasCode && Rows[I].Code == Key1"));
