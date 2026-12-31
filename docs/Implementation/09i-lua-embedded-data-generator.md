@@ -2,7 +2,7 @@
 
 本文档描述当前内置的 Lua 导出支持。Lua 目标与 Rust / C++ / TypeScript 的 format-agnostic codegen 不同：Lua 产物把**数据与访问代码合并在同一组 `.lua` 文件**中，直接由 Lua VM `require` 加载，不再通过 JSON / MessagePack / `bin` runtime reader 间接读取。因此它必须同时依赖 target-aware Meta 与已归一化、已校验的数据视图。
 
-设计定位：Lua 是 artifact generator requirements 与能力 facet 解耦的关键用例。它的 requirements 包含 Meta + Data，因此调度上走 data-backed 分支；但它的输出是 code-like `.lua` artifact，因此应该复用 code artifact 选项、命名、格式化和 writer helper。不要因为它需要 Data 就把 “是否为代码生成” 绑定到 MetaOnly 继承体系，也不要复制一套与 `CodegenOptions` 平行但语义重复的 Lua 专用基础选项。
+设计定位：Lua 是 artifact generator requirements 与能力 facet 解耦的关键用例。它的 requirements 包含 Meta + Data，因此调度上走 data-backed 分支；但它的输出是 code-like `.lua` artifact，因此应该复用 code artifact 选项、命名、格式化和 writer helper。不要因为它需要 Data 就把 “是否为代码生成” 绑定到 MetaOnly 继承体系，也不要复制一套与 `CodeArtifactOptions` 平行但语义重复的 Lua 专用基础选项。
 
 ## Related docs
 

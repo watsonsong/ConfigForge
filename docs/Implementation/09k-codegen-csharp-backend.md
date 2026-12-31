@@ -339,7 +339,7 @@ src/generator/csharp/
 接入点：
 
 - `src/generator/registry.rs` 注册 `CSharpCodeGenerator` 到 `GeneratorRegistry::with_builtin_generators()`。
-- `CodegenOptions::for_language("csharp")` 返回 C# 默认命名：type/field/function/constant PascalCase。
+- `CodeArtifactOptions::for_language("csharp")` 返回 C# 默认命名：type/field/function/constant PascalCase。
 - `CodeExportTarget` 使用默认 `generated.cs`，支持 `file_name` 覆盖。
 
 ## 测试策略

@@ -30,20 +30,21 @@ def contents(version):
     include("gdscript", "*.gd")
     include("cpp", "CMakeLists.txt")
     include("cpp", "cmake/ConfigForgeRuntimeConfig.cmake.in")
-    for module in ("core", *MODULES["cpp"]):
+    for module in ("core", *MODULES["cpp"].values()):
         include("cpp/" + module, "include/**/*.hpp")
-    for module in MODULES["cpp"][:2]:
+    for fmt in ("json", "messagepack"):
+        module = MODULES["cpp"][fmt]
         include("cpp/" + module, "CMakeLists.txt")
-    for module in (*MODULES["csharp"], "system_text_json_reader"):
+    for module in (*MODULES["csharp"].values(), "system_text_json_reader"):
         include("csharp/" + module, "*.cs")
-    for module in MODULES["java"]:
+    for module in MODULES["java"].values():
         include("java/" + module, "src/**/*.java")
-    for module in ("reader_core", *MODULES["rust"]):
+    for module in ("reader_core", *MODULES["rust"].values()):
         include("rust/" + module, "Cargo.toml")
         include("rust/" + module, "src/**/*.rs")
     include("typescript", "package.json")
     include("typescript", "package-lock.json")
-    for module in ("reader_core", *MODULES["typescript"], "loaders/node-fs"):
+    for module in ("reader_core", *MODULES["typescript"].values(), "loaders/node-fs"):
         for pattern in ("package.json", "tsconfig.json", "tsconfig.build.json", "src/**/*.ts"):
             include("typescript/" + module, pattern)
     return files

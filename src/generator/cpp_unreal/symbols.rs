@@ -4,7 +4,7 @@
 use crate::{
     Result,
     code_artifact::{
-        CodeField, CodeIndex, CodeTable, CodeTableKind, CodeTypeRef, CodegenOptions,
+        CodeArtifactOptions, CodeField, CodeIndex, CodeTable, CodeTableKind, CodeTypeRef,
         ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
@@ -13,13 +13,13 @@ use crate::{
 use super::CppUnrealCodegenOptions;
 
 pub(super) struct CppUnrealNames<'a> {
-    options: &'a CodegenOptions,
+    options: &'a CodeArtifactOptions,
     unreal_options: &'a CppUnrealCodegenOptions,
 }
 
 impl<'a> CppUnrealNames<'a> {
     pub(super) fn new(
-        options: &'a CodegenOptions,
+        options: &'a CodeArtifactOptions,
         unreal_options: &'a CppUnrealCodegenOptions,
     ) -> Self {
         Self {

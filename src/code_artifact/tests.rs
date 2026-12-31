@@ -220,7 +220,8 @@ pub(crate) fn input_for<'a>(meta: &'a MetaModel, language: &str) -> CodeExportIn
             file_name: None,
             module_name: "generated".to_owned(),
             namespace: None,
-            options: CodegenOptions::for_language(language).expect("built-in language options"),
+            options: CodeArtifactOptions::for_language(language)
+                .expect("built-in language options"),
         },
         runtime_data_files: vec![RuntimeDataFile {
             table_name: "items".to_owned(),
@@ -1466,7 +1467,8 @@ fn rejects_codegen_file_name_with_path_separator() {
 
 #[test]
 fn codegen_options_report_structured_language_and_option_errors() {
-    let diagnostic = expect_single_diagnostic(CodegenOptions::for_language("unknown").unwrap_err());
+    let diagnostic =
+        expect_single_diagnostic(CodeArtifactOptions::for_language("unknown").unwrap_err());
     assert_eq!(diagnostic.code, CF_GENERATOR_UNKNOWN_TYPE);
     assert_eq!(diagnostic.source.as_deref(), Some("generator.codegen"));
     assert_eq!(diagnostic.current_value.as_deref(), Some("unknown"));
@@ -1478,12 +1480,12 @@ fn codegen_options_report_structured_language_and_option_errors() {
             .contains("registered code generator")
     );
 
-    let options = CodegenOptions {
+    let options = CodeArtifactOptions {
         language_options: std::collections::HashMap::from([(
             TypeScriptCodeGenerator.language().to_owned(),
             toml::Value::String("not a table".to_owned()),
         )]),
-        ..CodegenOptions::for_language(TypeScriptCodeGenerator.language()).expect("defaults")
+        ..CodeArtifactOptions::for_language(TypeScriptCodeGenerator.language()).expect("defaults")
     };
     let diagnostic = expect_single_diagnostic(
         options
@@ -1524,41 +1526,36 @@ fn codegen_rejects_unconsumed_task_options_in_stable_key_order() {
 
 #[test]
 fn builtin_generators_use_language_specific_formatting_defaults() {
-    fn accepts_code_artifact_options(_: &crate::code_artifact::CodeArtifactOptions) {}
-
-    accepts_code_artifact_options(
-        &CodegenOptions::for_language(RustCodeGenerator.language()).expect("rust options"),
-    );
     assert_eq!(
-        CodegenOptions::for_language(RustCodeGenerator.language())
+        CodeArtifactOptions::for_language(RustCodeGenerator.language())
             .expect("rust options")
             .formatting
             .indent_width,
         4
     );
     assert_eq!(
-        CodegenOptions::for_language(CppCodeGenerator.language())
+        CodeArtifactOptions::for_language(CppCodeGenerator.language())
             .expect("cpp options")
             .formatting
             .indent_width,
         4
     );
     assert_eq!(
-        CodegenOptions::for_language(CppUnrealCodeGenerator.language())
+        CodeArtifactOptions::for_language(CppUnrealCodeGenerator.language())
             .expect("cpp_unreal options")
             .formatting
             .indent_width,
         4
     );
     assert_eq!(
-        CodegenOptions::for_language(CSharpCodeGenerator.language())
+        CodeArtifactOptions::for_language(CSharpCodeGenerator.language())
             .expect("csharp options")
             .formatting
             .indent_width,
         4
     );
     assert_eq!(
-        CodegenOptions::for_language(TypeScriptCodeGenerator.language())
+        CodeArtifactOptions::for_language(TypeScriptCodeGenerator.language())
             .expect("typescript options")
             .formatting
             .indent_width,

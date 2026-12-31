@@ -23,3 +23,5 @@ Copy runtime/go as a local module. Use the matching examples package and run
 `python3 cases/go_example.py /path/to/config-forge --runtime /path/to/extracted-runtime`.
 The Go module uses only the standard library. JSON, bin v1 and the exported
 MessagePack subset share one package. See cases/go_check.go for the consumer.
+
+Runtime 清单按语言和格式名查找模块。JSON 对象成员的顺序不影响打包或消费，C++ 仅为 json 和 messagepack 模块收集独立 CMake 配置。

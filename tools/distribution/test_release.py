@@ -33,6 +33,13 @@ class ExampleManifest(unittest.TestCase):
             self.assertEqual(proc.returncode, 2)
             self.assertIn("examples.json", proc.stderr)
 
+    def test_format_order(self):
+        from cases.consumer import MODULES, runtime_manifest
+        expected = runtime_manifest("1")
+        for lang, mapping in MODULES.items():
+            with patch.dict(mapping, dict(reversed(list(mapping.items()))), clear=True):
+                self.assertEqual(runtime_manifest("1"), expected)
+
     def test_manifest(self):
         import case_bundle as bundle
         with tempfile.TemporaryDirectory() as folder:
@@ -159,21 +166,6 @@ class ReleaseTests(unittest.TestCase):
         (folder / "runtime.json").write_text('{"package":"examples"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Runtime ZIP"):
             check_runtime(folder, "cpp", self.version)
-
-    def test_packaged_runner_requires_manifest_even_with_bundle_script(self):
-        import subprocess
-        import sys
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / "case_bundle.py").touch()
-            cases = root / "cases"
-            cases.mkdir()
-            for name in ("run.py", "consumer.py", "readers.json", "scenarios.json"):
-                shutil.copyfile(Path(__file__).parent / "cases" / name, cases / name)
-            proc = subprocess.run([sys.executable, cases / "run.py", "review", "--cli", sys.executable],
-                                  capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("examples.json", proc.stderr)
 
     def test_manifest(self):
         digest = release.verify(self.root, self.version, create=True)

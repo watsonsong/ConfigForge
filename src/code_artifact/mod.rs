@@ -48,7 +48,7 @@ pub(crate) struct CodeExportTarget {
     pub(crate) file_name: Option<String>,
     pub(crate) module_name: String,
     pub(crate) namespace: Option<String>,
-    pub(crate) options: CodegenOptions,
+    pub(crate) options: CodeArtifactOptions,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,8 +77,6 @@ pub struct CodeArtifactOptions {
     pub formatting: CodeWriterConfig,
     pub language_options: HashMap<String, crate::ConfigValue>,
 }
-
-pub(crate) type CodegenOptions = CodeArtifactOptions;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -295,7 +293,7 @@ impl CodeExportTarget {
                 .module_name
                 .unwrap_or_else(|| generator.default_module_name().to_owned()),
             namespace: task.namespace,
-            options: CodegenOptions {
+            options: CodeArtifactOptions {
                 file_header: task.file_header,
                 keyword_conflict: task
                     .keyword_conflict

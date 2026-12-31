@@ -44,9 +44,9 @@
 
 代码任务不绑定某个数据任务，读取逻辑表名，具体格式与路径交给运行时 loader。Lua 内嵌表需要实际数据，见 [Lua](09i-lua-embedded-data-generator.md)。任务命名和归一化规则见 [Build](10-build-module-detail-design.md)。
 
-### 9.4.2.2 `CodeArtifactOptions` / `CodegenOptions`
+### 9.4.2.2 `CodeArtifactOptions`
 
-当前 `CodeArtifactOptions` 是 code-like artifact 复用的基础配置结构；`CodegenOptions` 作为 type alias 继续保持 language codegen API 兼容。它只表达代码文本生成能力，不表达 MetaOnly / MetaAndData 调度分类：
+当前 `CodeArtifactOptions` 是 code-like artifact 复用的基础配置结构。它只表达代码文本生成能力，不表达 MetaOnly / MetaAndData 调度分类：
 
 - `file_header` 与 `{{project.*}}` / `{{datetime}}` 模板渲染；
 - `keyword_conflict` 与标识符冲突策略；
@@ -54,7 +54,7 @@
 - `naming` 与 `formatting`；
 - generator-specific option bucket，例如 `[targets.exports.lua_table]`、`[targets.exports.typescript]` 或其他 code-like generator 的专属子表。
 
-这样 Lua 这类 requirements 包含 Data 的 code-like generator 可以复用相同配置解析和 writer 行为，而不需要复制一套与 `CodegenOptions` 平行的基础选项。当前 `LuaTableExporter` 位于 `src/generator/lua/`，作为 direct data-backed mixed `ArtifactGenerator` 注册；`CodeExportTarget.language`、`CodeGenerator::language()`、CodeModel 构造等仍属于 format-agnostic language codegen renderer facet，不应强加给 schema doc、runtime table data exporter、asset manifest 或 validation report。
+这样 Lua 这类 requirements 包含 Data 的 code-like generator 可以复用相同配置解析和 writer 行为，而不需要复制一套与 `CodeArtifactOptions` 平行的基础选项。当前 `LuaTableExporter` 位于 `src/generator/lua/`，作为 direct data-backed mixed `ArtifactGenerator` 注册；`CodeExportTarget.language`、`CodeGenerator::language()`、CodeModel 构造等仍属于 format-agnostic language codegen renderer facet，不应强加给 schema doc、runtime table data exporter、asset manifest 或 validation report。
 
 配置来源：
 
@@ -85,11 +85,11 @@ derive_serde = true
 
 设计要求：
 
-- `CodegenOptions` 拆成通用配置和语言特定配置两层：`file_header`、`keyword_conflict`、`naming` 为通用层，`language_options` 保存 TOML 中按语言名展开的扩展配置。
+- `CodeArtifactOptions` 拆成通用配置和语言特定配置两层：`file_header`、`keyword_conflict`、`naming` 为通用层，`language_options` 保存 TOML 中按语言名展开的扩展配置。
 - `formatting` 是代码生成的跨语言通用格式配置，用于驱动共享 `StreamingCodeWriter`：`indent_style = "spaces" | "tab"` 控制缩进 token，`indent_width` 控制 spaces 模式下每级缩进宽度，`trailing_newline` 控制文件末尾是否至少保留一个换行，`trailing_blank_line` 控制文件结束是否保留一个空行（即内容以两个换行结束）。
 - 每个语言生成器通过 `CodeGenerator::default_formatting()` 声明语言默认格式：Rust / C++ 默认为 4 空格，TypeScript 默认为 2 空格；TOML 中 `[targets.exports.formatting]` 只覆盖显式声明的字段。
 - 语言配置不使用 tagged enum；`CodegenTaskConfig` 通过 `#[serde(flatten)]` 把 `[rust]`、`[cpp]`、`[typescript]` 等表保存在 `HashMap<String, toml::Value>` 中。
-- 每个语言生成器只能读取自己的扩展配置，例如 `RustCodegenOptions` 定义在 `src/generator/rust/mod.rs`，并由 Rust generator 通过 `CodegenOptions::language_options::<RustCodegenOptions>(LANGUAGE)` 解析。
+- 每个语言生成器只能读取自己的扩展配置，例如 `RustCodegenOptions` 定义在 `src/generator/rust/mod.rs`，并由 Rust generator 通过 `CodeArtifactOptions::language_options::<RustCodegenOptions>(LANGUAGE)` 解析。
 - 新增语言时应新增 generator、语言扩展 option struct 和该语言自己的解析逻辑；不修改 IR，不增加中心化 `LanguageCodegenOptions` enum，也不在核心模块增加语言专属 helper。
 - 如果配置中出现当前语言不支持的 `CaseStyle` 或 `KeywordConflictPolicy`，应在 code artifact validate 阶段报错。
 
@@ -155,7 +155,7 @@ IR 不负责：
 - lookup function 名称；
 - 关键字冲突处理。
 
-这些都属于语言生成器和 `CodegenOptions.naming` 的职责。这样新增语言时不需要修改 `ir.rs`。
+这些都属于语言生成器和 `CodeArtifactOptions.naming` 的职责。这样新增语言时不需要修改 `ir.rs`。
 
 Color / Vector 是 CodeModel 中的一等 builtin value type，不应在 IR 层降级为 generated named struct，也不应透传 Unity / Unreal / System.Numerics 等 engine-specific 类型名：
 
@@ -165,7 +165,7 @@ Color / Vector 是 CodeModel 中的一等 builtin value type，不应在 IR 层�
 
 目标语言生成器只负责：
 
-- 根据 `CodegenOptions.naming` 把 Meta name 转换成目标语言标识符；
+- 根据 `CodeArtifactOptions.naming` 把 Meta name 转换成目标语言标识符；
 - 根据 `KeywordConflictPolicy` 处理关键字冲突；
 - 把 `CodeTypeRef` 映射为语言类型；Color / Vector 通过语言 profile 与 `type_mappings` 决定 public API 类型和 decode 构造表达式，不能由 Meta 名称直接决定；
 - 渲染语法；

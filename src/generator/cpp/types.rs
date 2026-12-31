@@ -4,9 +4,9 @@
 use crate::{
     Result,
     code_artifact::{
-        CaseStyle, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex, CodeTable,
-        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, FieldReadPlan,
-        ReadOperation, ir::CodeForeignKey, naming,
+        CaseStyle, CodeArtifactOptions, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex,
+        CodeTable, CodeTableKind, CodeTypeRef, CodeVectorElementType, FieldReadPlan, ReadOperation,
+        ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
 };
@@ -14,12 +14,15 @@ use crate::{
 use super::CppCodegenOptions;
 
 pub(super) struct CppNames<'a> {
-    options: &'a CodegenOptions,
+    options: &'a CodeArtifactOptions,
     cpp_options: &'a CppCodegenOptions,
 }
 
 impl<'a> CppNames<'a> {
-    pub(super) fn new(options: &'a CodegenOptions, cpp_options: &'a CppCodegenOptions) -> Self {
+    pub(super) fn new(
+        options: &'a CodeArtifactOptions,
+        cpp_options: &'a CppCodegenOptions,
+    ) -> Self {
         Self {
             options,
             cpp_options,

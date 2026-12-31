@@ -60,18 +60,15 @@ def read_manifest(root, version=None, full=None):
 
 
 MODULES = {
-    **{key: tuple(readers.values()) for key, readers in FORMATS.items()},
-    "java": ("json_reader", "messagepack_reader", "binary_reader"),
-    "rust": ("serde_json_reader", "serde_msgpack_reader", "binary_reader"),
-    "typescript": ("json_reader", "messagepack_reader", "binary_reader"),
+    **FORMATS,
+    "java": {"json": "json_reader", "messagepack": "messagepack_reader", "bin": "binary_reader"},
+    "rust": {"json": "serde_json_reader", "messagepack": "serde_msgpack_reader", "bin": "binary_reader"},
+    "typescript": {"json": "json_reader", "messagepack": "messagepack_reader", "bin": "binary_reader"},
 }
 
 
 def runtime_manifest(version):
-    formats = {
-        lang: dict(zip(("json", "messagepack", "bin"), readers))
-        for lang, readers in MODULES.items()
-    }
+    formats = {lang: dict(readers) for lang, readers in MODULES.items()}
     formats["go"] = {"json": "reader.go", "bin": "reader.go", "messagepack": "messagepack.go"}
     formats["gdscript"] = {"json": "loader.gd", "bin": "loader.gd"}
     return dict(package="runtime", version=version, runtimeReaderContract="1.0",

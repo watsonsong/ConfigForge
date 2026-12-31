@@ -4,23 +4,23 @@
 use crate::{
     Result,
     code_artifact::{
-        CaseStyle, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex, CodeTable,
-        CodeTableKind, CodeTypeRef, CodeVectorElementType, CodegenOptions, FieldReadPlan,
-        ReadOperation, ir::CodeForeignKey, naming,
+        CaseStyle, CodeArtifactOptions, CodeField, CodeFragment, CodeFragmentPayload, CodeIndex,
+        CodeTable, CodeTableKind, CodeTypeRef, CodeVectorElementType, FieldReadPlan, ReadOperation,
+        ir::CodeForeignKey, naming,
     },
     diagnostic::code::CF_GENERATOR_UNSUPPORTED_DATA_INPUT,
     generator::typescript::TypeScriptProfile,
 };
 
 pub(super) struct TypeScriptNames<'a> {
-    options: &'a CodegenOptions,
+    options: &'a CodeArtifactOptions,
     profile: TypeScriptProfile,
     uint_policy: super::UIntPolicy,
 }
 
 impl<'a> TypeScriptNames<'a> {
     pub(super) fn new(
-        options: &'a CodegenOptions,
+        options: &'a CodeArtifactOptions,
         profile: TypeScriptProfile,
         uint_policy: super::UIntPolicy,
     ) -> Self {

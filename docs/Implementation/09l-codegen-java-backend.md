@@ -316,7 +316,7 @@ src/generator/java/
 接入点：
 
 - `src/generator/registry.rs` 注册 `JavaCodeGenerator` 到 `GeneratorRegistry::with_builtin_generators()`。
-- `CodegenOptions::for_language("java")` 返回 Java 默认命名：type PascalCase、field/function camelCase、constant screaming snake case。
+- `CodeArtifactOptions::for_language("java")` 返回 Java 默认命名：type PascalCase、field/function camelCase、constant screaming snake case。
 - `CodeExportTarget` 使用默认 `GeneratedGameConfig.java`，支持 `file_name` 覆盖；`file_name` stem 必须与 root public class 一致。
 
 ## 测试策略

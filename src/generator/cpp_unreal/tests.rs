@@ -3,7 +3,7 @@
 
 use crate::{
     code_artifact::{
-        CodeExportTarget, CodeGenerator, CodegenOptions, CodegenTaskConfig, GeneratedFile,
+        CodeArtifactOptions, CodeExportTarget, CodeGenerator, CodegenTaskConfig, GeneratedFile,
         tests::{expect_single_diagnostic, input_for, linked_fixture},
     },
     diagnostic::code::CF_GENERATOR_INVALID_OPTION,
@@ -14,7 +14,7 @@ use super::{CppUnrealCodeGenerator, CppUnrealCodegenOptions, CppUnrealSupportLev
 
 #[test]
 fn parses_default_options_for_registered_language() {
-    let options = CodegenOptions::for_language(LANGUAGE).expect("cpp_unreal options");
+    let options = CodeArtifactOptions::for_language(LANGUAGE).expect("cpp_unreal options");
 
     assert_eq!(
         options.naming.type_name,

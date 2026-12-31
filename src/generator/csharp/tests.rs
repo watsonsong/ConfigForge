@@ -3,8 +3,8 @@
 
 use crate::{
     code_artifact::{
-        CodeExportTarget, CodeGenerator, CodegenOptions, CodegenTaskConfig, I18nFunctionReturn,
-        I18nMode, RuntimeInterfaceEmit, RuntimeInterfaceMode,
+        CodeArtifactOptions, CodeExportTarget, CodeGenerator, CodegenTaskConfig,
+        I18nFunctionReturn, I18nMode, RuntimeInterfaceEmit, RuntimeInterfaceMode,
         tests::{
             assert_duplicate_generated_identifier, expect_single_diagnostic, input_for,
             linked_fixture,
@@ -17,7 +17,7 @@ use super::{CSharpCodeGenerator, CSharpCodegenOptions, LANGUAGE};
 
 #[test]
 fn codegen_options_for_language_succeeds() {
-    let options = CodegenOptions::for_language(LANGUAGE).expect("csharp options");
+    let options = CodeArtifactOptions::for_language(LANGUAGE).expect("csharp options");
     assert_eq!(options.formatting.indent_width, 4);
 }
 

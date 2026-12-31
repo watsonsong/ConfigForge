@@ -61,7 +61,7 @@ CodegenTaskConfig.language
 
 1. 新增 `src/generator/<language>/mod.rs`，在模块内定义 `LANGUAGE`、语言专属 options，并同时实现 `CodeGenerator`（renderer facet）与 build-facing `ArtifactGenerator`（type id、requirements、common input 转换）。
 2. 新增 `src/generator/<language>/tests.rs`，覆盖该语言的 loader/reader contract、row/object/parser、index 和命名冲突行为。
-3. 如有语言专属配置，新增 option struct，并通过 `CodegenOptions::language_options<T>("<language>")` 解析。
+3. 如有语言专属配置，新增 option struct，并通过 `CodeArtifactOptions::language_options<T>("<language>")` 解析。
 4. 将 generator 加入 crate 内部 `GeneratorRegistry::with_builtin_generators()`；如果未来要支持外部插件 registry，应另行设计不暴露 concrete `ArtifactSink` 的稳定 public writer context trait，而不是直接公开当前内部 `CodeGenerator`。
 5. 不修改 `CodeModel`、`src/build/` 的分发逻辑，也不新增中心化语言 enum。
 
