@@ -130,6 +130,13 @@ for (const schema of [project.schema, yamlProject.schema]) {
         }
         assert(!ajv.compile(spec)({ misspelled_policy: "skip" }), group);
     }
+    const javaTask = java => ({type:"java", output:"out", java});
+    check(task, javaTask({emit_runtime_adapters:true, runtime_adapter_formats:["json","bin"]}), "Java readers");
+    for (const formats of [[], ["binary"], ["bin","bin"], "bin"]) {
+        assert(!task(javaTask({emit_runtime_adapters:true, runtime_adapter_formats:formats})));
+    }
+    assert(!task(javaTask({runtime_adapter_formats:["bin"]})));
+    assert(!task(javaTask({emit_runtime_adapters:false, runtime_adapter_formats:["bin"]})));
     for (const type of schema.definitions.export.dependencies.policies.properties.type.enum) {
         check(task, {type, output:"out", policies:{unsupported_index:"warn"}}, type);
     }

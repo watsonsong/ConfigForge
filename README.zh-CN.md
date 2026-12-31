@@ -136,7 +136,7 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 | 删除道具前查引用 | [策划改表](docs/Manual/editing.md#策划改表) |
 | 检查取值、权重和任务依赖 | [34 个内置校验器](#内置校验器) |
 | 选择数据格式与生成代码 | [17 种导出类型](#导出类型) |
-| 按语言接入游戏 | [运行时示例](docs/Manual/runtime-integration.md) · [查询能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
+| 按语言接入游戏 | [运行时示例](docs/Manual/runtime-integration.md) · [Java / Kotlin 按需读取与性能](docs/Tech/kotlin-plan.md#jvm-readers) · [查询能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
 
 ## 内置校验器
 

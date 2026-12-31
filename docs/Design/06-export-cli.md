@@ -129,7 +129,7 @@ CLI 可以通过 `--tag <tag>` 为本次构建追加 extra tags。实际参与 t
 | `[targets.exports.cpp]` | `namespace` | C++ namespace 覆盖；未设置时可使用通用 `namespace`。 |
 | `[targets.exports.cpp_unreal]` | `api_macro` / `support` / `blueprint_category` / `namespace` / `type_name_prefix` | Unreal C++ 生成器配置。`api_macro` 指定模块导出宏，且 `support = "blueprint"` 时必填；`support = "containers"` 生成 Unreal 容器和基础类型的 C++ API；`support = "blueprint"` 额外生成可反射的 `USTRUCT` / `UFUNCTION` facade；`blueprint_category` 控制 `UPROPERTY` / `UFUNCTION` 分类；containers 模式下 `namespace` 可覆盖通用 namespace；Blueprint 模式禁止 `namespace`，应使用 `type_name_prefix` 为全局反射类型加项目前缀。 |
 | `[targets.exports.csharp]` | `namespace` / `nullable` / `access_modifier` / `class_name` / `lazy_class_name` / `emit_partial` | C# 单文件生成器配置。`namespace` 可覆盖通用 namespace；`nullable = true` 输出 `#nullable enable`；`access_modifier` 允许 `public` / `internal`；`class_name` 与 `lazy_class_name` 覆盖 eager / lazy facade 名称；`emit_partial` 控制 generated 类型是否声明为 `partial`。 |
-| `[targets.exports.java]` | `package` / `root_class_name` / `game_data_class_name` / `lazy_class_name` / `access_modifier` / `emit_final` | Java 单文件生成器配置。`package` 可覆盖通用 `namespace`；`root_class_name` 必须与 `.java` 文件名 stem 一致；`game_data_class_name` 与 `lazy_class_name` 覆盖 nested eager / lazy facade 名称；`access_modifier` 允许 `public` / `package`；`emit_final` 控制 generated nested 类型是否声明为 `final`。 |
+| `[targets.exports.java]` | `package` / `root_class_name` / `game_data_class_name` / `lazy_class_name` / `access_modifier` / `emit_final` / `emit_runtime_adapters` / `runtime_adapter_formats` | Java 单文件生成器配置。`package` 可覆盖通用 `namespace`；`root_class_name` 必须与 `.java` 文件名 stem 一致；`game_data_class_name` 与 `lazy_class_name` 覆盖 nested eager / lazy facade 名称；`access_modifier` 允许 `public` / `package`；`emit_final` 控制 generated nested 类型是否声明为 `final`。 |
 | `[targets.exports.typescript]` | `readonly_fields` | interface 字段是否生成 `readonly`。 |
 
 Java codegen 使用 `type = "java"` 和 `[targets.exports.java]`，生成 public root class + nested public static types 的单个 `.java` 文件；设计见 [`../Implementation/09l-codegen-java-backend.md`](../Implementation/09l-codegen-java-backend.md)。
@@ -169,6 +169,12 @@ Unreal C++ 不作为 `[targets.exports.cpp]` 的一个开关，而是独立 `typ
 2. 关键字冲突处理；
 3. 同作用域生成名冲突检查；
 4. 输出路径冲突检查。
+
+#### Java 读取器选择
+
+Java 和 Kotlin/JVM 共用 `[targets.exports.java]`。默认关闭 `emit_runtime_adapters`，用户自行实现 loader。设为 `true` 且省略 `runtime_adapter_formats` 时保留三套适配器。指定列表时只生成所选格式的 loader 和 reader 适配器，顺序固定为 json、messagepack、bin。列表必须非空、无重复且只含这三个小写名称，未开启适配器时不接受列表。
+
+该选项仅控制 Java 代码中的静态依赖，数据仍由独立导出任务生成。只导出代码也可选择格式。标准示例继续使用三种格式。见[Java 与 Kotlin 接入](../Manual/runtime-integration.md#java-加载数据并查询关联)。
 
 ## 6.2 Data Export Format
 

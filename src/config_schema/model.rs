@@ -48,10 +48,16 @@ fn generator_options(export: &mut Value) {
             "package":string(),"root_class_name":string(),"game_data_class_name":string(),
             "lazy_class_name":string(),"access_modifier":string(),"emit_final":boolean(),
             "runtime_interface":interface,"runtime_interface_emit":choices(&["none","copy"]),"runtime_package":string(),
-            "emit_runtime_adapters":boolean(),"type_mappings":mappings
+            "emit_runtime_adapters":boolean(),"type_mappings":mappings,
+            "runtime_adapter_formats":{"type":"array","minItems":1,"uniqueItems":true,
+                "items":choices(&["json","messagepack","bin"])}
         }),
         &[],
     );
+    props["java"]["dependencies"] = json!({
+        "runtime_adapter_formats":{"required":["emit_runtime_adapters"],
+            "properties":{"emit_runtime_adapters":{"const":true}}}
+    });
     props["csharp"] = object(
         json!({
             "profile":choices(&["dotnet","unity","godot"]),"namespace":string(),"nullable":boolean(),

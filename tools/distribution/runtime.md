@@ -9,7 +9,7 @@ Match `config-forge --version` with `version` in runtime.json. Generate code and
 | GDScript | Godot 4.7/4.8. Copy both scripts from runtime/gdscript. 将两个脚本放在同一目录，JSON 使用 Loader.new(root)，bin 使用 Loader.new(root, true)。 |
 | C++17 | CMake 3.16+, `add_subdirectory(runtime/cpp)` then `target_link_libraries(game PRIVATE config_forge_runtime::binary_reader)`. For JSON or MessagePack enable `CONFIG_FORGE_RUNTIME_WITH_RAPIDJSON_READER` or `CONFIG_FORGE_RUNTIME_WITH_MSGPACKC_READER` and provide RapidJSON or msgpack-cxx. |
 | C# | .NET 8, include the .cs files from the matching reader. For System.Text.Json include both json_reader and system_text_json_reader. |
-| Java | JDK 11+, add each selected reader's src/ as a Java source root. No third-party parser required. |
+| Java / Kotlin JVM | JDK 11+. With emit_runtime_adapters = true, set runtime_adapter_formats = ["bin"] in targets.exports.java to compile only runtime/java/binary_reader/src. Other choices are json and messagepack. Omit the list for all three. |
 | Rust | Rust 1.85+, keep reader_core beside the adapters. Add `config-forge-runtime-serde-json-reader = { path = "runtime/rust/serde_json_reader" }` and `config-forge-runtime-reader-core = { path = "runtime/rust/reader_core" }` under [dependencies]. Cargo resolves parser dependencies. |
 | TypeScript | Node.js 22+, run `npm ci --include=dev --ignore-scripts` then `npm run build` in runtime/typescript. Use the built workspace packages (reader_core, selected reader and optionally loaders/node-fs). MessagePack uses @msgpack/msgpack. |
 

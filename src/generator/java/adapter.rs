@@ -3,31 +3,41 @@
 
 use crate::generator::CodeWriterLike;
 
-pub(super) fn render_standard_runtime_adapters(content: &mut impl CodeWriterLike) {
-    render_java_standard_runtime_adapter(
-        content,
-        "Json",
-        "configforge.runtime.json.ConfigForgeJsonRuntimeDataLoader",
-        "configforge.runtime.json.ConfigForgeJsonRuntimeDataReader",
-        "configforge-jdk-json",
-        "limited",
-    );
-    render_java_standard_runtime_adapter(
-        content,
-        "MessagePack",
-        "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataLoader",
-        "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataReader",
-        "configforge-jdk-messagepack-subset",
-        "limited",
-    );
-    render_java_standard_runtime_adapter(
-        content,
-        "Binary",
-        "configforge.runtime.binary.ConfigForgeBinaryRuntimeDataLoader",
-        "configforge.runtime.binary.ConfigForgeBinaryRuntimeDataReader",
-        "configforge-binary",
-        "stable",
-    );
+pub(super) fn render_standard_runtime_adapters(
+    content: &mut impl CodeWriterLike,
+    formats: Option<&[String]>,
+) {
+    let enabled = |name: &str| formats.is_none_or(|list| list.iter().any(|value| value == name));
+    if enabled("json") {
+        render_java_standard_runtime_adapter(
+            content,
+            "Json",
+            "configforge.runtime.json.ConfigForgeJsonRuntimeDataLoader",
+            "configforge.runtime.json.ConfigForgeJsonRuntimeDataReader",
+            "configforge-jdk-json",
+            "limited",
+        );
+    }
+    if enabled("messagepack") {
+        render_java_standard_runtime_adapter(
+            content,
+            "MessagePack",
+            "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataLoader",
+            "configforge.runtime.messagepack.ConfigForgeMessagePackRuntimeDataReader",
+            "configforge-jdk-messagepack-subset",
+            "limited",
+        );
+    }
+    if enabled("bin") {
+        render_java_standard_runtime_adapter(
+            content,
+            "Binary",
+            "configforge.runtime.binary.ConfigForgeBinaryRuntimeDataLoader",
+            "configforge.runtime.binary.ConfigForgeBinaryRuntimeDataReader",
+            "configforge-binary",
+            "stable",
+        );
+    }
 }
 
 fn render_java_standard_runtime_adapter(

@@ -31,6 +31,8 @@ pub struct JavaCodegenOptions {
     #[serde(default)]
     pub emit_runtime_adapters: bool,
     #[serde(default)]
+    pub runtime_adapter_formats: Option<Vec<String>>,
+    #[serde(default)]
     pub type_mappings: JavaTypeMappings,
 }
 
@@ -66,6 +68,7 @@ impl Default for JavaCodegenOptions {
             runtime_interface_emit: RuntimeInterfaceEmit::Copy,
             runtime_package: None,
             emit_runtime_adapters: false,
+            runtime_adapter_formats: None,
             type_mappings: JavaTypeMappings::default(),
         }
     }
@@ -93,6 +96,22 @@ pub(super) fn validate_runtime_interface_options(options: &JavaCodegenOptions) -
         && let Some(package) = &options.runtime_package
     {
         validate_java_package(package)?;
+    }
+    if let Some(formats) = &options.runtime_adapter_formats {
+        if !options.emit_runtime_adapters || formats.is_empty() {
+            return Err(validation_error(
+                "runtime_adapter_formats requires emit_runtime_adapters = true and a non-empty list".into(),
+            ));
+        }
+        for (index, format) in formats.iter().enumerate() {
+            if !matches!(format.as_str(), "json" | "messagepack" | "bin")
+                || formats[..index].contains(format)
+            {
+                return Err(validation_error(format!(
+                    "invalid or duplicate runtime_adapter_formats entry `{format}`; use json, messagepack or bin once each"
+                )));
+            }
+        }
     }
     validate_type_mappings(&options.type_mappings)?;
     Ok(())

@@ -48,6 +48,8 @@ Java backend 已实现为独立 codegen type：`java`，内部生成器命名为
 | `game_data_class_name` | `GameData` | nested eager facade 名称。 |
 | `lazy_class_name` | `LazyGameData` | nested lazy facade 名称。 |
 | `access_modifier` | `public` | root class 访问级别；第一阶段允许 `public` / package-private（空字符串或 `package`）。 |
+| `emit_runtime_adapters` | `false` | 生成标准 Java loader 和 reader 的适配器。 |
+| `runtime_adapter_formats` | 启用后默认全部 | [选择规则](../Design/06-export-cli.md#java-读取器选择)。规划和渲染共享校验，[渲染器](../../src/generator/java/adapter.rs)成对输出两个适配器，不改变读取契约。 |
 | `emit_final` | `true` | row/value/table/facade 是否默认生成 `final`。 |
 | `file_name` | 通用 file name | 输出文件名，默认 `GeneratedGameConfig.java`；若设置 `.java` stem，默认同步为 `root_class_name`。 |
 

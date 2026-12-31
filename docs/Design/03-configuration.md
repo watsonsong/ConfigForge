@@ -702,7 +702,7 @@ Lua table 必须读取 `project.input` 中的数据，基于 Meta 与 target-awa
 | cpp | `namespace`、`runtime_interface`、`runtime_interface_emit`、`runtime_core_header`、`runtime_core_namespace`、`type_mappings` | 指定命名空间、外部 Reader 头文件及类型。 |
 | angelscript_unreal | `profile`、`type_name_prefix` | 默认 unreal，可选 sdk。预览类型与唯一键查询，行由调用方提供。 |
 | cpp_unreal | `support`、`api_macro`、`blueprint_category`、`namespace`、`type_name_prefix`、`blueprint_unsigned_policy` | 默认 containers。blueprint 要求 api_macro，不使用命名空间。 |
-| java | `package`、`root_class_name`、`game_data_class_name`、`lazy_class_name`、`access_modifier`、`emit_final`、`runtime_interface`、`runtime_interface_emit`、`runtime_package`、`emit_runtime_adapters`、`type_mappings` | 指定包名、类名、访问级别和 Adapter。 |
+| java | `package`、`root_class_name`、`game_data_class_name`、`lazy_class_name`、`access_modifier`、`emit_final`、`runtime_interface`、`runtime_interface_emit`、`runtime_package`、`emit_runtime_adapters`、`runtime_adapter_formats`、`type_mappings` | 指定包名、类名、访问级别和 Adapter。启用适配器后可[按格式选择 Java 依赖](06-export-cli.md#java-读取器选择)。 |
 | csharp | `profile`、`namespace`、`nullable`、`access_modifier`、`class_name`、`lazy_class_name`、`emit_partial`、`runtime_interface`、`runtime_interface_emit`、`runtime_namespace`、`emit_runtime_adapters`、`type_mappings`、`using` | 默认 dotnet，可选 unity 或 godot。nullable 和 emit_partial 默认开启。 |
 | typescript | `profile`、`readonly_fields`、`runtime_interface_emit`、`cocos_import`、`uint_policy` | 默认 standard，可选 cocos_creator。readonly_fields 只影响静态类型。 |
 | gdscript | `unsigned_64_policy`、`enum_policy`、`optional_policy`、`builtin_policy` | 见下节和 [Godot 接入](../Manual/runtime-integration.md#godot-gdscript)。 |

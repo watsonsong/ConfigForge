@@ -343,6 +343,10 @@ In `demo-java/reader/RuntimeCheck.java`, `checkRuntime` verifies that Iron Ore h
 
 Repeat the checks through `checkLazyRuntime` to see when each table opens. The same tests run against JSON, MessagePack and binary files. Keep the generated package name `referencegame.config` when moving these files into an IDE.
 
+#### Select Java readers
+
+For Java and Kotlin/JVM, set `emit_runtime_adapters = true` and `runtime_adapter_formats = ["bin"]` under `[targets.exports.java]`. Compile the generated file with only `runtime/java/binary_reader/src`. For `json` and `messagepack`, add the corresponding `json_reader/src` and `messagepack_reader/src` roots. Select one or more distinct formats, or omit the list to keep all three. Remove the list when adapters are disabled. Export the data separately. The bundled examples use all three adapters, so remove unused calls when adapting them.
+
 ### Kotlin/JVM
 
 Use `type = "java"`, a JDK 11+ with matching `java` and `javac`, and `kotlinc` on PATH. Run from the extracted examples directory.
@@ -353,7 +357,7 @@ Expect `PASS kotlin`. Open `demo-kotlin/reader/KotlinCheck.kt`. It imports `Refe
 
 {{kotlinRead}}
 
-In a Kotlin/JVM Gradle module, register the generated Java directory and all three reader source roots in `sourceSets.main.java`. With `emit_runtime_adapters = true` even a binary-only consumer needs all three at compile time. Put Kotlin in `app/src/main/kotlin`. Make both `compileKotlin` and `compileJava` depend on export and target JVM 11. Point the loader at the matching directory under `out/client_data` (`binary`, `json` or `msgpack`). Android assets and multiplatform common code are outside this example.
+In a Kotlin/JVM Gradle module, register the generated Java directory and the selected reader source roots in `sourceSets.main.java`. Put Kotlin in `app/src/main/kotlin`. Make both `compileKotlin` and `compileJava` depend on export and target JVM 11. Point the loader at the matching directory under `out/client_data` (`binary`, `json` or `msgpack`). Android assets and multiplatform common code are outside this example.
 
 ### Pick a target for your game
 

@@ -45,6 +45,8 @@ jobs:
           kotlinc -version 2>&1 | grep -F 'kotlinc-jvm 2.1.21'
           cargo build --locked
           python3 tools/agent_work.py run -- python3 tools/distribution/check_kotlin.py target/debug/config-forge
+      - name: Compile and measure each JVM reader in isolation
+        run: python3 tools/agent_work.py run -- python3 tools/jvm_acceptance/run.py
 
   go-runtime:
     strategy:

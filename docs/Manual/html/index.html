@@ -2857,8 +2857,8 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 </tr>
 <tr>
 <td>java</td>
-<td><code>package</code>、<code>root_class_name</code>、<code>game_data_class_name</code>、<code>lazy_class_name</code>、<code>access_modifier</code>、<code>emit_final</code>、<code>runtime_interface</code>、<code>runtime_interface_emit</code>、<code>runtime_package</code>、<code>emit_runtime_adapters</code>、<code>type_mappings</code></td>
-<td>指定包名、类名、访问级别和 Adapter。</td>
+<td><code>package</code>、<code>root_class_name</code>、<code>game_data_class_name</code>、<code>lazy_class_name</code>、<code>access_modifier</code>、<code>emit_final</code>、<code>runtime_interface</code>、<code>runtime_interface_emit</code>、<code>runtime_package</code>、<code>emit_runtime_adapters</code>、<code>runtime_adapter_formats</code>、<code>type_mappings</code></td>
+<td>指定包名、类名、访问级别和 Adapter。启用适配器后可<a href="#design-6-java-读取器选择">按格式选择 Java 依赖</a>。</td>
 </tr>
 <tr>
 <td>csharp</td>
@@ -8153,7 +8153,7 @@ Generated at: 2026-06-07T12:34:56Z</code></pre>
 </tr>
 <tr>
 <td><code>[targets.exports.java]</code></td>
-<td><code>package</code> / <code>root_class_name</code> / <code>game_data_class_name</code> / <code>lazy_class_name</code> / <code>access_modifier</code> / <code>emit_final</code></td>
+<td><code>package</code> / <code>root_class_name</code> / <code>game_data_class_name</code> / <code>lazy_class_name</code> / <code>access_modifier</code> / <code>emit_final</code> / <code>emit_runtime_adapters</code> / <code>runtime_adapter_formats</code></td>
 <td>Java 单文件生成器配置。<code>package</code> 可覆盖通用 <code>namespace</code>；<code>root_class_name</code> 必须与 <code>.java</code> 文件名 stem 一致；<code>game_data_class_name</code> 与 <code>lazy_class_name</code> 覆盖 nested eager / lazy facade 名称；<code>access_modifier</code> 允许 <code>public</code> / <code>package</code>；<code>emit_final</code> 控制 generated nested 类型是否声明为 <code>final</code>。</td>
 </tr>
 <tr>
@@ -8230,6 +8230,9 @@ Generated at: 2026-06-07T12:34:56Z</code></pre>
 <li>同作用域生成名冲突检查；</li>
 <li>输出路径冲突检查。</li>
 </ol>
+<h4 id="design-6-java-读取器选择">Java 读取器选择</h4>
+<p>Java 和 Kotlin/JVM 共用 <code>[targets.exports.java]</code>。默认关闭 <code>emit_runtime_adapters</code>，用户自行实现 loader。设为 <code>true</code> 且省略 <code>runtime_adapter_formats</code> 时保留三套适配器。指定列表时只生成所选格式的 loader 和 reader 适配器，顺序固定为 json、messagepack、bin。列表必须非空、无重复且只含这三个小写名称，未开启适配器时不接受列表。</p>
+<p>该选项仅控制 Java 代码中的静态依赖，数据仍由独立导出任务生成。只导出代码也可选择格式。标准示例继续使用三种格式。见<a href="#runtime-java-加载数据并查询关联">Java 与 Kotlin 接入</a>。</p>
 <h2 id="design-6-62-data-export-format">6.2 Data Export Format</h2>
 <p>当前支持以下 runtime data export type：</p>
 <table>
@@ -10082,6 +10085,18 @@ cfg::GameData data = cfg::GameData::<span class="hljs-built_in">Load</span>(load
 <pre class="syntax"><code class="language-java">ReferenceGameConfig.<span class="hljs-type">GameData</span> <span class="hljs-variable">data</span> <span class="hljs-operator">=</span> ReferenceGameConfig.GameData.load(loader);
 check(data.getItems().getById(<span class="hljs-number">2001</span>).rarity(data).getRarityId() == <span class="hljs-number">2</span>, label + <span class="hljs-string">&quot;: item rarity relation failed&quot;</span>);
 check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()[<span class="hljs-number">1</span>].lookupItemId(data) == data.getItems().getById(<span class="hljs-number">2002</span>), label + <span class="hljs-string">&quot;: struct list lookup failed&quot;</span>);</code></pre>
+<h3 id="runtime-只编译需要的读取器">只编译需要的读取器</h3>
+<p>Java 与 Kotlin/JVM 共用这项设置。下面是只读 bin 的完整导出任务，放在已有目标下。保留相同目标的 bin 数据导出任务。</p>
+<pre class="syntax"><code class="language-toml"><span class="hljs-section">[[targets.exports]]</span>
+<span class="hljs-attr">type</span> = <span class="hljs-string">&quot;java&quot;</span>
+<span class="hljs-attr">output</span> = <span class="hljs-string">&quot;out/client_code/java&quot;</span>
+<span class="hljs-attr">file_name</span> = <span class="hljs-string">&quot;ReferenceGameConfig&quot;</span>
+
+<span class="hljs-section">[targets.exports.java]</span>
+<span class="hljs-attr">package</span> = <span class="hljs-string">&quot;referencegame.config&quot;</span>
+<span class="hljs-attr">emit_runtime_adapters</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">runtime_adapter_formats</span> = [<span class="hljs-string">&quot;bin&quot;</span>]</code></pre>
+<p>将生成的 Java 文件和 <code>runtime/java/binary_reader/src</code> 加入编译，使用 <code>ReferenceGameConfig.ConfigForgeBinaryRuntimeDataLoaderAdapter</code>。JSON 选择 <code>json</code> 和 <code>json_reader/src</code>，MessagePack 选择 <code>messagepack</code> 和 <code>messagepack_reader/src</code>。多选时带齐所选源码。省略列表保留全部三套，关闭适配器时去掉列表。标准示例会调用三种格式，裁剪时也要移除业务代码中未选的适配器调用。</p>
 <h2 id="runtime-kotlinjvm">Kotlin/JVM</h2>
 <p>使用 <code>type = &quot;java&quot;</code>。准备同一套 JDK 11+ 的 <code>javac</code> 和 <code>java</code>，将 Kotlin 编译器 <code>kotlinc</code> 加入 PATH。在示例包根目录运行。</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py kotlin <span class="hljs-attr">--output</span> demo-kotlin</code></pre>
@@ -10091,7 +10106,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 check(ore.name == <span class="hljs-string">&quot;Iron Ore&quot;</span> &amp;&amp; ore.rarity(<span class="hljs-keyword">data</span>).rarityId == <span class="hljs-number">2L</span>)
 <span class="hljs-keyword">val</span> absent: C.ItemsRow? = <span class="hljs-keyword">data</span>.items.getById(-<span class="hljs-number">1L</span>)
 check(absent == <span class="hljs-literal">null</span>)</code></pre>
-<p>在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和三套 Java 读取器的源码根加入 <code>sourceSets.main.java</code>，业务代码放在 <code>app/src/main/kotlin</code>。标准工程启用 <code>emit_runtime_adapters = true</code>，只读 bin 也要编译全部三套。让 <code>compileKotlin</code> 和 <code>compileJava</code> 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 <code>out/client_data/binary</code>、<code>json</code> 或 <code>msgpack</code> 目录。Android 包内资源和跨平台公共代码未覆盖。</p>
+<p>在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和所选 Java 读取器的源码根加入 <code>sourceSets.main.java</code>，业务代码放在 <code>app/src/main/kotlin</code>。标准工程默认编译三套，单格式项目可<a href="#runtime-只编译需要的读取器">按需选择</a>。让 <code>compileKotlin</code> 和 <code>compileJava</code> 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 <code>out/client_data/binary</code>、<code>json</code> 或 <code>msgpack</code> 目录。Android 包内资源和跨平台公共代码未覆盖。</p>
 <h2 id="runtime-rust-背包示例">Rust 背包示例</h2>
 <p>准备 Rust 1.85+ 和 Cargo，执行 <code>python3 cases/run.py inventory --output demo-inventory</code>。示例加载道具 2001 和 3001，验证分堆和容量，成功时输出 <code>PASS inventory</code>。</p>
 <p>接入索引前先查<a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a>，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。</p>
@@ -13264,6 +13279,12 @@ check(absent == <span class="hljs-literal">null</span>)</code></pre>
 <tr>
 <td><code>root_class_name</code></td>
 <td>string</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>runtime_adapter_formats</code></td>
+<td>[json / messagepack / bin]</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -18654,6 +18675,7 @@ cfg::GameData data = cfg::GameData::<span class="hljs-built_in">Load</span>(load
 check(data.getItems().getById(<span class="hljs-number">2001</span>).rarity(data).getRarityId() == <span class="hljs-number">2</span>, label + <span class="hljs-string">&quot;: item rarity relation failed&quot;</span>);
 check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()[<span class="hljs-number">1</span>].lookupItemId(data) == data.getItems().getById(<span class="hljs-number">2002</span>), label + <span class="hljs-string">&quot;: struct list lookup failed&quot;</span>);</code></pre>
 <p>Repeat the checks through <code>checkLazyRuntime</code> to see when each table opens. The same tests run against JSON, MessagePack and binary files. Keep the generated package name <code>referencegame.config</code> when moving these files into an IDE.</p>
+<h4 id="en-runtime-select-java-readers">Select Java readers</h4><p>For Java and Kotlin/JVM, set <code>emit_runtime_adapters = true</code> and <code>runtime_adapter_formats = [&quot;bin&quot;]</code> under <code>[targets.exports.java]</code>. Compile the generated file with only <code>runtime/java/binary_reader/src</code>. For <code>json</code> and <code>messagepack</code>, add the corresponding <code>json_reader/src</code> and <code>messagepack_reader/src</code> roots. Select one or more distinct formats, or omit the list to keep all three. Remove the list when adapters are disabled. Export the data separately. The bundled examples use all three adapters, so remove unused calls when adapting them.</p>
 <h3 id="en-runtime-kotlinjvm">Kotlin/JVM</h3><p>Use <code>type = &quot;java&quot;</code>, a JDK 11+ with matching <code>java</code> and <code>javac</code>, and <code>kotlinc</code> on PATH. Run from the extracted examples directory.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">python3</span> cases/run.py kotlin <span class="hljs-attr">--output</span> demo-kotlin</code></pre>
 <p>Expect <code>PASS kotlin</code>. Open <code>demo-kotlin/reader/KotlinCheck.kt</code>. It imports <code>ReferenceGameConfig</code> as <code>C</code> and reads bin, JSON and MessagePack using the same Java classes. A missing unique key returns null. Use <code>?.</code> or a nullable type, and <code>checkNotNull</code> for required rows.</p>
@@ -18662,7 +18684,7 @@ check(data.getQuests().getById(<span class="hljs-number">5002</span>).getCosts()
 check(ore.name == <span class="hljs-string">&quot;Iron Ore&quot;</span> &amp;&amp; ore.rarity(<span class="hljs-keyword">data</span>).rarityId == <span class="hljs-number">2L</span>)
 <span class="hljs-keyword">val</span> absent: C.ItemsRow? = <span class="hljs-keyword">data</span>.items.getById(-<span class="hljs-number">1L</span>)
 check(absent == <span class="hljs-literal">null</span>)</code></pre>
-<p>In a Kotlin/JVM Gradle module, register the generated Java directory and all three reader source roots in <code>sourceSets.main.java</code>. With <code>emit_runtime_adapters = true</code> even a binary-only consumer needs all three at compile time. Put Kotlin in <code>app/src/main/kotlin</code>. Make both <code>compileKotlin</code> and <code>compileJava</code> depend on export and target JVM 11. Point the loader at the matching directory under <code>out/client_data</code> (<code>binary</code>, <code>json</code> or <code>msgpack</code>). Android assets and multiplatform common code are outside this example.</p>
+<p>In a Kotlin/JVM Gradle module, register the generated Java directory and the selected reader source roots in <code>sourceSets.main.java</code>. Put Kotlin in <code>app/src/main/kotlin</code>. Make both <code>compileKotlin</code> and <code>compileJava</code> depend on export and target JVM 11. Point the loader at the matching directory under <code>out/client_data</code> (<code>binary</code>, <code>json</code> or <code>msgpack</code>). Android assets and multiplatform common code are outside this example.</p>
 <h3 id="en-runtime-pick-a-target-for-your-game">Pick a target for your game</h3><p>To generate files without running a harness, run this command from the examples root.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client</code></pre>
 <table>
@@ -20862,6 +20884,12 @@ check(absent == <span class="hljs-literal">null</span>)</code></pre>
 <tr>
 <td><code>root_class_name</code></td>
 <td>string</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>runtime_adapter_formats</code></td>
+<td>[json / messagepack / bin]</td>
 <td>—</td>
 <td>—</td>
 </tr>

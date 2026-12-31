@@ -990,3 +990,62 @@ fn sink_matches_reference_files() {
         assert_eq!(actual, hash, "{name}");
     }
 }
+
+#[test]
+fn java_adapter_selection_filters_both_reader_and_loader() {
+    let meta = linked_fixture();
+    let mut input = input_for(&meta, LANGUAGE);
+    for (formats, expected) in [
+        ("['bin']", [false, false, true]),
+        ("['messagepack','json']", [true, true, false]),
+    ] {
+        let config = format!("emit_runtime_adapters=true\nruntime_adapter_formats={formats}");
+        input
+            .target
+            .options
+            .language_options
+            .insert(LANGUAGE.into(), toml::from_str(&config).unwrap());
+        let files = JavaCodeGenerator.test_files(&input).unwrap();
+        let code = &files[0].content;
+        for ((name, module), enabled) in [
+            ("Json", "json"),
+            ("MessagePack", "messagepack"),
+            ("Binary", "binary"),
+        ]
+        .into_iter()
+        .zip(expected)
+        {
+            for part in ["Loader", "Reader"] {
+                assert_eq!(
+                    code.contains(&format!("ConfigForge{name}RuntimeData{part}Adapter")),
+                    enabled
+                );
+            }
+            assert_eq!(
+                code.contains(&format!("configforge.runtime.{module}.")),
+                enabled
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_invalid_java_adapter_selection() {
+    let meta = linked_fixture();
+    for (enabled, formats) in [
+        (false, "['bin']"),
+        (true, "[]"),
+        (true, "['bin','bin']"),
+        (true, "['binary']"),
+    ] {
+        let mut input = input_for(&meta, LANGUAGE);
+        let config = format!("emit_runtime_adapters={enabled}\nruntime_adapter_formats={formats}");
+        input
+            .target
+            .options
+            .language_options
+            .insert(LANGUAGE.into(), toml::from_str(&config).unwrap());
+        let error = expect_single_diagnostic(JavaCodeGenerator.test_files(&input).unwrap_err());
+        assert!(error.message.contains("runtime_adapter_formats"));
+    }
+}

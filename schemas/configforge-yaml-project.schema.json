@@ -1722,6 +1722,18 @@
         },
         "java": {
           "additionalProperties": false,
+          "dependencies": {
+            "runtime_adapter_formats": {
+              "properties": {
+                "emit_runtime_adapters": {
+                  "const": true
+                }
+              },
+              "required": [
+                "emit_runtime_adapters"
+              ]
+            }
+          },
           "properties": {
             "access_modifier": {
               "type": "string"
@@ -1743,6 +1755,19 @@
             },
             "root_class_name": {
               "type": "string"
+            },
+            "runtime_adapter_formats": {
+              "items": {
+                "enum": [
+                  "json",
+                  "messagepack",
+                  "bin"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
             },
             "runtime_interface": {
               "enum": [

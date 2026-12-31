@@ -2544,8 +2544,8 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 </tr>
 <tr>
 <td>java</td>
-<td><code>package</code>、<code>root_class_name</code>、<code>game_data_class_name</code>、<code>lazy_class_name</code>、<code>access_modifier</code>、<code>emit_final</code>、<code>runtime_interface</code>、<code>runtime_interface_emit</code>、<code>runtime_package</code>、<code>emit_runtime_adapters</code>、<code>type_mappings</code></td>
-<td>指定包名、类名、访问级别和 Adapter。</td>
+<td><code>package</code>、<code>root_class_name</code>、<code>game_data_class_name</code>、<code>lazy_class_name</code>、<code>access_modifier</code>、<code>emit_final</code>、<code>runtime_interface</code>、<code>runtime_interface_emit</code>、<code>runtime_package</code>、<code>emit_runtime_adapters</code>、<code>runtime_adapter_formats</code>、<code>type_mappings</code></td>
+<td>指定包名、类名、访问级别和 Adapter。启用适配器后可<a href="#design-6-java-读取器选择">按格式选择 Java 依赖</a>。</td>
 </tr>
 <tr>
 <td>csharp</td>
@@ -5275,7 +5275,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 </tr>
 <tr>
 <td><code>[targets.exports.java]</code></td>
-<td><code>package</code> / <code>root_class_name</code> / <code>game_data_class_name</code> / <code>lazy_class_name</code> / <code>access_modifier</code> / <code>emit_final</code></td>
+<td><code>package</code> / <code>root_class_name</code> / <code>game_data_class_name</code> / <code>lazy_class_name</code> / <code>access_modifier</code> / <code>emit_final</code> / <code>emit_runtime_adapters</code> / <code>runtime_adapter_formats</code></td>
 <td>Java 单文件生成器配置。<code>package</code> 可覆盖通用 <code>namespace</code>；<code>root_class_name</code> 必须与 <code>.java</code> 文件名 stem 一致；<code>game_data_class_name</code> 与 <code>lazy_class_name</code> 覆盖 nested eager / lazy facade 名称；<code>access_modifier</code> 允许 <code>public</code> / <code>package</code>；<code>emit_final</code> 控制 generated nested 类型是否声明为 <code>final</code>。</td>
 </tr>
 <tr>
@@ -5352,6 +5352,9 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <li>同作用域生成名冲突检查；</li>
 <li>输出路径冲突检查。</li>
 </ol>
+<h4 id="design-6-java-读取器选择">Java 读取器选择</h4>
+<p>Java 和 Kotlin/JVM 共用 <code>[targets.exports.java]</code>。默认关闭 <code>emit_runtime_adapters</code>，用户自行实现 loader。设为 <code>true</code> 且省略 <code>runtime_adapter_formats</code> 时保留三套适配器。指定列表时只生成所选格式的 loader 和 reader 适配器，顺序固定为 json、messagepack、bin。列表必须非空、无重复且只含这三个小写名称，未开启适配器时不接受列表。</p>
+<p>该选项仅控制 Java 代码中的静态依赖，数据仍由独立导出任务生成。只导出代码也可选择格式。标准示例继续使用三种格式。见<a href="../../Manual/runtime-integration.md#java-加载数据并查询关联">Java 与 Kotlin 接入</a>。</p>
 <h2 id="design-6-62-data-export-format">6.2 Data Export Format</h2>
 <p>当前支持以下 runtime data export type：</p>
 <table>

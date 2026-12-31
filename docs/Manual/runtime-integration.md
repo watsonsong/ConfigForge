@@ -155,6 +155,24 @@ python3 cases/run.py java --output demo-java
 
 <!-- java-reader -->
 
+### 只编译需要的读取器
+
+Java 与 Kotlin/JVM 共用这项设置。下面是只读 bin 的完整导出任务，放在已有目标下。保留相同目标的 bin 数据导出任务。
+
+```toml
+[[targets.exports]]
+type = "java"
+output = "out/client_code/java"
+file_name = "ReferenceGameConfig"
+
+[targets.exports.java]
+package = "referencegame.config"
+emit_runtime_adapters = true
+runtime_adapter_formats = ["bin"]
+```
+
+将生成的 Java 文件和 `runtime/java/binary_reader/src` 加入编译，使用 `ReferenceGameConfig.ConfigForgeBinaryRuntimeDataLoaderAdapter`。JSON 选择 `json` 和 `json_reader/src`，MessagePack 选择 `messagepack` 和 `messagepack_reader/src`。多选时带齐所选源码。省略列表保留全部三套，关闭适配器时去掉列表。标准示例会调用三种格式，裁剪时也要移除业务代码中未选的适配器调用。
+
 ## Kotlin/JVM
 
 使用 `type = "java"`。准备同一套 JDK 11+ 的 `javac` 和 `java`，将 Kotlin 编译器 `kotlinc` 加入 PATH。在示例包根目录运行。
@@ -167,7 +185,7 @@ python3 cases/run.py kotlin --output demo-kotlin
 
 <!-- kotlin-reader -->
 
-在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和三套 Java 读取器的源码根加入 `sourceSets.main.java`，业务代码放在 `app/src/main/kotlin`。标准工程启用 `emit_runtime_adapters = true`，只读 bin 也要编译全部三套。让 `compileKotlin` 和 `compileJava` 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 `out/client_data/binary`、`json` 或 `msgpack` 目录。Android 包内资源和跨平台公共代码未覆盖。
+在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和所选 Java 读取器的源码根加入 `sourceSets.main.java`，业务代码放在 `app/src/main/kotlin`。标准工程默认编译三套，单格式项目可[按需选择](#只编译需要的读取器)。让 `compileKotlin` 和 `compileJava` 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 `out/client_data/binary`、`json` 或 `msgpack` 目录。Android 包内资源和跨平台公共代码未覆盖。
 
 ## Rust 背包示例
 

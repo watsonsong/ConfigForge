@@ -179,7 +179,7 @@ fn render_java_code(
     render_builtin_value_types(content, options);
     render_runtime_contract(content, &model.enums, &names)?;
     if options.emit_runtime_adapters {
-        render_standard_runtime_adapters(content);
+        render_standard_runtime_adapters(content, options.runtime_adapter_formats.as_deref());
     }
     render_java_types(content, &model, &names, options, &input.target.options.i18n)?;
     render_game_data_access_interface(content, &model, &names)?;
