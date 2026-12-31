@@ -58,6 +58,15 @@
 
 [接入手册](../Manual/runtime-integration.md#go) · [验证记录](../Tech/go-plan.md) · [生成器与 Runtime](../Implementation/09n-codegen-go-backend.md)
 
+## Unreal AngelScript 规划
+
+**P0 原型，尚未提供正式生成器。** [公共读表逻辑](../Tech/angelscript-plan.md#p0-原型验证)已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 [Hazelight 的 UnrealEngine-Angelscript](https://angelscript.hazelight.se/)，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。
+
+- **独立脚本**　生成强类型 `.as` 代码，配套脚本运行时直接读取配置、创建索引并查询。项目无需编译 ConfigForge C++ 产物。
+- **C++ 绑定**　由 [Unreal C++ 后端](../Implementation/09j-codegen-cpp-unreal-backend.md)额外生成脚本可见的只读接口。C++ 持有数据和索引，脚本沿用宿主已加载的实例。
+
+首版建议共用现有客户端 JSON，以同一组实际查询验证两条路径。配置名称、首版范围、引擎验证和工期见[双目标开发计划](../Tech/angelscript-plan.md)。现有 `cpp_unreal` 默认行为保持不变。
+
 ## 性能测量与公开展示
 
 [独立 Criterion 工程](../../tools/microbench/Cargo.toml)已覆盖解析、编码、完整校验和规则组合。日常性能对照运行解析与编码，校验两组按需运行。微基准用来定位 CPU 热点。Excel 导出时间包含进程启动和写盘，真实游戏工程再按平台分别看首次构建、零变更和单字段修改。判定提速时同一场景的墙钟中位数与 P90 应同时下降。

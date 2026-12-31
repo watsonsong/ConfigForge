@@ -1,0 +1,114 @@
+# Unreal AngelScript 双目标开发计划
+
+[产品范围](../Design/README.md#unreal-angelscript-规划) · [新语言接入](../Implementation/09h-codegen-generator-api-and-tests.md) · [读取契约](../Implementation/09a-codegen-runtime-reader-contract.md) · [Unreal C++ 后端](../Implementation/09j-codegen-cpp-unreal-backend.md)
+
+**已确认的方向**　面向 Unreal / Hazelight AngelScript，优先让生成的 `.as` 独立读表，同时保留由 C++ 读表、AngelScript 查询的选择。两个目标可以分别构建、验收和启用。以下配置和接口都是提案，当前 CLI 尚不接受。
+
+## P0 原型验证
+
+**公共脚本已在标准虚拟机跑通，UE-AS 待验证。** [最小表](../../tests/fixtures/angelscript/ConfigForge.toml)用现有 CLI 导出 JSON。以下为手写实验，尚未注册新的导出类型。标准 AngelScript 可作为独立测试宿主，是否正式支持通用宿主仍待决定。
+
+| 可复用部分 | 已验证的边界 |
+| --- | --- |
+| [公共脚本](../../tests/fixtures/angelscript/Probe.as) | 标准 SDK 直接编译原文件。行解析、十进制范围检查、重复 ID 拒绝、查询和失败后重试均通过。当前按固定字段顺序读取，只接受未转义名称和非负价格，线性查询用于小样。 |
+| [查询断言](../../tests/fixtures/angelscript/Queries.as) | 标准 SDK、UE 纯脚本和 UE 原生绑定使用同一文件。验证中文名称、最大 uint32、价格 9007199254740993 和未命中清空。 |
+| [标准 SDK](../../tests/fixtures/angelscript/Sdk.as) | [独立入口](../../tests/fixtures/angelscript/Standalone.as)用 SDK 文件、字符串和数组扩展直接读文件。两次导出价格 5 → 6、缺文件、修改副本、两类溢出、重复键、非法数字、错误类型和缺必填字段均已通过。 |
+| [UE 纯脚本](../../tests/fixtures/angelscript/Unreal.as) | [测试入口](../../tests/fixtures/angelscript/Probe_Test.as)的路径、文件签名及 UE 对公共脚本引用语法的支持待验证。纯脚本目录无项目 C++ 文件。 |
+| [原生接口](../../tests/fixtures/angelscript/ProbeBridge.h) | 在临时扩展的 C++17 shim 上用手工填充的原生行验证未绑定、宽整数、复制和宿主释放。尚未执行 UHT、[脚本调用](../../tests/fixtures/angelscript/Native.as)或实际原生 JSON 加载。 |
+
+### 复跑
+
+本地使用 macOS arm64、ConfigForge 0.1.0 和 [AngelScript 2.38.0 源码镜像](https://github.com/codecat/angelscript-mirror/tree/c81df254037524b18cd41a57805cfec76acd05bf/sdk/samples/asrun)的 asrun。使用带 scriptfile 和 scriptarray 的 SDK 示例程序。先准备本地 CLI，再从仓库根目录执行[测试驱动](../../tools/angelscript_probe.py)。可用 `--cli` 指定其他构建。标准测试只需前两条命令。
+
+```sh
+cargo build --locked --bin config-forge
+python3 tools/agent_work.py run -- python3 tools/angelscript_probe.py --asrun /path/to/asrun
+python3 tools/angelscript_probe.py --stage-ue target/probe-as
+python3 tools/angelscript_probe.py --stage-native target/probe-native
+```
+
+后两条只导出到新目录，已有目录会拒绝写入。两份 Content 和 Queries.as 已逐字节核对。未来分别在两份工程中部署 Script 与 Content，将 Probe 数据目录加入打包。A 运行 Test_ConfigForgeItems。B 把 Source 文件放到已有模块中，由宿主加载数据、持有实例、绑定 UProbeBridge 并调用 CheckNativeProbe。两个工程还需单独验证打包程序读回。
+
+## 项目如何选
+
+| 目标 | 适用场景 | 部署内容 | 谁负责读取和索引 |
+| --- | --- | --- | --- |
+| A · 独立脚本 | 玩法主要写在脚本中，希望增删字段时无需重编游戏 C++ | 生成的 `.as`、同版纯脚本运行时、JSON | 脚本调用引擎已有接口读文件，在脚本内解码、校验并建索引 |
+| B · C++ 绑定 | 原生模块已加载配置，脚本需要查询同一份数据 | 原有 Unreal C++ 代码和项目加载器、额外生成的反射接口、JSON | 宿主持有一份 `FGameData`，脚本调用只读接口，无需 A 的运行时 |
+
+建议先在[标准工程](../../tests/fixtures/standard_project/ConfigForge.toml)用两个具名目标联调。分别选择 `--target client_as` 或 `--target client_cpp_as`，也能在一次构建中重复指定 `--target`。两份 JSON 分目录输出便于对照，实际部署只需所选目标的一份数据。
+
+```toml
+[[targets]]
+name = "client_as"
+tags = ["client"]
+
+[[targets.exports]]
+type = "angelscript_unreal"
+file_name = "GameConfig"
+output = "out/as/Script"
+
+[[targets.exports]]
+type = "json"
+output = "out/as/Content"
+
+[[targets]]
+name = "client_cpp_as"
+tags = ["client"]
+
+[[targets.exports]]
+type = "cpp_unreal"
+file_name = "GameConfig"
+namespace = "GameConfig"
+output = "out/cpp_as/Source"
+
+[targets.exports.cpp_unreal]
+support = "containers"
+api_macro = "GAMECONFIG_API"
+angelscript = true
+
+[[targets.exports]]
+type = "json"
+output = "out/cpp_as/Content"
+```
+
+A 建议独立注册生成器。B 建议在现有任务上显式开启绑定，沿用其命名和类型信息，避免另一个任务依赖 C++ 文件先落盘。关闭绑定时保留原有文件名、字节与依赖。首版仅为 B 验证 `containers` 组合，其他组合给出配置诊断。已有 `client` 目标的项目可直接选择对应的代码任务，保留原有 JSON 任务和标签。构建两套产物用于比较时，分别在干净工程中运行，避免同名类型冲突或重复加载。
+
+### 已核对的导出基线
+
+在 `b8ab34f` 工作区用本地 CLI 0.1.0 和临时工程副本演练。去掉上例中尚未实现的 `angelscript_unreal` 任务和 `angelscript = true`，保留两份 JSON 任务与 B 的原生代码任务。同时选择两个目标，预演和实际导出均成功。标准工程两份输出的 10 个 JSON 文件逐字节一致，另一个实际项目的 20 个 JSON 文件也逐字节一致。单独复测标准工程现有 `client`，铁矿石价格从 5 改为 6 后，JSON 值随之更新，原生 `.h` 和 `.cpp` 内容未变。尚未执行 UE-AS 编译或打包测试。
+
+## 开发顺序与工期
+
+按一名熟悉 Rust、UE 和 AngelScript 的开发者估算，假定已有能构建和打包的 UE-AS 分支及可接入的 C++ 加载器。包含每阶段测试和说明，另计引擎环境准备、补建生产加载器、业务迁移和发布等待。P0 完成后按实测修订。
+
+| 阶段 | 前置 | 人日 | 可验收的交付 |
+| --- | --- | ---: | --- |
+| P0 验证两条路径 | 无 | 2–3 | 固定引擎、插件提交和平台。用手写小样从打包内容读一张表，再用同一条脚本断言访问 C++ 行。分别记录通过和阻塞项。 |
+| P1 定义查询与导出 | P0 的类型实验 | 2–3 | 敲定查询签名、数值范围和错误语义。接通 A 的生成器、选项、命名、产物规划、Schema、编辑器提示和 doctor。无 UE、无数据文件时可执行仅代码任务。 |
+| P2 独立脚本读表 | P1 | 4–6 | 交付脚本 JSON 读取器、生成的行和单例类型、枚举、列表、结构体、可选字段及片段。全量加载后按 ID 查到价格，坏数据可定位和重试。移除生成的 C++ 后仍能运行。 |
+| P3 独立脚本试用 | P2 | 3–4 | 补齐复合唯一键、普通分组和基础正向关联。用实际生成物完成下文查询、改价、负例、PIE 和打包读回。A 可单独交付试用。 |
+| P4 生成 C++ 绑定 | P0 的 B 原型、P1 的查询约定 | 4–6 | 在现有 C++ 生成器上增加开关和反射文件，完成 UHT、编译、脚本自动绑定与实例接入。宿主只加载一次，禁用 A 仍能查表。 |
+| P5 对照两条路径 | P3、P4 | 2–3 | 用同一批 JSON、同一组脚本断言核对结果。覆盖宿主销毁、实例替换、旧工程回归及 B 的打包读回。 |
+| P6 分发与回归 | P5 | 3–5 | 提供两份最小示例、运行时包、双语接入和升级说明。在干净工程复验导出、部署、打包、回退，记录加载和查询开销。 |
+
+**A 试用累计 11–16 人日，B 接入和对照再加 6–9 人日，含分发共 20–30 人日。** 开发顺序优先 A。P1 确定接口后，B 可独立推进。某条路径验证受阻时，另一条单独记录结果和交付范围。
+
+## P0 先排除的风险
+
+1. **脚本能否独立从包内读表。** [安装说明](https://angelscript.hazelight.se/getting-started/installation/)要求配套引擎源码。按[公开 API 索引](https://angelscript.hazelight.se/api/menu/classes.js)先核对目标分支的 `FFileHelper`、`FJsonObject`、`FJsonValue` 绑定。在 PIE 和打包程序中分别读取含中文、数组、缺失字段的 JSON，测试缺文件与错误类型。记录实际可调用的签名和资源打包规则。若缺 JSON 解析接口，评估纯脚本解析器。若只能由宿主传入文本，单列为“内存解析已验证”，继续解决包内读取，不能把调用项目 C++ 加载器算作 A 通过。
+2. **脚本拿到什么值。** 用[脚本结构体与引用](https://angelscript.hazelight.se/scripting/structs-refs/)验证候选调用 `Data.TryGetItemsById(Id, OutItem)`。两条路径允许不同的加载入口。查询返回命中标志和行副本，未命中清空输出，修改副本不影响下次读取。缺失通过存在标志表达，分别验证缺失、零、false 和空列表。先测 `uint32` 键、64 位整数、数组和结构体的完整往返，再定两边共同可表示的类型。
+3. **C++ 如何暴露给脚本。** 按[自动绑定规则](https://angelscript.hazelight.se/cpp-bindings/automatic-bindings/)试验独立的全局反射类型、脚本可调函数和只读字段。现有 [Blueprint 选项](../../src/generator/cpp_unreal/mod.rs)禁止 namespace，[字段生成](../../src/generator/cpp_unreal/types.rs)只为必填字段生成反射属性。B 应保留原生命名空间，单独给反射类型加前缀，验证脚本可见名称、无符号数和可选片段。宿主显式提供实例，接口只在调用期间访问有效数据，禁止跨重载持有行指针。
+
+## 共用的验收用例
+
+- **真实查询。** 以[任务 5001](../../tests/fixtures/standard_project/data/quests.csv)的第一笔消耗查到[铁矿石 2001](../../tests/fixtures/standard_project/data/materials.csv)，断言价格 5、堆叠上限 999、品质 ID 2。再验证复合键、分组、单例、未命中、可选关联和无片段的行。A 与 B 复用相同的查询断言，只替换准备数据的代码。
+- **只改数值。** 在临时副本把价格改为 6，重新导出。核对两边各自的生成代码保持不变，重新加载后返回 6。增加字段另测重新生成和编译。首版不承诺进程内热更新。
+- **读错数据。** 集合读 `rows`，单例读根对象。按[现有载荷](../../src/data_artifact/payload.rs)处理字符串形式的整数和布尔值。用[整数夹具](../../tests/fixtures/integer_widths/)覆盖 2³²−1、2⁵³±1、64 位边界和越界。检查 [C++ 读取代码](../../src/generator/cpp_unreal/reader.rs)的窄化与字符串转换。无法无损表达时明确拒绝，禁止静默截断。坏枚举、缺必填字段和重复唯一键须报告表与字段或键，加载失败不发布半套数据。
+- **目标隔离。** 同样的标签与输入应生成相同 JSON。验证仅服务端可见的表和字段不会出现在客户端数据、脚本类型或绑定中。通用 CI 使用仓库夹具。实际项目再用同批客户端配置验证道具、片段和复合键，无需在 ConfigForge 引入游戏仓依赖。
+
+## 分层验证与上线
+
+- **通用 CI**　按[生成器接入流程](../Implementation/09h-codegen-generator-api-and-tests.md)复用目标过滤后的 CodeModel 和 ArtifactSink，检查 `--dry-run`、双目标并行、命名与路径冲突、失败保留旧产物和关闭绑定后的回归。运行 `cargo fmt --check`、`cargo test`、`cargo lint` 和文档检查。各目标通过后再同步对应的能力矩阵、标准工程、示例目录和运行时说明。
+- **引擎 CI**　用 [AngelScript 自动化测试](https://angelscript.hazelight.se/scripting/script-tests/)跑同一组查询，检查测试发现数量、断言和退出状态。另做真实打包读回。若启用[预编译缓存](https://angelscript.hazelight.se/cpp-bindings/precompiled-data/)，用匹配的程序生成并验证。普通 C++ shim 只验证生成形态，无法覆盖 UHT、绑定或包内读取。
+- **接入与取舍**　先在小表和十万行样本上记录冷加载、峰值内存、单键与分组查询的 P50/P90，B 单列跨语言复制成本。项目发布脚本需按选择同步脚本目录或原生模块、内容目录及清单，保留手写文件，成组回滚。bin、MessagePack、按表加载、高级索引和标准 AngelScript 宿主另行评估。
