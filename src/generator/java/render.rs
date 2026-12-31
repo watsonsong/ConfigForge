@@ -313,12 +313,7 @@ fn render_java_class(
     content.raw("        }\n");
     for field in fields {
         content.raw("\n");
-        content.raw_fmt(format_args!(
-            "        public {} {}() {{ return {}; }}\n",
-            names.java_type(field)?,
-            names.getter_name(&field.name)?,
-            names.field_name(&field.name)?
-        ));
+        render_getter(content, names, field)?;
     }
     for lookup in lookups {
         let method = names.lookup_name(&lookup.name)?;
@@ -389,12 +384,7 @@ fn render_java_row_class(
     content.raw("        }\n");
     for field in fields {
         content.raw("\n");
-        content.raw_fmt(format_args!(
-            "        public {} {}() {{ return {}; }}\n",
-            names.java_type(field)?,
-            names.getter_name(&field.name)?,
-            names.field_name(&field.name)?
-        ));
+        render_getter(content, names, field)?;
     }
     render_java_text_helpers(content, &table.name, fields, names, i18n)?;
     content.raw("    }\n\n");
@@ -463,4 +453,42 @@ fn render_lookup_args(
         args.push(format!("this.{key}()"));
     }
     Ok(args.join(", "))
+}
+
+// Clone every array dimension. Generated element objects expose only read-only accessors.
+fn render_getter(
+    content: &mut impl CodeWriterLike,
+    names: &JavaNames,
+    field: &CodeField,
+) -> Result<()> {
+    let name = names.field_name(&field.name)?;
+    let ty = names.java_type(field)?;
+    let getter = names.getter_name(&field.name)?;
+    if let CodeTypeRef::List(element) = &field.code_type {
+        content.raw_fmt(format_args!("        public {ty} {getter}() {{\n            if (this.{name} == null) return null;\n            {ty} copy = this.{name}.clone();\n"));
+        let mut element = element.as_ref();
+        let mut path = String::from("copy");
+        let mut depth = 0;
+        while let CodeTypeRef::List(inner) = element {
+            let pad = "    ".repeat(3 + depth);
+            content.raw_fmt(format_args!(
+                "{pad}for (int i{depth} = 0; i{depth} < {path}.length; i{depth}++) {{\n"
+            ));
+            path.push_str(&format!("[i{depth}]"));
+            content.raw_fmt(format_args!(
+                "{pad}    if ({path} == null) continue;\n{pad}    {path} = {path}.clone();\n"
+            ));
+            element = inner;
+            depth += 1;
+        }
+        for level in (0..depth).rev() {
+            content.raw_fmt(format_args!("{}}}\n", "    ".repeat(3 + level)));
+        }
+        content.raw("            return copy;\n        }\n");
+    } else {
+        content.raw_fmt(format_args!(
+            "        public {ty} {getter}() {{ return {name}; }}\n"
+        ));
+    }
+    Ok(())
 }

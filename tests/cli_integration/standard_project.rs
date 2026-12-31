@@ -587,6 +587,13 @@ fn standard_project_generated_code_loads_exported_runtime_data() {
             .exists()
     );
     assert!(output_root.join("server_data/binary/items.bin").exists());
+    let server_java = fs::read_to_string(output_root.join("server_code/java/ServerConfig.java"))
+        .expect("standard server Java output");
+    assert!(server_java.contains("package referencegame.server;"));
+    assert!(server_java.contains("ConfigForgeBinaryRuntimeDataLoaderAdapter"));
+    assert!(server_java.contains("ConfigForgeMessagePackRuntimeDataLoaderAdapter"));
+    assert!(!server_java.contains("configforge.runtime.json."));
+    assert!(!server_java.contains("getTitle()"));
     assert!(
         output_root
             .join("client_code/rust/reference_game_config.rs")

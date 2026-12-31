@@ -373,6 +373,19 @@ Expect `PASS kotlin`. Open `demo-kotlin/reader/KotlinCheck.kt`. It imports `Refe
 
 In a Kotlin/JVM Gradle module, register the generated Java directory and the selected reader source roots in `sourceSets.main.java`. Put Kotlin in `app/src/main/kotlin`. Make both `compileKotlin` and `compileJava` depend on export and target JVM 11. Point the loader at the matching directory under `out/client_data` (`binary`, `json` or `msgpack`). Android assets and multiplatform common code are outside this example.
 
+### JVM server snapshots
+
+Run `config-forge --project ConfigForge.toml --target server` in the standard project directory. Compile `out/server_code/java/ServerConfig.java` with both the binary and MessagePack Java readers. Read from `out/server_data/binary` or `out/server_data/msgpack`. The server omits client-only item names.
+
+```kotlin
+// import referencegame.server.ServerConfig as C
+val active = java.util.concurrent.atomic.AtomicReference(C.GameData.load(loader))
+val root = active.get()
+val rarity = root.items.getById(2001L)?.rarity(root)
+```
+
+Capture one root per request, including across suspension points. Java callers use `root.getItems().getById(2001L)` and pass that same root to relations. Array getters return copies. For updates, load a complete candidate from a separate version directory, validate the batch and game rules, then call `active.set(candidate)`. On failure keep the old root. Budget for both versions and temporary allocations until outstanding requests release their references. The host schedules updates.
+
 ### Pick a target for your game
 
 To generate files without running a harness, run this command from the examples root.

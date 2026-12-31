@@ -24,7 +24,7 @@ Java backend 已实现为独立 codegen type：`java`，内部生成器命名为
 ### 目标
 
 - 复用现有 `CodeModel`、target tags、runtime data file 逻辑 table name 和 shared `ArtifactSink` 写入路径。
-- 默认生成 idiomatic Java 代码，第一阶段面向 Java 11+ 语法子集，避免 record / sealed class 等较新语法，便于 Android / 老项目接入。
+- 默认生成 idiomatic Java 代码，第一阶段面向 Java 11+ 语法子集，避免 record / sealed class 等较新语法，便于已有 JVM 项目接入。
 - 不把 JSON / MessagePack / binary 解码库写死进生成代码；生成代码只依赖 `ConfigForgeRuntimeDataReader` / `ConfigForgeRuntimeDataLoader`。
 - 通过只读 repository API 暴露配置，避免生成代码在加载后被业务误改导致 index / relation cache 不一致。
 - 与其他 backend 保持相同语义：validation 在导出前完成，运行时 helper 只做 data/code mismatch 的防御性错误处理。
@@ -266,6 +266,12 @@ java_import = "game.runtime.i18n.GameI18n"
 
 若 `returns = "string"`，helper 直接返回全局函数结果；若 `returns = "optional"`，`null` 时 fallback raw text。第一阶段不生成 `Optional<String>`，避免热路径分配和 API 噪音。
 
+## 服务端只读快照
+
+`GameData.load` 和 `preloadAll` 经 `fromLoaded` 完成索引和 `linkAll()`，返回后可用 `AtomicReference<GameData>` 安全发布。全量表 getter 无锁。行、对象表和结构体的数组 getter 逐层复制数组，保留空值。频繁遍历时可将一次调用的副本保存在局部变量。自定义类型映射需由项目保证对象不可变。
+
+关联缓存存的是当前表中的行号。查询时必须传入产生该行的同一快照。标量缓存和数组引用使用 `volatile`，首次解析先在锁外查表，在行锁内确认缓存仍为空再写入。列表先填满局部数组再发布。并发首次访问可重复计算，读者只能看到完整结果。
+
 ## LazyGameData
 
 第一阶段生成同步 lazy facade：
@@ -275,7 +281,7 @@ public static final class LazyGameData implements GameDataAccess {
     private final ConfigForgeRuntimeDataLoader loader;
     private ItemsTable items;
 
-    public ItemsTable getItems() {
+    public synchronized ItemsTable getItems() {
         if (items != null) {
             return items;
         }
@@ -290,6 +296,7 @@ public static final class LazyGameData implements GameDataAccess {
 
 设计约束：
 
+- 同一 LazyGameData 的表 getter 共用实例锁，跨表首次读取也会串行。加载器必须固定在同一批数据上。服务端优先在启动阶段全量加载。
 - Lazy cache 不缓存异常；加载失败时字段保持 `null`，下次访问可重试。
 - `preloadAll()` 生成完整 eager `GameData`，并调用 `linkAll()`。
 - Relation helper 接受 `GameDataAccess`，因此同一 row helper 可用于 eager `GameData` 和 lazy `LazyGameData`。

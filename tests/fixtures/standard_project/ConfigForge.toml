@@ -257,6 +257,16 @@ type = "bin"
 output = "out/server_data/binary"
 
 [[targets.exports]]
+type = "java"
+output = "out/server_code/java"
+file_name = "ServerConfig"
+
+[targets.exports.java]
+package = "referencegame.server"
+emit_runtime_adapters = true
+runtime_adapter_formats = ["bin", "messagepack"]
+
+[[targets.exports]]
 type = "python"
 output = "out/server_code/python"
 file_name = "server_config"

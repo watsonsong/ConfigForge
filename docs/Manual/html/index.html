@@ -10133,6 +10133,15 @@ check(ore.name == <span class="hljs-string">&quot;Iron Ore&quot;</span> &amp;&am
 <span class="hljs-keyword">val</span> absent: C.ItemsRow? = <span class="hljs-keyword">data</span>.items.getById(-<span class="hljs-number">1L</span>)
 check(absent == <span class="hljs-literal">null</span>)</code></pre>
 <p>在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和所选 Java 读取器的源码根加入 <code>sourceSets.main.java</code>，业务代码放在 <code>app/src/main/kotlin</code>。标准工程默认编译三套，单格式项目可<a href="#runtime-只编译需要的读取器">按需选择</a>。让 <code>compileKotlin</code> 和 <code>compileJava</code> 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 <code>out/client_data/binary</code>、<code>json</code> 或 <code>msgpack</code> 目录。Android 包内资源和跨平台公共代码未覆盖。</p>
+<h3 id="runtime-jvm-服务端快照">JVM 服务端快照</h3>
+<p>在标准工程目录运行 <code>config-forge --project ConfigForge.toml --target server</code>。将 <code>out/server_code/java/ServerConfig.java</code> 和 bin、MessagePack 两套 Java 读取器一起编译。数据目录分别为 <code>out/server_data/binary</code> 和 <code>out/server_data/msgpack</code>。服务端没有客户端专属的道具名称。</p>
+<pre class="syntax"><code class="language-java"><span class="hljs-comment">// import referencegame.server.ServerConfig.*;</span>
+<span class="hljs-type">var</span> <span class="hljs-variable">active</span> <span class="hljs-operator">=</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">java</span>.util.concurrent.atomic.AtomicReference&lt;&gt;(GameData.load(loader));
+<span class="hljs-type">var</span> <span class="hljs-variable">root</span> <span class="hljs-operator">=</span> active.get();
+<span class="hljs-type">var</span> <span class="hljs-variable">item</span> <span class="hljs-operator">=</span> root.getItems().getById(<span class="hljs-number">2001L</span>);
+<span class="hljs-keyword">if</span> (item != <span class="hljs-literal">null</span>) item.rarity(root);</code></pre>
+<p>Kotlin 可用 <code>val root = active.get()</code> 和 <code>root.items.getById(2001L)?.rarity(root)</code>。每个请求只取一次 Root，跨线程或挂起恢复后继续传同一份。数组 getter 返回副本。</p>
+<p>更新时由宿主从独立版本目录加载完整候选，校验批次和业务约束后调用 <code>active.set(candidate)</code>。失败时保留旧版。在途请求仍持有旧 Root，最后一个引用释放后由 GC 回收。切换时为两份数据和加载临时对象预留内存。生成代码不负责监听文件或调度更新。</p>
 <h2 id="runtime-rust-背包示例">Rust 背包示例</h2>
 <p>准备 Rust 1.85+ 和 Cargo，执行 <code>python3 cases/run.py inventory --output demo-inventory</code>。示例加载道具 2001 和 3001，验证分堆和容量，成功时输出 <code>PASS inventory</code>。</p>
 <p>接入索引前先查<a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a>，尤其注意 range 是否包含上界，以及当前目标会跳过哪些索引。</p>
@@ -18737,6 +18746,12 @@ check(ore.name == <span class="hljs-string">&quot;Iron Ore&quot;</span> &amp;&am
 <span class="hljs-keyword">val</span> absent: C.ItemsRow? = <span class="hljs-keyword">data</span>.items.getById(-<span class="hljs-number">1L</span>)
 check(absent == <span class="hljs-literal">null</span>)</code></pre>
 <p>In a Kotlin/JVM Gradle module, register the generated Java directory and the selected reader source roots in <code>sourceSets.main.java</code>. Put Kotlin in <code>app/src/main/kotlin</code>. Make both <code>compileKotlin</code> and <code>compileJava</code> depend on export and target JVM 11. Point the loader at the matching directory under <code>out/client_data</code> (<code>binary</code>, <code>json</code> or <code>msgpack</code>). Android assets and multiplatform common code are outside this example.</p>
+<h3 id="en-runtime-jvm-server-snapshots">JVM server snapshots</h3><p>Run <code>config-forge --project ConfigForge.toml --target server</code> in the standard project directory. Compile <code>out/server_code/java/ServerConfig.java</code> with both the binary and MessagePack Java readers. Read from <code>out/server_data/binary</code> or <code>out/server_data/msgpack</code>. The server omits client-only item names.</p>
+<pre class="syntax"><code class="language-kotlin"><span class="hljs-comment">// import referencegame.server.ServerConfig as C</span>
+<span class="hljs-keyword">val</span> active = java.util.concurrent.atomic.AtomicReference(C.GameData.load(loader))
+<span class="hljs-keyword">val</span> root = active.<span class="hljs-keyword">get</span>()
+<span class="hljs-keyword">val</span> rarity = root.items.getById(<span class="hljs-number">2001L</span>)?.rarity(root)</code></pre>
+<p>Capture one root per request, including across suspension points. Java callers use <code>root.getItems().getById(2001L)</code> and pass that same root to relations. Array getters return copies. For updates, load a complete candidate from a separate version directory, validate the batch and game rules, then call <code>active.set(candidate)</code>. On failure keep the old root. Budget for both versions and temporary allocations until outstanding requests release their references. The host schedules updates.</p>
 <h3 id="en-runtime-pick-a-target-for-your-game">Pick a target for your game</h3><p>To generate files without running a harness, run this command from the examples root.</p>
 <pre class="syntax"><code class="language-sh"><span class="hljs-title">config-forge</span> <span class="hljs-attr">--project</span> standard/ConfigForge.toml <span class="hljs-attr">--target</span> client</code></pre>
 <table>

@@ -205,7 +205,7 @@ pub(super) fn render_lazy_game_data_class(
         let field_name = names.field_name(&table.name)?;
         let getter = names.getter_name(&table.name)?;
         let load_expr = java_table_load_expression(table, names, "loader")?;
-        content.raw_fmt(format_args!("\n        @Override\n        public {data_type} {getter}() {{\n            if ({field_name} != null) {{\n                return {field_name};\n            }}\n"));
+        content.raw_fmt(format_args!("\n        @Override\n        public synchronized {data_type} {getter}() {{\n            if ({field_name} != null) {{\n                return {field_name};\n            }}\n"));
         for step in LazyLoadStep::ON_MISS {
             match step {
                 LazyLoadStep::LoadAndValidate => content.raw_fmt(format_args!(

@@ -680,9 +680,9 @@ fn emits_relation_helpers_and_game_data_access_interface() {
 
     assert!(content.contains("public interface GameDataAccess"));
     assert!(content.contains("public static final class GameData implements GameDataAccess"));
-    assert!(content.contains("private int defaultItemLink = -1;"));
-    assert!(content.contains("private int bonusItemLink = -1;"));
-    assert!(content.contains("private int[] starterItemLink;"));
+    assert!(content.contains("private volatile int defaultItemLink = -1;"));
+    assert!(content.contains("private volatile int bonusItemLink = -1;"));
+    assert!(content.contains("private volatile int[] starterItemLink;"));
     assert!(content.contains("public ItemsRow defaultItem(GameDataAccess data)"));
     assert!(content.contains("public ItemsRow bonusItem(GameDataAccess data)"));
     assert!(content.contains("public List<ItemsRow> starterItems(GameDataAccess data)"));
@@ -690,7 +690,9 @@ fn emits_relation_helpers_and_game_data_access_interface() {
     assert!(content.contains("return data.getItems().rowAt(defaultItemLink);"));
     assert!(content.contains("int targetIndex = data.getItems().indexOfById(getBonusItemId());"));
     assert!(content.contains("for (long key : getStarterItemIds())"));
-    assert!(content.contains("starterItemLink = new int[indexes.size()];"));
+    assert!(content.contains("long[] copy = this.starterItemIds.clone();"));
+    assert!(content.contains("int[] resolved = new int[indexes.size()];"));
+    assert!(content.contains("if (starterItemLink == null) starterItemLink = resolved;"));
     assert!(content.contains("public void linkAll()"));
     assert!(content.contains("gameConfig.defaultItem(this);"));
 }
@@ -745,11 +747,11 @@ fn emits_lazy_game_data_cache_retry_and_preload() {
     assert!(content.contains(
         "throw new ConfigForgeRuntimeException(\"LazyGameData requires a runtime data loader\")"
     ));
-    assert!(content.contains("public ItemsTable getItems()"));
+    assert!(content.contains("public synchronized ItemsTable getItems()"));
     assert!(content.contains("if (items != null)"));
     assert!(content.contains("ItemsTable loaded = ItemsTable.load(loader);"));
     assert!(content.contains("items = loaded;"));
-    assert!(content.contains("public GameConfigRow getGameConfig()"));
+    assert!(content.contains("public synchronized GameConfigRow getGameConfig()"));
     assert!(content.contains("GameConfigRow loaded = loadGameConfig(loader);"));
     assert!(content.contains("public GameData preloadAll()"));
     assert!(content.contains("return GameData.fromLoaded("));
@@ -977,7 +979,7 @@ fn sink_matches_reference_files() {
         .unwrap();
     let expected = [(
         "GeneratedGameConfig.java",
-        "b5ac31131eaf58c4e0eab30b851b9c014796b672879609e8e19e3f31e9a94c58",
+        "eb2cc26430f489d6e2bd41ad61845be9ffec1a216d38a95430ced3485eda62de",
     )];
     assert_eq!(files.len(), expected.len());
     for (name, hash) in expected {

@@ -228,6 +228,22 @@ python3 cases/run.py kotlin --output demo-kotlin
 
 在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和所选 Java 读取器的源码根加入 `sourceSets.main.java`，业务代码放在 `app/src/main/kotlin`。标准工程默认编译三套，单格式项目可[按需选择](#只编译需要的读取器)。让 `compileKotlin` 和 `compileJava` 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 `out/client_data/binary`、`json` 或 `msgpack` 目录。Android 包内资源和跨平台公共代码未覆盖。
 
+### JVM 服务端快照
+
+在标准工程目录运行 `config-forge --project ConfigForge.toml --target server`。将 `out/server_code/java/ServerConfig.java` 和 bin、MessagePack 两套 Java 读取器一起编译。数据目录分别为 `out/server_data/binary` 和 `out/server_data/msgpack`。服务端没有客户端专属的道具名称。
+
+```java
+// import referencegame.server.ServerConfig.*;
+var active = new java.util.concurrent.atomic.AtomicReference<>(GameData.load(loader));
+var root = active.get();
+var item = root.getItems().getById(2001L);
+if (item != null) item.rarity(root);
+```
+
+Kotlin 可用 `val root = active.get()` 和 `root.items.getById(2001L)?.rarity(root)`。每个请求只取一次 Root，跨线程或挂起恢复后继续传同一份。数组 getter 返回副本。
+
+更新时由宿主从独立版本目录加载完整候选，校验批次和业务约束后调用 `active.set(candidate)`。失败时保留旧版。在途请求仍持有旧 Root，最后一个引用释放后由 GC 回收。切换时为两份数据和加载临时对象预留内存。生成代码不负责监听文件或调度更新。
+
 ## Rust 背包示例
 
 准备 Rust 1.85+ 和 Cargo，执行 `python3 cases/run.py inventory --output demo-inventory`。示例加载道具 2001 和 3001，验证分堆和容量，成功时输出 `PASS inventory`。

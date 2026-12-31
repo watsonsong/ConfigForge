@@ -21,10 +21,10 @@ pub(super) fn render_relation_members(
         let cache = names.relation_cache_field_name(foreign_key)?;
         match relation.cardinality {
             CodeRelationCardinality::One | CodeRelationCardinality::OptionalOne => {
-                content.raw_fmt(format_args!("        private int {cache} = -1;\n"));
+                content.raw_fmt(format_args!("        private volatile int {cache} = -1;\n"));
             }
             CodeRelationCardinality::Many => {
-                content.raw_fmt(format_args!("        private int[] {cache};\n"));
+                content.raw_fmt(format_args!("        private volatile int[] {cache};\n"));
             }
         }
     }
@@ -49,7 +49,7 @@ pub(super) fn render_relation_members(
         match relation.cardinality {
             CodeRelationCardinality::One => {
                 content.raw_fmt(format_args!(
-                    "        public {target_row} {method}(GameDataAccess data) {{\n            if ({cache} >= 0) {{\n                return data.{target_getter}().rowAt({cache});\n            }}\n            int targetIndex = data.{target_getter}().{target_index_lookup}({args});\n            if (targetIndex < 0) {{\n                throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n            }}\n            {cache} = targetIndex;\n            return data.{target_getter}().rowAt({cache});\n        }}\n\n"
+                    "        public {target_row} {method}(GameDataAccess data) {{\n            if ({cache} >= 0) {{\n                return data.{target_getter}().rowAt({cache});\n            }}\n            int targetIndex = data.{target_getter}().{target_index_lookup}({args});\n            if (targetIndex < 0) {{\n                throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n            }}\n            synchronized (this) {{ if ({cache} < 0) {cache} = targetIndex; }}\n            return data.{target_getter}().rowAt({cache});\n        }}\n\n"
                 ));
             }
             CodeRelationCardinality::OptionalOne => {
@@ -69,7 +69,7 @@ pub(super) fn render_relation_members(
                     ));
                 }
                 content.raw_fmt(format_args!(
-                    "            if ({cache} >= 0) {{\n                return data.{target_getter}().rowAt({cache});\n            }}\n            int targetIndex = data.{target_getter}().{target_index_lookup}({args});\n            if (targetIndex < 0) {{\n                throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n            }}\n            {cache} = targetIndex;\n            return data.{target_getter}().rowAt({cache});\n        }}\n\n"
+                    "            if ({cache} >= 0) {{\n                return data.{target_getter}().rowAt({cache});\n            }}\n            int targetIndex = data.{target_getter}().{target_index_lookup}({args});\n            if (targetIndex < 0) {{\n                throw new ConfigForgeRuntimeException(\"Missing relation target for {row_type}.{method}\");\n            }}\n            synchronized (this) {{ if ({cache} < 0) {cache} = targetIndex; }}\n            return data.{target_getter}().rowAt({cache});\n        }}\n\n"
                 ));
             }
             CodeRelationCardinality::Many => {
@@ -81,7 +81,7 @@ pub(super) fn render_relation_members(
                 })?;
                 let getter = names.getter_name(&field.name)?;
                 content.raw_fmt(format_args!(
-                    "        public List<{target_row}> {method}(GameDataAccess data) {{\n            if ({cache} == null) {{\n                List<Integer> indexes = new ArrayList<>();\n                for (long key : {getter}()) {{\n                    int targetIndex = data.{target_getter}().{target_index_lookup}(key);\n                    if (targetIndex >= 0) {{\n                        indexes.add(targetIndex);\n                    }}\n                }}\n                {cache} = new int[indexes.size()];\n                for (int index = 0; index < {cache}.length; index++) {{\n                    {cache}[index] = indexes.get(index);\n                }}\n            }}\n            List<{target_row}> result = new ArrayList<>({cache}.length);\n            for (int targetIndex : {cache}) {{\n                result.add(data.{target_getter}().rowAt(targetIndex));\n            }}\n            return Collections.unmodifiableList(result);\n        }}\n\n"
+                    "        public List<{target_row}> {method}(GameDataAccess data) {{\n            if ({cache} == null) {{\n                List<Integer> indexes = new ArrayList<>();\n                for (long key : {getter}()) {{\n                    int targetIndex = data.{target_getter}().{target_index_lookup}(key);\n                    if (targetIndex >= 0) {{\n                        indexes.add(targetIndex);\n                    }}\n                }}\n                int[] resolved = new int[indexes.size()];\n                for (int index = 0; index < resolved.length; index++) {{\n                    resolved[index] = indexes.get(index);\n                }}\n                synchronized (this) {{ if ({cache} == null) {cache} = resolved; }}\n            }}\n            List<{target_row}> result = new ArrayList<>({cache}.length);\n            for (int targetIndex : {cache}) {{\n                result.add(data.{target_getter}().rowAt(targetIndex));\n            }}\n            return Collections.unmodifiableList(result);\n        }}\n\n"
                 ));
             }
         }

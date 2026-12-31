@@ -47,6 +47,8 @@ jobs:
           python3 tools/agent_work.py run -- python3 tools/distribution/check_kotlin.py target/debug/config-forge
       - name: Compile and measure each JVM reader in isolation
         run: python3 tools/agent_work.py run -- python3 tools/jvm_acceptance/run.py
+      - name: Verify Java and Kotlin server snapshots and concurrent reads
+        run: python3 tools/agent_work.py run -- python3 tools/jvm_acceptance/server.py --extra 10000 --soak-seconds 5
 
   python-runtime:
     strategy:
