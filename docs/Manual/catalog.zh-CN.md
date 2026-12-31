@@ -268,6 +268,19 @@ returns = "optional"
 
 把输出目录加入 Lua 搜索路径，用 require("reference_game_config").items().get_by_id(1001) 读取铁剑。
 
+### export `python`
+
+```toml
+[[targets.exports]]
+type = "python"
+output = "out/client_code/python"
+file_name = "client_config"
+```
+
+产物 · `out/client_code/python/client_config.py`
+
+加载 JSON、bin 或 MessagePack 后调用 data.items.get_by_id(2001)。
+
 ### export `go`
 
 ```toml

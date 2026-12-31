@@ -12,6 +12,13 @@ pub(super) type Outcome = Result<String, (String, String)>;
 
 pub(super) fn required(language: &str, profile: Option<&str>) -> &'static [&'static str] {
     match language {
+        "python" => {
+            if cfg!(windows) {
+                &["python"]
+            } else {
+                &["python3"]
+            }
+        }
         "go" => &["go"],
         "gdscript" => &["godot"],
         "lua_table" => &["lua"],
@@ -143,6 +150,14 @@ fn check(path: &Path, tool: &str, root: &Path) -> Result<String, String> {
     };
     let output = run(path, &args, root)?;
     let version = output.lines().next().unwrap_or_default();
+    if matches!(tool, "python" | "python3")
+        && !version
+            .strip_prefix("Python 3.")
+            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|v| v >= 9)
+    {
+        return Err(format!("expected Python 3.9+, got {version}"));
+    }
     if tool == "go"
         && !version
             .split_whitespace()

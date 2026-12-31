@@ -251,6 +251,20 @@ Open `standard/out/schema_docs_html/index.html`. Follow an item reference to its
 
 {{runtimeDownload}} or use the examples from your release. Run the command for your language beside `examples.json` with Python 3.9+ and the matching ConfigForge CLI. The Godot GDScript example also requires the matching Runtime ZIP.
 
+### Python
+
+Export the standard client. Copy `runtime/python/config_forge_runtime.py` from source and `out/client_code/python/client_config.py` next to your script. Run from the project root with Python 3.9+. For bin use `LazyGameData(FileLoader("out/client_data/binary", format="bin"))` from client_config. For MessagePack use `FileLoader("out/client_data/msgpack", format="messagepack")`. All three formats support eager and lazy reads. Use server_config with out/server_data/binary or out/server_data/msgpack. Only the ConfigForge MessagePack subset is supported (string-keyed maps, arrays, UTF-8 strings and float64). Only bin checks the layout revision. A failed table can be retried and `preload_all()` retains earlier successful loads. Keep the directory stable for each instance.
+
+From the examples directory run `python3 cases/python_example.py /path/to/config-forge`. Add `--runtime ../config-forge-VERSION-runtime` to use a matching extracted Runtime ZIP. The script tests both targets and changes the price from 5 to 6 and back in a private copy.
+
+```python
+from client_config import GameData
+from config_forge_runtime import FileLoader
+
+data = GameData.load(FileLoader("out/client_data/json"))
+assert data.items.get_by_id(2001).price == 5
+```
+
 ### Go
 
 Install Go 1.26+ and Python 3.9+. From the extracted examples directory run `python3 cases/go_example.py /path/to/config-forge`. Add `--runtime ../config-forge-VERSION-runtime` to use a matching Runtime ZIP. Expect JSON, bin and MessagePack checks before and after changing item 2001 from 5 to 6. The script uses a temporary copy.

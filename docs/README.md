@@ -53,6 +53,6 @@ ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表�
 
 ## 工程实践
 
-[品牌图标与横幅](brand/README.md) · [文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 验收记录](Tech/go-plan.md) · [Kotlin/JVM 验证](Tech/kotlin-plan.md) · [Unreal AngelScript 双目标计划](Tech/angelscript-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
+[品牌图标与横幅](brand/README.md) · [文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 验收记录](Tech/go-plan.md) · [Python 后端开发计划](Tech/python-plan.md) · [Kotlin/JVM 验证](Tech/kotlin-plan.md) · [Unreal AngelScript 双目标计划](Tech/angelscript-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
 
 维护时以源码、测试和可运行示例核实现状。更新对应专题和状态矩阵，术语变化同步[术语表](glossary.md)。文档检查与 HTML 刷新见[维护流程](Tech/documentation-maintenance.md)。

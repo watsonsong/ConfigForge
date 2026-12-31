@@ -2,7 +2,7 @@
 
 本文定义 ConfigForge 本地测试、quick CI、full CI / nightly 的工具链要求、skip / fail-fast 策略，以及 generated-code runtime harness 与 runtime adapter compliance runner 的覆盖矩阵。详细环境安装见 [`development-environment.md`](development-environment.md)。
 
-`cargo test --locked --test policies` 覆盖九个后端默认输出兼容、任务隔离、TOML / YAML / CFS、doctor 和构建诊断、Lua 模块、TypeScript JSON 和 bin 读取。`npm run schemas:check --prefix tools/docs` 核对语言选项索引和两份项目 Schema。Unreal 策略只验证生成阶段，未启动编辑器。Godot 探针在源码与 PCK 下检查默认策略、替代表示和关键字转义。
+`cargo test --locked --test policies` 覆盖多语言后端默认输出兼容、任务隔离、TOML / YAML / CFS、doctor 和构建诊断、Lua 模块、TypeScript JSON 和 bin 读取。`npm run schemas:check --prefix tools/docs` 核对语言选项索引和两份项目 Schema。Unreal 策略只验证生成阶段，未启动编辑器。Godot 探针在源码与 PCK 下检查默认策略、替代表示和关键字转义。
 
 排错顺序与历次失败提炼出的开发注意事项见 [`ci-troubleshooting.md`](ci-troubleshooting.md)。
 
@@ -160,6 +160,16 @@ Artifact Writer 的 path containment 与 conflict key 需要在真实平台文�
 - 不允许静默降级到另一个 reader 代跑；adapter 不支持的 case 必须显式标注 unsupported / skipped，并说明原因。
 - 默认不允许联网：`npx --yes -p typescript tsc`、npm install、C++ `FetchContent` 等必须由 `CONFIG_FORGE_ALLOW_NETWORK=1` 或 adapter 专用显式开关启用。
 - 标准工程 integration harness 与 runtime compliance suite 的覆盖目标不同，新增边界语义 case 应优先放入 compliance；新增完整 pipeline / generated API case 才放入 standard_project。
+
+## Python
+
+执行 `cargo test --locked --test python_runtime`，用当前 CLI 生成代码、JSON、bin 和 MessagePack，并在隔离的 Python 进程里查表。用 `python3 tools/distribution/check_python.py target/release/config-forge` 验证内置运行时与独立 ZIP。加 `--archives 目录` 可直接检查同版 examples 和 Runtime 两个发行附件。见[验证范围与测量](python-plan.md#p4p6-本地验收)。
+
+[CI](../../.github/workflows/ci.yml) 在 Windows x64、Ubuntu 24.04 x64 和 macOS Intel 上分别运行 Python 3.9、3.12。
+
+- `python-runtime` 用当前构建运行集成测试，现场生成示例包和 Runtime ZIP。拉取请求也运行。
+- `python-distribution` 在主分支推送和发行构建中下载同一次运行的本机 CLI、完整 examples ZIP 和 Linux 构建的 Runtime ZIP。Windows 解压 ZIP，Linux 与 macOS 解压 tar.gz。检出时关闭自动换行转换，以便逐字节核对 Runtime。分别使用内置及独立运行时导出、查询并还原改价，再验证错版、缺少 MessagePack 映射和缺失模块都会报错。
+- 发布工作流另行解压 Linux CLI 及两个 ZIP 后执行同一个示例。
 
 ## Go
 

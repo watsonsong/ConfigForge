@@ -61,6 +61,9 @@ def copy_cases(destination, sources=ROOT / "runtime"):
         shutil.copyfile(FIXTURE.parent / "pool_counts" / file, coverage / file)
     for language in READERS:
         copy_reader(language, destination / language, sources)
+    python = destination / "runtime/python"
+    python.mkdir(parents=True)
+    shutil.copyfile(sources / "python/config_forge_runtime.py", python / "config_forge_runtime.py")
     for crate in ("reader_core", "serde_json_reader"):
         source = sources / "rust" / crate
         target = destination / "runtime" / crate

@@ -144,7 +144,7 @@ class ReleaseTests(unittest.TestCase):
             path.write_text('{"version":"0",' + json.dumps(data)[1:])
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 verify_runtime(root, "1")
-            for language in ("go", "gdscript", "cpp", "csharp"):
+            for language in ("python", "go", "gdscript", "cpp", "csharp"):
                 data = runtime_manifest("1")
                 data["languages"][language]["json"] = "wrong"
                 path.write_text(json.dumps(data))
@@ -191,10 +191,14 @@ class ReleaseTests(unittest.TestCase):
             manifest = json.loads(archive.read(prefix + "runtime.json"))
             self.assertEqual(manifest["version"], self.version)
             self.assertEqual(manifest["runtimeReaderContract"], "1.0")
-            self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp", "gdscript", "go"})
+            self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp", "gdscript", "go", "python"})
             for path in archive.namelist():
                 self.assertFalse(set(Path(path).parts) & {"node_modules", "dist", "target", "build"})
             for language, formats in manifest["languages"].items():
+                if language == "python":
+                    self.assertEqual(formats, dict.fromkeys(("json", "bin", "messagepack"), "config_forge_runtime.py"))
+                    self.assertIn(prefix + "runtime/python/config_forge_runtime.py", archive.namelist())
+                    continue
                 if language == "go":
                     self.assertEqual(set(formats), {"json", "messagepack", "bin"})
                     for file in ["go.mod", *formats.values()]:

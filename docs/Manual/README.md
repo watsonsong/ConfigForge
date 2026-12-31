@@ -2,7 +2,7 @@
 
 **ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。** 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
 
-**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Kotlin/JVM · Rust<br>
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Python · Go · Java · Kotlin/JVM · Rust<br>
 **数据格式**　按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。
 
 第一次使用，先[用两个文件导出铁剑](#用-cfs-导出一把铁剑)，或[在手册里练习改表](html/index.html#lab-sword)（在仓库中请先下载 HTML 原文件）。已有工程可直接[按语言接入](runtime-integration.md)。

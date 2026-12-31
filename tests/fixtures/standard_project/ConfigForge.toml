@@ -109,6 +109,11 @@ function = "globalTranslate"
 returns = "optional"
 
 [[targets.exports]]
+type = "python"
+output = "out/client_code/python"
+file_name = "client_config"
+
+[[targets.exports]]
 type = "go"
 output = "out/client_code/go"
 
@@ -250,6 +255,11 @@ output = "out/server_data/msgpack"
 [[targets.exports]]
 type = "bin"
 output = "out/server_data/binary"
+
+[[targets.exports]]
+type = "python"
+output = "out/server_code/python"
+file_name = "server_config"
 
 [[targets.exports]]
 type = "go"

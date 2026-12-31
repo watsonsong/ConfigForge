@@ -4,7 +4,7 @@
 
 **ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。** 它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
 
-**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Kotlin/JVM · Rust<br>
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Python · Go · Java · Kotlin/JVM · Rust<br>
 **数据格式**　按语言选用 JSON、二进制或 MessagePack。Lua 模块自带数据。
 
 策划只维护一张药剂表。客户端用外观编号显示图标，只有服务端能读到每日发放上限。如果引用的外观被误设为仅服务端可见，导出客户端数据时就会报错。
@@ -135,7 +135,7 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 | 创建第一张表 | [快速开始](docs/Manual/README.md) |
 | 删除道具前查引用 | [策划改表](docs/Manual/editing.md#策划改表) |
 | 检查取值、权重和任务依赖 | [34 个内置校验器](#内置校验器) |
-| 选择数据格式与生成代码 | [17 种导出类型](#导出类型) |
+| 选择数据格式与生成代码 | [18 种导出类型](#导出类型) |
 | 按语言接入游戏 | [运行时示例](docs/Manual/runtime-integration.md) · [Java / Kotlin 按需读取与性能](docs/Tech/kotlin-plan.md#jvm-readers) · [查询能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
 
 ## 内置校验器
@@ -162,11 +162,11 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 <details>
 <summary>按用途查看导出配置与读取示例</summary>
 
-| 用途 | 17 种导出类型 |
+| 用途 | 18 种导出类型 |
 | --- | --- |
 | 脚本类型预览 | [`angelscript_unreal`](docs/Manual/catalog.zh-CN.md#export-angelscript_unreal) |
 | 运行时数据 | [`json`](docs/Manual/catalog.zh-CN.md#export-json) · [`bin`](docs/Manual/catalog.zh-CN.md#export-bin) · [`messagepack`](docs/Manual/catalog.zh-CN.md#export-messagepack) |
-| 访问代码 | [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.zh-CN.md#export-gdscript) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) · [`go`](docs/Manual/catalog.zh-CN.md#export-go) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) |
+| 访问代码 | [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.zh-CN.md#export-gdscript) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) · [`python`](docs/Manual/catalog.zh-CN.md#export-python) · [`go`](docs/Manual/catalog.zh-CN.md#export-go) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) |
 | 嵌入式数据与查询 | [`lua_table`](docs/Manual/catalog.zh-CN.md#export-lua_table) |
 | 本地化与资源 | [`gettext_pot`](docs/Manual/catalog.zh-CN.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.zh-CN.md#export-asset_manifest) |
 | 表字典与校验报告 | [`schema_doc`](docs/Manual/catalog.zh-CN.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.zh-CN.md#export-validation_report) |

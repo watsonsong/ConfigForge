@@ -17,7 +17,7 @@ const validators = [
 // A game developer chooses a language. Unreal uses C++, and Lua embeds the data.
 export const codeLanguages = [
   ['csharp','C#'], ['cpp','C++'], ['gdscript','GDScript (Godot)'], ['typescript','TypeScript'],
-  ['lua_table','Lua'], ['go','Go'], ['java','Java'], ['rust','Rust']
+  ['lua_table','Lua'], ['python','Python'], ['go','Go'], ['java','Java'], ['rust','Rust']
 ];
 const readers = codeLanguages.flatMap(([id]) => id==='cpp' ? [id,'cpp_unreal'] : id==='lua_table' ? [] : [id]);
 const exports = [

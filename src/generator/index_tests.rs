@@ -45,7 +45,7 @@ fields=[{name="item_id",type="int",required=true,foreign_key={target_table="item
 indexes=[{name="by_item",fields=["item_id"],unique=true}]
 "#,
     ).unwrap();
-    let generators: [&dyn CodeGenerator; 8] = [
+    let generators: [&dyn CodeGenerator; 9] = [
         &RustCodeGenerator,
         &CppCodeGenerator,
         &CppUnrealCodeGenerator,
@@ -54,6 +54,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
         &TypeScriptCodeGenerator,
         &super::gdscript::GdScript,
         &super::go::Go,
+        &super::python::Python,
     ];
     for generator in generators {
         let lang = generator.language();
@@ -97,13 +98,20 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             } else {
                 token
             };
-            check(method, true);
+            if lang == "python" {
+                check(&method.replace("find", "get"), true)
+            } else {
+                check(method, true)
+            }
         }
         for token in ["bychance", "byrank", "bydistinct", "randombywindow("] {
             check(token, false);
         }
         for token in ["lowerboundbylevel(", "upperboundbylevel(", "rangebylevel("] {
-            check(token, !matches!(lang, "typescript" | "gdscript" | "go"));
+            check(
+                token,
+                !matches!(lang, "typescript" | "gdscript" | "go" | "python"),
+            );
         }
         for token in [
             "floorbylevel(",
@@ -146,7 +154,7 @@ indexes=[{name="by_item",fields=["item_id"],unique=true}]
             "cpp_unreal" => assert!(source.contains("End = Algo::UpperBoundBy(")),
             "java" => assert!(upper_uses("int end = upperBoundItemsByLevelEntry(")),
             "csharp" => assert!(upper_uses("var end = ConfigForgeRuntimeReader.UpperBound(")),
-            "typescript" | "gdscript" | "go" => {}
+            "typescript" | "gdscript" | "go" | "python" => {}
             _ => panic!("unexpected generator {lang}"),
         }
     }
@@ -163,6 +171,7 @@ pub(super) fn check_matrix(lang: &str) {
         "java" => ("Java", "位置", "[lo, hi]"),
         "typescript" => ("TypeScript", "仅精确", "无"),
         "gdscript" => ("GDScript", "仅精确", "无"),
+        "python" => ("Python", "仅精确", "无"),
         "go" => ("Go", "仅精确", "无"),
         "lua" => ("Lua", "仅精确", "无"),
         _ => panic!("missing matrix column for {lang}"),

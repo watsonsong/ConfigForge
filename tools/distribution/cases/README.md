@@ -95,3 +95,8 @@ python3 cases/run.py kotlin --output demo-kotlin
 ## Empty groups / 空分组
 
 Run `config-forge --project cases/coverage/ConfigForge.toml --target client --dry-run` from the examples root. Keep `cases/pool_counts.toml` beside the coverage folder. In a disposable copy, remove the last line of `entries.csv` to see the missing parent group, then restore it. 在副本中删除明细数据行，检查主表第 4 行的缺组诊断，恢复后重新预检。
+
+### Python 3.9+
+
+Run `python3 cases/python_example.py /path/to/config-forge` from the examples directory. Add `--runtime /path/to/extracted-runtime` to use the standalone package.
+在示例目录执行上述命令，使用同版 CLI 验证 JSON、bin 和 MessagePack 全量与延迟读取。脚本在临时副本完成改价和回退。

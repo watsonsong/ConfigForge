@@ -57,6 +57,9 @@ output="out/messagepack"
 type="lua_table"
 output="out/lua_table"
 [[targets.exports]]
+type = "python"
+output = "out/python"
+[[targets.exports]]
 type = "go"
 output = "out/go"
 
