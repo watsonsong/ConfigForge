@@ -87,6 +87,11 @@ def validate_batch(batch):
     for phase in PHASES:
         if any(a > b for a, b in zip(batch["median_ms"][phase], batch["p90_ms"][phase])):
             raise ValueError("paired median exceeds p90")
+        # Paired win counts and per-run RSS are not stored. Only test necessary time bounds.
+        for suffix, key, limit in (("seconds", "median_ms", 1.10), ("p90/seconds", "p90_ms", 1.25)):
+            before, after = batch[key][phase]
+            if f"{phase}/{suffix}" in alerts and after < limit * before:
+                raise ValueError("timing alert contradicts paired measurements")
 
 
 def validate_reference(report):

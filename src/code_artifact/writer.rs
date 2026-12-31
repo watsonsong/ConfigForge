@@ -212,13 +212,10 @@ pub struct StreamingCodeWriter<W> {
     has_content: bool,
 }
 
-#[allow(dead_code)]
 pub trait CodeWriterLike {
     fn raw(&mut self, text: impl AsRef<str>);
     fn raw_fmt(&mut self, args: fmt::Arguments<'_>);
-    fn write(&mut self, text: impl AsRef<str>);
     fn line(&mut self, text: impl AsRef<str>);
-    fn line_fmt(&mut self, args: fmt::Arguments<'_>);
     fn blank_line(&mut self);
     fn newline(&mut self);
 }
@@ -233,16 +230,8 @@ impl CodeWriterLike for CodeWriter {
         self.raw_fmt(args);
     }
 
-    fn write(&mut self, text: impl AsRef<str>) {
-        self.write(text);
-    }
-
     fn line(&mut self, text: impl AsRef<str>) {
         self.line(text);
-    }
-
-    fn line_fmt(&mut self, args: fmt::Arguments<'_>) {
-        self.line_fmt(args);
     }
 
     fn blank_line(&mut self) {
@@ -263,16 +252,8 @@ impl<T: CodeWriterLike + ?Sized> CodeWriterLike for &mut T {
         (**self).raw_fmt(args);
     }
 
-    fn write(&mut self, text: impl AsRef<str>) {
-        (**self).write(text);
-    }
-
     fn line(&mut self, text: impl AsRef<str>) {
         (**self).line(text);
-    }
-
-    fn line_fmt(&mut self, args: fmt::Arguments<'_>) {
-        (**self).line_fmt(args);
     }
 
     fn blank_line(&mut self) {
@@ -331,23 +312,9 @@ impl<W: Write> CodeWriterLike for CheckedStreamingCodeWriter<W> {
         }
     }
 
-    fn write(&mut self, text: impl AsRef<str>) {
-        if self.error.is_none() {
-            let result = self.inner.write(text);
-            self.record(result);
-        }
-    }
-
     fn line(&mut self, text: impl AsRef<str>) {
         if self.error.is_none() {
             let result = self.inner.line(text);
-            self.record(result);
-        }
-    }
-
-    fn line_fmt(&mut self, args: fmt::Arguments<'_>) {
-        if self.error.is_none() {
-            let result = self.inner.line_fmt(args);
             self.record(result);
         }
     }
@@ -367,7 +334,6 @@ impl<W: Write> CodeWriterLike for CheckedStreamingCodeWriter<W> {
     }
 }
 
-#[allow(dead_code)]
 impl<W: Write> StreamingCodeWriter<W> {
     pub fn new(output: W, config: CodeWriterConfig) -> Self {
         Self {
@@ -380,18 +346,12 @@ impl<W: Write> StreamingCodeWriter<W> {
         }
     }
 
-    pub fn config(&self) -> CodeWriterConfig {
-        self.config
-    }
-
-    pub fn indent_level(&self) -> usize {
-        self.indent_level
-    }
-
+    #[cfg(test)]
     pub fn indent(&mut self) {
         self.indent_level += 1;
     }
 
+    #[cfg(test)]
     pub fn dedent(&mut self) {
         self.indent_level = self
             .indent_level
@@ -399,6 +359,7 @@ impl<W: Write> StreamingCodeWriter<W> {
             .expect("StreamingCodeWriter dedent called at indentation level 0");
     }
 
+    #[cfg(test)]
     pub fn indented<R>(&mut self, write_body: impl FnOnce(&mut Self) -> R) -> R {
         self.indent();
         let result = write_body(self);
@@ -455,6 +416,7 @@ impl<W: Write> StreamingCodeWriter<W> {
         self.newline()
     }
 
+    #[cfg(test)]
     pub fn line_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {
         if self.line_start {
             self.write_indent()?;
@@ -474,6 +436,7 @@ impl<W: Write> StreamingCodeWriter<W> {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn finish(self) -> io::Result<W> {
         let mut output = self.finish_content()?;
         output.flush()?;
