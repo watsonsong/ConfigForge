@@ -27,6 +27,7 @@ def contents(version):
 
     for name in ("go.mod", "reader.go", "messagepack.go"):
         include("go", name)
+    include("python", "config_forge_runtime.py")
     include("gdscript", "*.gd")
     include("cpp", "CMakeLists.txt")
     include("cpp", "cmake/ConfigForgeRuntimeConfig.cmake.in")

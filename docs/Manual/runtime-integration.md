@@ -1,10 +1,51 @@
 # 客户端与服务端接入
 
-**按语言接入**　[C#](#c-读取三种格式) · [C++](#c-读取二进制数据) · [GDScript (Godot)](#godot-gdscript) · [TypeScript](#typescript-在-nodejs-中查询任务消耗) · [Lua](#lua-从嵌入数据加载初始道具) · [Go](#go) · [Java](#java-加载数据并查询关联) · [Kotlin/JVM](#kotlinjvm) · [Rust](#rust-背包示例)
+**按语言接入**　[C#](#c-读取三种格式) · [C++](#c-读取二进制数据) · [GDScript (Godot)](#godot-gdscript) · [TypeScript](#typescript-在-nodejs-中查询任务消耗) · [Lua](#lua-从嵌入数据加载初始道具) · [Python](#python) · [Go](#go) · [Java](#java-加载数据并查询关联) · [Kotlin/JVM](#kotlinjvm) · [Rust](#rust-背包示例)
 
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，在 `examples.json` 所在目录运行所选语言的命令。Godot GDScript 示例还需同版 Runtime 包。
 
 接入游戏工程时，从同一次 CI 或同一版本 Release 下载 `config-forge-<version>-runtime.zip`。核对 `runtime.json` 的 version 与 CLI 版本，按包内 README 选择语言和格式。复制对应的 `runtime/<语言>/` 目录，保留模块间的相对路径。Lua 直接加载生成的表。
+
+## Python
+
+Python 3.9+ 支持 JSON、CFGB v1 和 ConfigForge 导出的 MessagePack 的同步全量与按表加载。在解压后的 examples 目录执行 `python3 cases/python_example.py /path/to/config-forge`，可追加 `--runtime ../config-forge-VERSION-runtime` 指向解压后的同版 Runtime。示例检查 client 的三种格式以及 server 的 bin 和 MessagePack，改价后再还原。
+
+接入自己的脚本时，使用 Runtime 包或源码仓库里的 `runtime/python/config_forge_runtime.py`，无需第三方依赖。仅生成代码无需安装 Python。标准工程导出 client 后，在工程根目录把该运行时文件和 `out/client_code/python/client_config.py` 复制到脚本旁。
+
+```python
+from client_config import GameData
+from config_forge_runtime import FileLoader
+
+data = GameData.load(FileLoader("out/client_data/json"))
+ore = data.items.get_by_id(2001)
+assert ore is not None and ore.price == 5
+assert data.items_rarity(ore).rarity_id == 2
+```
+
+改用 bin 时换成下列入口。标准服务端使用 server_config 和 out/server_data/binary。延迟实例首次访问一张表时构建该表及索引，后续访问复用。关联查询按需读取目标表。预加载遇错停止，已成功的表保持有效，修复缺失或损坏的文件后可重试。每个实例使用同一批次的数据，切换批次请创建新实例。并发首次访问不提供合并保证。
+
+```python
+from client_config import LazyGameData
+from config_forge_runtime import FileLoader
+
+data = LazyGameData(FileLoader("out/client_data/binary", format="bin"))
+ore = data.items.get_by_id(2001)
+assert ore is not None and ore.price == 5
+data.preload_all()
+```
+
+MessagePack 使用相同的生成模块，加载器按表名查找 `.msgpack` 文件。服务端使用 `server_config` 和 `out/server_data/msgpack`。仅支持 ConfigForge 写出的字符串键映射、数组、UTF-8 字符串和 float64。通用二进制值、扩展和其他标记返回 `CF_RT_UNSUPPORTED`。与 JSON 一样，MessagePack 不含 bin 的布局版本校验。
+
+```python
+from client_config import LazyGameData
+from config_forge_runtime import FileLoader
+
+data = LazyGameData(FileLoader("out/client_data/msgpack", format="messagepack"))
+level = data.class_levels.get_by_class_level(1, 2)
+assert level is not None and level.min_exp == 100
+```
+
+自定义项目在同一个目标下声明 python 和所需的 json、bin 或 messagepack 导出任务。Python 默认文件名为 game_config.py，可用 file_name 指定模块文件名。唯一键未命中返回 None，分组返回元组。加载失败捕获 config_forge_runtime.ConfigError，检查 code、table 和 path。重新加载创建新实例。
 
 ## Go
 

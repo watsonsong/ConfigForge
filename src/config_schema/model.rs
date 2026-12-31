@@ -113,7 +113,7 @@ fn generator_options(export: &mut Value) {
         } else {
             language
         };
-        if language != "go" {
+        if !matches!(language, "go" | "python") {
             dependencies[group] = json!({"properties":{"type":{"const":language}}});
         }
     }

@@ -18,6 +18,7 @@ pub(crate) const POLICY_TARGETS: &[&str] = &[
     "gdscript",
     "lua_table",
     "go",
+    "python",
 ];
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq)]
@@ -129,7 +130,12 @@ impl GeneratorCommonInput<'_> {
                 } else if i.ordered
                     && matches!(
                         language,
-                        "angelscript_unreal" | "typescript" | "lua_table" | "gdscript" | "go"
+                        "angelscript_unreal"
+                            | "typescript"
+                            | "lua_table"
+                            | "gdscript"
+                            | "go"
+                            | "python"
                     )
                 {
                     Some("ordered range")

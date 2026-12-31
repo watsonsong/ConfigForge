@@ -4,7 +4,7 @@
 
 **ConfigForge turns Excel and CSV tables into game data and lookup code.** Choose which fields go to the client and server. ConfigForge validates each export.
 
-**Supported languages**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Kotlin/JVM · Rust<br>
+**Supported languages**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Python · Go · Java · Kotlin/JVM · Rust<br>
 **Data formats**　JSON, binary or MessagePack, depending on the language. Lua modules include the data.
 
 One potion table supplies both builds. The client gets the icon ID. Only the server gets the daily limit. If the referenced icon is missing from the client data, ConfigForge flags it during export.
@@ -135,7 +135,7 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 | Create a table | [Sword project](tools/distribution/cases/README.md#sword--铁剑) |
 | Check references before deleting an item | [Quest 5001](tools/distribution/cases/README.md#quest-5001--任务改表) |
 | Check values, loot weights and quest dependencies | [34 built-in validators](#built-in-validators) |
-| Choose data formats and generated code | [17 export types](#export-types) |
+| Choose data formats and generated code | [18 export types](#export-types) |
 | Integrate with a game | [Runtime examples](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包) · [Java / Kotlin readers and benchmarks](docs/Tech/kotlin-plan.md#jvm-readers) · [Query support](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
 
 ## Built-in validators
@@ -162,11 +162,11 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 <details>
 <summary>Browse export and loading examples by task</summary>
 
-| Use | 17 export types |
+| Use | 18 export types |
 | --- | --- |
 | Script type preview | [`angelscript_unreal`](docs/Manual/catalog.en.md#export-angelscript_unreal) |
 | Runtime data | [`json`](docs/Manual/catalog.en.md#export-json) · [`bin`](docs/Manual/catalog.en.md#export-bin) · [`messagepack`](docs/Manual/catalog.en.md#export-messagepack) |
-| Generated readers | [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.en.md#export-gdscript) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) · [`go`](docs/Manual/catalog.en.md#export-go) · [`java`](docs/Manual/catalog.en.md#export-java) · [`rust`](docs/Manual/catalog.en.md#export-rust) |
+| Generated readers | [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.en.md#export-gdscript) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) · [`python`](docs/Manual/catalog.en.md#export-python) · [`go`](docs/Manual/catalog.en.md#export-go) · [`java`](docs/Manual/catalog.en.md#export-java) · [`rust`](docs/Manual/catalog.en.md#export-rust) |
 | Embedded data and lookups | [`lua_table`](docs/Manual/catalog.en.md#export-lua_table) |
 | Localization and assets | [`gettext_pot`](docs/Manual/catalog.en.md#export-gettext_pot) · [`asset_manifest`](docs/Manual/catalog.en.md#export-asset_manifest) |
 | Dictionaries and reports | [`schema_doc`](docs/Manual/catalog.en.md#export-schema_doc) · [`validation_report`](docs/Manual/catalog.en.md#export-validation_report) |

@@ -40,7 +40,7 @@ def projects(full):
 def example_manifest(version, full):
     return {"version": version, "package": "examples" if full else "game-systems",
             "cwd": ".", "projects": list(projects(full)),
-            "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py", "cases/go_example.py"]}
+            "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py", "cases/go_example.py", "cases/python_example.py"]}
 
 
 def read_manifest(root, version=None, full=None):
@@ -69,6 +69,7 @@ MODULES = {
 
 def runtime_manifest(version):
     formats = {lang: dict(readers) for lang, readers in MODULES.items()}
+    formats["python"] = dict.fromkeys(("json", "bin", "messagepack"), "config_forge_runtime.py")
     formats["go"] = {"json": "reader.go", "bin": "reader.go", "messagepack": "messagepack.go"}
     formats["gdscript"] = {"json": "loader.gd", "bin": "loader.gd"}
     return dict(package="runtime", version=version, runtimeReaderContract="1.0",

@@ -33,6 +33,7 @@ impl GeneratorRegistry {
             Box::new(CSharpCodeGenerator),
             Box::new(JavaCodeGenerator),
             Box::new(super::go::Go),
+            Box::new(super::python::Python),
             Box::new(super::gdscript::GdScript),
             Box::new(TypeScriptCodeGenerator),
             Box::new(JsonDataExporter),

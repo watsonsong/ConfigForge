@@ -693,7 +693,7 @@ Lua table 必须读取 `project.input` 中的数据，基于 Meta 与 target-awa
 
 ### 语言选项索引
 
-下表列出 `targets.exports` 下的选项分组。用当前任务的语言子表配置，不能把多个语言的设置写在同一任务中。Lua 可以改用任务层平铺写法，两种形式不能混用。Go 仅使用公共选项，包名通过 `module_name` 设置，默认 `gamecfg`，没有 `[targets.exports.go]` 子表。
+下表列出 `targets.exports` 下的选项分组。用当前任务的语言子表配置，不能把多个语言的设置写在同一任务中。Lua 可以改用任务层平铺写法，两种形式不能混用。Go 仅使用公共选项，包名通过 `module_name` 设置，默认 `gamecfg`，没有 `[targets.exports.go]` 子表。Python 也只用公共选项，`file_name` 决定模块文件名，默认 game_config.py。
 
 | 分组 | 可用字段 | 用途和限制 |
 | --- | --- | --- |
@@ -725,9 +725,9 @@ unsupported_relation = "warn"
 uint_policy = "bigint"
 ```
 
-公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript 和 Go。两项均默认 `skip`，沿用原有生成结果，包括后端已有的部分支持和错误。选择 `warn` 时构建报告任务、表和缺失能力并继续，选择 `error` 时在写出前失败。可用 `--dry-run` 预检。`doctor` 在检查列表和 JSON diagnostics 中保留警告，警告本身不改变退出状态。策略不会补齐查询实现。
+公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript、Python 和 Go。两项均默认 `skip`，沿用原有生成结果，包括后端已有的部分支持和错误。选择 `warn` 时构建报告任务、表和缺失能力并继续，选择 `error` 时在写出前失败。可用 `--dry-run` 预检。`doctor` 在检查列表和 JSON diagnostics 中保留警告，警告本身不改变退出状态。策略不会补齐查询实现。
 
-- `unsupported_index` 按目标可见性检查[索引能力](04a-index.md#跨语言索引能力矩阵)。非 Rust 后端检查倒排、区间、过滤、权重和 order_by。TypeScript、Lua、GDScript 和 Go 还检查有序范围查询。每个索引报告首个缺失能力。
+- `unsupported_index` 按目标可见性检查[索引能力](04a-index.md#跨语言索引能力矩阵)。非 Rust 后端检查倒排、区间、过滤、权重和 order_by。TypeScript、Lua、GDScript、Python 和 Go 还检查有序范围查询。每个索引报告首个缺失能力。
 - `unsupported_relation` 检查非 Rust 后端可见外键的 `reverse_field` 反向访问器。普通外键校验仍按原规则执行。
 
 下表中的分组位于 `targets.exports` 下。整数表示按任务固定，越界报错，不逐值切换类型。共享数据编码限制仍然适用。

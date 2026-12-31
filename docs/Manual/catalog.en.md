@@ -718,6 +718,19 @@ Output · `out/client_lua/reference_game_config/items.lua`
 
 Add the output directory to the Lua module path. Read the sword with require("reference_game_config").items().get_by_id(1001).
 
+### export `python`
+
+```toml
+[[targets.exports]]
+type = "python"
+output = "out/client_code/python"
+file_name = "client_config"
+```
+
+Output · `out/client_code/python/client_config.py`
+
+Load JSON, bin or MessagePack and call data.items.get_by_id(2001).
+
 ### export `go`
 
 ```toml

@@ -25,3 +25,8 @@ The Go module uses only the standard library. JSON, bin v1 and the exported
 MessagePack subset share one package. See cases/go_check.go for the consumer.
 
 Runtime 清单按语言和格式名查找模块。JSON 对象成员的顺序不影响打包或消费，C++ 仅为 json 和 messagepack 模块收集独立 CMake 配置。
+
+### Python 3.9+
+
+Copy runtime/python/config_forge_runtime.py beside the generated module. JSON, bin v1 and the ConfigForge MessagePack subset support GameData.load and LazyGameData. Use FileLoader(directory, format="messagepack") for .msgpack files. No third-party packages are needed.
+从解压后的示例目录运行 `python3 cases/python_example.py /path/to/config-forge --runtime /path/to/extracted-runtime`，检查双端加载、关联查询、改价和还原。

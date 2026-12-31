@@ -891,7 +891,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <tr>
 <td><a href="#design-4a-跨语言索引能力矩阵">跨语言索引能力矩阵</a></td>
 <td>Partial</td>
-<td>七个后端均有精确查找。范围端点随语言不同。分组排序、抽样、区间、倒排、条件索引、反向关联和存储优化见 Rust 列。</td>
+<td>各后端均有精确查找。范围端点随语言不同。分组排序、抽样、区间、倒排、条件索引、反向关联和存储优化见 Rust 列。</td>
 </tr>
 <tr>
 <td>runtime data export</td>
@@ -956,6 +956,8 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <h2 id="design-0-go-后端">Go 后端</h2>
 <p><strong>Partial</strong>。使用 <code>type = &quot;go&quot;</code> 按目标生成只读 Go 包。纯 Go Runtime 支持 JSON、bin 和 ConfigForge MessagePack 子集，提供全量、并发按表读取、精确查询与基础正向关联。仅导出无需 Go。高级索引、热更新和公开模块发布未覆盖。</p>
 <p><a href="../../Manual/runtime-integration.md#go">接入手册</a> · <a href="../../Tech/go-plan.md">验证记录</a> · <a href="../../Implementation/09n-codegen-go-backend.md">生成器与 Runtime</a></p>
+<h2 id="design-0-python-后端规划">Python 后端规划</h2>
+<p><strong>Partial</strong>。<code>type = &quot;python&quot;</code> 已在 Windows、Linux 和 macOS 上通过 Python 3.9 与 3.12 的<a href="../../Tech/python-plan.md#三平台验收">运行时验收</a>。按目标生成带类型提示的只读行与查询模块，纯 Python 运行时支持 JSON、bin 和 ConfigForge MessagePack 子集的全量及按表同步加载、精确与分组查询、正向关联。仅导出无需 Python。支持同版 Runtime 和 examples 包。并发首次加载合并和热更新未覆盖。见<a href="../../Manual/runtime-integration.md#python">运行时接入</a>和<a href="../../Tech/python-plan.md">开发计划</a>。</p>
 <h2 id="design-0-kotlinjvm-接入">Kotlin/JVM 接入</h2>
 <p><strong>Implemented MVP</strong>。Kotlin/JVM 使用 <code>type = &quot;java&quot;</code>，共享 Java 表、索引、关联和读取器。标准工程可直接写 <code>data.items.getById(2001L)?.name</code>。唯一索引未命中返回 <code>null</code>，调用方需显式处理。示例覆盖 bin、JSON 和 MessagePack 的全量与按表加载。未生成 Kotlin 扩展，未验证 Android 包内资源或非 JVM 平台。</p>
 <p><a href="../../Manual/runtime-integration.md#kotlinjvm">接入手册</a> · <a href="../../Tech/kotlin-plan.md">复用边界与验证</a></p>
@@ -2508,7 +2510,7 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <h3 id="design-3-353-builtin-value-type-与引擎类型映射当前能力与扩展方向">3.5.3 Builtin value type 与引擎类型映射（当前能力与扩展方向）</h3>
 <p>见<a href="#design-13">内置值类型与引擎映射</a>，包括 Unity、Godot、Unreal、Cocos Creator 与 .NET 的配置片段和构造要求。</p>
 <h3 id="design-3-语言选项索引">语言选项索引</h3>
-<p>下表列出 <code>targets.exports</code> 下的选项分组。用当前任务的语言子表配置，不能把多个语言的设置写在同一任务中。Lua 可以改用任务层平铺写法，两种形式不能混用。Go 仅使用公共选项，包名通过 <code>module_name</code> 设置，默认 <code>gamecfg</code>，没有 <code>[targets.exports.go]</code> 子表。</p>
+<p>下表列出 <code>targets.exports</code> 下的选项分组。用当前任务的语言子表配置，不能把多个语言的设置写在同一任务中。Lua 可以改用任务层平铺写法，两种形式不能混用。Go 仅使用公共选项，包名通过 <code>module_name</code> 设置，默认 <code>gamecfg</code>，没有 <code>[targets.exports.go]</code> 子表。Python 也只用公共选项，<code>file_name</code> 决定模块文件名，默认 game_config.py。</p>
 <table>
 <thead>
 <tr>
@@ -2579,9 +2581,9 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <span class="hljs-attr">unsupported_relation</span> = <span class="hljs-string">&quot;warn&quot;</span>
 <span class="hljs-section">[targets.exports.typescript]</span>
 <span class="hljs-attr">uint_policy</span> = <span class="hljs-string">&quot;bigint&quot;</span></code></pre>
-<p>公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript 和 Go。两项均默认 <code>skip</code>，沿用原有生成结果，包括后端已有的部分支持和错误。选择 <code>warn</code> 时构建报告任务、表和缺失能力并继续，选择 <code>error</code> 时在写出前失败。可用 <code>--dry-run</code> 预检。<code>doctor</code> 在检查列表和 JSON diagnostics 中保留警告，警告本身不改变退出状态。策略不会补齐查询实现。</p>
+<p>公共策略适用于 Rust、C++、Unreal、C#、Java、TypeScript、Lua 表、GDScript、Python 和 Go。两项均默认 <code>skip</code>，沿用原有生成结果，包括后端已有的部分支持和错误。选择 <code>warn</code> 时构建报告任务、表和缺失能力并继续，选择 <code>error</code> 时在写出前失败。可用 <code>--dry-run</code> 预检。<code>doctor</code> 在检查列表和 JSON diagnostics 中保留警告，警告本身不改变退出状态。策略不会补齐查询实现。</p>
 <ul>
-<li><code>unsupported_index</code> 按目标可见性检查<a href="#design-4a-跨语言索引能力矩阵">索引能力</a>。非 Rust 后端检查倒排、区间、过滤、权重和 order_by。TypeScript、Lua、GDScript 和 Go 还检查有序范围查询。每个索引报告首个缺失能力。</li>
+<li><code>unsupported_index</code> 按目标可见性检查<a href="#design-4a-跨语言索引能力矩阵">索引能力</a>。非 Rust 后端检查倒排、区间、过滤、权重和 order_by。TypeScript、Lua、GDScript、Python 和 Go 还检查有序范围查询。每个索引报告首个缺失能力。</li>
 <li><code>unsupported_relation</code> 检查非 Rust 后端可见外键的 <code>reverse_field</code> 反向访问器。普通外键校验仍按原规则执行。</li>
 </ul>
 <p>下表中的分组位于 <code>targets.exports</code> 下。整数表示按任务固定，越界报错，不逐值切换类型。共享数据编码限制仍然适用。</p>
@@ -4338,10 +4340,12 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <th>Lua</th>
 <th>GDScript</th>
 <th>Go</th>
+<th>Python</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>单列或复合键、主键及唯一精确查询</td>
+<td>支持</td>
 <td>支持</td>
 <td>支持</td>
 <td>支持</td>
@@ -4363,6 +4367,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>支持</td>
 <td>支持</td>
 <td>支持</td>
+<td>支持</td>
 </tr>
 <tr>
 <td><code>ordered</code> 的 lower / upper bound</td>
@@ -4371,6 +4376,7 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>行指针</td>
 <td>位置</td>
 <td>位置</td>
+<td>仅精确</td>
 <td>仅精确</td>
 <td>仅精确</td>
 <td>仅精确</td>
@@ -4387,10 +4393,12 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>无</td>
 <td>无</td>
 <td>无</td>
+<td>无</td>
 </tr>
 <tr>
 <td>floor / ceil、prev / next、first / last</td>
 <td>支持</td>
+<td>无</td>
 <td>无</td>
 <td>无</td>
 <td>无</td>
@@ -4411,10 +4419,12 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>仅分组</td>
 <td>仅分组</td>
 <td>仅分组</td>
+<td>仅分组</td>
 </tr>
 <tr>
 <td>非唯一索引等概率随机（有分组键）</td>
 <td>支持</td>
+<td>无</td>
 <td>无</td>
 <td>无</td>
 <td>无</td>
@@ -4435,10 +4445,12 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>仅分组</td>
 <td>仅分组</td>
 <td>仅分组</td>
+<td>仅分组</td>
 </tr>
 <tr>
 <td><code>interval</code> 区间、<code>inverted</code> 倒排、非空 <code>where</code></td>
 <td>支持</td>
+<td>跳过</td>
 <td>跳过</td>
 <td>跳过</td>
 <td>跳过</td>
@@ -4459,10 +4471,12 @@ items_usable.csv    只提供 id/cooldown</code></pre>
 <td>无</td>
 <td>无</td>
 <td>无</td>
+<td>无</td>
 </tr>
 <tr>
 <td><code>dense</code>、<code>prefix_sum</code> 与相容索引存储复用</td>
 <td>支持</td>
+<td>默认存储</td>
 <td>默认存储</td>
 <td>默认存储</td>
 <td>默认存储</td>

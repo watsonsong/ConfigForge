@@ -21,6 +21,7 @@ mod messagepack;
 mod options;
 mod policies;
 pub(crate) use policies::POLICY_TARGETS;
+mod python;
 mod registry;
 mod requirements;
 mod review;

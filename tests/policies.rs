@@ -492,6 +492,7 @@ fn explicit_defaults_match_omitted_options_byte_for_byte() {
         ("cpp", ""),
         ("java", ""),
         ("csharp", ""),
+        ("python", ""),
         ("go", ""),
         (
             "gdscript",
