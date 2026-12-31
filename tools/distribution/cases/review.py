@@ -99,7 +99,7 @@ def review(work, binary, lua):
     run("snapshot", "after.json")
     changes = run("diff", "diff.json")["changes"]
     if (len(changes) != 1 or changes[0]["record"] != {"table": "quests", "key": ["5001"]}
-            or changes[0]["fields"] != [{"path": field, "before": "2001", "after": "2003"}]):
+            or changes[0]["fields"] != [{"path": field, "kind": "modified", "before": "2001", "after": "2003"}]):
         raise RuntimeError(changes)
     print(f"quests 5001 {field}: 2001 → 2003", flush=True)
     run("build")
