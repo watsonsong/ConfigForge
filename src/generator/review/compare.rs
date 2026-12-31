@@ -47,7 +47,10 @@ impl Snapshot {
                     return Err(invalid(format!("invalid source in {name}")));
                 }
                 for link in &row.references {
-                    if link.field.is_empty() || link.relation.is_empty() || link.index.is_empty() {
+                    if [&link.field, &link.relation, &link.index]
+                        .iter()
+                        .any(|v| v.trim().is_empty())
+                    {
                         return Err(invalid(format!("invalid reference in {name}")));
                     }
                     incoming
@@ -219,7 +222,16 @@ fn collect_fields(path: &str, a: Option<&Value>, b: Option<&Value>, out: &mut Ve
                 collect_fields(&format!("{path}[{i}]"), x.get(i), y.get(i), out);
             }
         }
-        _ => out.push(json!({"path":path, "before":a, "after":b})),
+        _ => {
+            let kind = if a.is_none() {
+                "added"
+            } else if b.is_none() {
+                "removed"
+            } else {
+                "modified"
+            };
+            out.push(json!({"path":path, "kind":kind, "before":a, "after":b}));
+        }
     }
 }
 
@@ -236,8 +248,8 @@ mod tests {
         assert_eq!(
             changes,
             [
-                json!({"path":"items[0].cost","before":"2","after":null}),
-                json!({"path":"items[1].cost","before":null,"after":"3"}),
+                json!({"path":"items[0].cost","kind":"removed","before":"2","after":null}),
+                json!({"path":"items[1].cost","kind":"added","before":null,"after":"3"}),
             ]
         );
     }
@@ -257,8 +269,12 @@ mod tests {
         let missing = snapshot(json!({}), "t.csv");
         let null = snapshot(json!({"x":null}), "t.csv");
         assert_eq!(
-            missing.compare(&null, 1).unwrap()["changes"][0]["kind"],
-            "modified"
+            missing.compare(&null, 1).unwrap()["changes"][0]["fields"][0]["kind"],
+            "added"
+        );
+        assert_eq!(
+            null.compare(&missing, 1).unwrap()["changes"][0]["fields"][0]["kind"],
+            "removed"
         );
     }
 
