@@ -76,7 +76,6 @@ pub struct CodeWriter {
 }
 
 #[cfg(test)]
-#[allow(dead_code)]
 impl CodeWriter {
     pub fn new(config: CodeWriterConfig) -> Self {
         Self {
@@ -85,25 +84,6 @@ impl CodeWriter {
             indent_level: 0,
             line_start: true,
         }
-    }
-
-    pub fn with_content(content: impl Into<String>, config: CodeWriterConfig) -> Self {
-        let output = content.into();
-        let line_start = output.ends_with('\n') || output.is_empty();
-        Self {
-            output,
-            config,
-            indent_level: 0,
-            line_start,
-        }
-    }
-
-    pub fn config(&self) -> CodeWriterConfig {
-        self.config
-    }
-
-    pub fn indent_level(&self) -> usize {
-        self.indent_level
     }
 
     pub fn indent(&mut self) {

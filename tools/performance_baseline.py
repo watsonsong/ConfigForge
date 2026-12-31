@@ -67,6 +67,28 @@ def summarize(rounds, runner):
                 baseline_metrics=before, faster_on_both=faster)
 
 
+def validate_batch(batch):
+    if not isinstance(batch, dict) or set(batch) != {"alerts", "median_ms", "p90_ms"}:
+        raise ValueError("invalid paired run")
+    names = {f"{phase}/{metric}" for phase in PHASES
+             for metric in ("seconds", "p90/seconds", "peak_rss_bytes")}
+    alerts = batch["alerts"]
+    if (not isinstance(alerts, list) or any(not isinstance(a, str) or a not in names for a in alerts)
+            or len(set(alerts)) != len(alerts)):
+        raise ValueError("invalid run alerts")
+    for key in ("median_ms", "p90_ms"):
+        series = batch[key]
+        if not isinstance(series, dict) or set(series) != set(PHASES):
+            raise ValueError("invalid paired phases")
+        for pair in series.values():
+            if (not isinstance(pair, list) or len(pair) != 2
+                    or any(type(v) not in (int, float) or not 0 < v < math.inf for v in pair)):
+                raise ValueError("invalid paired timings")
+    for phase in PHASES:
+        if any(a > b for a, b in zip(batch["median_ms"][phase], batch["p90_ms"][phase])):
+            raise ValueError("paired median exceeds p90")
+
+
 def validate_reference(report):
     if not isinstance(report, dict):
         raise ValueError("expected a platform report")
@@ -98,6 +120,16 @@ def validate_reference(report):
                            for k in ("median_ms", "p90_ms", "median_peak_bytes"))
                     or row["p90_ms"] < row["median_ms"]):
                 raise ValueError("invalid reference measurements")
+
+    for batch in batches:
+        validate_batch(batch)
+    faster = report.get("faster_on_both")
+    if not isinstance(faster, dict) or set(faster) != set(PHASES):
+        raise ValueError("invalid speed comparison")
+    for phase in PHASES:
+        if faster[phase] is not all(report["metrics"][phase][key] < report["baseline_metrics"][phase][key]
+                                    for key in ("median_ms", "p90_ms")):
+            raise ValueError("inconsistent speed comparison")
 
 
 def compare(current, reference):

@@ -40,6 +40,18 @@ class PlatformBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(current, bad)
 
+    def test_corrupt_pairs(self):
+        report = summarize([batch(), batch()], "vm")
+        first, last = report["batches"]
+        for invalid in (None, dict(first, alerts=["new/old"]), dict(first, median_ms={}),
+                        *(dict(first, p90_ms=dict(first["p90_ms"], new=pair))
+                          for pair in ([True, 1], [1], [1e-12, 1], [float("inf"), 1]))):
+            with self.assertRaises(ValueError):
+                compare(report, dict(report, batches=[invalid, last]))
+        speed = report["faster_on_both"]
+        with self.assertRaises(ValueError):
+            compare(report, dict(report, faster_on_both=dict(speed, new=not speed["new"])))
+
     def test_corrupt_reference(self):
         from copy import deepcopy
         current = summarize([batch(), batch()], "vm")

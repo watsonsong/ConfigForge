@@ -559,3 +559,5 @@ publication_write、publication_sync 和 publication_prepare 可按批次出现�
 公开工作簿报告严格核对 benchmark_projects.py 的输出字段。每个变体包含六组配对样本，new 的 iteration 为 0，rebuild 为 1。缺失、多余或不一致的字段均拒绝。
 
 自动对照也验证迭代序号，单轮与 new 为 0，rebuild 或 unchanged 为 1，updated 为 2。GameConfig 另核对环境、夹具和输入摘要、跨秒标记及文档重写次数。公开 Criterion 接受 Flat、Linear，自动对照只用 Flat。每组要求 30 对正有限用时和正整数迭代次数，拒绝重复键。
+
+Paired references require both timings for every phase of each run, with positive medians no greater than P90. Alerts must name measured series. The joint speed flag is checked against both aggregate timings.
