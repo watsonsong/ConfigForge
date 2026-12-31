@@ -109,6 +109,26 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("Missing /", ci_downloads.summary(sha, "success", items))
         self.assertIn("Incomplete /", ci_downloads.summary("b" * 40, "success", items))
 
+    def test_shared_consumer_contract(self):
+        from cases.consumer import read_manifest, verify_runtime, runtime_manifest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                read_manifest(root)
+            path = root / "runtime.json"
+            data = runtime_manifest("1")
+            path.write_text(json.dumps(data))
+            verify_runtime(root, "1")
+            path.write_text('{"version":"0",' + json.dumps(data)[1:])
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                verify_runtime(root, "1")
+            for language in ("go", "gdscript", "cpp", "csharp"):
+                data = runtime_manifest("1")
+                data["languages"][language]["json"] = "wrong"
+                path.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    verify_runtime(root, "1")
+
     def test_external_reader_preflight(self):
         runtime_bundle.verify(self.runtime, self.version, self.root)
         folder = self.root / self.runtime.stem

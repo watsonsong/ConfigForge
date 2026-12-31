@@ -1,26 +1,26 @@
 """Build a clean Go consumer from the examples and optional Runtime ZIP."""
 import argparse
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
+if __package__:
+    from .consumer import read_manifest, verify_runtime
+else:
+    from consumer import read_manifest, verify_runtime
+
 
 def check(cli, project, runtime, race=False):
     here = Path(__file__).resolve().parent
     env = dict(os.environ, GOWORK="off", GOPROXY="off", GOTOOLCHAIN="local")
-    version = subprocess.check_output([cli, "--version"], text=True).split()[-1]
-    manifest = here.parent / "examples.json"
-    if manifest.exists() and json.loads(manifest.read_text())["version"] != version:
+    version = read_manifest(here.parent)["version"]
+    if subprocess.check_output([cli, "--version"], text=True).strip() != f"config-forge {version}":
         raise ValueError("CLI and examples versions differ")
     source = here / "runtime/go"
     if runtime:
-        info = json.loads((runtime / "runtime.json").read_text())
-        if (info.get("package") != "runtime" or info["version"] != version or info["runtimeReaderContract"] != "1.0"
-                or set(info["languages"]["go"]) != {"json", "bin", "messagepack"}):
-            raise ValueError("Incompatible Runtime ZIP")
+        verify_runtime(runtime, version)
         source = runtime / "runtime/go"
     for file in ("go.mod", "reader.go", "messagepack.go"):
         if not (source / file).is_file():

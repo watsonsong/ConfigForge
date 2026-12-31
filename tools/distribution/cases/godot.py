@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Create a standalone Godot example from matching CLI, examples and Runtime."""
 import argparse
-import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
+if __package__:
+    from .consumer import read_manifest, verify_runtime
+else:
+    from consumer import read_manifest, verify_runtime
+
 
 def prepare(cli, standard, scripts, runtime, dest, version):
-    manifest = json.loads((runtime / "runtime.json").read_text(encoding="utf-8"))
-    if (manifest.get("version") != version or manifest.get("runtimeReaderContract") != "1.0"
-            or manifest.get("package") != "runtime"
-            or manifest.get("languages", {}).get("gdscript") != {"json": "loader.gd", "bin": "loader.gd"}):
-        raise ValueError("Expected matching GDScript Runtime ZIP")
+    verify_runtime(runtime, version)
     actual = subprocess.check_output([cli, "--version"], text=True).strip()
     if actual != "config-forge " + version:
         raise ValueError("CLI and examples version mismatch")
@@ -40,5 +40,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
-    version = json.loads((here.parent / "examples.json").read_text(encoding="utf-8"))["version"]
+    version = read_manifest(here.parent)["version"]
     prepare(args.cli, here.parent / "standard", here / "godot", args.runtime, args.output, version)

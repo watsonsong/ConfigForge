@@ -8,7 +8,7 @@ config-forge --project sword/ConfigForge.cfs --target client
 
 For C# or C++ integration see the [standalone Runtime commands](cases/README.md). 接入自己的游戏时，按[独立读取器说明](cases/README.md)从同一构建获取 Runtime。
 
-发布校验要求 examples.json 与对应包的版本、包名、工作目录、项目及四个读取器列表完全一致，并逐个检查读取器文件。
+发布校验要求 examples.json 与对应包的版本、包名、工作目录、项目及四个读取器列表完全一致，并逐个检查读取器文件。独立 Go、Godot 和通用运行器使用包内 cases/consumer.py 校验清单。外部 Runtime 须提供同版本 runtime.json 及完整的语言到读取器映射，各层均拒绝重复键。
 
 ## Standard project
 

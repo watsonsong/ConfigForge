@@ -10,11 +10,11 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 if __package__:
-    from .consumer import READERS, check_runtime, install
+    from .consumer import READERS, check_runtime, install, read_manifest
 else:
-    from consumer import READERS, check_runtime, install
+    from consumer import READERS, check_runtime, install, read_manifest
 CASES = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
-PACKAGED = (HERE.parent / "standard").is_dir()
+PACKAGED = not (HERE.parent / "case_bundle.py").is_file()
 STANDARD = HERE.parent / "standard" if PACKAGED else HERE.parents[2] / "tests/fixtures/standard_project"
 RUNTIME = HERE / "runtime" if PACKAGED else HERE.parents[2] / "runtime/rust"
 
@@ -145,16 +145,10 @@ def main():
     if PACKAGED or args.runtime:
         actual = subprocess.check_output([binary, "--version"], text=True).strip()
     if PACKAGED:
-        manifest = HERE.parent / "examples.json"
-        if not manifest.is_file():
-            parser.error("Missing examples.json. Extract the matching examples ZIP beside cases/")
         try:
-            data = json.loads(manifest.read_text(encoding="utf-8"))
-        except ValueError:
-            parser.error("Invalid examples.json. Extract a fresh examples ZIP.")
-        if not isinstance(data, dict) or not data.get("version"):
-            parser.error("Missing version in examples.json. Extract a fresh examples ZIP.")
-        version = data["version"]
+            version = read_manifest(HERE.parent)["version"]
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
         if actual != f"config-forge {version}":
             parser.error(f"Examples require config-forge {version}, found {actual}. Use --cli PATH")
     if args.runtime:

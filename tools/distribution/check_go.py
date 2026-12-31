@@ -36,7 +36,7 @@ def main():
             if not result.returncode or reason not in result.stderr:
                 raise ValueError(f"Expected {reason}: {result.stderr}")
         manifest.write_text(json.dumps(dict(json.loads(original), version="wrong")))
-        rejects("Incompatible Runtime")
+        rejects("differs from CLI")
         manifest.write_bytes(original)
         reader = root / archive.stem / "runtime/go/reader.go"
         reader.rename(reader.with_suffix(".missing"))

@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[2]
 os.chdir(root)
 sys.path.insert(0, str(root / "tools/distribution"))
 from package import bundle_docs, check_manual
-from case_bundle import SHARED, FULL_ONLY, READERS
+from case_bundle import FULL_ONLY, READERS
 from verify_publication import check_page, rule_links, check_archive, check_runtime_archive
 import runtime_bundle
 
@@ -108,11 +108,6 @@ def check_site(folder, version):
         assert archive.testzip() is None
         for ext in ("py", "lua", "json"):
             assert archive.getinfo("cases/review." + ext).file_size
-        manifest = json.loads(archive.read("examples.json"))
-        assert manifest["version"] == version and manifest["package"] == "game-systems"
-        assert manifest["projects"] == list(SHARED)
-        for entry in [*manifest["projects"], *manifest["readers"]]:
-            assert archive.getinfo(entry).file_size
         for lang in ("en", "zh-CN"):
             quick = site + lang + "/quick-start/"
             assert any(urljoin(quick, link) == site + "game-systems.zip" for link in pages[quick].links)

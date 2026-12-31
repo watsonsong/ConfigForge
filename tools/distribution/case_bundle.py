@@ -10,7 +10,8 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from sword import copy_sword
-from cases.consumer import READERS, copy_csharp
+from cases.consumer import (FULL_ONLY, READERS, SHARED, SWORD, copy_csharp, example_manifest,
+                            projects, read_manifest)
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/standard_project"
@@ -67,18 +68,6 @@ def copy_cases(destination, sources=ROOT / "runtime"):
         shutil.copyfile(source / "Cargo.toml", target / "Cargo.toml")
 
 
-# Fixed argument vectors only. Documentation is checked against these, never executed.
-SWORD = "sword/ConfigForge.cfs"
-SHARED = {
-    SWORD: ["--target", "client"],
-    "standard/ConfigForge.toml": ["--target", "client", "--dry-run"],
-}
-FULL_ONLY = {
-    "yaml/ConfigForge.yaml": ["--all-targets", "--dry-run"],
-    "editor/ConfigForge.cfs": ["--all-targets", "--dry-run"],
-}
-
-
 def prepare_examples(root):
     copy_sword(root / "sword")
     copy_standard(root / "standard")
@@ -92,34 +81,9 @@ def prepare_examples(root):
         shutil.copyfile(FIXTURE.parent / "godot" / name, example / name)
 
 
-def projects(full):
-    return {**SHARED, **FULL_ONLY} if full else SHARED
-
-
-def example_manifest(version, full):
-    return {"version": version, "package": "examples" if full else "game-systems",
-                "cwd": ".", "projects": list(projects(full)),
-                "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py", "cases/go_example.py"]}
-
-
 def write_manifest(root, version, full=False):
     manifest = example_manifest(version, full)
     (root / "examples.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-
-def read_manifest(root, version, full):
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError("Duplicate examples.json key")
-        return dict(pairs)
-
-    manifest = json.loads((root / "examples.json").read_text(encoding="utf-8"), object_pairs_hook=unique)
-    if manifest != example_manifest(version, full):
-        raise ValueError("Unexpected examples.json package, version, cwd, projects or readers")
-    for reader in manifest["readers"]:
-        if not (root / reader).is_file():
-            raise ValueError(f"Missing packaged reader: {reader}")
-    return manifest
 
 
 def check_examples(root, binary, version, full=False, *, lua=None):

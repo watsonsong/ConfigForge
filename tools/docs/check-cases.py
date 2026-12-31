@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     check_lessons(Path(work))
     manifest = Path(work) / "examples.json"
     original = manifest.read_bytes()
-    manifest.write_text(json.dumps({"version": "wrong-version"}), encoding="utf-8")
+    manifest.write_text(json.dumps(dict(json.loads(original), version="wrong-version")), encoding="utf-8")
     mismatch = subprocess.run([sys.executable, "cases/run.py", "cpp", "--cli", binary],
                               cwd=work, capture_output=True)
     if mismatch.returncode != 2 or b"require config-forge wrong-version" not in mismatch.stderr:

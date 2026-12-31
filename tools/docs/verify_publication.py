@@ -2,13 +2,17 @@
 import argparse
 from html.parser import HTMLParser
 from io import BytesIO
-import json
+from pathlib import Path
+import sys
 import re
 import subprocess
 from time import sleep
 from urllib.parse import unquote, urljoin
 from urllib.request import Request, urlopen
-from zipfile import ZipFile
+from zipfile import ZipFile, Path as ZipPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "distribution"))
+from cases.consumer import read_manifest, verify_runtime
 
 SITE = "https://watsonsong.github.io/ConfigForge/"
 REPO = "https://github.com/watsonsong/ConfigForge"
@@ -67,12 +71,7 @@ def check_page(url, expected, marker, anchor="", get=fetch, *, link=None):
 def check_archive(data, version, full):
     with ZipFile(BytesIO(data)) as archive:
         prefix = f"config-forge-{version}-examples/" if full else ""
-        manifest = json.loads(archive.read(prefix + "examples.json"))
-        if manifest["version"] != version or manifest["package"] != ("examples" if full else "game-systems"):
-            raise ValueError("Example version or package mismatch")
-        for name in ("cases/read_sword.lua", "cases/read_sword.py"):
-            if name not in manifest["readers"]:
-                raise ValueError("Missing reader in manifest: " + name)
+        manifest = read_manifest(ZipPath(archive, prefix), version, full)
         for name in [*manifest["readers"], *manifest["projects"], "sword/ConfigForge.cfs", "sword/items.csv",
                      "standard/ConfigForge.toml", "standard/Validators.toml",
                      "cases/run.py", "cases/consumer.py", "cases/readers.json", "cases/csharp/Program.cs",
@@ -84,10 +83,7 @@ def check_archive(data, version, full):
 def check_runtime_archive(data, version):
     prefix = f"config-forge-{version}-runtime/"
     with ZipFile(BytesIO(data)) as archive:
-        manifest = json.loads(archive.read(prefix + "runtime.json"))
-        if (manifest.get("package") != "runtime" or manifest.get("version") != version or
-                manifest.get("runtimeReaderContract") != "1.0"):
-            raise ValueError("Runtime version, contract or package mismatch")
+        manifest = verify_runtime(ZipPath(archive, prefix), version)
         for lang in ("cpp", "csharp"):
             readers = manifest["languages"][lang]
             for fmt in ("bin", "json", "messagepack"):

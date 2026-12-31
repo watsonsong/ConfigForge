@@ -7,26 +7,11 @@ import subprocess
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from cases.consumer import FORMATS
+from cases.consumer import FORMATS, MODULES, runtime_manifest
 from case_bundle import ROOT, copy_cases, copy_standard, write_manifest
 
-MODULES = {
-    **{key: tuple(readers.values()) for key, readers in FORMATS.items()},
-    "java": ("json_reader", "messagepack_reader", "binary_reader"),
-    "rust": ("serde_json_reader", "serde_msgpack_reader", "binary_reader"),
-    "typescript": ("json_reader", "messagepack_reader", "binary_reader"),
-}
-
-
 def contents(version):
-    formats = {
-        lang: dict(zip(("json", "messagepack", "bin"), readers))
-        for lang, readers in MODULES.items()
-    }
-    formats["go"] = {"json": "reader.go", "bin": "reader.go", "messagepack": "messagepack.go"}
-    formats["gdscript"] = {"json": "loader.gd", "bin": "loader.gd"}
-    manifest = dict(package="runtime", version=version, runtimeReaderContract="1.0",
-                    languages=formats)
+    manifest = runtime_manifest(version)
     files = {
         "runtime.json": (json.dumps(manifest, indent=2) + "\n").encode(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
