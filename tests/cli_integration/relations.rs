@@ -771,7 +771,7 @@ fn diff_compares_by_key_and_traces_old_and_new_graphs_separately() {
     assert_eq!(rows.len(), 3);
     assert_eq!(
         rows[0]["fields"][0],
-        serde_json::json!({"path":"parts[0]","before":"3","after":"4"})
+        serde_json::json!({"path":"parts[0]","kind":"modified","before":"3","after":"4"})
     );
     assert_eq!(rows[1]["kind"], "removed");
     assert_eq!(rows[2]["kind"], "added");
