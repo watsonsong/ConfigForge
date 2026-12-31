@@ -22,8 +22,6 @@ pub(crate) use index_plan::{IndexBuildPlan, grouped_builds, ordered_builds};
 pub(crate) use loading_plan::LazyLoadStep;
 pub(crate) use output::{write_code_to_sink, write_file_header};
 pub(crate) use reader_plan::{FieldReadPlan, ReadOperation, ReaderShapePlan};
-#[cfg(test)]
-pub(crate) use writer::CodeWriter;
 pub(crate) use writer::{CheckedStreamingCodeWriter, CodeWriterLike};
 pub use writer::{CodeWriterConfig, IndentStyle, PartialCodeWriterConfig};
 
@@ -612,10 +610,6 @@ pub(crate) trait CodeGenerator: Send + Sync {
     }
     fn line_comment_prefix(&self) -> &'static str {
         "//"
-    }
-    #[cfg(test)]
-    fn write_file_header(&self, writer: &mut CodeWriter, input: &CodeExportInput<'_>) {
-        write_file_header(self, writer, input);
     }
     #[cfg(test)]
     fn test_files(&self, input: &CodeExportInput<'_>) -> Result<Vec<GeneratedFile>> {

@@ -316,7 +316,7 @@ pub(crate) trait ArtifactGenerator: Send + Sync {
 
 构建通过 `requirements` 查询输入需求，通过 `require_generator` 定位任务实现。配置 Schema 使用 `type_names` 枚举标识。模块位置见[内置生成器索引](#内置生成器索引)。
 
-- `CodeArtifactOptions` / `CodeWriter` / naming / formatting / keyword conflict：供 Rust/C++/TypeScript/Java/C# 和 Lua 这类 code-like generator 复用。
+- `CodeArtifactOptions` / `StreamingCodeWriter` / naming / formatting / keyword conflict：供 Rust/C++/TypeScript/Java/C# 和 Lua 这类 code-like generator 复用。
 - `RuntimeTableFormat` 与 runtime table / payload helpers：供 JSON / MessagePack / bin 复用逐表导出算法。
 - POT / Asset Manifest / Lua：各具体模块维护私有路径、业务提取和渲染 helper，按需复用共享 payload。
 - `schema_doc` 的 normalized model 与 Markdown / HTML renderer：由具体 generator 模块维护。未来文档产物出现真实复用时再提取共享 toolkit。

@@ -86,16 +86,16 @@ derive_serde = true
 设计要求：
 
 - `CodegenOptions` 拆成通用配置和语言特定配置两层：`file_header`、`keyword_conflict`、`naming` 为通用层，`language_options` 保存 TOML 中按语言名展开的扩展配置。
-- `formatting` 是代码生成的跨语言通用格式配置，用于驱动共享 `CodeWriter`：`indent_style = "spaces" | "tab"` 控制缩进 token，`indent_width` 控制 spaces 模式下每级缩进宽度，`trailing_newline` 控制文件末尾是否至少保留一个换行，`trailing_blank_line` 控制文件结束是否保留一个空行（即内容以两个换行结束）。
+- `formatting` 是代码生成的跨语言通用格式配置，用于驱动共享 `StreamingCodeWriter`：`indent_style = "spaces" | "tab"` 控制缩进 token，`indent_width` 控制 spaces 模式下每级缩进宽度，`trailing_newline` 控制文件末尾是否至少保留一个换行，`trailing_blank_line` 控制文件结束是否保留一个空行（即内容以两个换行结束）。
 - 每个语言生成器通过 `CodeGenerator::default_formatting()` 声明语言默认格式：Rust / C++ 默认为 4 空格，TypeScript 默认为 2 空格；TOML 中 `[targets.exports.formatting]` 只覆盖显式声明的字段。
 - 语言配置不使用 tagged enum；`CodegenTaskConfig` 通过 `#[serde(flatten)]` 把 `[rust]`、`[cpp]`、`[typescript]` 等表保存在 `HashMap<String, toml::Value>` 中。
 - 每个语言生成器只能读取自己的扩展配置，例如 `RustCodegenOptions` 定义在 `src/generator/rust/mod.rs`，并由 Rust generator 通过 `CodegenOptions::language_options::<RustCodegenOptions>(LANGUAGE)` 解析。
 - 新增语言时应新增 generator、语言扩展 option struct 和该语言自己的解析逻辑；不修改 IR，不增加中心化 `LanguageCodegenOptions` enum，也不在核心模块增加语言专属 helper。
 - 如果配置中出现当前语言不支持的 `CaseStyle` 或 `KeywordConflictPolicy`，应在 code artifact validate 阶段报错。
 
-### 9.4.2.3 `CodeWriter` / `StreamingCodeWriter`
+### 9.4.2.3 `StreamingCodeWriter` / `CheckedStreamingCodeWriter`
 
-[Writer](../../src/code_artifact/writer.rs) 让测试用字符串和生产流式写入共享格式化逻辑。
+[Writer](../../src/code_artifact/writer.rs) 在生产与测试中使用相同的流式写入路径。测试将字节写入内存并与固定期望文本比较。
 
 职责边界：
 
@@ -103,7 +103,7 @@ derive_serde = true
 - `indent()` / `dedent()` 管理块级缩进；`indented(...)` 用于保证局部块结束后恢复缩进层级。
 - `finish()` 是唯一做文件尾规范化的位置：当 `trailing_blank_line = true` 时文件内容以 `\n\n` 结束；否则当 `trailing_newline = true` 时以单个 `\n` 结束；当 `trailing_newline = false` 且未要求 trailing blank line 时移除末尾换行。
 - `StreamingCodeWriter` 的方法返回 `std::io::Result<()>` 并把错误原样交给调用方；当底层 writer 是 `ArtifactWriteStream` 时，由 artifact 边界统一映射为 `ConfigForgeError::WriteFile`。streaming writer 只缓存尾部换行数量，用于在 `finish()` 时实现 `trailing_newline = false` / `trailing_blank_line = true`，不缓存完整文件内容。
-- 表达式层仍可返回 `String`，例如目标语言类型表达式、reader helper 表达式和 index key 表达式；语句/块/文件层应使用 `CodeWriter`，避免在高层继续扩散 `push_str(&format!(...))`。
+- 表达式层仍可返回 `String`，例如目标语言类型表达式、reader helper 表达式和 index key 表达式；语句/块/文件层应使用 `StreamingCodeWriter`，避免在高层继续扩散 `push_str(&format!(...))`。
 - 生产生成入口是 sink-first `generate_to_sink()`，应使用 `StreamingCodeWriter<ArtifactWriteStream>` / `CheckedStreamingCodeWriter` 直接写入 shared `ArtifactSink`。测试使用相同的写出路径，并核对固定样例的内容摘要。
 
 ### 9.4.2.4 文件头模板

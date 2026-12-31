@@ -65,143 +65,7 @@ pub struct PartialCodeWriterConfig {
     pub trailing_blank_line: Option<bool>,
 }
 
-/// Streaming helper for deterministic source generation.
-#[cfg(test)]
-#[derive(Debug, Clone)]
-pub struct CodeWriter {
-    output: String,
-    config: CodeWriterConfig,
-    indent_level: usize,
-    line_start: bool,
-}
-
-#[cfg(test)]
-impl CodeWriter {
-    pub fn new(config: CodeWriterConfig) -> Self {
-        Self {
-            output: String::new(),
-            config,
-            indent_level: 0,
-            line_start: true,
-        }
-    }
-
-    pub fn indent(&mut self) {
-        self.indent_level += 1;
-    }
-
-    pub fn dedent(&mut self) {
-        self.indent_level = self
-            .indent_level
-            .checked_sub(1)
-            .expect("CodeWriter dedent called at indentation level 0");
-    }
-
-    pub fn indented<R>(&mut self, write_body: impl FnOnce(&mut Self) -> R) -> R {
-        self.indent();
-        let result = write_body(self);
-        self.dedent();
-        result
-    }
-
-    pub fn raw(&mut self, text: impl AsRef<str>) {
-        self.output.push_str(text.as_ref());
-        self.line_start = self.output.ends_with('\n') || self.output.is_empty();
-    }
-
-    pub fn raw_fmt(&mut self, args: fmt::Arguments<'_>) {
-        self.output
-            .write_fmt(args)
-            .expect("writing to String should not fail");
-        self.line_start = self.output.ends_with('\n') || self.output.is_empty();
-    }
-
-    pub fn write(&mut self, text: impl AsRef<str>) {
-        let text = text.as_ref();
-        for segment in text.split_inclusive('\n') {
-            if self.line_start && segment != "\n" {
-                self.write_indent();
-            }
-            self.output.push_str(segment);
-            self.line_start = segment.ends_with('\n');
-        }
-    }
-
-    pub fn line(&mut self, text: impl AsRef<str>) {
-        self.write(text);
-        self.newline();
-    }
-
-    pub fn line_fmt(&mut self, args: fmt::Arguments<'_>) {
-        if self.line_start {
-            self.write_indent();
-        }
-        self.output
-            .write_fmt(args)
-            .expect("writing to String should not fail");
-        self.newline();
-    }
-
-    pub fn blank_line(&mut self) {
-        self.newline();
-    }
-
-    pub fn newline(&mut self) {
-        self.output.push('\n');
-        self.line_start = true;
-    }
-
-    pub fn finish(mut self) -> String {
-        if self.config.trailing_blank_line {
-            self.ensure_trailing_blank_line();
-        } else if self.config.trailing_newline {
-            self.ensure_trailing_newline();
-        } else {
-            while self.output.ends_with('\n') {
-                self.output.pop();
-            }
-        }
-        self.output
-    }
-
-    fn write_indent(&mut self) {
-        match self.config.indent_style {
-            IndentStyle::Spaces => {
-                for _ in 0..self.indent_level * self.config.indent_width {
-                    self.output.push(' ');
-                }
-            }
-            IndentStyle::Tab => {
-                for _ in 0..self.indent_level {
-                    self.output.push('\t');
-                }
-            }
-        }
-        self.line_start = false;
-    }
-
-    fn ensure_trailing_newline(&mut self) {
-        if !self.output.is_empty() && !self.output.ends_with('\n') {
-            self.output.push('\n');
-        }
-    }
-
-    fn ensure_trailing_blank_line(&mut self) {
-        if self.output.is_empty() {
-            return;
-        }
-        self.ensure_trailing_newline();
-        if !self.output.ends_with("\n\n") {
-            self.output.push('\n');
-        }
-    }
-}
-
-/// Streaming source writer with the same formatting rules as [`CodeWriter`].
-///
-/// The writer forwards completed bytes to the wrapped `std::io::Write` immediately, keeping only a
-/// small count of trailing newline bytes so `finish()` can apply the same trailing newline / blank
-/// line policy as the string-backed writer without retaining the whole generated file in memory.
+/// Streams completed bytes immediately and defers trailing newlines until finish.
 #[derive(Debug)]
 pub struct StreamingCodeWriter<W> {
     output: W,
@@ -218,29 +82,6 @@ pub trait CodeWriterLike {
     fn line(&mut self, text: impl AsRef<str>);
     fn blank_line(&mut self);
     fn newline(&mut self);
-}
-
-#[cfg(test)]
-impl CodeWriterLike for CodeWriter {
-    fn raw(&mut self, text: impl AsRef<str>) {
-        self.raw(text);
-    }
-
-    fn raw_fmt(&mut self, args: fmt::Arguments<'_>) {
-        self.raw_fmt(args);
-    }
-
-    fn line(&mut self, text: impl AsRef<str>) {
-        self.line(text);
-    }
-
-    fn blank_line(&mut self) {
-        self.blank_line();
-    }
-
-    fn newline(&mut self) {
-        self.newline();
-    }
 }
 
 impl<T: CodeWriterLike + ?Sized> CodeWriterLike for &mut T {
@@ -504,68 +345,90 @@ mod tests {
 
     #[test]
     fn writes_indented_lines_with_spaces() {
-        let mut writer = CodeWriter::new(CodeWriterConfig::default().with_indent_width(2));
+        let mut writer =
+            StreamingCodeWriter::new(Vec::new(), CodeWriterConfig::default().with_indent_width(2));
 
-        writer.line("export interface Item {");
+        writer.line("export interface Item {").unwrap();
         writer.indented(|writer| {
-            writer.line("id: number;");
-            writer.line("name: string;");
+            writer.line("id: number;").unwrap();
+            writer.line("name: string;").unwrap();
         });
-        writer.line("}");
+        writer.line("}").unwrap();
 
         assert_eq!(
-            writer.finish(),
+            String::from_utf8(writer.finish().unwrap()).unwrap(),
             "export interface Item {\n  id: number;\n  name: string;\n}\n"
         );
     }
 
     #[test]
     fn writes_indented_lines_with_tabs() {
-        let mut writer = CodeWriter::new(CodeWriterConfig {
-            indent_style: IndentStyle::Tab,
-            ..CodeWriterConfig::default()
-        });
+        let mut writer = StreamingCodeWriter::new(
+            Vec::new(),
+            CodeWriterConfig {
+                indent_style: IndentStyle::Tab,
+                ..CodeWriterConfig::default()
+            },
+        );
 
-        writer.line("class Reader {");
-        writer.indented(|writer| writer.line("public:"));
-        writer.line("};");
+        writer.line("class Reader {").unwrap();
+        writer.indented(|writer| writer.line("public:")).unwrap();
+        writer.line("};").unwrap();
 
-        assert_eq!(writer.finish(), "class Reader {\n\tpublic:\n};\n");
+        assert_eq!(
+            String::from_utf8(writer.finish().unwrap()).unwrap(),
+            "class Reader {\n\tpublic:\n};\n"
+        );
     }
 
     #[test]
     fn raw_preserves_existing_text_without_auto_indent() {
-        let mut writer = CodeWriter::new(CodeWriterConfig::default());
+        let mut writer = StreamingCodeWriter::new(Vec::new(), CodeWriterConfig::default());
 
         writer.indent();
-        writer.raw("already formatted\n");
-        writer.line("auto formatted");
+        writer.raw("already formatted\n").unwrap();
+        writer.line("auto formatted").unwrap();
 
-        assert_eq!(writer.finish(), "already formatted\n    auto formatted\n");
+        assert_eq!(
+            String::from_utf8(writer.finish().unwrap()).unwrap(),
+            "already formatted\n    auto formatted\n"
+        );
     }
 
     #[test]
     fn finish_can_omit_trailing_newline() {
-        let mut writer = CodeWriter::new(CodeWriterConfig {
-            trailing_newline: false,
-            ..CodeWriterConfig::default()
-        });
+        let mut writer = StreamingCodeWriter::new(
+            Vec::new(),
+            CodeWriterConfig {
+                trailing_newline: false,
+                ..CodeWriterConfig::default()
+            },
+        );
 
-        writer.line("let value = 1;");
+        writer.line("let value = 1;").unwrap();
 
-        assert_eq!(writer.finish(), "let value = 1;");
+        assert_eq!(
+            String::from_utf8(writer.finish().unwrap()).unwrap(),
+            "let value = 1;"
+        );
     }
 
     #[test]
     fn finish_can_ensure_trailing_blank_line() {
-        let mut writer = CodeWriter::new(CodeWriterConfig {
-            trailing_blank_line: true,
-            ..CodeWriterConfig::default()
-        });
+        let mut writer = StreamingCodeWriter::new(
+            Vec::new(),
+            CodeWriterConfig {
+                trailing_blank_line: true,
+                ..CodeWriterConfig::default()
+            },
+        );
 
-        writer.line("let value = 1;");
+        writer.line("let value = 1;").unwrap();
 
-        assert_eq!(writer.finish(), "let value = 1;\n\n");
+        assert_eq!(
+            String::from_utf8(writer.finish().unwrap()).unwrap(),
+            "let value = 1;\n\n"
+        );
     }
 
     #[test]
@@ -584,21 +447,13 @@ mod tests {
     }
 
     #[test]
-    fn streaming_writer_matches_string_writer_for_common_formatting() {
+    fn streaming_writer_formats_multiline_interface() {
         let config = CodeWriterConfig::default().with_indent_width(2);
-        let mut string_writer = CodeWriter::new(config);
         let mut stream_writer = StreamingCodeWriter::new(Vec::new(), config);
 
-        string_writer.line("export interface Item {");
         stream_writer
             .line("export interface Item {")
             .expect("line should write");
-        string_writer.indented(|writer| {
-            writer.line("id: number;");
-            writer.line_fmt(format_args!("name: {};", "string"));
-            writer.blank_line();
-            writer.write("readonly tags: string[];");
-        });
         stream_writer
             .indented(|writer| -> io::Result<()> {
                 writer.line("id: number;")?;
@@ -608,9 +463,7 @@ mod tests {
                 Ok(())
             })
             .expect("indented body should write");
-        string_writer.newline();
         stream_writer.newline().expect("newline should write");
-        string_writer.line("}");
         stream_writer.line("}").expect("line should write");
 
         let stream_output = String::from_utf8(
@@ -620,37 +473,10 @@ mod tests {
         )
         .expect("generated output should be utf8");
 
-        assert_eq!(stream_output, string_writer.finish());
-    }
-
-    #[test]
-    fn streaming_writer_matches_tab_indent_and_raw_behavior() {
-        let config = CodeWriterConfig {
-            indent_style: IndentStyle::Tab,
-            ..CodeWriterConfig::default()
-        };
-        let mut string_writer = CodeWriter::new(config);
-        let mut stream_writer = StreamingCodeWriter::new(Vec::new(), config);
-
-        string_writer.indent();
-        stream_writer.indent();
-        string_writer.raw("already formatted\n");
-        stream_writer
-            .raw("already formatted\n")
-            .expect("raw should write");
-        string_writer.line("auto formatted");
-        stream_writer
-            .line("auto formatted")
-            .expect("line should write");
-
-        let stream_output = String::from_utf8(
-            stream_writer
-                .finish()
-                .expect("streaming writer should finish"),
-        )
-        .expect("generated output should be utf8");
-
-        assert_eq!(stream_output, string_writer.finish());
+        assert_eq!(
+            stream_output,
+            "export interface Item {\n  id: number;\n  name: string;\n\n  readonly tags: string[];\n}\n"
+        );
     }
 
     #[test]
