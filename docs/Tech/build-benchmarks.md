@@ -499,6 +499,8 @@ done
 python3 tools/performance_baseline.py --runner "$RUNNER" game-1.jsonl game-2.jsonl > reference.json
 ```
 
+单平台报告和按 runner 索引的多平台归档均校验环境、摘要及三阶段指标。每轮扣除预热后有十份样本，耗时与峰值必须为有限正数，P90 不低于中位数。不可混用两种布局。
+
 后续使用新的日志，在最后一条命令中加 `--reference reference.json`，输出另存。可指定[第十九阶段的 macOS 和 Windows 基线](../Archive/2026-12-30-paired-publication.json)。[第十八阶段的三平台基线](../Archive/2026-12-30-platform-publication.json)使用旧测量脚本，不能直接与新版日志混用。两份归档中的 `macos-arm64-apfs`、`parallels-arm64-ntfs`、`vfkit-arm64-ext4` 仅标识本次测试环境。迁移机器或存储、更换虚拟机配置时请另取标识。工具核对系统、发行版本、架构、核心数、时钟、内存口径、脚本摘要、工程输入和各阶段产物。每轮用同一对不同的二进制，跨版本允许更换二进制。脚本或工程变化时需重新校准。
 
 `batches` 保留每轮旧版与候选的中位数、P90 和告警。检查多峰分布时应先看分轮数据。同机配对的 `baseline_metrics` 和 `metrics` 分别汇总预热后的旧版与候选样本。首次、零变更和单字段修改分别判断，只有候选的中位数与 P90 都严格降低，`faster_on_both` 的对应项才为 true。另需检查两版峰值内存。没有触发回归告警也可能没有达到提速目标。

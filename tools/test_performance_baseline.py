@@ -40,6 +40,19 @@ class PlatformBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(current, bad)
 
+    def test_corrupt_reference(self):
+        from copy import deepcopy
+        current = summarize([batch(), batch()], "vm")
+        for key, value in (("median_ms", True), ("median_ms", -5), ("median_ms", float("nan")),
+                           ("p90_ms", 0), ("median_peak_bytes", float("inf")), ("samples", 19)):
+            bad = deepcopy(current)
+            bad["metrics"]["updated"][key] = value
+            for reference in (bad, {"platforms": {"vm": bad}}):
+                with self.assertRaises(ValueError):
+                    compare(current, reference)
+        with self.assertRaises(ValueError):
+            compare(current, dict(current, platforms={"vm": current}))
+
     def test_joint_speed_requires_a_lower_median_and_tail(self):
         rounds = [batch(), batch()]
         for rows in rounds:

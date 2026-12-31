@@ -3,7 +3,8 @@
 """Build a platform-local reference from independent paired GameConfig runs."""
 import argparse
 import json
-from benchmark import unique_object
+import math
+from performance_summary import read_record
 from pathlib import Path
 import re
 from statistics import median
@@ -66,11 +67,48 @@ def summarize(rounds, runner):
                 baseline_metrics=before, faster_on_both=faster)
 
 
+def validate_reference(report):
+    if not isinstance(report, dict):
+        raise ValueError("expected a platform report")
+    machine = report.get("machine")
+    batches = report.get("batches")
+    if (type(report.get("version")) is not int or report["version"] != 1
+            or type(report.get("jobs")) is not int or report["jobs"] != 4
+            or not isinstance(report.get("runner"), str) or not report["runner"].strip()
+            or not isinstance(machine, dict) or type(machine.get("cores")) is not int or machine["cores"] < 1
+            or any(not isinstance(machine.get(k), str) or not machine[k].strip()
+                   for k in ("system", "arch", "release", "timer", "memory"))
+            or not isinstance(batches, list) or len(batches) < 2):
+        raise ValueError("invalid reference environment or run count")
+    for key, names in (("binaries", {"baseline", "candidate"}), ("artifacts", set(PHASES))):
+        hashes = report.get(key)
+        if not isinstance(hashes, dict) or set(hashes) != names:
+            raise ValueError("invalid digest set")
+        for digest in (*hashes.values(), report.get("input_sha256"), machine.get("fixture_sha256")):
+            if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
+                raise ValueError("invalid reference digest")
+    for name in ("metrics", "baseline_metrics"):
+        series = report.get(name)
+        if not isinstance(series, dict) or set(series) != set(PHASES):
+            raise ValueError("invalid reference phases")
+        for row in series.values():
+            if (not isinstance(row, dict) or type(row.get("samples")) is not int
+                    or row["samples"] != len(batches)*10
+                    or any(type(row.get(k)) not in (int, float) or not 0 < row[k] < math.inf
+                           for k in ("median_ms", "p90_ms", "median_peak_bytes"))
+                    or row["p90_ms"] < row["median_ms"]):
+                raise ValueError("invalid reference measurements")
+
+
 def compare(current, reference):
+    validate_reference(current)
     if "platforms" in reference:
+        if not isinstance(reference["platforms"], dict) or "metrics" in reference:
+            raise ValueError("ambiguous platform archive")
         reference = reference["platforms"].get(current["runner"])
         if reference is None:
             raise ValueError("no reference for runner")
+    validate_reference(reference)
     for key in ("version", "runner", "machine", "input_sha256", "jobs", "artifacts"):
         if current[key] != reference[key]:
             raise ValueError(f"incompatible reference: {key}")
@@ -85,11 +123,12 @@ if __name__ == "__main__":
     parser.add_argument("--reference", type=Path, help="compare only a matching platform and project")
     parser.add_argument("logs", type=Path, nargs="+")
     args = parser.parse_args()
-    batches = [[json.loads(line, object_pairs_hook=unique_object) for line in path.read_text(encoding="utf-8").splitlines()]
+    batches = [[read_record(line) for line in path.read_text(encoding="utf-8").splitlines()]
                for path in args.logs]
     if not all(batches) or any(batch in batches[:i] for i, batch in enumerate(batches)):
         parser.error("expected independent nonempty logs")
     result = summarize(batches, args.runner)
+    validate_reference(result)
     if args.reference:
-        result["ratios"] = compare(result, json.loads(args.reference.read_text(encoding="utf-8"), object_pairs_hook=unique_object))
+        result["ratios"] = compare(result, read_record(args.reference.read_text(encoding="utf-8")))
     print(json.dumps(result, indent=2, allow_nan=False))
