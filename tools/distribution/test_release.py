@@ -17,6 +17,30 @@ from cases.consumer import check_runtime
 import runtime_bundle
 
 
+class ExampleManifest(unittest.TestCase):
+    def test_manifest(self):
+        import case_bundle as bundle
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for full in (False, True):
+                bundle.write_manifest(root, "1", full)
+                path = root / "examples.json"
+                data = json.loads(path.read_text())
+                for reader in data["readers"]:
+                    (root / reader).parent.mkdir(exist_ok=True)
+                    (root / reader).touch()
+                self.assertEqual(bundle.read_manifest(root, "1", full), data)
+                (root / reader).unlink()
+                with self.assertRaises(ValueError):
+                    bundle.read_manifest(root, "1", full)
+                (root / reader).touch()
+                for fields in (dict(package="wrong"), dict(readers=[]), dict(readers=data["readers"]*2),
+                               dict(version="0"), dict(projects=[]), dict(extra=True)):
+                    path.write_text(json.dumps(dict(data, **fields)))
+                    with self.assertRaises(ValueError):
+                        bundle.read_manifest(root, "1", full)
+
+
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

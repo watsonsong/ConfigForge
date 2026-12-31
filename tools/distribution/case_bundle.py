@@ -96,25 +96,39 @@ def projects(full):
     return {**SHARED, **FULL_ONLY} if full else SHARED
 
 
-def write_manifest(root, version, full=False):
-    manifest = {"version": version, "package": "examples" if full else "game-systems",
+def example_manifest(version, full):
+    return {"version": version, "package": "examples" if full else "game-systems",
                 "cwd": ".", "projects": list(projects(full)),
                 "readers": ["cases/read_sword.py", "cases/read_sword.lua", "cases/run.py", "cases/go_example.py"]}
+
+
+def write_manifest(root, version, full=False):
+    manifest = example_manifest(version, full)
     (root / "examples.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def check_examples(root, binary, version, full=False, *, lua=None):
-    manifest = json.loads((root / "examples.json").read_text(encoding="utf-8"))
-    actual = subprocess.check_output([binary, "--version"], cwd=root, text=True).strip()
-    if manifest["version"] != version or actual != f"config-forge {version}":
-        raise ValueError(f"Expected CLI and examples {version}, found {actual} and {manifest['version']}")
-    guide = (ROOT / "docs/Manual/README.md").read_text(encoding="utf-8").splitlines()
-    entries = projects(full)
-    if manifest["projects"] != list(entries) or manifest["cwd"] != ".":
-        raise ValueError("Unexpected project list or working directory in examples.json")
+def read_manifest(root, version, full):
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("Duplicate examples.json key")
+        return dict(pairs)
+
+    manifest = json.loads((root / "examples.json").read_text(encoding="utf-8"), object_pairs_hook=unique)
+    if manifest != example_manifest(version, full):
+        raise ValueError("Unexpected examples.json package, version, cwd, projects or readers")
     for reader in manifest["readers"]:
         if not (root / reader).is_file():
             raise ValueError(f"Missing packaged reader: {reader}")
+    return manifest
+
+
+def check_examples(root, binary, version, full=False, *, lua=None):
+    manifest = read_manifest(root, version, full)
+    actual = subprocess.check_output([binary, "--version"], cwd=root, text=True).strip()
+    if actual != f"config-forge {version}":
+        raise ValueError(f"Expected CLI and examples {version}, found {actual} and {manifest['version']}")
+    guide = (ROOT / "docs/Manual/README.md").read_text(encoding="utf-8").splitlines()
+    entries = projects(full)
     commands = {entry: ["--project", entry, *args] for entry, args in entries.items()}
     for args in commands.values():
         if " ".join(["config-forge", *args]) not in guide:
