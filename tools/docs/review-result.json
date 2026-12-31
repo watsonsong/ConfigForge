@@ -14,6 +14,7 @@
   "change": {
     "after": "2003",
     "before": "2001",
+    "kind": "modified",
     "path": "costs[0].item_id"
   },
   "changed": [
