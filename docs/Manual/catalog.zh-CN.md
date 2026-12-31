@@ -299,6 +299,19 @@ returns = "optional"
 
 作为模块编译，提供全局翻译函数，再通过 GameData 查询道具。
 
+### export `angelscript_unreal`
+
+```toml
+[[targets.exports]]
+type = "angelscript_unreal"
+output = "out/client_code/angelscript"
+file_name = "ClientTables"
+```
+
+产物 · `out/client_code/angelscript/ClientTables.as`
+
+预览脚本类型和唯一键查询，需自行提供行数据。
+
 ### export `gdscript`
 
 ```toml

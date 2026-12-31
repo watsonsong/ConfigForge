@@ -135,6 +135,11 @@ runtime_interface = "external"
 runtime_interface_emit = "reference"
 
 [[targets.exports]]
+type = "angelscript_unreal"
+output = "out/client_code/angelscript"
+file_name = "ClientTables"
+
+[[targets.exports]]
 type = "gdscript"
 output = "out/client_code/gdscript"
 file_name = "game_config"

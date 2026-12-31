@@ -22,6 +22,8 @@ pub(super) fn required(language: &str, profile: Option<&str>) -> &'static [&'sta
         "java" => &["java", "javac"],
         "rust" => &["rustc", "cargo"],
         "cpp" => &["C++", "cmake"],
+        "angelscript_unreal" if profile == Some("sdk") => &["asrun"],
+        "angelscript_unreal" => &["Unreal AngelScript"],
         "cpp_unreal" => &["C++", "Unreal"],
         _ => &[],
     }
@@ -181,7 +183,7 @@ fn check(path: &Path, tool: &str, root: &Path) -> Result<String, String> {
 
 pub(super) fn probe(tool: &str, root: &Path) -> Outcome {
     let names: &[&str] = match tool {
-        "Unity" | "Unreal" | "Godot" => {
+        "Unity" | "Unreal" | "Unreal AngelScript" | "Godot" => {
             return Err((
                 "engine environment unverified".into(),
                 format!(
@@ -196,6 +198,10 @@ pub(super) fn probe(tool: &str, root: &Path) -> Outcome {
     let mut failures = Vec::new();
     for name in names {
         if let Some(path) = paths(name).first() {
+            // asrun treats even --version as a script path.
+            if tool == "asrun" {
+                return Ok(format!("{} (path only)", path.display()));
+            }
             match check(path, tool, root) {
                 Ok(version) => return Ok(format!("{} ({})", version, path.display())),
                 Err(e) => failures.push(format!("{}: {e}", path.display())),

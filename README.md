@@ -135,7 +135,7 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 | Create a table | [Sword project](tools/distribution/cases/README.md#sword--铁剑) |
 | Check references before deleting an item | [Quest 5001](tools/distribution/cases/README.md#quest-5001--任务改表) |
 | Check values, loot weights and quest dependencies | [34 built-in validators](#built-in-validators) |
-| Choose data formats and generated code | [16 export types](#export-types) |
+| Choose data formats and generated code | [17 export types](#export-types) |
 | Integrate with a game | [Runtime examples](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包) · [Query support](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
 
 ## Built-in validators
@@ -162,8 +162,9 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · Mean of 30 per-sample times nor
 <details>
 <summary>Browse export and loading examples by task</summary>
 
-| Use | 16 export types |
+| Use | 17 export types |
 | --- | --- |
+| Script type preview | [`angelscript_unreal`](docs/Manual/catalog.en.md#export-angelscript_unreal) |
 | Runtime data | [`json`](docs/Manual/catalog.en.md#export-json) · [`bin`](docs/Manual/catalog.en.md#export-bin) · [`messagepack`](docs/Manual/catalog.en.md#export-messagepack) |
 | Generated readers | [`csharp`](docs/Manual/catalog.en.md#export-csharp) · [`cpp`](docs/Manual/catalog.en.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.en.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.en.md#export-gdscript) · [`typescript`](docs/Manual/catalog.en.md#export-typescript) · [`go`](docs/Manual/catalog.en.md#export-go) · [`java`](docs/Manual/catalog.en.md#export-java) · [`rust`](docs/Manual/catalog.en.md#export-rust) |
 | Embedded data and lookups | [`lua_table`](docs/Manual/catalog.en.md#export-lua_table) |

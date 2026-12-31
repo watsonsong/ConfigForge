@@ -48,3 +48,24 @@ output = "Source"
 
 [targets.exports.cpp_unreal]
 support = "containers"
+
+[[targets]]
+name = "script"
+tags = ["client"]
+
+[[targets.exports]]
+type = "angelscript_unreal"
+output = "Script"
+file_name = "Tables"
+
+[[targets]]
+name = "sdk"
+tags = ["client"]
+
+[[targets.exports]]
+type = "angelscript_unreal"
+output = "Sdk"
+file_name = "Tables"
+
+[targets.exports.angelscript_unreal]
+profile = "sdk"

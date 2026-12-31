@@ -43,6 +43,7 @@ export const fixes = {
 // Paths relative to each configured output directory. Validate them with
 // the same client build used by check-cli.mjs.
 const outputs = {
+  angelscript_unreal:['ClientTables.as','预览脚本类型和唯一键查询，需自行提供行数据。','Preview script types and unique lookups with caller-supplied rows.'],
   json:['items.json','用 JSON 解析器读取 rows，按 id 查找 1001。','Parse rows and find item 1001 by id.'],
   bin:['items.bin','将二进制目录交给 C++ 或 C# 加载器，按主键查询道具。','Pass the binary directory to the C++ or C# loader and look up an item by key.'],
   messagepack:['items.msgpack','用 MessagePack 解码器解包道具表，检查首条记录。','Use a MessagePack decoder to inspect the first record of the item table.'],

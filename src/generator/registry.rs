@@ -26,6 +26,7 @@ impl GeneratorRegistry {
 
     pub(crate) fn with_builtin_generators() -> Self {
         Self::new(vec![
+            Box::new(super::angelscript::AngelScript),
             Box::new(RustCodeGenerator),
             Box::new(CppCodeGenerator),
             Box::new(CppUnrealCodeGenerator),

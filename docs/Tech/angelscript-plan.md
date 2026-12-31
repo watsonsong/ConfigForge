@@ -2,11 +2,24 @@
 
 [产品范围](../Design/README.md#unreal-angelscript-规划) · [新语言接入](../Implementation/09h-codegen-generator-api-and-tests.md) · [读取契约](../Implementation/09a-codegen-runtime-reader-contract.md) · [Unreal C++ 后端](../Implementation/09j-codegen-cpp-unreal-backend.md)
 
-**已确认的方向**　面向 Unreal / Hazelight AngelScript，优先让生成的 `.as` 独立读表，同时保留由 C++ 读表、AngelScript 查询的选择。两个目标可以分别构建、验收和启用。以下配置和接口都是提案，当前 CLI 尚不接受。
+**已确认的方向**　面向 Unreal / Hazelight AngelScript，优先让生成的 `.as` 独立读表，同时保留由 C++ 读表、AngelScript 查询的选择。两个目标可以分别构建、验收和启用。A 的代码导出已可试用。B 的 `angelscript = true` 仍是提案，当前 CLI 不接受该选项。
+
+## P1 类型和查询预览
+
+[代码生成器](../../src/generator/angelscript.rs)只需要目标可见的 Meta。用[小表工程](../../tests/fixtures/angelscript/ConfigForge.toml)的 `script` 和 `sdk` 目标分别生成 Unreal 结构体与标准 SDK 类。两者都以值语义使用记录。生成时不要求 CSV 或引擎，运行 SDK 版本需要字符串和数组扩展。
+
+```sh
+config-forge --project tests/fixtures/angelscript/ConfigForge.toml --target script --target sdk --dry-run
+```
+
+- `[targets.exports.angelscript_unreal]` 下的 `profile` 默认为 `unreal`，可选 `sdk`。多份配置同时使用时给 `type_name_prefix` 设置不同前缀。默认文件为 `GameConfig.as`。命名用 PascalCase，检测大小写、可选标志与类型冲突。doctor 的 export 范围无需引擎，SDK 工具检查仅定位 asrun。
+- 调用方填充 `FItemsTable.Rows`，用 `TryGetById(Id, OutRow)` 查询。复合唯一键按声明顺序传入。未命中返回 false 并重置输出，缺少可选键时跳过该行。当前线性扫描，调用方应保证唯一性。单例生成 Object，片段和可选字段配 Has 标志，向量与颜色用分量数组。自然整数按 64 位映射。
+- [集成测试](../../tests/angelscript.rs)检查仅代码构建、预演、目标过滤、复合键和诊断。下方 asrun 命令还会执行[生成代码测试](../../tests/fixtures/angelscript/Generated.as)，由 P0 解析器提供行，验证改价、宽整数、返回副本和未命中。标准工程 client 的 SDK 类型已在本地虚拟机编译。UE 分支仍待实机验证。
+- 自动 JSON 加载、索引构建、分组及关联留给 P2 和 P3。P0 的两个暂存目录继续使用手写原型，避免混淆测试范围。
 
 ## P0 原型验证
 
-**公共脚本已在标准虚拟机跑通，UE-AS 待验证。** [最小表](../../tests/fixtures/angelscript/ConfigForge.toml)用现有 CLI 导出 JSON。以下为手写实验，尚未注册新的导出类型。标准 AngelScript 可作为独立测试宿主，是否正式支持通用宿主仍待决定。
+**公共脚本已在标准虚拟机跑通，UE-AS 待验证。** [最小表](../../tests/fixtures/angelscript/ConfigForge.toml)用现有 CLI 导出 JSON。本节记录最初的手写实验。标准 AngelScript 可作为独立测试宿主，是否正式支持通用宿主仍待决定。
 
 | 可复用部分 | 已验证的边界 |
 | --- | --- |
@@ -72,7 +85,7 @@ type = "json"
 output = "out/cpp_as/Content"
 ```
 
-A 建议独立注册生成器。B 建议在现有任务上显式开启绑定，沿用其命名和类型信息，避免另一个任务依赖 C++ 文件先落盘。关闭绑定时保留原有文件名、字节与依赖。首版仅为 B 验证 `containers` 组合，其他组合给出配置诊断。已有 `client` 目标的项目可直接选择对应的代码任务，保留原有 JSON 任务和标签。构建两套产物用于比较时，分别在干净工程中运行，避免同名类型冲突或重复加载。
+A 已独立注册生成器。B 建议在现有任务上显式开启绑定，沿用其命名和类型信息，避免另一个任务依赖 C++ 文件先落盘。关闭绑定时保留原有文件名、字节与依赖。首版仅为 B 验证 `containers` 组合，其他组合给出配置诊断。已有 `client` 目标的项目可直接选择对应的代码任务，保留原有 JSON 任务和标签。构建两套产物用于比较时，分别在干净工程中运行，避免同名类型冲突或重复加载。
 
 ### 已核对的导出基线
 

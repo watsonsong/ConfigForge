@@ -122,6 +122,7 @@ pub(crate) struct NormalizedExportTask {
 | `java` | [java](../../src/generator/java/mod.rs) |
 | `typescript` | [typescript](../../src/generator/typescript/mod.rs) |
 | `go` | [Go](../../src/generator/go.rs) |
+| `angelscript_unreal` | [AngelScript](../../src/generator/angelscript.rs) |
 | `gdscript` | [gdscript](../../src/generator/gdscript.rs) |
 | `json` | [json](../../src/generator/json/mod.rs) |
 | `messagepack` | [messagepack](../../src/generator/messagepack/mod.rs) |

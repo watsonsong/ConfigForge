@@ -749,6 +749,19 @@ Output · `out/client_code/rust/reference_game_config.rs`
 
 Compile as a module, provide the global translation function and query items through GameData.
 
+### export `angelscript_unreal`
+
+```toml
+[[targets.exports]]
+type = "angelscript_unreal"
+output = "out/client_code/angelscript"
+file_name = "ClientTables"
+```
+
+Output · `out/client_code/angelscript/ClientTables.as`
+
+Preview script types and unique lookups with caller-supplied rows.
+
 ### export `gdscript`
 
 ```toml

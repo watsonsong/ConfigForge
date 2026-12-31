@@ -193,7 +193,7 @@ pub(crate) fn inspect(
             if runtime {
                 let profile = task
                     .options
-                    .get("csharp")
+                    .get(generator.type_id())
                     .and_then(|v| v.get("profile"))
                     .and_then(|v| v.as_str());
                 for &tool in tools::required(generator.type_id(), profile) {

@@ -1309,6 +1309,13 @@
     "export": {
       "additionalProperties": true,
       "dependencies": {
+        "angelscript_unreal": {
+          "properties": {
+            "type": {
+              "const": "angelscript_unreal"
+            }
+          }
+        },
         "cpp": {
           "properties": {
             "type": {
@@ -1398,6 +1405,7 @@
                 "rust",
                 "cpp",
                 "cpp_unreal",
+                "angelscript_unreal",
                 "typescript",
                 "java",
                 "csharp",
@@ -1466,6 +1474,7 @@
               "rust",
               "cpp",
               "cpp_unreal",
+              "angelscript_unreal",
               "typescript",
               "java",
               "csharp",
@@ -1478,6 +1487,22 @@
         }
       },
       "properties": {
+        "angelscript_unreal": {
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "enum": [
+                "unreal",
+                "sdk"
+              ],
+              "type": "string"
+            },
+            "type_name_prefix": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "cpp": {
           "additionalProperties": false,
           "properties": {
@@ -1933,6 +1958,7 @@
         },
         "type": {
           "enum": [
+            "angelscript_unreal",
             "asset_manifest",
             "bin",
             "cpp",
@@ -2001,6 +2027,7 @@
         "else": {
           "propertyNames": {
             "enum": [
+              "angelscript_unreal",
               "cpp",
               "cpp_unreal",
               "csharp",

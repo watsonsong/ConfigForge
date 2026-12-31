@@ -61,7 +61,15 @@ def run(cli, asrun, work):
             json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for name in ("Sdk.as", "Probe.as", "Queries.as", "Standalone.as"):
         shutil.copyfile(FIXTURE / name, work / name)
-    result = subprocess.run([asrun, "Standalone.as"], cwd=work, check=True,
+    execute(asrun, work, "Standalone.as")
+    subprocess.run([cli, "--project", "ConfigForge.toml", "--target", "sdk"],
+                   cwd=work, check=True)
+    shutil.copyfile(FIXTURE / "Generated.as", work / "Generated.as")
+    execute(asrun, work, "Generated.as")
+
+
+def execute(asrun, work, script):
+    result = subprocess.run([asrun, script], cwd=work, check=True,
                             capture_output=True, text=True, timeout=20)
     if "PASS:" not in result.stdout:
         raise RuntimeError(result.stdout + result.stderr)

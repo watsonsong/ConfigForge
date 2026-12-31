@@ -960,7 +960,7 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <p><strong>Implemented MVP</strong>。Kotlin/JVM 使用 <code>type = &quot;java&quot;</code>，共享 Java 表、索引、关联和读取器。标准工程可直接写 <code>data.items.getById(2001L)?.name</code>。唯一索引未命中返回 <code>null</code>，调用方需显式处理。示例覆盖 bin、JSON 和 MessagePack 的全量与按表加载。未生成 Kotlin 扩展，未验证 Android 包内资源或非 JVM 平台。</p>
 <p><a href="../../Manual/runtime-integration.md#kotlinjvm">接入手册</a> · <a href="../../Tech/kotlin-plan.md">复用边界与验证</a></p>
 <h2 id="design-0-unreal-angelscript-规划">Unreal AngelScript 规划</h2>
-<p><strong>P0 原型，尚未提供正式生成器。</strong> <a href="../../Tech/angelscript-plan.md#p0-原型验证">公共读表逻辑</a>已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 <a href="https://angelscript.hazelight.se/">Hazelight 的 UnrealEngine-Angelscript</a>，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。</p>
+<p><strong>Partial</strong>。已实现 P1 的 <code>angelscript_unreal</code> 类型与唯一键查询预览，调用方提供行数据。自动加载和原生绑定仍在规划中。 <a href="../../Tech/angelscript-plan.md#p0-原型验证">公共读表逻辑</a>已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 <a href="https://angelscript.hazelight.se/">Hazelight 的 UnrealEngine-Angelscript</a>，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。</p>
 <ul>
 <li><strong>独立脚本</strong>　生成强类型 <code>.as</code> 代码，配套脚本运行时直接读取配置、创建索引并查询。项目无需编译 ConfigForge C++ 产物。</li>
 <li><strong>C++ 绑定</strong>　由 <a href="../../Implementation/09j-codegen-cpp-unreal-backend.md">Unreal C++ 后端</a>额外生成脚本可见的只读接口。C++ 持有数据和索引，脚本沿用宿主已加载的实例。</li>
@@ -2531,6 +2531,11 @@ ID<span class="hljs-punctuation">,</span>名称<span class="hljs-punctuation">,<
 <td>cpp</td>
 <td><code>namespace</code>、<code>runtime_interface</code>、<code>runtime_interface_emit</code>、<code>runtime_core_header</code>、<code>runtime_core_namespace</code>、<code>type_mappings</code></td>
 <td>指定命名空间、外部 Reader 头文件及类型。</td>
+</tr>
+<tr>
+<td>angelscript_unreal</td>
+<td><code>profile</code>、<code>type_name_prefix</code></td>
+<td>默认 unreal，可选 sdk。预览类型与唯一键查询，行由调用方提供。</td>
 </tr>
 <tr>
 <td>cpp_unreal</td>

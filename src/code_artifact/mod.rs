@@ -524,6 +524,7 @@ fn language_defaults(language: &str) -> Option<(&'static str, NamingConfig, Code
     let canonical = match language {
         "rust" => "rust",
         "cpp" => "cpp",
+        "angelscript_unreal" => "angelscript_unreal",
         "cpp_unreal" => "cpp_unreal",
         "go" => "go",
         "gdscript" => "gdscript",
@@ -551,7 +552,7 @@ fn language_defaults(language: &str) -> Option<(&'static str, NamingConfig, Code
             function: CaseStyle::PascalCase,
             constant: CaseStyle::PascalCase,
         },
-        "cpp_unreal" | "csharp" => NamingConfig {
+        "angelscript_unreal" | "cpp_unreal" | "csharp" => NamingConfig {
             type_name: CaseStyle::PascalCase,
             enum_value: CaseStyle::PascalCase,
             field: CaseStyle::PascalCase,

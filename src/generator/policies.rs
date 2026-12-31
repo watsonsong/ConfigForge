@@ -11,6 +11,7 @@ pub(crate) const POLICY_TARGETS: &[&str] = &[
     "rust",
     "cpp",
     "cpp_unreal",
+    "angelscript_unreal",
     "typescript",
     "java",
     "csharp",
@@ -106,7 +107,9 @@ impl GeneratorCommonInput<'_> {
         let model = ir::build_index_model(self.meta, &self.target_tags, true)?;
         for t in model.tables {
             for i in t.indexes {
-                let missing = if i.inverted {
+                let missing = if language == "angelscript_unreal" && !i.unique {
+                    Some("non-unique index")
+                } else if i.inverted {
                     Some("inverted")
                 } else if i.interval.is_some() {
                     Some("interval")
@@ -117,7 +120,10 @@ impl GeneratorCommonInput<'_> {
                 } else if !i.order_by.is_empty() {
                     Some("order_by")
                 } else if i.ordered
-                    && matches!(language, "typescript" | "lua_table" | "gdscript" | "go")
+                    && matches!(
+                        language,
+                        "angelscript_unreal" | "typescript" | "lua_table" | "gdscript" | "go"
+                    )
                 {
                     Some("ordered range")
                 } else {
@@ -129,6 +135,9 @@ impl GeneratorCommonInput<'_> {
             }
             if let Some(raw) = self.meta.table(&t.name) {
                 for fk in t.foreign_keys {
+                    if language == "angelscript_unreal" {
+                        report(p.unsupported_relation, &t.name, &fk.name, "relation")?;
+                    }
                     if let Some(reverse) = raw
                         .foreign_keys
                         .iter()

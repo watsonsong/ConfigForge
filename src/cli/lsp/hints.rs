@@ -222,6 +222,7 @@ fn export_completions_use_the_project_schema_ids() {
         .iter()
         .map(|v| v["label"].clone())
         .collect();
+    assert!(ids.contains(&json!("angelscript_unreal")));
     assert!(ids.contains(&json!("go")));
     for kind in [Document::Project, Document::YamlProject] {
         assert_eq!(

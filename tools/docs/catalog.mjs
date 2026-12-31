@@ -21,6 +21,7 @@ export const codeLanguages = [
 ];
 const readers = codeLanguages.flatMap(([id]) => id==='cpp' ? [id,'cpp_unreal'] : id==='lua_table' ? [] : [id]);
 const exports = [
+  ['脚本类型预览','Script type preview','angelscript_unreal'],
   ['运行时数据','Runtime data','json bin messagepack'],
   ['访问代码','Generated readers',readers.join(' ')],
   ['嵌入式数据与查询','Embedded data and lookups','lua_table'],

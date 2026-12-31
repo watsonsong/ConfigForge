@@ -61,6 +61,10 @@ fn generator_options(export: &mut Value) {
         }),
         &[],
     );
+    props["angelscript_unreal"] = object(
+        json!({"profile":choices(&["unreal","sdk"]), "type_name_prefix":string()}),
+        &[],
+    );
     props["cpp_unreal"] = object(
         json!({
             "support":choices(&["containers","blueprint"]),"api_macro":string(),"blueprint_category":string(),

@@ -135,7 +135,7 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 | 创建第一张表 | [快速开始](docs/Manual/README.md) |
 | 删除道具前查引用 | [策划改表](docs/Manual/editing.md#策划改表) |
 | 检查取值、权重和任务依赖 | [34 个内置校验器](#内置校验器) |
-| 选择数据格式与生成代码 | [16 种导出类型](#导出类型) |
+| 选择数据格式与生成代码 | [17 种导出类型](#导出类型) |
 | 按语言接入游戏 | [运行时示例](docs/Manual/runtime-integration.md) · [查询能力矩阵](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix) |
 
 ## 内置校验器
@@ -162,8 +162,9 @@ Apple M5 Pro · macOS 26.6.2 arm64 · a04fa19 · 每例 30 个样本，各样本
 <details>
 <summary>按用途查看导出配置与读取示例</summary>
 
-| 用途 | 16 种导出类型 |
+| 用途 | 17 种导出类型 |
 | --- | --- |
+| 脚本类型预览 | [`angelscript_unreal`](docs/Manual/catalog.zh-CN.md#export-angelscript_unreal) |
 | 运行时数据 | [`json`](docs/Manual/catalog.zh-CN.md#export-json) · [`bin`](docs/Manual/catalog.zh-CN.md#export-bin) · [`messagepack`](docs/Manual/catalog.zh-CN.md#export-messagepack) |
 | 访问代码 | [`csharp`](docs/Manual/catalog.zh-CN.md#export-csharp) · [`cpp`](docs/Manual/catalog.zh-CN.md#export-cpp) · [`cpp_unreal`](docs/Manual/catalog.zh-CN.md#export-cpp_unreal) · [`gdscript`](docs/Manual/catalog.zh-CN.md#export-gdscript) · [`typescript`](docs/Manual/catalog.zh-CN.md#export-typescript) · [`go`](docs/Manual/catalog.zh-CN.md#export-go) · [`java`](docs/Manual/catalog.zh-CN.md#export-java) · [`rust`](docs/Manual/catalog.zh-CN.md#export-rust) |
 | 嵌入式数据与查询 | [`lua_table`](docs/Manual/catalog.zh-CN.md#export-lua_table) |
