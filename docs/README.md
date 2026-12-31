@@ -2,7 +2,7 @@
 
 ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表格内容，为客户端和服务端分别生成配置数据和查询代码。
 
-**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust
+**支持语言**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Kotlin/JVM · Rust
 
 第一次使用，跟着[快速开始](Manual/README.md)导出一把铁剑。已有工程可以直接[按语言接入](Manual/runtime-integration.md)。
 
@@ -53,6 +53,6 @@ ConfigForge 是一款面向 Excel 和 CSV 的游戏导表工具。它校验表�
 
 ## 工程实践
 
-[品牌图标与横幅](brand/README.md) · [文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 验收记录](Tech/go-plan.md) · [Unreal AngelScript 双目标计划](Tech/angelscript-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
+[品牌图标与横幅](brand/README.md) · [文档维护与 Design HTML](Tech/documentation-maintenance.md) · [Development Environment Guide](Tech/development-environment.md) · [Test and CI Matrix](Tech/test-ci-matrix.md) · [Godot GDScript 开发计划](Tech/gdscript-plan.md) · [Go 验收记录](Tech/go-plan.md) · [Kotlin/JVM 验证](Tech/kotlin-plan.md) · [Unreal AngelScript 双目标计划](Tech/angelscript-plan.md) · [CLI 构建性能基线](Tech/build-benchmarks.md) · [CI 排错与开发注意事项](Tech/ci-troubleshooting.md) · [单元测试覆盖率评估](Tech/unit-test-coverage.md) · [任务系统与并发执行技术设计](Tech/task-system-design.md) · [C++ Runtime Reader 三方依赖 CMake 集成指南](Tech/cpp-runtime-dependencies.md) · [平台文件系统语义与路径处理策略](Tech/platform-filesystem-semantics.md)
 
 维护时以源码、测试和可运行示例核实现状。更新对应专题和状态矩阵，术语变化同步[术语表](glossary.md)。文档检查与 HTML 刷新见[维护流程](Tech/documentation-maintenance.md)。

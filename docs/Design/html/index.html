@@ -956,6 +956,9 @@ a[data-online]::after{content:" ↗ " attr(data-online);font:500 12px/1.5 system
 <h2 id="design-0-go-后端">Go 后端</h2>
 <p><strong>Partial</strong>。使用 <code>type = &quot;go&quot;</code> 按目标生成只读 Go 包。纯 Go Runtime 支持 JSON、bin 和 ConfigForge MessagePack 子集，提供全量、并发按表读取、精确查询与基础正向关联。仅导出无需 Go。高级索引、热更新和公开模块发布未覆盖。</p>
 <p><a href="../../Manual/runtime-integration.md#go">接入手册</a> · <a href="../../Tech/go-plan.md">验证记录</a> · <a href="../../Implementation/09n-codegen-go-backend.md">生成器与 Runtime</a></p>
+<h2 id="design-0-kotlinjvm-接入">Kotlin/JVM 接入</h2>
+<p><strong>Implemented MVP</strong>。Kotlin/JVM 使用 <code>type = &quot;java&quot;</code>，共享 Java 表、索引、关联和读取器。标准工程可直接写 <code>data.items.getById(2001L)?.name</code>。唯一索引未命中返回 <code>null</code>，调用方需显式处理。示例覆盖 bin、JSON 和 MessagePack 的全量与按表加载。未生成 Kotlin 扩展，未验证 Android 包内资源或非 JVM 平台。</p>
+<p><a href="../../Manual/runtime-integration.md#kotlinjvm">接入手册</a> · <a href="../../Tech/kotlin-plan.md">复用边界与验证</a></p>
 <h2 id="design-0-unreal-angelscript-规划">Unreal AngelScript 规划</h2>
 <p><strong>P0 原型，尚未提供正式生成器。</strong> <a href="../../Tech/angelscript-plan.md#p0-原型验证">公共读表逻辑</a>已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 <a href="https://angelscript.hazelight.se/">Hazelight 的 UnrealEngine-Angelscript</a>，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。</p>
 <ul>

@@ -1,6 +1,6 @@
 # 客户端与服务端接入
 
-**按语言接入**　[C#](#c-读取三种格式) · [C++](#c-读取二进制数据) · [GDScript (Godot)](#godot-gdscript) · [TypeScript](#typescript-在-nodejs-中查询任务消耗) · [Lua](#lua-从嵌入数据加载初始道具) · [Go](#go) · [Java](#java-加载数据并查询关联) · [Rust](#rust-背包示例)
+**按语言接入**　[C#](#c-读取三种格式) · [C++](#c-读取二进制数据) · [GDScript (Godot)](#godot-gdscript) · [TypeScript](#typescript-在-nodejs-中查询任务消耗) · [Lua](#lua-从嵌入数据加载初始道具) · [Go](#go) · [Java](#java-加载数据并查询关联) · [Kotlin/JVM](#kotlinjvm) · [Rust](#rust-背包示例)
 
 [获取入门与运行时示例](https://github.com/watsonsong/ConfigForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+status%3Asuccess)。从 CI 下载时选与 CLI 同一次构建的 `-examples` 附件。准备 Python 3.9+，将同版本 `config-forge` 加入 PATH，在 `examples.json` 所在目录运行所选语言的命令。Godot GDScript 示例还需同版 Runtime 包。
 
@@ -154,6 +154,20 @@ python3 cases/run.py java --output demo-java
 看到 `PASS java` 后打开 `demo-java/reader/RuntimeCheck.java`。以下是 `checkRuntime` 节选。铁矿石的品质为 2，任务 5002 的第二笔消耗指向道具 2002。另有延迟加载断言检查首次读取和缓存命中。
 
 <!-- java-reader -->
+
+## Kotlin/JVM
+
+使用 `type = "java"`。准备同一套 JDK 11+ 的 `javac` 和 `java`，将 Kotlin 编译器 `kotlinc` 加入 PATH。在示例包根目录运行。
+
+```sh
+python3 cases/run.py kotlin --output demo-kotlin
+```
+
+看到 `PASS kotlin` 后打开 `demo-kotlin/reader/KotlinCheck.kt`。示例将 `ReferenceGameConfig` 导入为 `C`，复用 Java 编译结果读取 bin、JSON 和 MessagePack。唯一查询未命中返回 null，使用 `?.` 或显式可空类型。必需数据用 `checkNotNull`。
+
+<!-- kotlin-reader -->
+
+在 Gradle 的 Kotlin/JVM 模块中，把生成的 Java 文件和三套 Java 读取器的源码根加入 `sourceSets.main.java`，业务代码放在 `app/src/main/kotlin`。标准工程启用 `emit_runtime_adapters = true`，只读 bin 也要编译全部三套。让 `compileKotlin` 和 `compileJava` 都依赖导出任务，统一 JVM 目标为 11。加载器指向对应的 `out/client_data/binary`、`json` 或 `msgpack` 目录。Android 包内资源和跨平台公共代码未覆盖。
 
 ## Rust 背包示例
 

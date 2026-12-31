@@ -82,12 +82,14 @@ Choose one command. Run beside `examples.json` with the matching CLI and Python 
 python3 cases/run.py typescript --output demo-typescript
 python3 cases/run.py lua --output demo-lua
 python3 cases/run.py java --output demo-java
+python3 cases/run.py kotlin --output demo-kotlin
 ```
 
 | Reader | Tools / 环境 | Checks / 断言 |
 | --- | --- | --- |
 | TypeScript | Node.js 22+, TypeScript 5.9+ (`tsc`) | Quest 5001 → item 2001. The MessagePack decoder is for fixtures only. 测试解码器仅供示例使用。 |
 | Lua | Lua 5.3 / 5.4 | Embedded modules and starter items. 按需加载与初始道具。 |
+| Kotlin/JVM | JDK 11+ and `kotlinc` | Reuses Java classes for all three formats. 共用 Java 产物，成功显示 `PASS kotlin`。 |
 | Java | JDK 11+ (`javac`, `java`) | Item rarity and the second cost of quest 5002. 品质关联与任务消耗。 |
 
 ## Empty groups / 空分组

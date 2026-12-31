@@ -265,7 +265,7 @@ python3 tools/agent_work.py run -- sh -ec '
 
 [案例配置](../../tools/docs/game-cases.mjs) 选择数据与默认输入，[互动组件](../../tools/docs/case.js) 和样式由离线首页及双语分章共用。经验门槛、区间、票号和互斥组查询复用[查询函数](../../tools/docs/queries.js)。浏览器抽取使用随机票号，验收检查重算权重和互斥关系。Rust 案例使用固定票号复现。基准表下方的测试环境和方法采用 14px 次级说明样式，始终显示测量边界。
 
-五种语言的读取器共用标准工程 harness，文件和依赖维护在[读取器清单](../../tools/distribution/cases/readers.json)。更新断言时检查 `tools/docs/reference.mjs` 的代码摘录，运行命令只在中文运行时手册维护，英文由 `guides.mjs` 提取。`check-cases.py` 还需要 .NET 8 SDK、CMake 3.20+、CTest、C++17 编译器、Node.js 与 tsc、Lua 和 JDK。新增读取器文件时核对 `copy_reader`，避免把本地构建目录打入下载包。
+各语言的读取器共用标准工程 harness，文件和依赖维护在[读取器清单](../../tools/distribution/cases/readers.json)。更新断言时检查 `tools/docs/reference.mjs` 的代码摘录，运行命令只在中文运行时手册维护，英文由 `guides.mjs` 提取。`check-cases.py` 还需要 .NET 8 SDK、CMake 3.20+、CTest、C++17 编译器、Node.js 与 tsc、Lua 和 JDK。Kotlin/JVM 复用 Java 目录的源码。缺少 kotlinc 时本地批量检查跳过 Kotlin，专用 CI 执行[解压及改价检查](../../tools/distribution/check_kotlin.py)。新增读取器文件时核对 `copy_reader`，避免把本地构建目录打入下载包。
 
 ### 示例包与版本验收
 

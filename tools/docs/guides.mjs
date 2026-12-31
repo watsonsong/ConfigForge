@@ -80,7 +80,8 @@ export function guides(pages, labData, site) {
     showcase: fence('sh', first('standard/Validators.toml')),
     ...Object.fromEntries([
       ['csharp','csharp','GameData'], ['cpp','cpp','GameData'], ['typescript','ts','lookupItemId'],
-      ['lua','lua','items.get_by_id(404)'], ['java','java','ReferenceGameConfig.GameData']
+      ['lua','lua','items.get_by_id(404)'], ['java','java','ReferenceGameConfig.GameData'],
+      ['kotlin','kotlin','val ore = checkNotNull']
     ].flatMap(([reader,lang,needle]) => [
       [reader + 'Run', fence('sh', code('Runtime', 'sh', 'cases/run.py ' + reader + ' --output demo-'))],
       [reader + 'Read', fence(lang, code('Runtime', lang, needle))]

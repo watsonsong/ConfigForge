@@ -135,6 +135,9 @@ export function userSource(name, source) {
     .replace('<!-- lua-reader -->', () => readerExample('lua', 'lua/runtime_check.lua', [
       'local config = require(', 'local items = config.items()', 'local item = assert(items.get_by_id(2001)', 'assert(items.get_by_id(404)'
     ]))
+    .replace('<!-- kotlin-reader -->', () => readerExample('kotlin', 'kotlin/KotlinCheck.kt', [
+      'val data = C.GameData.load', 'val ore = checkNotNull', 'check(ore.name ==', 'val absent:', 'check(absent =='
+    ]))
     .replace('<!-- java-reader -->', () => readerExample('java', 'java/RuntimeCheck.java', [
       'ReferenceGameConfig.GameData data =', 'check(data.getItems().getById(2001).rarity(', 'check(data.getQuests().getById(5002).getCosts()[1].lookupItemId('
     ]))

@@ -343,6 +343,18 @@ In `demo-java/reader/RuntimeCheck.java`, `checkRuntime` verifies that Iron Ore h
 
 Repeat the checks through `checkLazyRuntime` to see when each table opens. The same tests run against JSON, MessagePack and binary files. Keep the generated package name `referencegame.config` when moving these files into an IDE.
 
+### Kotlin/JVM
+
+Use `type = "java"`, a JDK 11+ with matching `java` and `javac`, and `kotlinc` on PATH. Run from the extracted examples directory.
+
+{{kotlinRun}}
+
+Expect `PASS kotlin`. Open `demo-kotlin/reader/KotlinCheck.kt`. It imports `ReferenceGameConfig` as `C` and reads bin, JSON and MessagePack using the same Java classes. A missing unique key returns null. Use `?.` or a nullable type, and `checkNotNull` for required rows.
+
+{{kotlinRead}}
+
+In a Kotlin/JVM Gradle module, register the generated Java directory and all three reader source roots in `sourceSets.main.java`. With `emit_runtime_adapters = true` even a binary-only consumer needs all three at compile time. Put Kotlin in `app/src/main/kotlin`. Make both `compileKotlin` and `compileJava` depend on export and target JVM 11. Point the loader at the matching directory under `out/client_data` (`binary`, `json` or `msgpack`). Android assets and multiplatform common code are outside this example.
+
 ### Pick a target for your game
 
 To generate files without running a harness, run this command from the examples root.

@@ -11,7 +11,9 @@ const headings = [
   read('docs/Manual/runtime-integration.md'),
   read('docs/Manual/english.md').split('## Runtime |')[1].split('\n## ')[0]
 ].map(source=>source.split('\n').filter(line=>/^##+ /.test(line)).map(line=>line.replace(/^#+ /,'')));
-export const runtimeLanguages = codeLanguages.map(([id,label])=>{
+// Kotlin consumes the Java export and does not register a separate generator.
+const consumers = codeLanguages.flatMap(pair => pair[0] === 'java' ? [pair, ['kotlin','Kotlin/JVM']] : [pair]);
+export const runtimeLanguages = consumers.map(([id,label])=>{
   const prefix = id==='gdscript' ? 'Godot GDScript' : label;
   const anchors = headings.map(lines=>{
     const title = lines.find(line=>line===prefix || line.startsWith(prefix+' ') || (id==='cpp' && line.startsWith('C++17 ')));

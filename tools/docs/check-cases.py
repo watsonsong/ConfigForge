@@ -90,6 +90,9 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("AGENT_WORK")) as work:
     manifest.write_bytes(original)
     scenarios = json.loads((Path(work) / "cases/scenarios.json").read_text(encoding="utf-8"))
     for name in ("review", *READERS, *scenarios):
+        if name == "kotlin" and not find_tool("kotlinc"):
+            print("SKIP kotlin: missing kotlinc (required in the Kotlin CI job)", flush=True)
+            continue
         subprocess.run([sys.executable, "cases/run.py", name, "--output", "demo-" + name,
                         "--cli", binary], cwd=work, check=True,
                        env=dict(os.environ, CARGO_TARGET_DIR=str(Path(work) / "target")))

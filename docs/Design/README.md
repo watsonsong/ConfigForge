@@ -58,6 +58,12 @@
 
 [接入手册](../Manual/runtime-integration.md#go) · [验证记录](../Tech/go-plan.md) · [生成器与 Runtime](../Implementation/09n-codegen-go-backend.md)
 
+## Kotlin/JVM 接入
+
+**Implemented MVP**。Kotlin/JVM 使用 `type = "java"`，共享 Java 表、索引、关联和读取器。标准工程可直接写 `data.items.getById(2001L)?.name`。唯一索引未命中返回 `null`，调用方需显式处理。示例覆盖 bin、JSON 和 MessagePack 的全量与按表加载。未生成 Kotlin 扩展，未验证 Android 包内资源或非 JVM 平台。
+
+[接入手册](../Manual/runtime-integration.md#kotlinjvm) · [复用边界与验证](../Tech/kotlin-plan.md)
+
 ## Unreal AngelScript 规划
 
 **P0 原型，尚未提供正式生成器。** [公共读表逻辑](../Tech/angelscript-plan.md#p0-原型验证)已在标准 AngelScript 虚拟机验证，真实引擎编译和打包待验证。面向 [Hazelight 的 UnrealEngine-Angelscript](https://angelscript.hazelight.se/)，项目可以独立选择两个导出目标。优先交付纯脚本读表，两者使用相同的目标可见性和查询语义。

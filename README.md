@@ -4,7 +4,7 @@
 
 **ConfigForge turns Excel and CSV tables into game data and lookup code.** Choose which fields go to the client and server. ConfigForge validates each export.
 
-**Supported languages**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Rust<br>
+**Supported languages**　C# · C++ · GDScript (Godot) · TypeScript · Lua · Go · Java · Kotlin/JVM · Rust<br>
 **Data formats**　JSON, binary or MessagePack, depending on the language. Lua modules include the data.
 
 One potion table supplies both builds. The client gets the icon ID. Only the server gets the daily limit. If the referenced icon is missing from the client data, ConfigForge flags it during export.

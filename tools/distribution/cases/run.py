@@ -27,22 +27,27 @@ def run_reader(name, work, binary, runtime, standard, packaged):
 
     run(binary, "--project", "ConfigForge.toml", "--target", "client")
     project = work / "reader"
+    reader = "java" if name == "kotlin" else name
     if runtime:
         harness = HERE / name if packaged else standard / "harness" / name
         install(name, runtime, harness, READERS[name]["files"], project)
     elif packaged:
-        shutil.copytree(HERE / name, project)
+        shutil.copytree(HERE / reader, project)
     else:
         import sys
         sys.path.insert(0, str(HERE.parent))
         from case_bundle import copy_reader
-        copy_reader(name, project)
+        copy_reader(reader, project)
+    if name == "kotlin":
+        folder = HERE if packaged else standard / "harness"
+        for file in READERS[name]["files"]:
+            shutil.copyfile(folder / name / file, project / file)
 
     data = work.resolve() / "out/client_data"
     env = dict(os.environ, DATA_DIR=str(data / "json"), MSGPACK_DATA_DIR=str(data / "msgpack"),
                BIN_DATA_DIR=str(data / "binary"),
                I18N_MO=str(work.resolve() / "i18n/zh_CN/reference_game_config.mo"))
-    code = work / "out/client_code" / name
+    code = work / "out/client_code" / reader
     if name == "typescript":
         shutil.copyfile(code / "reference_game_config.ts", project / "generated.ts")
         run("node", "reader/prepare.cjs", "reader")
@@ -51,14 +56,18 @@ def run_reader(name, work, binary, runtime, standard, packaged):
     elif name == "lua":
         env["LUA_CONFIG_ROOT"] = str(work.resolve() / "out/client_lua")
         run(find_tool("lua"), "reader/runtime_check.lua", env=env)
-    elif name == "java":
+    elif reader == "java":
         package = project / "referencegame/config"
         package.mkdir(parents=True)
         shutil.copyfile(code / "ReferenceGameConfig.java", package / "ReferenceGameConfig.java")
         (work / "classes").mkdir()
         sources = sorted(str(src.relative_to(work)) for src in project.rglob("*.java"))
-        run("javac", "-encoding", "UTF-8", "-d", "classes", *sources)
+        run("javac", "--release", "11", "-encoding", "UTF-8", "-d", "classes", *sources)
         run("java", "-cp", "classes", "RuntimeCheck", env=env)
+        if name == "kotlin":
+            run(find_tool("kotlinc"), "-jvm-target", "11", "-classpath", "classes",
+                "-include-runtime", "-d", "check.jar", "reader/KotlinCheck.kt")
+            run("java", "-cp", os.pathsep.join(("classes", "check.jar")), "KotlinCheckKt", "5")
     elif name == "csharp":
         shutil.copyfile(code / "reference_game_config.cs", project / "ReferenceGameConfig.cs")
         run("dotnet", "run", "--project", "reader", env=env)
