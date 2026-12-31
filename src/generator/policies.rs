@@ -66,6 +66,13 @@ impl GeneratorCommonInput<'_> {
         {
             return Ok(vec![]);
         }
+        let unreal = language == "angelscript_unreal"
+            && self
+                .options
+                .get(language)
+                .and_then(|v| v.get("profile"))
+                .and_then(|v| v.as_str())
+                != Some("sdk");
         let mut warnings = vec![];
         let mut report = |mode: Handling, table: &str, name: &str, feature: &str| -> Result<()> {
             if mode == Handling::Skip {
@@ -107,7 +114,7 @@ impl GeneratorCommonInput<'_> {
         let model = ir::build_index_model(self.meta, &self.target_tags, true)?;
         for t in model.tables {
             for i in t.indexes {
-                let missing = if language == "angelscript_unreal" && !i.unique {
+                let missing = if unreal && !i.unique {
                     Some("non-unique index")
                 } else if i.inverted {
                     Some("inverted")
@@ -135,7 +142,7 @@ impl GeneratorCommonInput<'_> {
             }
             if let Some(raw) = self.meta.table(&t.name) {
                 for fk in t.foreign_keys {
-                    if language == "angelscript_unreal" {
+                    if unreal {
                         report(p.unsupported_relation, &t.name, &fk.name, "relation")?;
                     }
                     if let Some(reverse) = raw

@@ -115,6 +115,14 @@ file_name = "Tables"
 profile = "sdk"
 """
         if name == "integer_widths":
+            config = config.replace("[[targets]]", """[[tables.indexes]]
+name = "by_limits"
+fields = ["wide", "large"]
+unique = true
+[[tables.indexes]]
+name = "by_extra"
+fields = ["extra"]
+[[targets]]""")
             config += 'type_name_prefix = "Demo"\n'
         (work / "ConfigForge.toml").write_text(config, encoding="utf-8")
         subprocess.run([cli, "--project", "ConfigForge.toml", "--target", "client"],
@@ -124,6 +132,7 @@ profile = "sdk"
             mutate(work, "Absent", "widths", ("rows", 0, "extra"), None)
             mutate(work, "Absent", "widths", ("rows", 0, "numbers"), [])
         else:
+            mutate(work, "Moved", "items", ("rows", 0, "rarity_id"), "3")
             for target in ("InvalidEnum", "InvalidObject"):
                 mutate(work, target, "items", ("rows", 0, "price"), "77")
             mutate(work, "InvalidEnum", "quests", ("rows", 0, "quest_type"), "typo")
@@ -145,10 +154,10 @@ def mutate(work, target, name, keys, value):
 
 
 def execute(asrun, work, script):
-    result = subprocess.run([asrun, script], cwd=work, check=True,
+    result = subprocess.run([asrun, script], cwd=work, check=False,
                             capture_output=True, text=True, timeout=20)
-    if "PASS:" not in result.stdout:
-        raise RuntimeError(result.stdout + result.stderr)
+    if result.returncode or "PASS:" not in result.stdout:
+        raise RuntimeError(f"{script} exited {result.returncode}: {result.stdout}{result.stderr}")
     print(result.stdout.strip())
 
 

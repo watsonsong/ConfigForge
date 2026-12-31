@@ -102,7 +102,8 @@ unique = true
     assert!(text.contains("namespace CFDemoJson"));
     assert!(text.contains("class FDemoItemsRow"));
     assert!(text.contains("TryGetByPair(uint Key0, uint64 Key1"));
-    assert!(text.contains("Rows[I].HasCode && Rows[I].Code == Key1"));
+    assert!(text.contains("IndexByPair.get(MakeByPair(Key0, Key1)"));
+    assert!(text.contains("bool UseByPair = Row.HasCode"));
 }
 
 #[test]
@@ -137,4 +138,34 @@ fn doctor_uses_the_selected_backend_profile() {
             assert!(result.status.success());
         }
     }
+}
+
+#[test]
+fn sdk_supports_plain_groups_and_forward_relations_under_strict_policy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let project = PROJECT
+        .replace(
+            "[[tables.indexes]]",
+            r#"[[tables.fields]]
+name = "parent"
+type = "uint32"
+required = false
+foreign_key = { name = "parent", target_table = "items", allow_empty = true }
+[[tables.indexes]]
+name = "by_price"
+fields = ["price"]
+[[tables.indexes]]"#,
+        )
+        .replace(
+            "file_name = \"Tables\"",
+            r#"file_name = "Tables"
+policies = { unsupported_index = "error", unsupported_relation = "error" }"#,
+        );
+    let out = run(tmp.path(), &project, &["--target", "sdk"]);
+    assert!(out.status.success(), "{out:?}");
+    let text = fs::read_to_string(tmp.path().join("Sdk/Tables.as")).unwrap();
+    assert!(text.contains("GetByPrice(int64 Key0)"));
+    assert!(text.contains("TryResolveItemsParent"));
+    let out = run(tmp.path(), &project, &["--target", "script"]);
+    assert!(!out.status.success());
 }

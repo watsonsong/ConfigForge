@@ -51,7 +51,7 @@ impl Source {
             };
             self.decoder(&format!("{stem}{suffix}"), &t.fields, &fragments);
             if t.kind == CodeTableKind::Collection {
-                self.collection(t, &stem);
+                self.collection(&stem);
             }
         }
         self.lines.push("}".into());
@@ -72,6 +72,7 @@ impl Source {
             load.push(format!("        if (!{namespace}::Decode(R.Open(Base + {:?}), Next.{name}, R, {:?})) {{ Error = R.Error; return false; }}",format!("{}.json",t.data_file),t.name));
             publish.push(format!("        this.{name} = Next.{name};"));
         }
+        self.relations(model, &mut seen)?;
         self.lines
             .push("    bool LoadJson(const string &in Directory, string &out Error) {".into());
         self.lines.push(format!(
@@ -185,37 +186,15 @@ impl Source {
         self.lines.push(format!("        if (!{check}) {fail}"));
     }
 
-    fn collection(&mut self, t: &CodeTable, stem: &str) {
+    fn collection(&mut self, stem: &str) {
         self.lines.push(format!(
             "bool Decode(Node@ N, {stem}Table@ V, Reader@ R, const string &in P) {{"
         ));
         self.lines.push("    if (N is null) return false;\n    Node@ Meta = N.Get(\"meta\");\n    Node@ Rows = N.Get(\"rows\");\n    if (Meta is null || Meta.Get(\"name\") is null || Meta.Get(\"name\").Text != P || Rows is null || Rows.Kind != \"array\") return R.Fail(P, \"invalid table envelope\");".into());
-        let unique = t.indexes.iter().filter(|i| i.unique).collect::<Vec<_>>();
-        for i in 0..unique.len() {
-            self.lines.push(format!("    dictionary Seen{i};"));
-        }
         self.lines.push("    for (uint I=0; I < Rows.Values.length(); ++I) {\n        string Path = P + \"[\" + I + \"]\";\n        Node@ X = Rows.Values[I];".into());
         self.lines.push(format!(
             "        {stem}Row Row;\n        if (!Decode(X, Row, R, Path)) return false;"
         ));
-        for (i, index) in unique.iter().enumerate() {
-            let mut guard = vec!["true".to_string()];
-            for f in index.fields.iter().filter(|f| !f.required) {
-                guard.push(format!("Row.Has{}", pascal_case(&f.name)));
-            }
-            self.lines.push(format!(
-                "        if ({}) {{\n            string Key;",
-                guard.join(" && ")
-            ));
-            for f in &index.fields {
-                self.lines.push(format!(
-                    "            Key += KeyPart(X.Get({:?}).Text);",
-                    f.name
-                ));
-            }
-            self.lines.push(format!("            if (Seen{i}.exists(Key)) return R.Fail(Path, {:?});\n            Seen{i}.set(Key, true);\n        }}",format!("duplicate {}",index.name)));
-        }
-        self.lines
-            .push("        V.Rows.insertLast(Row);\n    }\n    return true;\n}".into());
+        self.lines.push("        string Problem = V.Insert(Row);\n        if (Problem != \"\") return R.Fail(Path, Problem);\n    }\n    return true;\n}".into());
     }
 }

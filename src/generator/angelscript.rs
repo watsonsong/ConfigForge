@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! AngelScript declarations, exact lookups and SDK JSON loading.
+mod index;
 mod json;
 use super::*;
 use crate::{
@@ -255,6 +256,9 @@ impl Source {
         }
         let row = self.record(&format!("{name}Row"), &t.fields, extra)?;
         self.begin(&format!("{name}Table"))?;
+        if self.sdk() {
+            return self.indexed_table(t, &row);
+        }
         self.lines.push(format!("    {} Rows;", self.array(&row)));
         let mut methods = HashSet::new();
         for index in t.indexes.iter().filter(|i| i.unique) {
@@ -274,7 +278,7 @@ impl Source {
                 return Err(invalid(&index.name));
             }
             args.push(format!("{row}&out Item"));
-            let len = if self.sdk() { "length" } else { "Num" };
+            let len = "Num";
             self.lines.extend([
                 format!("    bool {method}({}) const {{", args.join(", ")),
                 format!("        for (int I = 0; I < int(Rows.{len}()); ++I) {{"),
