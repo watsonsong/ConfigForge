@@ -78,14 +78,50 @@ def run(cli, asrun, work):
         bad.mkdir()
         (bad / "items.json").write_bytes(content)
     # Invalid12 intentionally does not exist.
+    stream_cases(work)
     for name in ("Sdk.as", "Probe.as", "Queries.as", "Standalone.as"):
         shutil.copyfile(FIXTURE / name, work / name)
     execute(asrun, work, "Standalone.as")
+    project = work / "ConfigForge.toml"
+    project.write_text(project.read_text(encoding="utf-8").replace("[[tables.indexes]]", """[[tables.indexes]]
+name = "by_name"
+fields = ["name"]
+[[tables.indexes]]"""), encoding="utf-8")
     subprocess.run([cli, "--project", "ConfigForge.toml", "--target", "sdk"],
                    cwd=work, check=True)
     shutil.copyfile(FIXTURE / "Generated.as", work / "Generated.as")
     execute(asrun, work, "Generated.as")
     project_cases(cli, asrun, work)
+
+
+def stream_cases(work):
+    # Cross a 64 KiB boundary inside UTF-8, an escape, a literal and a number.
+    # "meta" follows "rows", so envelope errors occur after index construction.
+    payload = bytearray(b'{"rows":[{"id":"2001","price":"7","name":"')
+
+    def split(token):
+        payload.extend(b"x" * (65535 - len(payload) % 65536))
+        payload.extend(token)
+
+    split("铁".encode())
+    split(b"\\u77ff")
+    payload.extend(b'","flag":')
+    payload.extend(b" " * (65535 - len(payload) % 65536) + b"true")
+    payload.extend(b',"value":')
+    payload.extend(b" " * (65535 - len(payload) % 65536) + b"1.25e-2},")
+    payload.extend(b'{"id":"2002","price":"8","name":"second"}]')
+    valid = payload + b',"meta":{"name":"items"}}'
+    json.loads(valid)
+    for folder, content in (
+        ("Stream", valid),
+        ("BadTail", valid + b"!"),
+        ("BadMeta", payload + b',"meta":{"name":"other"}}'),
+        ("BadRows", payload + b',"rows":[],"meta":{"name":"items"}}'),
+        ("BadLast", payload[:-2] + b',"id":"3"}],"meta":{"name":"items"}}'),
+        ("Empty", b'{"meta":{"name":"items"},"rows":[]}'),
+    ):
+        (work / folder).mkdir()
+        (work / folder / "items.json").write_bytes(content)
 
 
 def project_cases(cli, asrun, root):

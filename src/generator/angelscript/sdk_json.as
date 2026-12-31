@@ -13,7 +13,14 @@ class Node {
     }
 }
 
+interface RowSink {
+    bool Accept(Node@ Row, Reader@ R, uint Index);
+}
+
 class Reader {
+    file Input;
+    uint Unread = 0;
+    uint Offset = 0;
     string Error;
     string Source;
     uint Pos = 0;
@@ -24,10 +31,31 @@ class Reader {
         return false;
     }
 
-    uint Peek() const { return Pos < Source.length() ? uint(Source[Pos]) : 256; }
+    // Keep token offsets stable across refills. Discard consumed bytes only
+    // between values, never in the middle of a quoted string or number.
+    bool Refill() {
+        if (Unread == 0) return false;
+        uint Count = Unread < 65536 ? Unread : 65536;
+        string Chunk = Input.readString(Count);
+        if (Chunk.length() != Count) return Fail("JSON", "short read");
+        Source += Chunk;
+        Unread -= Count;
+        return true;
+    }
+
+    uint Peek() {
+        if (Pos == Source.length() && !Refill()) return 256;
+        return Source[Pos];
+    }
 
     void Space() {
-        while (Peek() == 32 || Peek() == 9 || Peek() == 10 || Peek() == 13) ++Pos;
+        do {
+            while (Pos < Source.length()) {
+                uint C = Source[Pos];
+                if (C != 32 && C != 9 && C != 10 && C != 13) return;
+                ++Pos;
+            }
+        } while (Refill());
     }
 
     bool Take(uint C) {
@@ -82,18 +110,19 @@ class Reader {
     bool Quoted(string &out S) {
         if (!Take(34)) return false;
         uint Start = Pos;
-        while (Peek() >= 32 && Peek() < 256) {
-            if (Peek() == 34 || Peek() == 92) {
+        while (Pos < Source.length() || Refill()) {
+            uint Lead = Source[Pos];
+            if (Lead < 32) return false;
+            if (Lead == 34 || Lead == 92) {
                 S += Source.substr(Start, Pos - Start);
-                if (Take(34)) return true;
                 ++Pos;
+                if (Lead == 34) return true;
                 string Escaped;
                 if (!Escape(Escaped)) return false;
                 S += Escaped;
                 Start = Pos;
-            } else if (Peek() < 128) ++Pos;
+            } else if (Lead < 128) ++Pos;
             else {
-                uint Lead = Peek();
                 if (Lead < 194 || Lead > 244) return false;
                 ++Pos;
                 // Exclude overlong encodings, surrogate code points and values above U+10FFFF.
@@ -126,7 +155,34 @@ class Reader {
         return true;
     }
 
-    bool Value(Node@ N, uint Depth) {
+    // Cache direct field nodes across rows. Nested containers remain row-local.
+    array<Node@> Fields;
+
+    bool Rows(Node@ N, RowSink@ Sink) {
+        Space();
+        if (Remaining == 0 || !Take(91)) return false;
+        --Remaining;
+        N.Kind = "array";
+        Space();
+        if (Take(93)) return true;
+        uint Index = 0;
+        Node Row;
+        do {
+            if (Pos >= 65536) {
+                Source = Source.substr(Pos);
+                Offset += Pos;
+                Pos = 0;
+            }
+            Row.Keys.resize(0);
+            Row.Values.resize(0);
+            if (!Value(Row, 2, null, true) || !Sink.Accept(Row, this, Index++)) return false;
+            Space();
+        } while (Take(44));
+        Fields.resize(0);
+        return Take(93);
+    }
+
+    bool Value(Node@ N, uint Depth, RowSink@ Sink = null, bool InRow = false) {
         if (Depth > 64 || Remaining == 0) return false;
         --Remaining;
         Space();
@@ -150,14 +206,25 @@ class Reader {
                     if (!Take(58)) return false;
                     N.Keys.insertLast(Key);
                 }
-                Node@ Child = Node();
-                if (!Value(Child, Depth + 1)) return false;
+                Node@ Child;
+                if (Depth == 2 && Object && InRow) {
+                    uint I = N.Values.length();
+                    if (I == Fields.length()) Fields.insertLast(Node());
+                    @Child = Fields[I];
+                    Child.Values.resize(0);
+                    Child.Keys.resize(0);
+                    Child.Text = "";
+                } else @Child = Node();
+                if (Sink !is null && Object && N.Keys[N.Keys.length()-1] == "rows") {
+                    if (!Rows(Child, Sink)) return false;
+                } else if (!Value(Child, Depth + 1)) return false;
                 N.Values.insertLast(Child);
                 Space();
             } while (Take(44));
             return Take(End);
         }
         uint Start = Pos;
+        if (Source.length() - Pos < 5 && Unread > 0 && !Refill()) return false;
         if (Source.substr(Pos, 4) == "null") { Pos += 4; N.Kind = "null"; return true; }
         if (Source.substr(Pos, 4) == "true") { Pos += 4; N.Kind = "true"; return true; }
         if (Source.substr(Pos, 5) == "false") { Pos += 5; N.Kind = "false"; return true; }
@@ -167,8 +234,7 @@ class Reader {
         return true;
     }
 
-    Node@ Open(const string &in Path) {
-        file Input;
+    Node@ Open(const string &in Path, RowSink@ Sink = null) {
         if (Input.open(Path, "r") < 0) { Fail(Path, "cannot open"); return null; }
         int Size = Input.getSize();
         if (Size < 0 || Size > 67108864) {
@@ -176,16 +242,17 @@ class Reader {
             Fail(Path, "invalid file size");
             return null;
         }
-        Source = Input.readString(Size);
-        Input.close();
+        Unread = uint(Size);
+        Offset = 0;
         Pos = 0;
         Remaining = 1000000;
         Node@ Root = Node();
-        bool Ok = Source.length() == uint(Size) && Value(Root, 0);
+        bool Ok = Value(Root, 0, Sink);
         Space();
-        Ok = Ok && Pos == Source.length() && Root.Kind == "object";
+        Input.close();
+        Ok = Ok && Unread == 0 && Pos == Source.length() && Root.Kind == "object";
         Source = "";
-        if (!Ok) { Fail(Path, "invalid JSON or limit exceeded at byte " + Pos); return null; }
+        if (!Ok) { Fail(Path, "invalid JSON or limit exceeded at byte " + (Offset + Pos)); return null; }
         return Root;
     }
 
@@ -224,15 +291,58 @@ class Reader {
 
     bool Float(Node@ N, double &out V, bool Component = false) {
         if (N is null || N.Kind != (Component ? "number" : "string")) return false;
-        Source = N.Text;
-        Pos = 0;
-        if (!Number() || Pos != Source.length()) return false;
+        // Number validation must not disturb the file cursor during row decoding.
+        Reader Token;
+        Token.Source = N.Text;
+        if (!Token.Number() || Token.Pos != N.Text.length()) return false;
         uint Bytes;
-        V = parseFloat(Source, Bytes);
-        return Bytes == Source.length() && V - V == 0;
+        V = parseFloat(N.Text, Bytes);
+        return Bytes == N.Text.length() && V - V == 0;
     }
 }
 
-string KeyPart(const string &in Value) {
-    return formatUInt(Value.length()) + ":" + Value;
+// The SDK dictionary enumerates all keys during cycle detection. Keep only
+// scalar links here and compare typed keys against the original rows.
+class Positions {
+    array<uint> Heads;
+    array<uint> Next;
+    array<uint> Hashes;
+    array<uint> Values;
+
+    uint First(uint H) const {
+        return Heads.length() == 0 ? 0 : Heads[H % Heads.length()];
+    }
+
+    // Links are one-based. scriptarray needs explicit geometric growth.
+    void Append(uint H, uint Value) {
+        if (Values.length() == Heads.length()) {
+            uint Size = Heads.length() == 0 ? 16 : 2 * Heads.length();
+            Next.reserve(Size);
+            Hashes.reserve(Size);
+            Values.reserve(Size);
+            Heads.resize(0);
+            Heads.resize(Size);
+            for (uint I = 0; I < Values.length(); ++I) {
+                uint Slot = Hashes[I] % Size;
+                Next[I] = Heads[Slot];
+                Heads[Slot] = I + 1;
+            }
+        }
+        uint Slot = H % Heads.length();
+        Next.insertLast(Heads[Slot]);
+        Hashes.insertLast(H);
+        Values.insertLast(Value);
+        Heads[Slot] = Values.length();
+    }
+}
+
+uint Mix(uint H, uint64 Key) {
+    H = (H ^ uint(Key >> 32)) * 16777619;
+    return (H ^ uint(Key)) * 16777619;
+}
+
+uint Mix(uint H, const string &in Key) {
+    H = (H ^ Key.length()) * 16777619;
+    for (uint I = 0; I < Key.length(); ++I) H = (H ^ uint(Key[I])) * 16777619;
+    return H;
 }

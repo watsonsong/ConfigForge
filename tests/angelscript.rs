@@ -102,7 +102,7 @@ unique = true
     assert!(text.contains("namespace CFDemoJson"));
     assert!(text.contains("class FDemoItemsRow"));
     assert!(text.contains("TryGetByPair(uint Key0, uint64 Key1"));
-    assert!(text.contains("IndexByPair.get(MakeByPair(Key0, Key1)"));
+    assert!(text.contains("FindByPair(HashByPair(Key0, Key1), Key0, Key1)"));
     assert!(text.contains("bool UseByPair = Row.HasCode"));
 }
 

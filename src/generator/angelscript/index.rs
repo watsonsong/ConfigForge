@@ -44,39 +44,61 @@ impl Source {
                 return Err(invalid(&name));
             }
             let mut args = Vec::new();
-            let mut parts = Vec::new();
+            let mut hash = String::from("2166136261");
+            let mut checks = Vec::new();
             let mut values = Vec::new();
             for (i, f) in index.fields.iter().enumerate() {
                 args.push(format!("{} Key{i}", self.ty(&f.code_type)));
                 values.push(format!("Row.{}", pascal_case(&f.name)));
-                let text = match f.code_type {
-                    CodeTypeRef::UInt | CodeTypeRef::UInt32 | CodeTypeRef::UInt64 => {
-                        format!("formatUInt(Key{i})")
-                    }
+                let part = match f.code_type {
                     CodeTypeRef::String | CodeTypeRef::Text | CodeTypeRef::Asset => {
                         format!("Key{i}")
                     }
-                    CodeTypeRef::Bool => format!("(Key{i} ? \"1\" : \"0\")"),
-                    _ => format!("formatInt(int64(Key{i}))"),
+                    CodeTypeRef::Bool => format!("uint64(Key{i} ? 1 : 0)"),
+                    _ => format!("uint64(Key{i})"),
                 };
-                parts.push(format!("{ns}::KeyPart({text})"));
+                hash = format!("{ns}::Mix({hash}, {part})");
+                checks.push(format!("Rows[R].{} == Key{i}", pascal_case(&f.name)));
             }
             let args = args.join(", ");
             let keys = (0..values.len())
                 .map(|i| format!("Key{i}"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            self.lines.push(format!("    private dictionary Index{name};\n    private string Make{name}({args}) const {{ return {}; }}",parts.join(" + ")));
-            validate.push(format!("        bool Use{name} = {};\n        string K{name};\n        if (Use{name}) K{name} = Make{name}({});",guard(index),values.join(", ")));
+            let candidate = if index.unique {
+                "Value".into()
+            } else {
+                format!("Groups{name}[Value][0]")
+            };
+            let checks = checks.join(" && ");
+            let values = values.join(", ");
+            self.lines.push(format!(
+                r#"    private {ns}::Positions Index{name};
+    private uint Hash{name}({args}) const {{ return {hash}; }}
+    private int Find{name}(uint H, {args}) const {{
+        uint Link = Index{name}.First(H);
+        while (Link != 0) {{
+            uint I = Link - 1;
+            if (Index{name}.Hashes[I] == H) {{
+                uint Value = Index{name}.Values[I];
+                uint R = {candidate};
+                if ({checks}) return int(Value);
+            }}
+            Link = Index{name}.Next[I];
+        }}
+        return -1;
+    }}"#
+            ));
+            validate.push(format!("        bool Use{name} = {};\n        uint K{name};\n        if (Use{name}) K{name} = Hash{name}({values});",guard(index)));
             if index.unique {
-                validate.push(format!("        if (Use{name} && Index{name}.exists(K{name})) return \"duplicate {}\";",index.name));
+                validate.push(format!("        if (Use{name} && Find{name}(K{name}, {values}) >= 0) return \"duplicate {}\";",index.name));
                 insert.push(format!(
-                    "        if (Use{name}) Index{name}.set(K{name}, Position);"
+                    "        if (Use{name}) Index{name}.Append(K{name}, Position);"
                 ));
                 self.lines.push(format!(
                     r#"    bool TryGet{name}({args}, {row}&out Item) const {{
-        int64 I;
-        if (!Index{name}.get(Make{name}({keys}), I)) {{ Item = {row}(); return false; }}
+        int I = Find{name}(Hash{name}({keys}), {keys});
+        if (I < 0) {{ Item = {row}(); return false; }}
         Item = Rows[uint(I)];
         return true;
     }}"#
@@ -84,22 +106,27 @@ impl Source {
             } else {
                 insert.push(format!(
                     r#"        if (Use{name}) {{
-            int64 Bucket;
-            if (!Index{name}.get(K{name}, Bucket)) {{
-                Bucket = Groups{name}.length();
+            int Bucket = Find{name}(K{name}, {values});
+            if (Bucket < 0) {{
+                Bucket = int(Groups{name}.length());
+                if ((Bucket & (Bucket - 1)) == 0) Groups{name}.reserve(uint(Bucket) * 2 + 1);
                 Groups{name}.resize(uint(Bucket) + 1);
-                Index{name}.set(K{name}, Bucket);
+                Index{name}.Append(K{name}, uint(Bucket));
             }}
-            Groups{name}[uint(Bucket)].insertLast(uint(Position));
+            array<uint>@ Group = Groups{name}[uint(Bucket)];
+            uint Count = Group.length();
+            if ((Count & (Count - 1)) == 0) Group.reserve(Count * 2 + 1);
+            Group.insertLast(uint(Position));
         }}"#
                 ));
                 self.lines.push(format!(
                     r#"    private array<array<uint>> Groups{name};
     array<{row}> Get{name}({args}) const {{
         array<{row}> Items;
-        int64 Bucket;
-        if (Index{name}.get(Make{name}({keys}), Bucket)) {{
+        int Bucket = Find{name}(Hash{name}({keys}), {keys});
+        if (Bucket >= 0) {{
             const array<uint>@ Positions = Groups{name}[uint(Bucket)];
+            Items.reserve(Positions.length());
             for (uint I = 0; I < Positions.length(); ++I) Items.insertLast(Rows[Positions[I]]);
         }}
         return Items;
@@ -107,14 +134,14 @@ impl Source {
                 ));
             }
         }
-        // Check every unique key before updating any dictionary.
+        // Check every unique key before updating any index.
         self.lines.push(format!(
-            "    string Insert(const {row} &in Row) {{\n        int64 Position = Rows.length();"
+            "    string Insert(const {row} &in Row) {{\n        uint Position = Rows.length();"
         ));
         self.lines.extend(validate);
         self.lines.extend(insert);
         self.lines
-            .push("        Rows.insertLast(Row);\n        return \"\";\n    }\n}".into());
+            .push("        if ((Position & (Position - 1)) == 0) Rows.reserve(uint(Position) * 2 + 1);\n        Rows.insertLast(Row);\n        return \"\";\n    }\n}".into());
         Ok(())
     }
 

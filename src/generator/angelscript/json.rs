@@ -59,6 +59,7 @@ impl Source {
         let mut seen = HashSet::from([data.to_ascii_lowercase(), "loadjson".into()]);
         let mut load = Vec::new();
         let mut publish = Vec::new();
+        let mut copy = Vec::new();
         for t in &model.tables {
             let name = pascal_case(&t.name);
             reserve(&mut seen, &name)?;
@@ -67,11 +68,34 @@ impl Source {
             } else {
                 "Table"
             };
-            self.lines
-                .push(format!("    F{prefix}{name}{suffix} {name};"));
-            load.push(format!("        if (!{namespace}::Decode(R.Open(Base + {:?}), Next.{name}, R, {:?})) {{ Error = R.Error; return false; }}",format!("{}.json",t.data_file),t.name));
-            publish.push(format!("        this.{name} = Next.{name};"));
+            let ty = format!("F{prefix}{name}{suffix}");
+            copy.push(format!("        this.{name} = Other.{name};"));
+            if t.kind == CodeTableKind::Collection {
+                self.lines.push(format!("    {ty}@ {name} = {ty}();"));
+                publish.push(format!("        @this.{name} = Next.{name};"));
+            } else {
+                self.lines.push(format!("    {ty} {name};"));
+                publish.push(format!("        this.{name} = Next.{name};"));
+            }
+            let path = format!("Base + {:?}", format!("{}.json", t.data_file));
+            let call = if t.kind == CodeTableKind::Collection {
+                format!("Load({path}, Next.{name}, R, {:?})", t.name)
+            } else {
+                format!("Decode(R.Open({path}), Next.{name}, R, {:?})", t.name)
+            };
+            load.push(format!(
+                "        if (!{namespace}::{call}) {{ Error = R.Error; return false; }}"
+            ));
         }
+        // Transfer handles only when publishing a successful load. Explicit
+        // GameData copies must still copy the tables, not share mutable indexes.
+        self.lines.push(format!(
+            "    {data}() {{}}\n    {data}(const {data} &in Other) {{ opAssign(Other); }}"
+        ));
+        self.lines
+            .push(format!("    {data}& opAssign(const {data} &in Other) {{"));
+        self.lines.extend(copy);
+        self.lines.push("        return this;\n    }".into());
         self.relations(model, &mut seen)?;
         self.lines
             .push("    bool LoadJson(const string &in Directory, string &out Error) {".into());
@@ -187,14 +211,29 @@ impl Source {
     }
 
     fn collection(&mut self, stem: &str) {
-        self.lines.push(format!(
-            "bool Decode(Node@ N, {stem}Table@ V, Reader@ R, const string &in P) {{"
-        ));
-        self.lines.push("    if (N is null) return false;\n    Node@ Meta = N.Get(\"meta\");\n    Node@ Rows = N.Get(\"rows\");\n    if (Meta is null || Meta.Get(\"name\") is null || Meta.Get(\"name\").Text != P || Rows is null || Rows.Kind != \"array\") return R.Fail(P, \"invalid table envelope\");".into());
-        self.lines.push("    for (uint I=0; I < Rows.Values.length(); ++I) {\n        string Path = P + \"[\" + I + \"]\";\n        Node@ X = Rows.Values[I];".into());
-        self.lines.push(format!(
-            "        {stem}Row Row;\n        if (!Decode(X, Row, R, Path)) return false;"
-        ));
-        self.lines.push("        string Problem = V.Insert(Row);\n        if (Problem != \"\") return R.Fail(Path, Problem);\n    }\n    return true;\n}".into());
+        self.lines.push(format!(r#"class {stem}Sink : RowSink {{
+    {stem}Table@ Table;
+    string Name;
+
+    bool Accept(Node@ X, Reader@ R, uint Index) {{
+        string Path = Name + "[" + Index + "]";
+        {stem}Row Row;
+        if (!Decode(X, Row, R, Path)) return false;
+        string Problem = Table.Insert(Row);
+        return Problem == "" || R.Fail(Path, Problem);
+    }}
+}}
+
+bool Load(const string &in Path, {stem}Table@ V, Reader@ R, const string &in P) {{
+    {stem}Sink Sink;
+    @Sink.Table = V;
+    Sink.Name = P;
+    Node@ N = R.Open(Path, Sink);
+    if (N is null) return false;
+    Node@ Meta = N.Get("meta");
+    if (Meta is null || Meta.Get("name") is null || Meta.Get("name").Text != P || N.Get("rows") is null)
+        return R.Fail(P, "invalid table envelope");
+    return true;
+}}"#));
     }
 }
