@@ -39,6 +39,13 @@ impl Snapshot {
                         id.key
                     )));
                 }
+                if row.source.path.trim().is_empty()
+                    || row.fields.iter().any(|(field, source)| {
+                        field.trim().is_empty() || source.path.trim().is_empty()
+                    })
+                {
+                    return Err(invalid(format!("invalid source in {name}")));
+                }
                 for link in &row.references {
                     if link.field.is_empty() || link.relation.is_empty() || link.index.is_empty() {
                         return Err(invalid(format!("invalid reference in {name}")));
@@ -130,6 +137,13 @@ impl Snapshot {
                         Some(&json!(y.values)),
                         &mut fields,
                     );
+                    let mut paths = BTreeSet::new();
+                    for field in &fields {
+                        let path = field["path"].as_str().unwrap_or_default();
+                        if path.trim().is_empty() || !paths.insert(path) {
+                            return Err(invalid("ambiguous changed field path"));
+                        }
+                    }
                     if fields.is_empty() {
                         "relinked"
                     } else {
@@ -225,6 +239,26 @@ mod tests {
                 json!({"path":"items[0].cost","before":"2","after":null}),
                 json!({"path":"items[1].cost","before":null,"after":"3"}),
             ]
+        );
+    }
+
+    #[test]
+    fn reject_ambiguous_paths_and_blank_sources() {
+        let snapshot = |values: Value, path: &str| -> Snapshot {
+            serde_json::from_value(json!({"schema_version":1,"target":"client","tags":[],
+                "tables":{"t":{"primary_key":[],"rows":[{"key":[], "values":values,
+                "source":{"path":path},"references":[]}]}}}))
+            .unwrap()
+        };
+        let old = snapshot(json!({"a":{"x":1},"a.x":1}), "t.csv");
+        let new = snapshot(json!({"a":{"x":2},"a.x":2}), "t.csv");
+        assert!(old.compare(&new, 1).is_err());
+        assert!(snapshot(json!({}), " ").graph().is_err());
+        let missing = snapshot(json!({}), "t.csv");
+        let null = snapshot(json!({"x":null}), "t.csv");
+        assert_eq!(
+            missing.compare(&null, 1).unwrap()["changes"][0]["kind"],
+            "modified"
         );
     }
 
