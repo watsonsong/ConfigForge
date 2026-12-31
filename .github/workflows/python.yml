@@ -1,0 +1,33 @@
+name: Python CI
+permissions:
+  contents: read
+on:
+  push:
+    branches: [ci/python-three-formats]
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.101.0"
+  CONFIG_FORGE_TEST_PROFILE: quick
+jobs:
+  python-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15-intel]
+        python: ['3.9', '3.12']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: cargo test --locked --test python_runtime
+      - shell: bash
+        run: python tools/distribution/check_python.py target/debug/config-forge${{ runner.os == 'Windows' && '.exe' || '' }}
