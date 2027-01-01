@@ -66,7 +66,7 @@
 
 **Implemented MVP**。Kotlin/JVM 使用 `type = "java"`，共享 Java 表、索引、关联和读取器。标准工程可直接写 `data.items.getById(2001L)?.name`。唯一索引未命中返回 `null`，调用方需显式处理。示例覆盖 bin、JSON 和 MessagePack 的全量与按表加载。暂不生成 Kotlin 扩展。Android 游戏和应用开发不在支持范围内，非 JVM 平台未验证。
 
-服务端的 Java 和 Kotlin 共享同一份 `ServerConfig.GameData`。一批配置对应一个 Root，加载、索引和关联全部完成后才发布。请求开始时取得快照，整个请求沿用该版本。宿主可原子替换完整 Root，失败时保留旧版。标准 server 目标导出 bin 和 MessagePack 读取适配器。
+服务端的 Java 和 Kotlin 共享同一份 `ServerConfig.GameData`。一批配置对应一个 Root，加载、索引和关联全部完成后才发布。请求开始时取得快照，整个请求沿用该版本。可选的 `SnapshotStore` 串行加载候选，校验发布清单、关联和业务条件后原子替换完整 Root。旧版本、缺表、混批或校验失败都保留当前快照。主动回滚时给历史数据分配更高的发布版本。标准 server 目标导出 bin 和 MessagePack 读取适配器。
 
 [接入手册](../Manual/runtime-integration.md#kotlinjvm) · [复用边界与验证](../Tech/kotlin-plan.md)
 

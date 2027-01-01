@@ -232,17 +232,34 @@ python3 cases/run.py kotlin --output demo-kotlin
 
 在标准工程目录运行 `config-forge --project ConfigForge.toml --target server`。将 `out/server_code/java/ServerConfig.java` 和 bin、MessagePack 两套 Java 读取器一起编译。数据目录分别为 `out/server_data/binary` 和 `out/server_data/msgpack`。服务端没有客户端专属的道具名称。
 
+需要热更新时，额外编译 runtime 包里的 `runtime/java/snapshots/src`。下例使用 bin，导入 `configforge.runtime.snapshots.*`、`configforge.runtime.binary.*` 和 `referencegame.server.ServerConfig.*`。发布端在独立目录完成整批导出后生成清单，通过可信渠道把清单和数据交给服务器。
+
 ```java
-// import referencegame.server.ServerConfig.*;
-var active = new java.util.concurrent.atomic.AtomicReference<>(GameData.load(loader));
-var root = active.get();
-var item = root.getItems().getById(2001L);
-if (item != null) item.rarity(root);
+// 发布端，dir1 和 dir2 是两个版本的 binary 目录
+String v1 = SnapshotBatch.manifest(1L, dir1, ".bin");
+String v2 = SnapshotBatch.manifest(2L, dir2, ".bin");
+
+// 服务器启动
+var store = new SnapshotStore<GameData>(dir1, v1,
+    batch -> GameData.load(name -> new ConfigForgeBinaryRuntimeDataReaderAdapter(
+        new ConfigForgeBinaryRuntimeDataReader(batch.read(name + ".bin")))),
+    data -> {
+        if (data.getItems().getById(2001L) == null)
+            throw new IllegalArgumentException("missing starter item");
+    });
+
+// 请求入口只获取一次
+var snapshot = store.current();
+var root = snapshot.root();
+var rarity = root.getItems().getById(2001L).rarity(root);
+
+// 在独立的更新任务中执行
+store.reload(dir2, v2);
 ```
 
-Kotlin 可用 `val root = active.get()` 和 `root.items.getById(2001L)?.rarity(root)`。每个请求只取一次 Root，跨线程或挂起恢复后继续传同一份。数组 getter 返回副本。
+Kotlin 使用相同接口，调用 `val root = store.current().root()`，再用 `root.items.getById(2001L)?.rarity(root)`。跨线程或挂起恢复后仍传同一 Root。数组 getter 返回副本。
 
-更新时由宿主从独立版本目录加载完整候选，校验批次和业务约束后调用 `active.set(candidate)`。失败时保留旧版。在途请求仍持有旧 Root，最后一个引用释放后由 GC 回收。切换时为两份数据和加载临时对象预留内存。生成代码不负责监听文件或调度更新。
+`reload` 同步加载并在校验成功后整体切换。异常会传给调用方，原版本继续服务，修复后可重试。清单必须来自发布端，禁止根据接收目录重新计算预期摘要。版本号严格递增，回滚时用更高版本重新发布历史数据。宿主负责触发更新和重启时选择版本。在途请求保留旧 Root，需给新旧版本和加载临时对象预留内存。
 
 ## Rust 背包示例
 

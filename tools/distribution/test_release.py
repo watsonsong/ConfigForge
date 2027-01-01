@@ -194,6 +194,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(set(manifest["languages"]), {"cpp", "rust", "java", "typescript", "csharp", "gdscript", "go", "python"})
             for path in archive.namelist():
                 self.assertFalse(set(Path(path).parts) & {"node_modules", "dist", "target", "build"})
+            for source in ("SnapshotBatch", "SnapshotStore"):
+                self.assertIn(prefix + f"runtime/java/snapshots/src/configforge/runtime/snapshots/{source}.java",
+                              archive.namelist())
             for language, formats in manifest["languages"].items():
                 if language == "python":
                     self.assertEqual(formats, dict.fromkeys(("json", "bin", "messagepack"), "config_forge_runtime.py"))

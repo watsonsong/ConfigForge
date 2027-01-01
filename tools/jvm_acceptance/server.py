@@ -12,10 +12,15 @@ ROOT = HERE.parents[1]
 FIXTURES = ROOT / "tests/fixtures"
 
 
-def prepare(work, cli, extra):
+def prepare(work, cli, extra, updated=False):
     project = FIXTURES / "standard_project"
     for name in ("meta", "data", "Content"):
         shutil.copytree(project / name, work / name)
+    if updated:
+        for file, old, new in (("materials", "Iron Ore,2,5,", "Iron Ore,2,9,"),
+                               ("game_rules_economy", ",500", ",900")):
+            path = work / "data" / (file + ".csv")
+            path.write_text(path.read_text(encoding="utf8").replace(old, new), encoding="utf8")
     widths = FIXTURES / "integer_widths"
     shutil.copyfile(widths / "widths.csv", work / "data/widths.csv")
     fields = (widths / "ConfigForge.toml").read_text(encoding="utf8")
@@ -37,12 +42,13 @@ def compile_checks(work):
     readers = ROOT / "runtime/java"
     sources = [file for fmt in ("binary", "messagepack")
                for file in sorted((readers / (fmt + "_reader/src")).rglob("*.java"))]
+    sources.extend(sorted((readers / "snapshots/src").rglob("*.java")))
     subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", "classes",
                     "out/server_code/java/ServerConfig.java", HERE / "ServerChecks.java", HERE / "ServerLoad.java",
-                    HERE / "ServerBench.java", *sources], cwd=work, check=True)
+                    HERE / "ServerBench.java", HERE / "ReloadChecks.java", *sources], cwd=work, check=True)
     subprocess.run([shutil.which("kotlinc"), "-jvm-target", "11", "-cp", "classes",
                     "-include-runtime", "-d", "server.jar", HERE / "KotlinServer.kt",
-                    HERE / "KotlinChecks.kt"], cwd=work, check=True)
+                    HERE / "KotlinChecks.kt", HERE / "KotlinReload.kt"], cwd=work, check=True)
 
 
 def main():
@@ -59,10 +65,11 @@ def main():
     with tempfile.TemporaryDirectory(dir=os.getenv("AGENT_WORK")) as tmp:
         work = Path(tmp)
         prepare(work, args.cli.resolve(), args.extra)
+        prepare(work / "next", args.cli.resolve(), args.extra, updated=True)
         compile_checks(work)
         java = ["java", "-Xmx4g", "-cp", os.pathsep.join(("classes", "server.jar"))]
         for fmt in ("binary", "messagepack"):
-            for command in (["ServerChecks", fmt], ["KotlinChecksKt", fmt],
+            for command in (["ReloadChecks", fmt], ["ServerChecks", fmt], ["KotlinChecksKt", fmt],
                             ["ServerBench", fmt, str(args.extra)]):
                 subprocess.run([*java, *command], cwd=work, check=True, timeout=300)
         if args.soak_seconds:

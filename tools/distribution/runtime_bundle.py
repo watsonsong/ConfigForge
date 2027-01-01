@@ -38,6 +38,7 @@ def contents(version):
         include("cpp/" + module, "CMakeLists.txt")
     for module in (*MODULES["csharp"].values(), "system_text_json_reader"):
         include("csharp/" + module, "*.cs")
+    include("java/snapshots", "src/**/*.java")
     for module in MODULES["java"].values():
         include("java/" + module, "src/**/*.java")
     for module in ("reader_core", *MODULES["rust"].values()):

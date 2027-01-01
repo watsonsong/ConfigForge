@@ -377,14 +377,30 @@ In a Kotlin/JVM Gradle module, register the generated Java directory and the sel
 
 Run `config-forge --project ConfigForge.toml --target server` in the standard project directory. Compile `out/server_code/java/ServerConfig.java` with both the binary and MessagePack Java readers. Read from `out/server_data/binary` or `out/server_data/msgpack`. The server omits client-only item names.
 
+For hot reloads, also compile `runtime/java/snapshots/src` from the runtime archive. Import `configforge.runtime.snapshots.*`, `configforge.runtime.binary.*` and `referencegame.server.ServerConfig as C`. On the publisher, generate a manifest for each finished binary directory. Deliver it through a trusted channel.
+
 ```kotlin
-// import referencegame.server.ServerConfig as C
-val active = java.util.concurrent.atomic.AtomicReference(C.GameData.load(loader))
-val root = active.get()
+// Publisher
+val v1 = SnapshotBatch.manifest(1L, dir1, ".bin")
+val v2 = SnapshotBatch.manifest(2L, dir2, ".bin")
+
+// Server startup
+val store = SnapshotStore<C.GameData>(dir1, v1, { batch ->
+    C.GameData.load { name ->
+        C.ConfigForgeBinaryRuntimeDataReaderAdapter(
+            ConfigForgeBinaryRuntimeDataReader(batch.read(name + ".bin")))
+    }
+}, { data -> requireNotNull(data.items.getById(2001L)) })
+
+// Request handler
+val root = store.current().root()
 val rarity = root.items.getById(2001L)?.rarity(root)
+
+// Separate update task
+store.reload(dir2, v2)
 ```
 
-Capture one root per request, including across suspension points. Java callers use `root.getItems().getById(2001L)` and pass that same root to relations. Array getters return copies. For updates, load a complete candidate from a separate version directory, validate the batch and game rules, then call `active.set(candidate)`. On failure keep the old root. Budget for both versions and temporary allocations until outstanding requests release their references. The host schedules updates.
+Capture one root per request, including across suspension points. Java callers use the same API. Array getters return copies. Reload runs synchronously and publishes the entire validated root. Exceptions leave the previous snapshot active. Retry after repair. Never regenerate the expected manifest from received files. Versions must increase, even when republishing older data for rollback. The host schedules updates and selects the startup version. Budget for retained roots and temporary allocations.
 
 ### Pick a target for your game
 

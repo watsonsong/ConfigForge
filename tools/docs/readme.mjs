@@ -86,7 +86,7 @@ function showcase(en) {
       [t('检查取值、权重和任务依赖','Check values, loot weights and quest dependencies'),'['+checks+']('+t('#内置校验器','#built-in-validators')+')'],
       [t('选择数据格式与生成代码','Choose data formats and generated code'),'['+exports+']('+t('#导出类型','#export-types')+')'],
       [t('按语言接入游戏','Integrate with a game'),t('[运行时示例](docs/Manual/runtime-integration.md)','[Runtime examples](tools/distribution/cases/README.md#use-the-standalone-runtime--验证独立运行时包)')+
-        ' · ['+t('Java / Kotlin 按需读取、服务端快照与性能','Java / Kotlin readers, server snapshots and benchmarks')+'](docs/Tech/kotlin-plan.md#jvm-readers)'+
+        ' · ['+t('Java / Kotlin 按需读取、整套热更新与性能','Java / Kotlin readers, atomic reloads and benchmarks')+'](docs/Tech/kotlin-plan.md#jvm-readers)'+
         ' · ['+t('查询能力矩阵','Query support')+'](docs/Implementation/09-codegen-module-detail-design.md#941-codegen-backend-capability-matrix)']
     ]),
     '## '+t('内置校验器','Built-in validators'),

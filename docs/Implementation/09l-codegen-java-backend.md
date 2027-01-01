@@ -272,6 +272,12 @@ java_import = "game.runtime.i18n.GameI18n"
 
 关联缓存存的是当前表中的行号。查询时必须传入产生该行的同一快照。标量缓存和数组引用使用 `volatile`，首次解析先在锁外查表，在行锁内确认缓存仍为空再写入。列表先填满局部数组再发布。并发首次访问可重复计算，读者只能看到完整结果。
 
+### 完整批次热更新
+
+可选的 [SnapshotStore](../../runtime/java/snapshots/src/configforge/runtime/snapshots/SnapshotStore.java) 仅依赖 JDK 11。每个实例管理一套全量 Root。写入方在实例锁内按版本串行构造候选，拒绝递归调用和小于等于当前版本的更新。加载函数必须同步执行 `GameData.load`，校验回调用异常否决候选。通过后一次 volatile 写同时发布版本和 Root，`current()` 只需一次 volatile 读。旧快照按普通 JVM 引用生命周期回收。长请求可能同时保留超过两代数据。
+
+[SnapshotBatch](../../runtime/java/snapshots/src/configforge/runtime/snapshots/SnapshotBatch.java) 的清单首行为非负 long 版本，余下每行是文件名、制表符和 Base64 编码的 SHA-256。仅支持单层目录。发布端从干净且已完成的导出生成清单，宿主负责可信分发和重启时的版本选择。每次加载独立跟踪清单，逐表核对读取的字节并直接解码同一个数组。重复读取、遗漏、意外表名和摘要不符都会失败。未列入清单且未请求的文件不会参与加载。校验和不能认证发布者，校验回调需避免外部副作用。
+
 ## LazyGameData
 
 第一阶段生成同步 lazy facade：
