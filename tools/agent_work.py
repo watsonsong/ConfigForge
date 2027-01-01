@@ -77,15 +77,33 @@ def run(args):
                    TEMP=str(job), TMP=str(job))
         if args.isolated:
             env["CARGO_TARGET_DIR"] = str(job / "target")
-            env["CARGO_BUILD_BUILD_DIR"] = str(job / "target")
+            if args.verify:
+                # Nested tools can set their own --target-dir. Let Cargo follow it.
+                env.pop("CARGO_BUILD_BUILD_DIR", None)
+            else:
+                env["CARGO_BUILD_BUILD_DIR"] = str(job / "target")
         print(f"job {job}", file=sys.stderr, flush=True)
-        code = subprocess.call(args.command, env=env, pass_fds=(lock.fileno(),))
-        if not managed(job):
-            raise ValueError(f"workspace marker changed: {job}")
-        (job / MARK).touch()
-        if not args.keep:
-            inspect_tree(job)
-            remove(job)
+        try:
+            code = subprocess.call(args.command, env=env, pass_fds=(lock.fileno(),))
+        finally:
+            if not managed(job) or not os.path.samestat(os.fstat(lock.fileno()), (job / MARK).lstat()):
+                raise ValueError(f"workspace marker changed: {job}")
+            (job / MARK).touch()
+            keep = args.keep
+            if not keep:
+                try:
+                    inspect_tree(job)
+                except ValueError as error:
+                    print("retaining job:", error, file=sys.stderr)
+                    keep = True
+            if not keep:
+                remove(job)
+            elif not args.keep_builds:
+                from agent_cache import clean_job
+                try:
+                    clean_job(ROOT, job, True, 0)
+                except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                    print("cache cleanup skipped:", error, file=sys.stderr)
         return code if code >= 0 else 128 - code
 
 
@@ -140,9 +158,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action")
     jobs = sub.add_parser("run", help="discard job on command exit, including failure")
+    jobs.add_argument("--verify", action="store_true",
+                      help="isolate Cargo, preserve reports and reclaim build products on exit")
+    jobs.add_argument("--keep-builds", action="store_true", help="also retain caches on exit")
     jobs.add_argument("--keep", action="store_true", help="retain for diagnosis")
     jobs.add_argument("--isolated", action="store_true", help="private Cargo output")
     jobs.add_argument("command", nargs=argparse.REMAINDER)
+    caches = sub.add_parser("caches", help="only Cargo products in retained jobs")
+    caches.add_argument("--hours", type=int, default=24)
+    caches.add_argument("--job", action="append", help="limit to this job ID (repeatable)")
+    caches.add_argument("--apply", action="store_true")
+    caches.add_argument("--offline", action="store_true")
     clean = sub.add_parser("sweep", help="jobs untouched for seven days")
     clean.add_argument("--apply", action="store_true")
     cache = sub.add_parser("incremental", help="shared Cargo incremental cache only")
@@ -150,7 +176,16 @@ def main():
     cache.add_argument("--offline", action="store_true",
                        help="confirm all build tools and agents have stopped")
     args = parser.parse_args()
+    if args.action == "caches":
+        if args.hours < 1 or (args.apply and not args.offline):
+            parser.error("minimum 1 hour; --apply requires --offline")
+        from agent_cache import sweep_jobs
+        return sweep_jobs(ROOT, POOL, MARK, managed, args)
     if args.action == "run":
+        if args.verify:
+            args.isolated = args.keep = True
+        if args.keep_builds:
+            args.keep = True
         if args.command[:1] == ["--"]:
             args.command.pop(0)
         if not args.command:
